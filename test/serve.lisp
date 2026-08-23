@@ -1,0 +1,134 @@
+(require :asdf)
+(asdf:load-system :lge2)
+
+(defpackage #:lge2/test/serve
+  (:use #:cl)
+  (:local-nicknames (#:d #:lge2/data)
+                    (#:frame #:lge2/wire/frame)
+                    (#:fault #:lge2/run/fault)
+                    (#:sock #:lge2/serve/socket)
+                    (#:jzon #:com.inuoe.jzon)
+                    (#:wsd #:websocket-driver)))
+(in-package #:lge2/test/serve)
+
+(defvar *checks* 0)
+(defvar *failures* 0)
+(defparameter +port+ 8099)
+(defparameter +patience+ 3.0
+  "Seconds to wait for a frame before calling it lost. Generous: a slow machine
+under load is not a failing handshake, and a test that flakes gets ignored.")
+
+(defun fail (fmt &rest args)
+  (incf *failures*)
+  (format *error-output* "~&FAIL  ~?~%" fmt args))
+
+(defmacro check (name form)
+  `(progn (incf *checks*)
+          (handler-case (unless ,form (fail "~a" ,name))
+            (error (e) (fail "~a~%      ~a" ,name e)))))
+
+(defun await (box)
+  (loop :with due := (+ (get-internal-real-time)
+                        (* +patience+ internal-time-units-per-second))
+        :until (or (d:held box) (> (get-internal-real-time) due))
+        :do (sleep 0.02))
+  (d:held box))
+
+(defun converse (say)
+  "Open a socket, collect what the server says, and answer the frames in order.
+SAY is called with the parsed WELCOME and answers the text to send back, or NIL
+to send nothing."
+  (let ((got (d:box '()))
+        (done (d:box nil))
+        (client (wsd:make-client (format nil "ws://localhost:~a/" +port+))))
+    (wsd:on :message client
+            (lambda (text)
+              (fault:attempt
+               (lambda ()
+                 (let ((parsed (jzon:parse text)))
+                   (d:swap! got (lambda (all) (append all (list parsed))))
+                   (when (string= "welcome" (frame:frame-type parsed))
+                     (let ((reply (funcall say parsed)))
+                       (when reply (wsd:send client reply))))
+                   (when (string= "fault" (frame:frame-type parsed))
+                     (d:put! done t))))
+               "a frame the harness was reading")))
+    (wsd:start-connection client)
+    (await done)
+    (sleep 0.3)
+    (handler-case (wsd:close-connection client) (error () nil))
+    (d:held got)))
+
+(defun of-type (frames type)
+  (find type frames :key #'frame:frame-type :test #'string=))
+
+(sock:start :port +port+ :check-client nil)
+(sleep 0.5)
+
+(check "the page is served"
+       (let ((text (uiop:run-program (list "curl" "-sf"
+                                           (format nil "http://localhost:~a/" +port+))
+                                     :output :string)))
+         (and (search "<canvas" text)
+              (search "/client.js" text)
+              (search "/jscl.js" text))))
+
+(defun status-of (path)
+  (uiop:run-program (list "curl" "-s" "-o" "/dev/null" "-w" "%{http_code}"
+                          (format nil "http://localhost:~a~a" +port+ path))
+                    :output :string :ignore-error-status t))
+
+(check "a bundle that is not there is a 404 and not an empty 200"
+       (string= "404" (status-of "/client.js")))
+
+(check "a path nobody claimed is a 404"
+       (string= "404" (status-of "/nothing/here")))
+
+(check "a socket is welcomed, and told what this image is built from"
+       (let* ((frames (converse (lambda (w) (declare (ignore w)) nil)))
+              (welcome (of-type frames "welcome")))
+         (and welcome
+              (stringp (frame:read-of "welcome" "id" welcome))
+              (eql (frame:schema-hash)
+                   (frame:read-of "welcome" "schema" welcome)))))
+
+(check "a client that agrees is not faulted"
+       (let ((frames (converse
+                      (lambda (w)
+                        (declare (ignore w))
+                        (jzon:stringify
+                         (frame:build "hello" :schema (frame:schema-hash)))))))
+         (null (of-type frames "fault"))))
+
+(check "a client built from other sources is refused, by name"
+       (let* ((frames (converse
+                       (lambda (w)
+                         (declare (ignore w))
+                         (jzon:stringify (frame:build "hello" :schema 1)))))
+              (fault (of-type frames "fault")))
+         (and fault
+              (string= "schema" (frame:read-of "fault" "about" fault))
+              (search "make client" (frame:read-of "fault" "detail" fault)))))
+
+(check "a refused client is dropped rather than left connected"
+       (progn (sleep 0.3)
+              (d:emptyp (d:all (sock:clients sock:*server*)))))
+
+(check "a frame nobody handles does not take the socket down"
+       (let ((frames (converse
+                      (lambda (w)
+                        (declare (ignore w))
+                        "{\"type\":\"nothing-handles-this\"}"))))
+         (of-type frames "welcome")))
+
+(check "a registered handler is what runs"
+       (let ((heard (d:box nil)))
+         (sock:on "ping" (lambda (id f) (declare (ignore id f)) (d:put! heard t)))
+         (converse (lambda (w) (declare (ignore w)) "{\"type\":\"ping\"}"))
+         (sock:forget "ping")
+         (d:held heard)))
+
+(sock:stop)
+
+(format t "~&~d checks, ~d failures~%" *checks* *failures*)
+(sb-ext:exit :code (if (plusp *failures*) 1 0))

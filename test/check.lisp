@@ -1,0 +1,345 @@
+(require :asdf)
+(asdf:load-system :lge2)
+
+(defpackage #:lge2/test
+  (:use #:cl)
+  (:local-nicknames (#:d #:lge2/data)
+                    (#:blob #:lge2/wire/blob)
+                    (#:frame #:lge2/wire/frame)
+                    (#:build #:lge2/build/client)
+                    (#:s #:lge2/shared/scalar)))
+(in-package #:lge2/test)
+
+(defvar *checks* 0)
+(defvar *failures* 0)
+
+(defparameter +line-limit+ 400
+  "A file is one idea, and a file that has outgrown that is two files.")
+
+(defparameter +whitespace+ '(#\Space #\Tab #\Newline #\Return))
+
+(defparameter +js-forbidden+
+  '("(sin " "(cos " "(tan " "(asin " "(acos " "(atan " "(float " "(case "
+    ":local-nicknames")
+  "Forms that compile on the server and fail or miscompile in the browser. The
+trig functions and FLOAT are exported by JSCL and never defined, so calling one
+is an undefined-function error inside a compiled function in the browser with
+nothing on the server to say why. CASE miscompiles outright: it stored the cdr
+of the value rather than the value. And a :LOCAL-NICKNAMES clause is a
+compile-time error, because JSCL's DEFPACKAGE dispatches its options with ECASE
+and has no arm for it.")
+
+(defun fail (fmt &rest args)
+  (incf *failures*)
+  (format *error-output* "~&FAIL  ~?~%" fmt args))
+
+(defmacro check (name form)
+  `(progn (incf *checks*)
+          (handler-case (unless ,form (fail "~a" ,name))
+            (error (e) (fail "~a~%      ~a" ,name e)))))
+
+(defun root ()
+  (asdf:system-source-directory :lge2))
+
+(defun src-files ()
+  (remove-if (lambda (f) (char= #\. (char (file-namestring f) 0)))
+             (directory (merge-pathnames "src/**/*.lisp" (root)))))
+
+(defun client-files ()
+  "The sources the cross-compiler reads, as the build itself lists them. Not
+guessed from a directory: blob.lisp sits beside frame.lisp and only one of them
+goes to the browser."
+  (mapcar #'build:client-file build:*client-files*))
+
+(defun lines-of (file)
+  (with-open-file (in file)
+    (loop :for line := (read-line in nil nil) :while line :collect line)))
+
+(defun scan (file on-comment)
+  "Walk FILE tracking whether it is inside a string, calling ON-COMMENT with the
+line number of every comment, and answering the lines with the contents of every
+string blanked out.
+
+The blanking is what makes a rule about code a rule about code. Every rule below
+greps, and every one of them would otherwise be answered by its own docstring
+explaining the thing it forbids."
+  (let ((in-string nil) (n 0) (out '()))
+    (dolist (line (lines-of file) (nreverse out))
+      (incf n)
+      (let ((clean (make-string-output-stream)))
+        (loop :with i := 0
+              :while (< i (length line))
+              :for c := (char line i)
+              :do (cond ((and in-string (char= c #\\))
+                         (incf i))
+                        ((char= c #\")
+                         (setf in-string (not in-string))
+                         (write-char c clean))
+                        ((and (not in-string) (char= c #\;)
+                              (not (and (>= i 2)
+                                        (string= "#\\" line :start2 (- i 2) :end2 i))))
+                         (funcall on-comment n)
+                         (return))
+                        (t (write-char (if in-string #\Space c) clean)))
+                  (incf i))
+        (push (get-output-stream-string clean) out)))))
+
+(defun code-lines (file)
+  (scan file (lambda (n) (declare (ignore n)))))
+
+(defun commented-lines (file)
+  (let ((found '()))
+    (scan file (lambda (n) (push n found)))
+    (nreverse found)))
+
+(defun package-line (file)
+  (find-if (lambda (l) (eql 0 (search "(defpackage" l))) (lines-of file)))
+
+(defun expected-package (file)
+  (let* ((dirs (pathname-directory file))
+         (tail (subseq dirs (1+ (position "src" dirs :test #'equal)))))
+    (format nil "#:lge2/~{~a/~}~a" tail (pathname-name file))))
+
+(defun skip-form (text i)
+  "The index just past the form beginning at or after I."
+  (let ((n (length text)))
+    (loop :while (and (< i n) (member (char text i) +whitespace+))
+          :do (incf i))
+    (cond
+      ((>= i n) i)
+      ((char= #\( (char text i))
+       (let ((depth 0))
+         (loop :while (< i n)
+               :do (let ((c (char text i)))
+                     (cond ((and (char= c #\#) (< (1+ i) n)
+                                 (char= #\\ (char text (1+ i))))
+                            (incf i 2))
+                           ((char= c #\() (incf depth) (incf i))
+                           ((char= c #\)) (decf depth) (incf i))
+                           (t (incf i)))
+                     (when (zerop depth) (return i)))
+               :finally (return i))))
+      (t (loop :while (and (< i n) (not (member (char text i) +whitespace+)))
+               :do (incf i)
+               :finally (return i))))))
+
+(defun without-server-arms (text)
+  "TEXT with every #-JSCL-TARGET form removed.
+
+The server arm of a reader conditional is code the browser never compiles, so a
+rule about what JSCL can do must not be answered by it. Without this the shim
+that exists so nothing calls (SIN X) is itself reported for containing (SIN X)."
+  (let ((out (make-string-output-stream))
+        (needle "#-jscl-target")
+        (n (length text))
+        (i 0))
+    (loop :while (< i n)
+          :do (if (and (<= (+ i (length needle)) n)
+                       (string-equal needle text :start2 i :end2 (+ i (length needle))))
+                  (setf i (skip-form text (+ i (length needle))))
+                  (progn (write-char (char text i) out)
+                         (incf i))))
+    (get-output-stream-string out)))
+
+(defun client-code (file)
+  (without-server-arms (format nil "~{~a~%~}" (code-lines file))))
+
+(defun offends (file needles)
+  (let ((text (client-code file)))
+    (some (lambda (bad) (search bad text :test #'char-equal)) needles)))
+
+(check "no comments under src/"
+       (let ((bad (remove nil (mapcar (lambda (f)
+                                        (let ((c (commented-lines f)))
+                                          (when c (list (file-namestring f) c))))
+                                      (src-files)))))
+         (when bad (fail "commented: ~s" bad))
+         (null bad)))
+
+(check "no file over the line limit"
+       (every (lambda (f) (<= (length (lines-of f)) +line-limit+)) (src-files)))
+
+(check "src is ascii"
+       (every (lambda (f)
+                (every (lambda (l) (every (lambda (c) (< (char-code c) 128)) l))
+                       (lines-of f)))
+              (src-files)))
+
+(check "a package is spelled the way its path is"
+       (every (lambda (f)
+                (let ((line (package-line f)))
+                  (and line (search (expected-package f) line :test #'char-equal))))
+              (src-files)))
+
+(check "there are no package.lisp files"
+       (notany (lambda (f) (string= "package" (pathname-name f))) (src-files)))
+
+(check "nothing the client loads names a form jscl does not have"
+       (let ((bad (remove-if-not (lambda (f) (offends f +js-forbidden+))
+                                 (client-files))))
+         (when bad (fail "offending: ~s" (mapcar #'file-namestring bad)))
+         (null bad)))
+
+(check "every file the client loads is a file"
+       (every #'probe-file (client-files)))
+
+(check "the rule can still see a violation"
+       (let ((f (merge-pathnames "test/offender.lisp" (root))))
+         (unwind-protect
+              (progn (with-open-file (out f :direction :output :if-exists :supersede)
+                       (format out "(defun f (x) (sin x))~%"))
+                     (offends f +js-forbidden+))
+           (ignore-errors (delete-file f)))))
+
+(check "one is one" (= (blob:single-bits 1.0) #x3f800000))
+(check "minus two is minus two" (= (blob:single-bits -2.0) #xc0000000))
+(check "zero is zero" (= (blob:single-bits 0.0) 0))
+(check "a third is a third" (= (blob:single-bits (/ 1.0 3.0)) #x3eaaaaab))
+(check "a half is a half" (= (blob:single-bits 0.5) #x3f000000))
+(check "the largest finite single" (= (blob:single-bits 3.4028235e38) #x7f7fffff))
+(check "a denormal is a denormal" (= (blob:single-bits 1.4e-45) 1))
+(check "a negative zero keeps its sign" (= (blob:single-bits -0.0) #x80000000))
+
+(check "base64 pads the way base64 pads"
+       (and (string= (blob:base64 #(77)) "TQ==")
+            (string= (blob:base64 #(77 97)) "TWE=")
+            (string= (blob:base64 #(77 97 110)) "TWFu")))
+
+(check "a float blob is four bytes a float, little endian"
+       (string= (blob:f32-blob #(1.0)) "AACAPw=="))
+
+(check "a u16 blob is two bytes a number, little endian"
+       (string= (blob:u16-blob #(1 258)) "AQACAQ=="))
+
+(frame:defframe probe ()
+  (seed :int)
+  (name :string)
+  (lit :bool)
+  (verts :f32-blob))
+
+(frame:defframe hello (:from :client)
+  (schema :int))
+
+(check "a frame declares itself" (frame:frame-declared-p "probe"))
+
+(check "an inbound frame is read here and built there"
+       (and (frame:frame-declared-p "hello")
+            (fboundp 'hello-schema)
+            (not (fboundp 'hello))))
+
+(check "an inbound field is read as its declaration says"
+       (let ((raw (make-hash-table :test 'equal)))
+         (setf (gethash "type" raw) "hello"
+               (gethash "schema" raw) 12.0d0)
+         (eql 12 (hello-schema raw))))
+
+(check "a direction that is not a direction does not compile"
+       (handler-case
+           (progn (macroexpand-1 '(frame:defframe bad (:from :nobody) (x :int)))
+                  nil)
+         (error () t)))
+
+(check "a frame names its own type"
+       (string= "probe" (gethash "type" (probe :seed 1))))
+
+(check "a field arrives encoded, not as it was passed"
+       (let ((f (probe :seed 3.7 :name "x" :lit t :verts #(1.0))))
+         (and (= 4 (gethash "seed" f))
+              (string= "x" (gethash "name" f))
+              (eq t (gethash "lit" f))
+              (string= "AACAPw==" (gethash "verts" f)))))
+
+(check "an undeclared field is not a keyword the constructor takes"
+       (handler-case (progn (apply #'probe '(:nope 1)) nil)
+         (error () t)))
+
+(check "a kind that is not a kind does not compile"
+       (handler-case (progn (macroexpand-1 '(frame:defframe bad () (x :colour))) nil)
+         (error () t)))
+
+(check "the schema line is stable and says what it carries"
+       (string= (frame:schema-line "probe" (frame:frame-fields "probe"))
+                "probe:seed=int,name=string,lit=bool,verts=f32-blob,"))
+
+(check "the schema hash stays inside 32 bits"
+       (< -1 (frame:schema-hash) 4294967296))
+
+(check "the schema hash does not care what order frames were declared in"
+       (let* ((before (frame:schema-hash))
+              (saved frame:*frames*)
+              (after (progn (setf frame:*frames* (reverse frame:*frames*))
+                            (frame:register "probe" (frame:frame-fields "probe"))
+                            (frame:schema-hash))))
+         (setf frame:*frames* saved)
+         (= before after)))
+
+(check "the schema hash moves when a field changes"
+       (let ((before (frame:schema-hash))
+             (saved frame:*frames*))
+         (frame:register "probe" '(("seed" . :float)))
+         (let ((after (frame:schema-hash)))
+           (setf frame:*frames* saved)
+           (/= before after))))
+
+(check "an absent value is absent"
+       (and (frame:absent-p nil) (not (frame:absent-p 0))))
+
+(check "the registry can build what the generated constructor builds"
+       (let ((a (probe :seed 1 :name "x" :lit t :verts #(1.0)))
+             (b (frame:build "probe" :seed 1 :name "x" :lit t :verts #(1.0))))
+         (every (lambda (k) (equal (gethash k a) (gethash k b)))
+                '("type" "seed" "name" "lit" "verts"))))
+
+(check "the registry builds a frame this image has no constructor for"
+       (let ((f (frame:build "hello" :schema 7)))
+         (and (string= "hello" (frame:frame-type f))
+              (eql 7 (frame:read-of "hello" "schema" f)))))
+
+(check "the registry refuses a field the schema does not have"
+       (handler-case (progn (frame:build "probe" :nope 1) nil)
+         (error () t)))
+
+(check "the registry refuses a frame nobody declared"
+       (handler-case (progn (frame:build "nonesuch" :x 1) nil)
+         (error () t)))
+
+(check "a table keeps what it is given"
+       (let ((tbl (d:table)))
+         (d:keep! tbl "a" 1)
+         (and (= 1 (d:at (d:all tbl) "a"))
+              (null (d:at (d:all tbl) "b")))))
+
+(check "a table drops what it is told to"
+       (let ((tbl (d:table)))
+         (d:keep! tbl "a" 1)
+         (d:drop! tbl "a")
+         (d:emptyp (d:all tbl))))
+
+(check "claim answers the winner's object"
+       (let ((tbl (d:table)))
+         (d:claim tbl "a" :first)
+         (eq :first (d:claim tbl "a" :second))))
+
+(check "a box swaps under a pure function"
+       (let ((b (d:box 1)))
+         (d:swap! b #'1+)
+         (= 2 (d:held b))))
+
+(check "the shims agree with the host"
+       (every (lambda (x)
+                (and (< (abs (- (s:sin* x) (sin x))) 1e-6)
+                     (< (abs (- (s:cos* x) (cos x))) 1e-6)))
+              '(0.0 0.5 1.0 -1.0 3.0)))
+
+(check "clamp clamps" (and (= 0 (s:clamp -1 0 1)) (= 1 (s:clamp 9 0 1))))
+
+(check "an angle wraps into the half-open turn"
+       (every (lambda (a)
+                (and (<= (- s:+pi+) (s:wrap-angle a)) (< (s:wrap-angle a) s:+pi+)))
+              (list 0.0 s:+pi+ (* 3 s:+pi+) (- (* 5 s:+pi+)))))
+
+(check "approach arrives and does not overshoot"
+       (and (= 10 (s:approach 9.5 10 1)) (= 5 (s:approach 4 10 1))))
+
+(format t "~&~d checks, ~d failures~%" *checks* *failures*)
+(sb-ext:exit :code (if (plusp *failures*) 1 0))

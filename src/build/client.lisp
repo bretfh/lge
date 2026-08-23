@@ -1,0 +1,58 @@
+(defpackage #:lge2/build/client
+  (:use #:cl)
+  (:local-nicknames (#:fault #:lge2/run/fault))
+  (:documentation "What the browser gets, and whether what it got is current.
+
+*CLIENT-FILES* is the authority on which sources the cross-compiler reads, and
+therefore on which sources are bound by what JSCL can compile rather than by
+what SBCL can. test/check.lisp reads this list to know which files to hold to
+the shorter rules; nothing guesses from a directory name.
+
+The order is a load order. A file naming another file's package must come after
+the file that defines it, and JSCL will not tell you which one you got wrong.")
+  (:export #:*client-files* #:*root* #:root #:client-file #:output-path
+           #:stale-sources #:assert-current))
+(in-package #:lge2/build/client)
+
+(defvar *root* nil
+  "The tree the client is built from. Defaults to the system's own directory;
+a game sets it to its own.")
+
+(defvar *client-files*
+  '("src/shared/scalar"
+    "src/wire/frame"
+    "src/wire/handshake")
+  "In load order, relative to *ROOT*, without the type.")
+
+(defun root ()
+  (or *root* (asdf:system-source-directory :lge2)))
+
+(defun client-file (name)
+  (merge-pathnames (concatenate 'string name ".lisp") (root)))
+
+(defun output-path ()
+  (merge-pathnames "static/client.js" (root)))
+
+(defun stale-sources ()
+  "Client sources written since the bundle was built.
+
+A client compiled against an older frame shape reads a key the server no longer
+sends, throws inside a handler, and leaves a screen that looks exactly like a
+broken renderer. The schema hash catches a shape that changed; this catches a
+bundle nobody rebuilt at all, which is the commoner mistake and is entirely
+mechanical to notice."
+  (let* ((out (output-path))
+         (built (and (probe-file out) (file-write-date out))))
+    (if (null built)
+        (mapcar #'client-file *client-files*)
+        (remove-if-not (lambda (f)
+                         (let ((w (and (probe-file f) (file-write-date f))))
+                           (and w (> w built))))
+                       (mapcar #'client-file *client-files*)))))
+
+(defun assert-current ()
+  (let ((stale (stale-sources)))
+    (when stale
+      (error "static/client.js was built before ~{~a~^, ~}. The compiled client ~
+              and the server have to come from the same sources."
+             (mapcar #'file-namestring stale)))))
