@@ -16,25 +16,59 @@ elements. A string is a string at any length.")
 (defparameter +b64-chars+
   "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/")
 
-(defun base64 (bytes)
-  (let ((out (make-string-output-stream))
-        (n (length bytes)))
-    (loop :for i :from 0 :below n :by 3
-          :do (let* ((b0 (aref bytes i))
-                     (b1 (if (< (+ i 1) n) (aref bytes (+ i 1)) 0))
-                     (b2 (if (< (+ i 2) n) (aref bytes (+ i 2)) 0))
-                     (v (logior (ash b0 16) (ash b1 8) b2)))
-                (write-char (char +b64-chars+ (ldb (byte 6 18) v)) out)
-                (write-char (char +b64-chars+ (ldb (byte 6 12) v)) out)
-                (write-char (if (< (+ i 1) n)
-                                (char +b64-chars+ (ldb (byte 6 6) v))
-                                #\=)
-                            out)
-                (write-char (if (< (+ i 2) n)
-                                (char +b64-chars+ (ldb (byte 6 0) v))
-                                #\=)
-                            out)))
-    (get-output-stream-string out)))
+(declaim (inline %triple))
+
+(defun %triple (out at b0 b1 b2 have)
+  "One group of three octets as four characters, at AT. HAVE is how many of the
+three were real, so the padding goes in the right places."
+  (declare (type simple-base-string out)
+           (type fixnum at have)
+           (type (unsigned-byte 8) b0 b1 b2)
+           (optimize (speed 3) (safety 1)))
+  (let ((v (logior (ash b0 16) (ash b1 8) b2)))
+    (declare (type (unsigned-byte 24) v))
+    (setf (schar out at) (schar +b64-chars+ (ldb (byte 6 18) v))
+          (schar out (+ at 1)) (schar +b64-chars+ (ldb (byte 6 12) v))
+          (schar out (+ at 2)) (if (> have 1)
+                                   (schar +b64-chars+ (ldb (byte 6 6) v))
+                                   #\=)
+          (schar out (+ at 3)) (if (> have 2)
+                                   (schar +b64-chars+ (ldb (byte 6 0) v))
+                                   #\=)))
+  (+ at 4))
+
+(defun %base64 (bytes count)
+  "BYTES as base64, in one allocation.
+
+The obvious version writes a character at a time into a string output stream
+over an intermediate byte array over a copy of the input, and at twenty five
+thousand boids that was eight milliseconds and seventeen megabytes a frame,
+against a tick that allocates nothing at all. The output length is known before
+anything is written, so it is written once, in place."
+  (declare (type (simple-array (unsigned-byte 8) (*)) bytes)
+           (type fixnum count)
+           (optimize (speed 3) (safety 1)))
+  (let* ((n count)
+         (out (make-string (* 4 (ceiling n 3)) :element-type 'base-char))
+         (at 0))
+    (declare (type fixnum n at) (type simple-base-string out))
+    (loop :for i :of-type fixnum :from 0 :below n :by 3
+          :do (let ((left (- n i)))
+                (declare (type fixnum left))
+                (setf at (%triple out at
+                                  (aref bytes i)
+                                  (if (> left 1) (aref bytes (+ i 1)) 0)
+                                  (if (> left 2) (aref bytes (+ i 2)) 0)
+                                  (min left 3)))))
+    out))
+
+(defun base64 (bytes &optional count)
+  "BYTES as base64. Anything holding octets will do; the fast path wants them
+already in a specialised array and everything the engine sends is."
+  (let ((octets (if (typep bytes '(simple-array (unsigned-byte 8) (*)))
+                    bytes
+                    (coerce bytes '(simple-array (unsigned-byte 8) (*))))))
+    (%base64 octets (or count (length octets)))))
 
 (defun single-bits (x)
   "The IEEE-754 binary32 encoding of X, as an (unsigned-byte 32).
@@ -65,24 +99,53 @@ answers something that cannot be scaled back."
                           e (1+ e)))
                   (logior (ash sign 31) (ash e 23) mantissa)))))))))))
 
+(defvar *scratch* (make-array 0 :element-type '(unsigned-byte 8))
+  "The octets on their way to base64, kept between frames.
+
+One buffer rather than an allocation a frame. It is live only between %LE-BYTES
+and BASE64 inside one call, so two threads encoding at once would tread on each
+other, which is why nothing encodes off the tick.")
+
+(defun %room (n)
+  (when (> n (length *scratch*))
+    (setf *scratch* (make-array (max 4096 n) :element-type '(unsigned-byte 8))))
+  *scratch*)
+
 (defun %le-bytes (values width writer)
-  (let ((out (make-array (* width (length values))
-                         :element-type '(unsigned-byte 8))))
-    (loop :for v :across values
-          :for i :from 0
-          :do (let ((bits (funcall writer v)))
-                (dotimes (k width)
-                  (setf (aref out (+ (* i width) k))
-                        (ldb (byte 8 (* k 8)) bits)))))
-    out))
+  "VALUES as little-endian octets in the scratch buffer, and how many are real.
+
+The buffer is usually longer than the answer, so the count comes back rather
+than the length being trusted."
+  (let* ((count (length values))
+         (bytes (* width count))
+         (out (%room bytes)))
+    (declare (type (simple-array (unsigned-byte 8) (*)) out)
+             (type vector values)
+             (type fixnum count width bytes)
+             (optimize (speed 3) (safety 1)))
+    (dotimes (i count)
+      (let ((bits (funcall writer (aref values i)))
+            (at (* i width)))
+        (declare (type (unsigned-byte 32) bits) (type fixnum at))
+        (dotimes (k width)
+          (setf (aref out (+ at k)) (ldb (byte 8 (* k 8)) bits)))))
+    (values out bytes)))
+
+(defun %blob (values width writer)
+  "VALUES as base64, without copying them first.
+
+COERCE to VECTOR here looks free and is not: on a specialised array it makes a
+general one, which is every element boxed. At twenty five thousand boids that
+was a hundred and seventy five thousand fresh floats a frame, to read each of
+them once."
+  (multiple-value-bind (bytes count) (%le-bytes values width writer)
+    (%base64 bytes count)))
 
 (defun f32-blob (values)
-  (base64 (%le-bytes (coerce values 'vector) 4 #'single-bits)))
+  (%blob values 4 #'single-bits))
 
 (defun u16-blob (values)
-  (base64 (%le-bytes (coerce values 'vector) 2
-                     (lambda (v) (logand (round v) #xffff)))))
+  (%blob values 2 (lambda (v) (logand (round v) #xffff))))
 
 (defun u32-blob (values)
-  (base64 (%le-bytes (coerce values 'vector) 4
-                     (lambda (v) (logand (round v) #xffffffff)))))
+  (%blob values 4 (lambda (v) (logand (round v) #xffffffff))))

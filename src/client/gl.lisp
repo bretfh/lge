@@ -4,7 +4,7 @@
   (:import-from #:lge2/shared/scalar #:sin* #:cos*)
   (:export #:init #:context #:add-program #:use #:program-named
            #:viewport #:clear #:draw-quads #:constant #:set-1f #:set-2f
-           #:shape-of #:+floats-per-instance+))
+           #:shape-of #:+packed-per-instance+))
 (in-package #:lge2/client/gl)
 
 (defvar *gl* nil)
@@ -20,8 +20,8 @@
   "x, y, r, g, b. Two triangles or one, no index buffer, nothing to keep in
 step.")
 
-(defparameter +floats-per-instance+ 7
-  "x, y, size, angle, r, g, b. What the wire carries per thing drawn.")
+(defparameter +packed-per-instance+ 4
+  "x, y, angle, size -- four sixteen-bit numbers, as the wire carries them.")
 
 (defparameter +quad+
   '((-0.5 . -0.5) (0.5 . -0.5) (0.5 . 0.5)
@@ -171,28 +171,32 @@ to it later is dropped without a word."
         (oget into (+ at 4)) b)
   (+ at +floats-per-vertex+))
 
-(defun %expand (instances count shape)
-  "Seven floats a thing -- x, y, size, angle, r, g, b -- into SHAPE's corners.
+(defun %expand (packed tints count shape width height)
+  "Four sixteen-bit numbers and one packed colour a thing, into SHAPE's corners.
 
 The wire carries one row per thing and the GPU wants triangles, and turning one
 into the other is the client's whole job here. Sending vertices instead would be
 three to six times the bytes to say the same thing, every frame.
 
-The rotation is done here rather than in the vertex shader because the alternative
-is an angle per vertex, which is the same arithmetic done once per corner instead
+Positions arrive quantised against the world's own size and are scaled back
+here. Rotation is done here rather than in the vertex shader because the
+alternative is an angle per vertex: the same arithmetic once per corner instead
 of once per thing, plus the bytes to carry it."
   (let* ((corners (length shape))
          (verts (%ensure-scratch (* count corners +floats-per-vertex+)))
+         (sx (/ width 65535.0))
+         (sy (/ height 65535.0))
          (at 0))
     (dotimes (i count verts)
-      (let* ((base (* i +floats-per-instance+))
-             (x (aget instances base))
-             (y (aget instances (+ base 1)))
-             (size (aget instances (+ base 2)))
-             (angle (aget instances (+ base 3)))
-             (r (aget instances (+ base 4)))
-             (g (aget instances (+ base 5)))
-             (b (aget instances (+ base 6)))
+      (let* ((base (* i +packed-per-instance+))
+             (x (* (aget packed base) sx))
+             (y (* (aget packed (+ base 1)) sy))
+             (angle (- (/ (aget packed (+ base 2)) 10430.0) 3.14159265))
+             (size (aget packed (+ base 3)))
+             (colour (aget tints i))
+             (r (/ (logand (ash colour -16) 255) 255.0))
+             (g (/ (logand (ash colour -8) 255) 255.0))
+             (b (/ (logand colour 255) 255.0))
              (cs (* size (cos* angle)))
              (sn (* size (sin* angle))))
         (dolist (corner shape)
@@ -203,12 +207,12 @@ of once per thing, plus the bytes to carry it."
                               (+ y (+ (* lx sn) (* ly cs)))
                               r g b))))))))
 
-(defun draw-quads (name instances count width height &optional shape-name)
+(defun draw-quads (name packed tints count width height &optional shape-name)
   (when (plusp count)
     (let* ((gl *gl*)
            (shape (shape-of shape-name))
            (corners (length shape))
-           (verts (%expand instances count shape))
+           (verts (%expand packed tints count shape width height))
            (stride (* 4 +floats-per-vertex+)))
       (use name)
       (set-2f name "u_resolution" width height)

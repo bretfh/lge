@@ -6,14 +6,15 @@
                 #:draw-quads #:set-1f)
   (:import-from #:lge2/wire/shaders #:shaders-programs)
   (:import-from #:lge2/wire/scene #:config-width #:config-height #:config-clear
-                #:config-program #:config-shape #:scene-quads #:scene-count
-                #:scene-time #:act)
-  (:export #:boot #:give-back #:*canvas* #:*quads* #:*count* #:*program*
+                #:config-program #:config-shape #:scene-packed #:scene-tint
+                #:scene-count #:scene-time #:act)
+  (:export #:boot #:give-back #:*canvas* #:*packed* #:*count* #:*program*
            #:*readback*))
 (in-package #:lge2/client/run)
 
 (defvar *canvas* nil)
-(defvar *quads* nil)
+(defvar *packed* nil)
+(defvar *tint* nil)
 (defvar *count* 0)
 (defvar *time* 0.0)
 (defvar *program* nil)
@@ -55,15 +56,16 @@ as a data URL, and CLOSES THE SOCKET so it has nothing left to do.")
     (viewport *width* *height*)))
 
 (defun %scene (frame)
-  (setf *quads* (scene-quads frame)
+  (setf *packed* (scene-packed frame)
+        *tint* (scene-tint frame)
         *count* (scene-count frame)
         *time* (scene-time frame)))
 
 (defun draw ()
   (clear (first *clear*) (second *clear*) (third *clear*))
-  (when (and *ready* *program* *quads* (plusp *count*))
+  (when (and *ready* *program* *packed* (plusp *count*))
     (set-1f *program* "u_time" *time*)
-    (draw-quads *program* *quads* *count* *width* *height* *shape*)))
+    (draw-quads *program* *packed* *tint* *count* *width* *height* *shape*)))
 
 (defun give-back ()
   "The canvas as a PNG data URL, in the DOM, and the socket shut."

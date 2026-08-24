@@ -106,8 +106,8 @@ frame the game sends for SECONDS. SAY is sent once the scene has started."
 
 (check "the bodies move"
        (let* ((scenes (all-of-type (play :seconds 0.8) "scene"))
-              (a (frame:read-of "scene" "quads" (first scenes)))
-              (b (frame:read-of "scene" "quads" (car (last scenes)))))
+              (a (frame:read-of "scene" "packed" (first scenes)))
+              (b (frame:read-of "scene" "packed" (car (last scenes)))))
          (not (string= a b))))
 
 (check "a body stays inside the world it is bouncing in"

@@ -242,25 +242,47 @@ turning together reads as one thing rather than as a thousand."
             (+ 0.45 (* 0.45 (s:cos* (- angle third))))
             (+ 0.50 (* 0.40 (s:cos* (+ angle third)))))))
 
-(defun instances ()
-  "Seven floats a boid: x, y, size, angle, r, g, b."
-  (let ((out (make-array (* 7 *count*) :element-type 'single-float)))
+(defun packed ()
+  "Four sixteen-bit numbers a boid: x, y, angle, size.
+
+Position is quantised against the world's own size rather than sent as a float.
+A boid is seven pixels across in a world twelve hundred wide, so sixteen bits is
+a fiftieth of a pixel and nobody can see the difference; it is a little over
+half the bytes of a float, every frame, forever."
+  (let ((out (make-array (* 4 *count*) :element-type '(unsigned-byte 16)))
+        (sx (/ 65535.0 (float *width* 1.0)))
+        (sy (/ 65535.0 (float *height* 1.0))))
+    (declare (type (simple-array (unsigned-byte 16) (*)) out)
+             (type single-float sx sy)
+             (optimize (speed 3) (safety 1)))
     (lge2/ecs/iterate:with-columns ((px boids:position x) (py boids:position y)
                                     (vx boids:velocity dx) (vy boids:velocity dy))
-    (dotimes (i *count* out)
-      (let ((at (* i 7))
-            (angle (s:atan2* (aref vy i) (aref vx i))))
-        (multiple-value-bind (r g b) (%hue angle)
-          (setf (aref out at) (aref px i)
-                (aref out (+ at 1)) (aref py i)
-                (aref out (+ at 2)) *size*
-                (aref out (+ at 3)) (float angle 1.0)
-                (aref out (+ at 4)) (float r 1.0)
-                (aref out (+ at 5)) (float g 1.0)
-                (aref out (+ at 6)) (float b 1.0))))))))
+      (dotimes (i *count* out)
+        (let ((at (* i 4))
+              (angle (s:atan2* (aref vy i) (aref vx i))))
+          (setf (aref out at)
+                (min 65535 (max 0 (round (* (aref px i) sx))))
+                (aref out (+ at 1))
+                (min 65535 (max 0 (round (* (aref py i) sy))))
+                (aref out (+ at 2))
+                (logand (round (* (+ angle s:+pi+) scene:+angle-scale+)) #xffff)
+                (aref out (+ at 3))
+                (min 65535 (max 0 (round *size*)))))))))
+
+(defun tints ()
+  "One packed colour a boid, as 0xRRGGBB. Three bytes where three floats were."
+  (let ((out (make-array *count* :element-type '(unsigned-byte 32))))
+    (lge2/ecs/iterate:with-columns ((vx boids:velocity dx) (vy boids:velocity dy))
+      (dotimes (i *count* out)
+        (let ((angle (s:atan2* (aref vy i) (aref vx i))))
+          (multiple-value-bind (r g b) (%hue angle)
+            (setf (aref out i)
+                  (logior (ash (min 255 (max 0 (round (* 255.0 r)))) 16)
+                          (ash (min 255 (max 0 (round (* 255.0 g)))) 8)
+                          (min 255 (max 0 (round (* 255.0 b))))))))))))
 
 (defun scene-frame ()
-  (scene:scene :quads (instances) :count *count* :time *clock*))
+  (scene:scene :packed (packed) :tint (tints) :count *count* :time *clock*))
 
 (defun config-frame ()
   (scene:config :width *width* :height *height*

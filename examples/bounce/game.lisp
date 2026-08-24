@@ -4,6 +4,7 @@
                     (#:actors #:lge2/run/actors)
                     (#:program #:lge2/gl/program)
                     (#:scene #:lge2/wire/scene)
+                    (#:s #:lge2/shared/scalar)
                     (#:sock #:lge2/serve/socket))
   (:documentation "A whole game, and it has no client code.
 
@@ -110,25 +111,42 @@ void main() {
       (setf (body-y b) (- *height* half)
             (body-dy b) (* (- (body-dy b)) *bounce*)))))
 
-(defun quads ()
-  "Seven floats a body, in the order the client expands."
-  (flet ((f (x) (float x 1.0)))
-    (let ((out (make-array (* 7 (fill-pointer *bodies*))
-                           :element-type 'single-float)))
+(defun packed ()
+  "Four sixteen-bit numbers a body: x, y, angle, size, quantised against the
+world's own size."
+  (let ((out (make-array (* 4 (fill-pointer *bodies*))
+                         :element-type '(unsigned-byte 16)))
+        (sx (/ 65535.0 (float *width* 1.0)))
+        (sy (/ 65535.0 (float *height* 1.0))))
     (loop :for i :below (fill-pointer *bodies*)
           :for b := (aref *bodies* i)
-          :for at := (* i 7)
-          :do (setf (aref out at) (f (body-x b))
-                    (aref out (+ at 1)) (f (body-y b))
-                    (aref out (+ at 2)) (f (body-size b))
-                    (aref out (+ at 3)) (f (body-angle b))
-                    (aref out (+ at 4)) (f (body-r b))
-                    (aref out (+ at 5)) (f (body-g b))
-                    (aref out (+ at 6)) (f (body-b b))))
-      out)))
+          :for at := (* i 4)
+          :do (setf (aref out at)
+                    (min 65535 (max 0 (round (* (body-x b) sx))))
+                    (aref out (+ at 1))
+                    (min 65535 (max 0 (round (* (body-y b) sy))))
+                    (aref out (+ at 2))
+                    (logand (round (* (+ (body-angle b) s:+pi+)
+                                      scene:+angle-scale+))
+                            #xffff)
+                    (aref out (+ at 3))
+                    (min 65535 (max 0 (round (body-size b))))))
+    out))
+
+(defun tints ()
+  "One packed colour a body, as 0xRRGGBB."
+  (let ((out (make-array (fill-pointer *bodies*) :element-type '(unsigned-byte 32))))
+    (loop :for i :below (fill-pointer *bodies*)
+          :for b := (aref *bodies* i)
+          :do (setf (aref out i)
+                    (logior (ash (min 255 (max 0 (round (* 255.0 (body-r b))))) 16)
+                            (ash (min 255 (max 0 (round (* 255.0 (body-g b))))) 8)
+                            (min 255 (max 0 (round (* 255.0 (body-b b))))))))
+    out))
 
 (defun scene-frame ()
-  (scene:scene :quads (quads) :count (fill-pointer *bodies*) :time *clock*))
+  (scene:scene :packed (packed) :tint (tints)
+               :count (fill-pointer *bodies*) :time *clock*))
 
 (defun config-frame ()
   (scene:config :width *width* :height *height*
