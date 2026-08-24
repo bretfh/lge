@@ -15,6 +15,7 @@
                #:sento
                #:spinneret
                #:uiop
+               #:usocket
                #:websocket-driver)
   :in-order-to ((asdf:test-op (asdf:test-op #:lge2/test)))
   :serial t
@@ -28,10 +29,18 @@
                 :components ((:file "scalar")))
                (:module "wire"
                 :serial t
-                :components ((:file "blob") (:file "frame") (:file "handshake")))
+                :components ((:file "blob") (:file "frame") (:file "handshake")
+                             (:file "shaders") (:file "scene")))
+               (:module "ecs"
+                :serial t
+                :components ((:file "store") (:file "world")
+                             (:file "component") (:file "iterate")))
+               (:module "gl"
+                :serial t
+                :components ((:file "program")))
                (:module "build"
                 :serial t
-                :components ((:file "client")))
+                :components ((:file "client") (:file "jscl")))
                (:module "serve"
                 :serial t
-                :components ((:file "page") (:file "socket")))))
+                :components ((:file "page") (:file "socket") (:file "relay")))))

@@ -1,6 +1,8 @@
-.PHONY: check serve verify repl clean
+.PHONY: check serve game relay shots bench verify client example flock repl clean
 
 SBCL := ./lge2-sbcl --eval "(require :asdf)"
+
+CLIENT_SRC := $(wildcard src/client/*.lisp src/wire/*.lisp src/shared/*.lisp)
 
 check:
 	$(SBCL) --non-interactive --load test/check.lisp
@@ -8,10 +10,36 @@ check:
 serve:
 	$(SBCL) --non-interactive --load test/serve.lisp
 
-verify: check serve
+game:
+	$(SBCL) --non-interactive --load test/example.lisp
+
+relay:
+	$(SBCL) --non-interactive --load test/relay.lisp
+
+shots: static/client.js
+	$(SBCL) --non-interactive --load test/shots.lisp $(URL) $(OUT)
+
+bench:
+	$(SBCL) --non-interactive --load test/bench.lisp
+
+flock: static/client.js
+	$(SBCL) --load examples/flock/run.lisp
+
+verify: check serve game relay
+
+client: static/client.js
+
+static/client.js: $(CLIENT_SRC) src/build/client.lisp
+	$(SBCL) --non-interactive \
+	  --eval "(asdf:load-system :lge2)" \
+	  --eval "(lge2/build/jscl:compile-client)"
+
+example: static/client.js
+	$(SBCL) --load examples/bounce/run.lisp
 
 repl:
 	$(SBCL) --eval "(asdf:load-system :lge2)"
 
 clean:
+	rm -f static/client.js static/jscl.js
 	rm -rf $(HOME)/.cache/common-lisp/lge2

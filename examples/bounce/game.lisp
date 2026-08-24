@@ -1,0 +1,198 @@
+(defpackage #:bounce
+  (:use #:cl)
+  (:local-nicknames (#:d #:lge2/data)
+                    (#:actors #:lge2/run/actors)
+                    (#:program #:lge2/gl/program)
+                    (#:scene #:lge2/wire/scene)
+                    (#:sock #:lge2/serve/socket))
+  (:documentation "A whole game, and it has no client code.
+
+Everything the browser needs arrives as a frame: the shader that draws a body,
+the size of the world, the colour behind it, and the bodies themselves. The
+client that renders this is the engine's, unmodified, and knows nothing about
+bouncing.
+
+Try it while it runs. (bounce:gravity 0) and the bodies float; (bounce:spill 60)
+and there are sixty of them; edit *FRAGMENT* and (bounce:reshade) and they are a
+different colour before you have let go of the key. None of that is a rebuild.")
+  (:export #:start #:stop #:gravity #:spill #:reshade #:bodies #:*gravity*
+           #:*bounce* #:*width* #:*height* #:*vertex* #:*fragment*))
+(in-package #:bounce)
+
+(defparameter *width* 960)
+(defparameter *height* 540)
+(defparameter *rate* 60 "Ticks a second.")
+(defparameter *gravity* 900.0 "Pixels a second a second.")
+(defparameter *bounce* 0.82 "How much of its speed a body keeps off a wall.")
+(defparameter *drag* 0.999)
+(defparameter *clear* #(0.05 0.05 0.08))
+
+(defvar *bodies* (make-array 0 :adjustable t :fill-pointer t))
+(defvar *pending* (d:box '())
+  "What arrived from a socket since the last tick.
+
+Sockets deliver on their own threads and the tick owns the body vector, so
+nothing writes to that vector except the tick. Anything else asks here, and the
+tick drains it. It is the smallest version of the rule that lets a bigger world
+tick its regions in parallel.")
+(defvar *clock* 0.0)
+(defvar *running* nil)
+
+(defstruct (body (:constructor make-body (x y dx dy size spin r g b)))
+  x y dx dy size spin (angle 0.0) r g b)
+
+(defparameter *vertex* "
+layout(location = 0) in vec2 a_pos;
+layout(location = 1) in vec3 a_color;
+uniform vec2 u_resolution;
+out vec3 v_color;
+void main() {
+  vec2 clip = (a_pos / u_resolution) * 2.0 - 1.0;
+  gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
+  v_color = a_color;
+}
+")
+
+(defparameter *fragment* "
+in vec3 v_color;
+uniform float u_time;
+out vec4 frag;
+void main() {
+  frag = vec4(v_color * (0.80 + 0.20 * sin(u_time * 3.0)), 1.0);
+}
+")
+
+(defun declare-program ()
+  (program:defprogram "body"
+    :vertex *vertex*
+    :fragment *fragment*
+    :uniforms '("u_resolution" "u_time")
+    :attributes '("a_pos" "a_color")))
+
+(defun spawn (&optional x y)
+  (vector-push-extend
+   (make-body (or x (+ 40.0 (random (- *width* 80.0))))
+              (or y (+ 40.0 (random (- *height* 80.0))))
+              (- (random 400.0) 200.0)
+              (- (random 300.0) 150.0)
+              (+ 8.0 (random 26.0))
+              (- (random 6.0) 3.0)
+              (+ 0.35 (random 0.65))
+              (+ 0.25 (random 0.55))
+              (+ 0.40 (random 0.60)))
+   *bodies*)
+  (fill-pointer *bodies*))
+
+(defun spill (n)
+  "Make the world hold N bodies. Call it from the REPL while it runs."
+  (setf (fill-pointer *bodies*) 0)
+  (dotimes (i n (fill-pointer *bodies*)) (spawn)))
+
+(defun gravity (pixels)
+  (setf *gravity* (float pixels 1.0)))
+
+(defun bodies () *bodies*)
+
+(defun %step (b seconds)
+  (setf (body-dy b) (+ (body-dy b) (* *gravity* seconds))
+        (body-dx b) (* (body-dx b) *drag*)
+        (body-x b) (+ (body-x b) (* (body-dx b) seconds))
+        (body-y b) (+ (body-y b) (* (body-dy b) seconds))
+        (body-angle b) (+ (body-angle b) (* (body-spin b) seconds)))
+  (let ((half (* 0.5 (body-size b))))
+    (when (< (body-x b) half)
+      (setf (body-x b) half (body-dx b) (* (- (body-dx b)) *bounce*)))
+    (when (> (body-x b) (- *width* half))
+      (setf (body-x b) (- *width* half) (body-dx b) (* (- (body-dx b)) *bounce*)))
+    (when (< (body-y b) half)
+      (setf (body-y b) half (body-dy b) (* (- (body-dy b)) *bounce*)))
+    (when (> (body-y b) (- *height* half))
+      (setf (body-y b) (- *height* half)
+            (body-dy b) (* (- (body-dy b)) *bounce*)))))
+
+(defun quads ()
+  "Seven floats a body, in the order the client expands."
+  (flet ((f (x) (float x 1.0)))
+    (let ((out (make-array (* 7 (fill-pointer *bodies*))
+                           :element-type 'single-float)))
+    (loop :for i :below (fill-pointer *bodies*)
+          :for b := (aref *bodies* i)
+          :for at := (* i 7)
+          :do (setf (aref out at) (f (body-x b))
+                    (aref out (+ at 1)) (f (body-y b))
+                    (aref out (+ at 2)) (f (body-size b))
+                    (aref out (+ at 3)) (f (body-angle b))
+                    (aref out (+ at 4)) (f (body-r b))
+                    (aref out (+ at 5)) (f (body-g b))
+                    (aref out (+ at 6)) (f (body-b b))))
+      out)))
+
+(defun scene-frame ()
+  (scene:scene :quads (quads) :count (fill-pointer *bodies*) :time *clock*))
+
+(defun config-frame ()
+  (scene:config :width *width* :height *height*
+                :clear *clear* :program "body" :shape "quad"))
+
+(defun %take-pending ()
+  (let ((taken '()))
+    (d:swap! *pending* (lambda (all) (setf taken all) '()))
+    (reverse taken)))
+
+(defun %apply (act)
+  (let ((name (first act))
+        (x (second act))
+        (y (third act)))
+    (cond ((string= name "Space") (setf *gravity* (if (zerop *gravity*) 900.0 0.0)))
+          ((string= name "KeyR") (spill (fill-pointer *bodies*)))
+          ((string= name "pointer") (spawn x y))
+          (t nil))))
+
+(defun tick (seconds)
+  (let ((seconds (min seconds 0.1)))
+    (dolist (act (%take-pending)) (%apply act))
+    (incf *clock* seconds)
+    (loop :for i :below (fill-pointer *bodies*)
+          :do (%step (aref *bodies* i) seconds))
+    (sock:broadcast (scene-frame))))
+
+(defun reshade ()
+  "Re-declare the programs and send them again. The browser has the new shader
+before you have let go of the key, and nothing was rebuilt."
+  (declare-program)
+  (sock:broadcast (program:frame)))
+
+(defun greet (id)
+  (sock:send-to id (program:frame))
+  (sock:send-to id (config-frame))
+  (sock:send-to id (scene-frame)))
+
+(defun start (&key (port 8080) (count 24))
+  (declare-program)
+  (spill count)
+  (setf *clock* 0.0)
+  (actors:boot)
+  (sock:on "act"
+           (lambda (id act)
+             (declare (ignore id))
+             (when (scene:act-down act)
+               (d:swap! *pending*
+                        (lambda (all)
+                          (cons (list (scene:act-name act)
+                                      (scene:act-x act)
+                                      (scene:act-y act))
+                                all))))))
+  (setf sock:*on-join* #'greet)
+  (sock:start :port port)
+  (actors:repeat (/ 1.0 *rate*) #'tick :as :bounce :what "the bounce tick")
+  (setf *running* t)
+  (format t "~&; bounce: http://localhost:~a  -- click to add one, space for ~
+             gravity~%" port)
+  t)
+
+(defun stop ()
+  (actors:cancel :bounce)
+  (sock:stop)
+  (actors:leave)
+  (setf *running* nil)
+  t)

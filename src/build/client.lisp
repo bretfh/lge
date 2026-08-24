@@ -21,7 +21,14 @@ a game sets it to its own.")
 (defvar *client-files*
   '("src/shared/scalar"
     "src/wire/frame"
-    "src/wire/handshake")
+    "src/wire/handshake"
+    "src/wire/shaders"
+    "src/wire/scene"
+    "src/client/js"
+    "src/client/net"
+    "src/client/gl"
+    "src/client/run"
+    "src/client/slynk")
   "In load order, relative to *ROOT*, without the type.")
 
 (defun root ()

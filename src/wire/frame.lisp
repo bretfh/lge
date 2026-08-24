@@ -138,20 +138,27 @@ frame becomes an error in the wrong place."
 (progn
   (defun new-frame (type)
     (let ((object (new #j:Object)))
-      (setf (oget object "type") type)
+      (setf (oget object "type") (jsstring type))
       object))
 
   (defun field-of (frame name)
     (oget frame name))
 
   (defun frame-type (frame)
-    (oget frame "type"))
+    (clstring (oget frame "type")))
 
   (defun set-field (frame name kind value)
+    "One field onto a frame the browser is building.
+
+A :STRING goes out through JSSTRING. A CL string is a JS array of one-character
+strings here, and JSON.stringify writes an array: the server then reads a type
+of #(\"h\" \"e\" \"l\" \"l\" \"o\") and says it is not a string designator, which
+is true and says nothing about where it came from. The mirror of what DECODE
+does on the way in."
     (setf (oget frame name)
-          (if (eq kind :bool)
-              (if value #j:true #j:false)
-              value))
+          (cond ((eq kind :bool) (if value #j:true #j:false))
+                ((eq kind :string) (and value (jsstring value)))
+                (t value)))
     frame)
 
   (defun %bytes (base64)
@@ -162,7 +169,14 @@ frame becomes an error in the wrong place."
         (setf (oget out i) ((oget binary "charCodeAt") i)))))
 
   (defun decode (kind value)
+    "One field, as the declaration says it should arrive.
+
+A :STRING comes back as a CL string and not the JS one the wire carried. Every
+CL string function -- CONCATENATE, STRING=, SEARCH -- signals on a JS string
+with a type error naming [object Object], a long way from the field that
+carried it. Converting here is the only place that has to know."
     (cond ((absent-p value) nil)
+          ((eq kind :string) (clstring value))
           ((eq kind :f32-blob) (new #j:Float32Array (oget (%bytes value) "buffer")))
           ((eq kind :u16-blob) (new #j:Uint16Array (oget (%bytes value) "buffer")))
           ((eq kind :u32-blob) (new #j:Uint32Array (oget (%bytes value) "buffer")))

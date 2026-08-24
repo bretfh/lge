@@ -13,7 +13,9 @@
 
 (defvar *checks* 0)
 (defvar *failures* 0)
-(defparameter +port+ 8099)
+(defparameter +port+ (+ 8300 (random 900))
+  "A fresh port each run. Two of these racing on a fixed port is a failure that
+looks like a broken handshake and is not one.")
 (defparameter +patience+ 3.0
   "Seconds to wait for a frame before calling it lost. Generous: a slow machine
 under load is not a failing handshake, and a test that flakes gets ignored.")
@@ -62,8 +64,15 @@ to send nothing."
 (defun of-type (frames type)
   (find type frames :key #'frame:frame-type :test #'string=))
 
+(defun report-and-exit ()
+  (format t "~&~d checks, ~d failures~%" *checks* *failures*)
+  (sb-ext:exit :code (if (plusp *failures*) 1 0)))
+
 (sock:start :port +port+ :check-client nil)
 (sleep 0.5)
+
+(unwind-protect
+     (progn
 
 (check "the page is served"
        (let ((text (uiop:run-program (list "curl" "-sf"
@@ -78,8 +87,10 @@ to send nothing."
                           (format nil "http://localhost:~a~a" +port+ path))
                     :output :string :ignore-error-status t))
 
-(check "a bundle that is not there is a 404 and not an empty 200"
-       (string= "404" (status-of "/client.js")))
+(check "the bundle route answers about the bundle and does not invent one"
+       (let ((code (status-of "/client.js"))
+             (built (probe-file (lge2/serve/page:static-path "client.js"))))
+         (if built (string= "200" code) (string= "404" code))))
 
 (check "a path nobody claimed is a 404"
        (string= "404" (status-of "/nothing/here")))
@@ -128,7 +139,7 @@ to send nothing."
          (sock:forget "ping")
          (d:held heard)))
 
-(sock:stop)
+       nil)
+  (sock:stop))
 
-(format t "~&~d checks, ~d failures~%" *checks* *failures*)
-(sb-ext:exit :code (if (plusp *failures*) 1 0))
+(report-and-exit)

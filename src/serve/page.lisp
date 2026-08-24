@@ -29,6 +29,7 @@ served out of a browser cache that still holds the last one."
    '(body :background "#000" :overflow hidden :height "100%"
      :display flex :align-items center :justify-content center)
    '(canvas :display block :image-rendering pixelated)
+   '("#readback" :display none)
    '("#fault" :position fixed :left 0 :right 0 :top 0
      :font "13px/1.5 monospace" :color "#ffb4a2" :background "#2a0f0f"
      :padding "10px 14px" :white-space pre-wrap :display none :z-index 10)))
@@ -42,6 +43,7 @@ served out of a browser cache that still holds the last one."
                   (:style (styles)))
            (:body
             (:div :id "fault")
+            (:pre :id "readback")
             (:canvas :id *canvas* :width 960 :height 540)
             (:script :src (asset-url "/jscl.js"))
             (:script :src (asset-url "/client.js"))))))

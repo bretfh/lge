@@ -14,19 +14,35 @@ Dispatch is a registry and not a COND. ON names a frame type and what to do with
 it, so a game adds a verb without editing the engine, and asking what the server
 understands is reading a table rather than reading a branch.")
   (:export #:start #:stop #:on #:forget #:handlers #:*server*
-           #:server #:clients #:send #:broadcast #:client-id #:*port*
-           #:*extra-routes*))
+           #:server #:clients #:client #:client-socket #:send #:send-to
+           #:broadcast #:client-id #:*port* #:*extra-routes*
+           #:*on-join* #:*on-leave* #:socket-of #:ids))
 (in-package #:lge2/serve/socket)
 
 (defvar *server* nil)
 (defvar *port* 8080)
 (defvar *handlers* (d:table))
 (defvar *extra-routes* '())
+(defvar *on-join* nil
+  "Called with a session id once that client has answered the handshake and
+agreed about the schema. Where a game sends whatever it wants a new arrival to
+have. Not on open: a client that turns out to be built from other sources is
+about to be dropped, and sending it a world first is work thrown away.")
+(defvar *on-leave* nil
+  "Called with a session id when that client goes.")
+
+(defstruct (client (:constructor make-client (socket)))
+  socket
+  (lock (bordeaux-threads:make-lock "lge2 socket"))
+  (ready (bordeaux-threads:make-condition-variable))
+  (queue '())
+  (open t)
+  (thread nil))
 
 (defclass server ()
   ((handler :initform nil :accessor handler)
    (clients :initform (d:table) :reader clients))
-  (:documentation "One running engine. CLIENTS is session id to socket; being a
+  (:documentation "One running engine. CLIENTS is session id to CLIENT; being a
 client is having a socket, and there is no second list to fall out of date."))
 
 (defun on (type function)
@@ -41,11 +57,67 @@ and the parsed frame."
 (defun handlers ()
   (d:all *handlers*))
 
+(defun client-of (id &optional (server *server*))
+  (and server (d:at (d:all (clients server)) id)))
+
+(defun socket-of (id &optional (server *server*))
+  (let ((c (client-of id server)))
+    (and c (client-socket c))))
+
+(defun ids (&optional (server *server*))
+  (if server (d:keys (d:all (clients server))) '()))
+
 (defun client-id ()
   (format nil "~36,8,'0r" (random (expt 36 8))))
 
-(defun send (socket table)
-  (wsd:send socket (jzon:stringify table)))
+(defun %drain (client)
+  (loop
+    (let ((batch nil))
+      (bordeaux-threads:with-lock-held ((client-lock client))
+        (loop :while (and (client-open client) (null (client-queue client)))
+              :do (bordeaux-threads:condition-wait (client-ready client)
+                                                   (client-lock client)))
+        (setf batch (nreverse (client-queue client))
+              (client-queue client) '()))
+      (dolist (text batch)
+        (fault:attempt (lambda () (wsd:send (client-socket client) text))
+                       "writing to a socket"))
+      (unless (client-open client) (return)))))
+
+(defun %writer (client id)
+  (setf (client-thread client)
+        (bordeaux-threads:make-thread
+         (lambda () (%drain client))
+         :name (format nil "lge2 writer ~a" id))))
+
+(defun %write (client text)
+  "Queue TEXT for the one thread that writes this socket.
+
+Every socket has exactly one writer and it is never the caller. A websocket is a
+byte stream with framing on it, so two threads writing the same socket interleave
+and produce a frame that is not a frame; the peer's read side then goes quiet
+with no error at either end, which reads exactly like a server that stopped
+sending. A lock around the write is not enough, because the frame a caller hands
+to websocket-driver is not written by the time the call returns. A tick
+broadcasting while a join handler greets the same client is enough to do it, and
+that is the ordinary case rather than a rare one."
+  (bordeaux-threads:with-lock-held ((client-lock client))
+    (push text (client-queue client))
+    (bordeaux-threads:condition-notify (client-ready client))))
+
+(defun %shut (client)
+  (bordeaux-threads:with-lock-held ((client-lock client))
+    (setf (client-open client) nil)
+    (bordeaux-threads:condition-notify (client-ready client))))
+
+(defun send-to (id table &optional (server *server*))
+  (let ((client (client-of id server)))
+    (when client
+      (fault:attempt (lambda () (%write client (jzon:stringify table)))
+                     "sending a frame"))))
+
+(defun send (client table)
+  (%write client (jzon:stringify table)))
 
 (defun broadcast (table &optional (server *server*))
   "One frame to everyone. Stringified once: the JSON is the same for every
@@ -53,14 +125,14 @@ socket, and building it per client is the commonest way a broadcast becomes the
 expensive part of a tick."
   (when server
     (let ((text (jzon:stringify table)))
-      (d:do-map (id socket (d:all (clients server)))
+      (d:do-map (id client (d:all (clients server)))
         (declare (ignore id))
-        (fault:attempt (lambda () (wsd:send socket text)) "sending a frame")))))
+        (fault:attempt (lambda () (%write client text)) "sending a frame")))))
 
-(defun %check-schema (socket theirs)
+(defun %check-schema (client theirs)
   (let ((ours (frame:schema-hash)))
     (cond ((eql theirs ours) t)
-          (t (send socket
+          (t (send client
                    (shake:fault
                     :about "schema"
                     :detail (format nil "the client was built from ~a and this ~
@@ -76,9 +148,10 @@ expensive part of a tick."
     (cond ((null type)
            (format t "~&; a frame from ~a has no type~%" id))
           ((string= type "hello")
-           (unless (%check-schema (d:at (d:all (clients server)) id)
-                                  (shake:hello-schema parsed))
-             (d:drop! (clients server) id)))
+           (if (%check-schema (client-of id server) (shake:hello-schema parsed))
+               (when *on-join*
+                 (fault:attempt (lambda () (funcall *on-join* id)) "greeting a client"))
+               (%close server id)))
           (t
            (let ((handle (d:at (handlers) type)))
              (if handle
@@ -86,12 +159,18 @@ expensive part of a tick."
                  (format t "~&; nothing handles a frame of type ~a~%" type)))))))
 
 (defun %open (server socket id)
-  (d:keep! (clients server) id socket)
-  (send socket (shake:welcome :id id :schema (frame:schema-hash)))
+  (let ((client (make-client socket)))
+    (%writer client id)
+    (d:keep! (clients server) id client)
+    (send client (shake:welcome :id id :schema (frame:schema-hash))))
   (format t "~&; ~a connected~%" id))
 
 (defun %close (server id)
+  (let ((client (client-of id server)))
+    (when client (%shut client)))
   (d:drop! (clients server) id)
+  (when *on-leave*
+    (fault:attempt (lambda () (funcall *on-leave* id)) "letting a client go"))
   (format t "~&; ~a gone~%" id))
 
 (defun handle-socket (env server)
@@ -116,19 +195,31 @@ expensive part of a tick."
         (list 404 '(:content-type "text/plain") (list "not here")))))
 
 (defun app (server)
+  "Every request, in the order they are tried.
+
+*EXTRA-ROUTES* comes first and not last, because a route may want a websocket:
+the relay's /slynk is a websocket, and a game socket handler that ran first
+would answer it before anything else got a look.
+
+The game socket answers / and no other path. Answering every websocket meant
+that with the relay switched off, the client's own slynk connection reached the
+game handler instead, was sent a welcome frame, and tried to READ-FROM-STRING a
+piece of JSON."
   (lambda (env)
-    (let ((path (getf env :path-info)))
-      (cond ((wsd:websocket-p env) (handle-socket env server))
+    (let* ((path (getf env :path-info))
+           (claimed (loop :for route :in *extra-routes*
+                          :for answer := (funcall route env path)
+                          :when answer :return answer)))
+      (cond (claimed)
+            ((and (wsd:websocket-p env) (string= path "/"))
+             (handle-socket env server))
             ((string= path "/")
              (list 200 '(:content-type "text/html; charset=utf-8")
                    (list (page:render))))
             ((string= path "/client.js") (serve-file "client.js" "application/javascript"))
             ((string= path "/jscl.js") (serve-file "jscl.js" "application/javascript"))
             ((string= path "/favicon.ico") (list 404 '() '("")))
-            (t (or (loop :for route :in *extra-routes*
-                         :for answer := (funcall route env path)
-                         :when answer :return answer)
-                   (list 404 '(:content-type "text/plain") (list "not here"))))))))
+            (t (list 404 '(:content-type "text/plain") (list "not here")))))))
 
 (defun start (&key (port *port*) (check-client t))
   "Serve the page and the socket.
@@ -152,6 +243,10 @@ It is the one thing worth being unable to start over."
 
 (defun stop ()
   (when *server*
+    (d:do-map (id client (d:all (clients *server*)))
+      (declare (ignore id))
+      (%shut client))
+    (d:clear! (clients *server*))
     (when (handler *server*) (clack:stop (handler *server*)))
     (setf *server* nil)
     (format t "~&; lge2 stopped~%"))

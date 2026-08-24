@@ -62,12 +62,20 @@ which is why callers run this under HANDLER-BIND and not HANDLER-CASE."
 
 For a tick, a frame builder, or anything else whose failure must not take the
 image with it. Not a way to make an error go away: what it caught is in FAULTS
-and on the error stream. With the debugger on, nothing is caught at all."
+and on the error stream. With the debugger on, nothing is caught at all.
+
+The report happens in a HANDLER-BIND and the unwinding in a RETURN-FROM, and the
+order is the whole point. A HANDLER-CASE nested inside the HANDLER-BIND is the
+obvious way to write this and it is silently wrong: handlers run innermost
+first, so the HANDLER-CASE transfers control before the reporting handler is
+ever reached, and every fault is discarded by the machinery built to keep it."
   (if *debugging*
       (funcall thunk)
-      (handler-bind ((error (lambda (c) (report c label))))
-        (handler-case (funcall thunk)
-          (error () nil)))))
+      (block attempting
+        (handler-bind ((error (lambda (c)
+                                (report c label)
+                                (return-from attempting nil))))
+          (funcall thunk)))))
 
 (defmacro with-debugger (&body body)
   "Inside, a fault stops its thread where it happened instead of unwinding."

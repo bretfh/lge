@@ -20,16 +20,18 @@ creates an actor per call and ACTOR-OF scans its context linearly for a name
 clash.")
   (:export #:boot #:leave #:actors #:system #:runningp
            #:pool #:pools #:dispatcher-for #:*pools* #:*workers* #:*soonest*
-           #:repeat #:after #:cancel #:ticks #:blocking #:off-wheel))
+           #:repeat #:after #:cancel #:ticks #:blocking #:off-wheel
+           #:quantised))
 (in-package #:lge2/run/actors)
 
 (defvar *actors* nil)
 (defvar *wheel* nil)
 (defvar *ticks* (d:table))
-(defparameter *soonest* 0.005
-  "The finest interval the wheel is asked for, in seconds, and also its
-resolution. A delay that is not a multiple of it rounds up to one, so this is
-the ceiling on anything scheduled here.")
+(defvar *runners* (d:table))
+(defparameter *soonest* 0.001
+  "The wheel's resolution, in seconds, and the finest interval it can be asked
+for. One millisecond so that a rate anybody would pick lands on a whole number
+of ticks: at five, sixty hertz is 16.67ms, which is not a multiple of anything.")
 (defvar *workers*
   (max 2 (1- (or (ignore-errors
                   (parse-integer (uiop:run-program '("nproc")
@@ -61,7 +63,7 @@ run at all."
                (loop :for (name . workers) :in (d:pairs (pools))
                      :append (list name (list :workers workers
                                               :strategy :random))))
-        :scheduler (list :enabled :true :max-size 1000
+        :scheduler (list :enabled :true :max-size 4096
                          :resolution (max 1 (round (* 1000 *soonest*))))))
 
 (defun actors () *actors*)
@@ -89,6 +91,17 @@ run at all."
 (defun ticks ()
   (d:keys (d:all *ticks*)))
 
+(defun quantised (seconds)
+  "SECONDS as a whole number of wheel ticks, and never zero of them.
+
+The wheel turns a delay into ticks by dividing milliseconds by its resolution
+and declaring the answer an integer. In Lisp that division is exact, so a delay
+that is not a multiple of the resolution is a ratio, and a ratio in a
+(the integer ...) position is a type error raised inside the timer with the
+caller nowhere in the backtrace. Sixty ticks a second on a five millisecond
+wheel is 17/5, and that is how this was found."
+  (* (max 1 (round (/ seconds *soonest*))) *soonest*))
+
 (defun off-wheel (thunk what)
   "THUNK wrapped so it runs somewhere other than the wheel thread, and so that
 throwing does not lose it."
@@ -101,41 +114,80 @@ throwing does not lose it."
             (run))))))
 
 (defun cancel (name)
-  (let ((had (d:at (d:all *ticks*) name)))
+  (let ((had (d:at (d:all *ticks*) name))
+        (runner (d:at (d:all *runners*) name)))
     (when (and had *wheel*)
       (handler-case (sento.wheel-timer:cancel *wheel* had)
         (error () nil))
       (d:drop! *ticks* name))
+    (when runner
+      (handler-case (sento.actor-cell:stop runner) (error () nil))
+      (d:drop! *runners* name))
     name))
+
+(defun %runner (as thunk what)
+  "One pinned actor to run one repeating body on.
+
+Made once and told a message per firing. The obvious implementation -- hand each
+firing to SENTO.TASKS -- creates an actor per tick on the shared dispatcher, and
+that dispatcher is also what carries every other message in the image. At sixty
+a second it saturates the pool and the system stops answering: sockets go quiet,
+nothing throws, and it reads exactly like a server that stopped sending. Pinned,
+because this actor is meant to have a thread rather than share one."
+  (sento.actor-context:actor-of
+   *actors*
+   :name (format nil "lge2 tick ~a" as)
+   :dispatcher :pinned
+   :receive (lambda (seconds)
+              (fault:attempt (lambda () (funcall thunk seconds)) what)
+              nil)))
 
 (defun repeat (seconds thunk &key (as (gensym "REPEAT-")) (what "a tick"))
   "Run THUNK every SECONDS under the name AS, handing it the seconds that
-actually elapsed since it last ran.
+actually elapsed since it last ran, as a SINGLE-FLOAT.
+
+Single because everything downstream of a tick is single: that is what the wire
+carries, what SCALAR shims, and what a game's arrays are declared as. Handing a
+double instead promotes a game's arithmetic one multiply at a time until it
+writes one into an array that cannot hold it, which is a type error a very long
+way from here.
 
 The elapsed number is the point. The wheel re-arms after the body returns, so
 the period is always at least SECONDS and usually more, and a body assuming it
-ran on time drifts against real time by however long it has been taking. Asking
-again under one name replaces what was there."
+ran on time drifts against real time by however long it has been taking.
+
+A firing whose predecessor has not finished is DROPPED rather than queued. A
+game that has fallen behind wants the next tick, not all the ones it missed, and
+a mailbox that grows without bound is how falling behind turns into running out
+of memory. Asking again under one name replaces what was there."
   (when *wheel*
     (cancel as)
-    (let ((signature (gensym "LGE2-REPEAT-"))
-          (seconds (max seconds *soonest*))
-          (last (d:box (get-internal-real-time))))
-      (flet ((elapsed ()
-               (let ((now (get-internal-real-time))
-                     (then (d:held last)))
-                 (d:put! last now)
-                 (/ (float (- now then) 1d0) internal-time-units-per-second))))
-        (sento.wheel-timer:schedule-recurring
-         *wheel* seconds seconds
-         (off-wheel (lambda () (funcall thunk (elapsed))) what)
-         signature))
+    (let* ((signature (gensym "LGE2-REPEAT-"))
+           (seconds (quantised seconds))
+           (last (d:box (get-internal-real-time)))
+           (busy (d:box nil))
+           (runner (%runner as
+                            (lambda (elapsed)
+                              (unwind-protect (funcall thunk elapsed)
+                                (d:put! busy nil)))
+                            what)))
+      (d:keep! *runners* as runner)
+      (flet ((fire ()
+               (unless (d:held busy)
+                 (d:put! busy t)
+                 (let ((now (get-internal-real-time))
+                       (then (d:held last)))
+                   (d:put! last now)
+                   (sento.actor:tell
+                    runner
+                    (float (/ (- now then) internal-time-units-per-second) 1.0))))))
+        (sento.wheel-timer:schedule-recurring *wheel* seconds seconds #'fire signature))
       (d:keep! *ticks* as signature)
       as)))
 
 (defun after (seconds thunk &key (what "a delay"))
   (when *wheel*
-    (sento.wheel-timer:schedule-once *wheel* (max seconds *soonest*)
+    (sento.wheel-timer:schedule-once *wheel* (quantised seconds)
                                      (off-wheel thunk what))))
 
 (defun blocking (name thunk)

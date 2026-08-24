@@ -7,7 +7,13 @@
                     (#:blob #:lge2/wire/blob)
                     (#:frame #:lge2/wire/frame)
                     (#:build #:lge2/build/client)
-                    (#:s #:lge2/shared/scalar)))
+                    (#:actors #:lge2/run/actors)
+                    (#:fault #:lge2/run/fault)
+                    (#:s #:lge2/shared/scalar)
+                    (#:store #:lge2/ecs/store)
+                    (#:world #:lge2/ecs/world)
+                    (#:ecs #:lge2/ecs/component)
+                    (#:ecs-iterate #:lge2/ecs/iterate)))
 (in-package #:lge2/test)
 
 (defvar *checks* 0)
@@ -72,12 +78,16 @@ explaining the thing it forbids."
               :for c := (char line i)
               :do (cond ((and in-string (char= c #\\))
                          (incf i))
+                        ((and (not in-string)
+                              (char= c #\#)
+                              (< (1+ i) (length line))
+                              (char= #\\ (char line (1+ i))))
+                         (write-string "   " clean)
+                         (incf i 2))
                         ((char= c #\")
                          (setf in-string (not in-string))
                          (write-char c clean))
-                        ((and (not in-string) (char= c #\;)
-                              (not (and (>= i 2)
-                                        (string= "#\\" line :start2 (- i 2) :end2 i))))
+                        ((and (not in-string) (char= c #\;))
                          (funcall on-comment n)
                          (return))
                         (t (write-char (if in-string #\Space c) clean)))
@@ -182,6 +192,26 @@ that exists so nothing calls (SIN X) is itself reported for containing (SIN X)."
 
 (check "every file the client loads is a file"
        (every #'probe-file (client-files)))
+
+(defun scratch-file (text)
+  (let ((f (merge-pathnames "test/scratch.lisp" (root))))
+    (with-open-file (out f :direction :output :if-exists :supersede)
+      (write-string text out))
+    f))
+
+(check "a character literal is not a string and not a comment"
+       (let ((f (scratch-file "(defun f (c) (char= c #\\\"))
+(defun g (c) (char= c #\\;))
+(defun h () \"a docstring with a ; in it\" 1)
+")))
+         (unwind-protect (null (commented-lines f))
+           (ignore-errors (delete-file f)))))
+
+(check "a comment after a character literal is still a comment"
+       (let ((f (scratch-file "(defun f (c) (char= c #\\\")) ; here
+")))
+         (unwind-protect (equal '(1) (commented-lines f))
+           (ignore-errors (delete-file f)))))
 
 (check "the rule can still see a violation"
        (let ((f (merge-pathnames "test/offender.lisp" (root))))
@@ -324,6 +354,147 @@ that exists so nothing calls (SIN X) is itself reported for containing (SIN X)."
        (let ((b (d:box 1)))
          (d:swap! b #'1+)
          (= 2 (d:held b))))
+
+(check "a delay is a whole number of wheel ticks"
+       (every (lambda (hz)
+                (let ((ms (* 1000 (actors:quantised (/ 1.0 hz)))))
+                  (< (abs (- ms (round ms))) 1e-3)))
+              '(15 20 24 30 50 60 72 100 144)))
+
+(check "a rate nobody would think twice about is expressible"
+       (plusp (actors:quantised (/ 1.0 60))))
+
+(actors:boot)
+
+(check "a tick is handed a single float and not a double"
+       (let ((seen (d:box nil)))
+         (actors:repeat 0.01 (lambda (s) (d:put! seen s)) :as :probe-type)
+         (sleep 0.3)
+         (actors:cancel :probe-type)
+         (typep (d:held seen) 'single-float)))
+
+(check "a tick that throws is recorded rather than lost"
+       (progn
+         (fault:forget-faults)
+         (actors:repeat 0.01
+                        (lambda (s) (declare (ignore s)) (error "a deliberate tick"))
+                        :as :probe-throw :what "a probe tick")
+         (sleep 0.3)
+         (actors:cancel :probe-throw)
+         (find "a deliberate tick" (fault:faults)
+               :key (lambda (f) (princ-to-string (fault:condition-of f)))
+               :test #'string=)))
+
+(check "a tick that throws does not stop the ticks after it"
+       (let ((n (d:box 0)))
+         (actors:repeat 0.01
+                        (lambda (s)
+                          (declare (ignore s))
+                          (d:swap! n #'1+)
+                          (when (< (d:held n) 3) (error "still going")))
+                        :as :probe-survive :what "a probe tick")
+         (sleep 0.4)
+         (actors:cancel :probe-survive)
+         (> (d:held n) 5)))
+
+(actors:leave)
+(fault:forget-faults)
+
+(ecs:defcomponent spot (x :f32) (y :f32))
+(ecs:defcomponent speed (dx :f32))
+(ecs:defcomponent mark (n :u32))
+
+(defun fresh-world (&optional (n 0))
+  (setf world:*world* (world:make-world))
+  (ensure-spot-store)
+  (ensure-speed-store)
+  (ensure-mark-store)
+  (dotimes (i n)
+    (let ((e (world:spawn)))
+      (add-spot e :x (float i 1.0) :y 0.0)
+      (add-speed e :dx 2.0)
+      (when (zerop (mod i 3)) (add-mark e :n i)))))
+
+(check "a store agrees with a hash table over ten thousand edits"
+       (progn
+         (fresh-world)
+         (let ((model (make-hash-table))
+               (store (world:store-of +spot-id+))
+               (bad nil))
+           (dotimes (i 10000)
+             (let ((e (random 200)))
+               (if (zerop (random 2))
+                   (progn (store:add-row store e) (setf (gethash e model) t))
+                   (progn (store:drop-row store e) (remhash e model)))
+               (unless (eq (store:hasp store e) (and (gethash e model) t))
+                 (setf bad (list i e)))))
+           (and (null bad)
+                (= (hash-table-count model) (store:store-count store))
+                (loop :for e :being :the :hash-keys :of model
+                      :always (= e (aref (store:store-dense store)
+                                         (store:row store e))))))))
+
+(check "a component reads back what it was given"
+       (progn (fresh-world 10)
+              (and (= 3.0 (spot-x 3)) (= 2.0 (speed-dx 3)) (= 6 (mark-n 6)))))
+
+(check "an entity without a component says which one it has not got"
+       (progn (fresh-world 10)
+              (handler-case (progn (mark-n 1) nil)
+                (error (e) (search "mark" (princ-to-string e))))))
+
+(check "do-entities visits the intersection and nothing else"
+       (progn (fresh-world 12)
+              (let ((seen '()))
+                (ecs-iterate:do-entities (e mark spot)
+                  (push e seen))
+                (equal '(0 3 6 9) (sort seen #'<)))))
+
+(check "dropping a component takes an entity out of the intersection"
+       (progn (fresh-world 12)
+              (drop-speed 4)
+              (let ((n 0))
+                (ecs-iterate:do-entities (e spot speed) (declare (ignore e)) (incf n))
+                (= 11 n))))
+
+(check "killing an entity takes it out of every store"
+       (progn (fresh-world 12)
+              (world:kill 6)
+              (and (= 11 (ecs-iterate:rows-of 'spot))
+                   (= 11 (ecs-iterate:rows-of 'speed))
+                   (= 3 (ecs-iterate:rows-of 'mark)))))
+
+(check "a ref does not follow an index that was reused"
+       (progn (fresh-world 4)
+              (let ((r (world:ref-of 2)))
+                (world:kill 2)
+                (let ((again (world:spawn)))
+                  (and (= 2 again) (null (world:index-of r)))))))
+
+(check "with-columns reaches a row the loop did not visit"
+       (progn (fresh-world 6)
+              (ecs-iterate:with-columns ((px spot x))
+                (and (= 0.0 (aref px 0)) (= 5.0 (aref px 5))))))
+
+(check "a field kind that is not a kind does not compile"
+       (handler-case (progn (macroexpand-1 '(ecs:defcomponent bad (x :colour))) nil)
+         (error () t)))
+
+(check "do-entities over a hundred thousand conses nothing"
+       (progn
+         (fresh-world 0)
+         (dotimes (i 100000)
+           (let ((e (world:spawn)))
+             (add-spot e :x 1.0 :y 2.0)
+             (add-speed e :dx 0.5)))
+         (flet ((pass ()
+                  (ecs-iterate:do-entities (e spot speed)
+                    (incf (spot-x e) (speed-dx e)))))
+           (pass)
+           (sb-ext:gc :full t)
+           (let ((before (sb-ext:get-bytes-consed)))
+             (dotimes (i 10) (pass))
+             (< (- (sb-ext:get-bytes-consed) before) 4096)))))
 
 (check "the shims agree with the host"
        (every (lambda (x)
