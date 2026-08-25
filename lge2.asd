@@ -23,7 +23,7 @@
   :components ((:file "data")
                (:module "run"
                 :serial t
-                :components ((:file "fault") (:file "actors")))
+                :components ((:file "fault") (:file "actors") (:file "pool")))
                (:module "shared"
                 :serial t
                 :components ((:file "scalar")))
@@ -34,7 +34,8 @@
                (:module "ecs"
                 :serial t
                 :components ((:file "store") (:file "world")
-                             (:file "component") (:file "iterate")))
+                             (:file "component") (:file "iterate")
+                             (:file "system") (:file "schedule")))
                (:module "gl"
                 :serial t
                 :components ((:file "program")))

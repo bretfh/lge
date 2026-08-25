@@ -2,7 +2,9 @@
   (:use #:cl #:lge2/ecs/component #:lge2/ecs/iterate)
   (:local-nicknames (#:world #:lge2/ecs/world)
                     (#:store #:lge2/ecs/store)
-                    (#:s #:lge2/shared/scalar))
+                    (#:s #:lge2/shared/scalar)
+                    (#:sys #:lge2/ecs/system)
+                    (#:schedule #:lge2/ecs/schedule))
   (:documentation "The same three rules as flock, over component storage.
 
 Written to be measured against the plain version: identical arithmetic,
@@ -12,7 +14,7 @@ the compiler was told what they are.
 The grid stores DENSE ROWS and not entities. A neighbour query reads rows it did
 not visit, and every boid has every component here, so a row is the whole
 address and the sparse table is never touched in the inner loop.")
-  (:export #:position #:velocity #:build #:tick #:count-of
+  (:export #:position #:velocity #:build #:tick #:tick-scheduled #:count-of
            #:*perception* #:*separation* #:*max-speed* #:*min-speed*
            #:*sep-weight* #:*ali-weight* #:*coh-weight* #:*width* #:*height*))
 (in-package #:flock/boids)
@@ -119,7 +121,9 @@ address and the sparse table is never touched in the inner loop.")
     (with-columns ((px position x) (py position y)
                    (vx velocity dx) (vy velocity dy))
       (with-grid
-        (dotimes (i n)
+       (multiple-value-bind (%lo %hi) (span n)
+        (declare (type fixnum %lo %hi))
+        (loop :for i :of-type fixnum :from %lo :below %hi :do
           (let ((ax 0.0) (ay 0.0) (cx 0.0) (cy 0.0) (sx 0.0) (sy 0.0)
                 (near 0) (seen 0)
                 (x (aref px i)) (y (aref py i)))
@@ -175,7 +179,7 @@ address and the sparse table is never touched in the inner loop.")
                   (setf fx (* fx (/ force m))
                         fy (* fy (/ force m)))))
               (incf (aref vx i) (* fx seconds))
-              (incf (aref vy i) (* fy seconds)))))))))
+              (incf (aref vy i) (* fy seconds))))))))))
 
 (defun move (seconds)
   (let ((n (count-of))
@@ -184,7 +188,9 @@ address and the sparse table is never touched in the inner loop.")
     (declare (type single-float fast slow width height) (type fixnum n))
     (with-columns ((px position x) (py position y)
                    (vx velocity dx) (vy velocity dy))
-      (dotimes (i n)
+      (multiple-value-bind (%lo %hi) (span n)
+       (declare (type fixnum %lo %hi))
+       (loop :for i :of-type fixnum :from %lo :below %hi :do
         (let* ((dx (aref vx i))
                (dy (aref vy i))
                (speed (sqrt (+ (* dx dx) (* dy dy)))))
@@ -197,10 +203,33 @@ address and the sparse table is never touched in the inner loop.")
           (setf (aref vx i) dx
                 (aref vy i) dy
                 (aref px i) (s:clamp (+ (aref px i) (* dx seconds)) 0.0 width)
-                (aref py i) (s:clamp (+ (aref py i) (* dy seconds)) 0.0 height)))))))
+                (aref py i) (s:clamp (+ (aref py i) (* dy seconds)) 0.0 height))))))))
+
+(sys:defphase :index)
+(sys:defphase :steer :after :index)
+(sys:defphase :flight :after :steer)
+
+(sys:defsystem bin-system (:phase :index :reads (position) :writes (:grid))
+  (bin))
+
+(sys:defsystem steer-system (:phase :steer
+                             :reads (position velocity :grid)
+                             :writes (velocity)
+                             :split t)
+  (steer dt))
+
+(sys:defsystem move-system (:phase :flight
+                            :reads (velocity)
+                            :writes (position)
+                            :split t)
+  (move dt))
 
 (defun tick (seconds)
   (let ((seconds (float (min seconds 0.05) 1.0)))
     (bin)
     (steer seconds)
     (move seconds)))
+
+(defun tick-scheduled (seconds)
+  "The same three steps, run through the scheduler."
+  (schedule:run-tick (float (min seconds 0.05) 1.0)))

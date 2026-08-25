@@ -19,8 +19,30 @@ macroexpands the place.
 
 The hoist is only sound because nothing may add or drop a component inside the
 loop. That is what the command buffer is for.")
-  (:export #:do-entities #:count-of #:with-columns #:rows-of))
+  (:export #:do-entities #:count-of #:with-columns #:rows-of
+           #:*slice* #:span))
 (in-package #:lge2/ecs/iterate)
+
+(defvar *slice* nil
+  "Which piece of a splittable range this thread is running, as (index . count),
+or NIL for the whole of it. Bound once per job and read once per DO-ENTITIES.")
+
+(defun span (rows)
+  "The half-open range of dense rows this job owns, contiguous so a piece is a
+run of cache lines and not a stride.
+
+The count comes from the slice and not from the pool: the same pieces exist
+whether or not anything is running in parallel, which is what lets a serial run
+and a pooled one be compared."
+  (declare (type fixnum rows))
+  (let ((slice *slice*))
+    (if (null slice)
+        (values 0 rows)
+        (let* ((k (car slice))
+               (m (cdr slice))
+               (each (ceiling rows m)))
+          (declare (type fixnum k m each))
+          (values (min rows (* k each)) (min rows (* (1+ k) each)))))))
 
 (defun count-of (name)
   (let ((c (component:named name)))
@@ -118,7 +140,9 @@ one replaces it."
                   (type (simple-array (unsigned-byte 32) (*)) ,dense)
                   (type fixnum ,limit)
                   (optimize (speed 3) (safety 1)))
-         (loop :for ,index :of-type fixnum :from 0 :below ,limit
+         (multiple-value-bind (%lo %hi) (span ,limit)
+          (declare (type fixnum %lo %hi))
+          (loop :for ,index :of-type fixnum :from %lo :below %hi
                :do (let ((,var (aref ,dense ,index)))
                      (declare (type store:entity ,var))
                      (let ,(loop :for (s r) :in others
@@ -134,4 +158,4 @@ one replaces it."
                                                  (list ',(intern
                                                           (format nil "%~a" accessor))
                                                        %who))))
-                           ,@body)))))))))
+                           ,@body))))))))))
