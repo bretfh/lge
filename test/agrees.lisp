@@ -8,7 +8,8 @@
                     (#:store #:lge2/ecs/store)
                     (#:world #:lge2/ecs/world)
                     (#:pool #:lge2/run/pool)
-                    (#:schedule #:lge2/ecs/schedule)))
+                    (#:schedule #:lge2/ecs/schedule)
+                    (#:command #:lge2/ecs/command)))
 (in-package #:lge2/test/agrees)
 
 (defvar *checks* 0)
@@ -163,6 +164,43 @@ somewhere unrelated."
                (let ((pool:*pool* nil) (schedule:*splits* 13))
                  (schedule:run-tick (/ 1.0 60)))))
            (equal (snapshot a) (snapshot b)))))
+
+(defcomponent doomed (n :u32))
+
+(sys:defsystem reap (:phase :settle :reads (doomed) :writes (doomed) :split t)
+  (do-entities (e doomed)
+    (if (zerop (doomed-n e))
+        (command:drop 'doomed e)
+        (decf (doomed-n e)))))
+
+(let ((w (build 5)))
+  (check "a system may not change shape while a wave is running"
+         (world:with-world w
+           (let ((caught nil))
+             (dotimes (i 60)
+               (let ((e (world:spawn)))
+                 (add-doomed e :n (mod i 3))))
+             (let ((before (rows-of 'doomed)))
+               (let ((pool:*pool* nil) (schedule:*splits* 5))
+                 (schedule:run-tick (/ 1.0 60)))
+               (setf caught (< (rows-of 'doomed) before)))
+             caught))))
+
+(let ((a (build 11)) (b (build 11)) (workers (pool:make-pool 8)))
+  (world:with-world a (dotimes (i 60) (add-doomed (world:spawn) :n (mod i 4))))
+  (world:with-world b (dotimes (i 60) (add-doomed (world:spawn) :n (mod i 4))))
+  (check "deferred drops land the same way serial and pooled"
+         (progn
+           (dotimes (n 30)
+             (world:with-world a
+               (let ((pool:*pool* nil) (schedule:*splits* 7))
+                 (schedule:run-tick (/ 1.0 60))))
+             (world:with-world b
+               (let ((pool:*pool* workers) (schedule:*splits* 7))
+                 (schedule:run-tick (/ 1.0 60)))))
+           (equal (snapshot a) (snapshot b))))
+  (pool:stop-pool workers)
+  (sys:forget 'reap))
 
 (defvar *drift* 0.0)
 

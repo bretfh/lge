@@ -35,7 +35,8 @@
                 :serial t
                 :components ((:file "store") (:file "world")
                              (:file "component") (:file "iterate")
-                             (:file "system") (:file "schedule")))
+                             (:file "command") (:file "system")
+                             (:file "schedule")))
                (:module "gl"
                 :serial t
                 :components ((:file "program")))

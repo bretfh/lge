@@ -10,7 +10,7 @@ does not silently name whatever was made next.
 Freed indices come back last in first out, deliberately: recycling immediately
 means a stale ref is caught by the next spawn rather than a thousand ticks
 later.")
-  (:export #:world #:make-world #:*world* #:with-world
+  (:export #:world #:make-world #:*world* #:with-world #:*materialise*
            #:store-of #:ensure-store #:store-count-of
            #:spawn #:kill #:alive-p #:live-count #:high #:reset
            #:ref #:ref-of #:index-of #:generation-of))
@@ -27,6 +27,14 @@ later.")
   (cap 0 :type fixnum))
 
 (defvar *world* nil)
+
+(defvar *materialise* nil
+  "How to build a store this world has not got, given a component id.
+
+A hook, because the answer lives in the component registry and this file loads
+before it. COMPONENT fills it in. Without it a component declared at the REPL
+after a world was made is invisible to that world, and the first thing to touch
+it indexes past the end of the store vector.")
 
 (defun make-world ()
   (%world))
@@ -47,7 +55,11 @@ first time anything touches it rather than needing the world rebuilt."
         (setf (aref stores id) (store:make-store name fields)))))
 
 (defun store-of (id &optional (world *world*))
-  (aref (world-stores world) id))
+  "The store for component ID, made on demand if this world has not got one."
+  (let ((stores (world-stores world)))
+    (if (and (< id (fill-pointer stores)) (aref stores id))
+        (aref stores id)
+        (funcall *materialise* id world))))
 
 (defun store-count-of (id)
   (store:store-count (store-of id)))

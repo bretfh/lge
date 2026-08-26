@@ -4,6 +4,7 @@
                     (#:pool #:lge2/run/pool)
                     (#:iterate #:lge2/ecs/iterate)
                     (#:world #:lge2/ecs/world)
+                    (#:command #:lge2/ecs/command)
                     (#:system #:lge2/ecs/system))
   (:documentation "Which systems may run at the same time, worked out from what
 they said they touch.
@@ -30,6 +31,7 @@ would be nothing to diff against.")
 
 (defvar *cache* (d:table))
 (defvar *cached-epoch* (d:box -1))
+(defvar *slots* (d:box #()))
 (defparameter *splits* 1
   "How many pieces a splittable system's range is cut into.
 
@@ -83,24 +85,44 @@ otherwise look at whatever WORLD:*WORLD* happens to hold globally -- which is
 how a pooled run and a serial run of the same world came out different on the
 very first tick."
   (let ((here world:*world*)
-        (pieces *splits*))
-    (loop :for s :in wave
-          :append (if (system:sys-split s)
-                      (loop :for k :below pieces
-                            :collect (let ((s s) (k k))
-                                       (lambda ()
-                                         (let ((world:*world* here)
-                                               (iterate:*slice* (cons k pieces)))
-                                           (funcall (system:sys-run s) dt)))))
-                      (list (let ((s s))
-                              (lambda ()
-                                (let ((world:*world* here)
-                                      (iterate:*slice* nil))
-                                  (funcall (system:sys-run s) dt))))))))) 
+        (pieces *splits*)
+        (slot -1))
+    (flet ((next () (incf slot)))
+      (loop :for s :in wave
+            :append (if (system:sys-split s)
+                        (loop :for k :below pieces
+                              :collect (let ((s s) (k k) (mine (next)))
+                                         (lambda ()
+                                           (let ((world:*world* here)
+                                                 (command:*buffer*
+                                                   (aref (buffers) mine))
+                                                 (iterate:*slice* (cons k pieces)))
+                                             (funcall (system:sys-run s) dt)))))
+                        (list (let ((s s) (mine (next)))
+                                (lambda ()
+                                  (let ((world:*world* here)
+                                        (command:*buffer* (aref (buffers) mine))
+                                        (iterate:*slice* nil))
+                                    (funcall (system:sys-run s) dt))))))))))
+
+(defun slots-in (wave)
+  (loop :for s :in wave :sum (if (system:sys-split s) *splits* 1)))
+
+(defun buffers ()
+  (d:held *slots*))
 
 (defun run-phase (which dt)
+  "Every wave of the phase, and the buffers emptied between them.
+
+Settling at a WAVE boundary and not a phase boundary: the boundary is already a
+barrier, so it costs nothing, and it means a system in the second wave sees what
+the first one made. Identical in the serial path, because the wave list is the
+same list."
   (dolist (wave (schedule which))
-    (pool:run-jobs (%jobs wave dt))))
+    (let ((n (slots-in wave)))
+      (d:put! *slots* (command:reset n))
+      (pool:run-jobs (%jobs wave dt))
+      (command:settle n))))
 
 (defun run-tick (dt)
   "Every phase, in the order they declared."

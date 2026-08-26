@@ -12,7 +12,7 @@ entity has the component and says which one did not; %NAME-FIELD does not, and
 is what a hot loop names. DO-ENTITIES shadows the checked one inside its body,
 so the same source is an AREF in a loop and a checked call outside it.")
   (:export #:component #:defcomponent #:components #:named #:forget
-           #:id-of #:fields-of #:name-of #:store-for))
+           #:id-of #:fields-of #:name-of #:store-for #:by-id))
 (in-package #:lge2/ecs/component)
 
 (defvar *components* (d:table))
@@ -55,6 +55,16 @@ at the REPL costs that component's rows and nothing else's."
 
 (defun store-for (id name fields)
   (world:ensure-store id name fields))
+
+(defun by-id (id)
+  (find id (d:vals (d:all *components*)) :key #'id-of))
+
+(setf world:*materialise*
+      (lambda (id world)
+        (let ((c (by-id id)))
+          (unless c
+            (error "nothing has declared a component with id ~a" id))
+          (world:ensure-store id (name-of c) (fields-of c) world))))
 
 (defun %reader (name field index kind)
   (let ((fast (intern (format nil "%~a-~a" name (string-upcase field))))
