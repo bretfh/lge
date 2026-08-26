@@ -26,7 +26,8 @@ kept sorted rather than a hash table, because SCHEMA-HASH folds it in order and
 both images have to walk it identically.")
 
 (defparameter +kinds+
-  '(:int :float :string :bool :raw :vector :f32-blob :u16-blob :u32-blob)
+  '(:int :float :string :bool :raw :vector
+    :f32-blob :u8-blob :u16-blob :u32-blob)
   "Every field kind there is. A frame naming one that is not here does not
 compile, which is the point of writing the list down.")
 
@@ -117,6 +118,7 @@ arrives as false rather than as null."
             (:raw value)
             (:vector (and value (coerce value 'vector)))
             (:f32-blob (and value (lge2/wire/blob:f32-blob value)))
+            (:u8-blob (and value (lge2/wire/blob:u8-blob value)))
             (:u16-blob (and value (lge2/wire/blob:u16-blob value)))
             (:u32-blob (and value (lge2/wire/blob:u32-blob value)))))
     frame)
@@ -177,6 +179,7 @@ with a type error naming [object Object], a long way from the field that
 carried it. Converting here is the only place that has to know."
     (cond ((absent-p value) nil)
           ((eq kind :string) (clstring value))
+          ((eq kind :u8-blob) (%bytes value))
           ((eq kind :f32-blob) (new #j:Float32Array (oget (%bytes value) "buffer")))
           ((eq kind :u16-blob) (new #j:Uint16Array (oget (%bytes value) "buffer")))
           ((eq kind :u32-blob) (new #j:Uint32Array (oget (%bytes value) "buffer")))

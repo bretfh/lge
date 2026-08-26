@@ -15,6 +15,7 @@
                     (#:ecs #:lge2/ecs/component)
                     (#:ecs-iterate #:lge2/ecs/iterate)
                     (#:shader #:lge2/gl/shader)
+                    (#:layout #:lge2/gl/layout)
                     (#:program #:lge2/gl/program)))
 (in-package #:lge2/test)
 
@@ -579,6 +580,74 @@ that exists so nothing calls (SIN X) is itself reported for containing (SIN X)."
 
 (check "approach arrives and does not overshoot"
        (and (= 10 (s:approach 9.5 10 1)) (= 5 (s:approach 4 10 1))))
+
+(layout:deflayout "check-sprite"
+  (offset 2 :u16) (angle 1 :u16) (size 1 :u16) (tint 4 :u8 :normalise t))
+
+(layout:deflayout "check-rigged"
+  (pos 3 :f32) (joints 4 :u8 :integer t) (weights 4 :u8 :normalise t))
+
+(check "a layout derives its stride"
+       (and (= 12 (layout:stride (layout:named "check-sprite")))
+            (= 20 (layout:stride (layout:named "check-rigged")))))
+
+(check "every field lands on a multiple of its own width"
+       (every (lambda (f)
+                (zerop (mod (layout:field-offset f)
+                            (layout:kind-size (layout:field-kind f)))))
+              (append (layout:fields (layout:named "check-sprite"))
+                      (layout:fields (layout:named "check-rigged")))))
+
+(check "the stride is what the offsets say it is"
+       (let* ((l (layout:named "check-sprite"))
+              (last (car (last (layout:fields l)))))
+         (>= (layout:stride l)
+             (+ (layout:field-offset last)
+                (* (layout:field-components last)
+                   (layout:kind-size (layout:field-kind last)))))))
+
+(check "a field is found by name and refused by absence"
+       (and (= 8 (layout:offset-of (layout:named "check-sprite") 'tint))
+            (null (ignore-errors
+                   (layout:offset-of (layout:named "check-sprite") 'nose)))))
+
+(check "a buffer that is not a whole number of rows is refused"
+       (and (= 40 (layout:row-count (layout:named "check-sprite") 480))
+            (null (ignore-errors
+                   (layout:row-count (layout:named "check-sprite") 481)))))
+
+(check "a layout naming a kind that is not declared does not compile"
+       (null (ignore-errors (layout:layout "check-bad" '(a 1 :f64)))))
+
+(check "an attribute wider than four components does not compile"
+       (null (ignore-errors (layout:layout "check-bad" '(a 9 :f32)))))
+
+(check "a normalised float does not compile"
+       (null (ignore-errors (layout:layout "check-bad" '(a 1 :f32 :normalise t)))))
+
+(check "a field that is both normalised and integer does not compile"
+       (null (ignore-errors
+              (layout:layout "check-bad" '(a 4 :u8 :normalise t :integer t)))))
+
+(check "a layout with no fields does not compile"
+       (null (ignore-errors (layout:layout "check-bad"))))
+
+(check "the wire form carries a location per field, in declaration order"
+       (let ((fields (gethash "fields" (layout:wire "check-sprite"))))
+         (and (= 4 (length fields))
+              (loop :for i :below 4
+                    :always (= i (gethash "location" (aref fields i))))
+              (string= "UNSIGNED_BYTE" (gethash "type" (aref fields 3)))
+              (eq t (gethash "normalise" (aref fields 3))))))
+
+(check "an octet vector goes to base64 without being rounded first"
+       (string= "AAEC/f7/"
+                (blob:u8-blob (make-array 6 :element-type '(unsigned-byte 8)
+                                            :initial-contents
+                                            '(0 1 2 253 254 255)))))
+
+(check "u8-blob is a declared field kind"
+       (member :u8-blob frame:+kinds+))
 
 (format t "~&~d checks, ~d failures~%" *checks* *failures*)
 (sb-ext:exit :code (if (plusp *failures*) 1 0))

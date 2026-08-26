@@ -10,7 +10,7 @@ browser to parse one at a time, which is merely slow. The fatal one is that
 geometry compiled into a client rather than sent to one is a literal form, and
 JSCL's reader overflows its stack on a large one at around five thousand
 elements. A string is a string at any length.")
-  (:export #:base64 #:f32-blob #:u16-blob #:u32-blob #:single-bits))
+  (:export #:base64 #:f32-blob #:u8-blob #:u16-blob #:u32-blob #:single-bits))
 (in-package #:lge2/wire/blob)
 
 (defparameter +b64-chars+
@@ -143,6 +143,17 @@ them once."
 
 (defun f32-blob (values)
   (%blob values 4 #'single-bits))
+
+(defun u8-blob (values)
+  "VALUES as base64.
+
+An octet vector is already the bytes, so it goes out without touching the
+scratch buffer at all. That is the case that matters: a texture is hundreds of
+kilobytes of octets that are octets, and copying them through a rounding
+lambda to arrive at what they already were is the whole cost of sending one."
+  (if (typep values '(simple-array (unsigned-byte 8) (*)))
+      (%base64 values (length values))
+      (%blob values 1 (lambda (v) (logand (round v) #xff)))))
 
 (defun u16-blob (values)
   (%blob values 2 (lambda (v) (logand (round v) #xffff))))
