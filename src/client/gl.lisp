@@ -2,8 +2,9 @@
   (:use #:cl #:jscl/ffi)
   (:import-from #:lge2/client/js #:complain #:+true+ #:+false+ #:aget #:alen)
   (:import-from #:lge2/shared/scalar #:sin* #:cos*)
-  (:export #:init #:context #:add-program #:use #:program-named
-           #:viewport #:clear #:draw-quads #:constant #:set-1f #:set-2f
+  (:export #:init #:context #:add-program #:use #:program-named #:location
+           #:viewport #:clear #:bits #:draw-quads #:constant #:constant-named
+           #:set-1f #:set-2f #:set-3f #:set-4f #:set-1i #:set-mat4
            #:shape-of #:+packed-per-instance+))
 (in-package #:lge2/client/gl)
 
@@ -50,7 +51,24 @@ looks like, and a square is not.")
     (:vertex-shader . "VERTEX_SHADER")
     (:fragment-shader . "FRAGMENT_SHADER")
     (:compile-status . "COMPILE_STATUS")
-    (:link-status . "LINK_STATUS")))
+    (:link-status . "LINK_STATUS")
+    (:element-array-buffer . "ELEMENT_ARRAY_BUFFER")
+    (:static-draw . "STATIC_DRAW")
+    (:depth-test . "DEPTH_TEST")
+    (:depth-buffer-bit . "DEPTH_BUFFER_BIT")
+    (:less . "LESS")
+    (:lequal . "LEQUAL")
+    (:cull-face . "CULL_FACE")
+    (:back . "BACK")
+    (:front . "FRONT")
+    (:ccw . "CCW")
+    (:cw . "CW")
+    (:byte . "BYTE")
+    (:unsigned-byte . "UNSIGNED_BYTE")
+    (:short . "SHORT")
+    (:unsigned-short . "UNSIGNED_SHORT")
+    (:int . "INT")
+    (:unsigned-int . "UNSIGNED_INT")))
 
 (defun constant (key)
   "A GL enum, read once at init.
@@ -61,19 +79,51 @@ a number that never changes."
   (let ((found (assoc key *constants*)))
     (if found (cdr found) (error "no gl constant named ~a" key))))
 
+(defun constant-named (text)
+  "The GL enum whose name is TEXT, the way a layout's field spells its kind.
+
+A layout arrives naming its types as strings -- FLOAT, UNSIGNED_SHORT -- because
+a name is something both sides can check and a number is not. Resolving it
+through CONSTANT rather than reading it straight off the context keeps
++CONSTANT-NAMES+ the one place an enum is declared: a name nobody listed is an
+error here, where it says so, instead of an undefined read that reaches
+vertexAttribPointer and configures an attribute out of NaN."
+  (dolist (pair +constant-names+ (error "no gl constant is named ~a" text))
+    (when (string= text (cdr pair))
+      (return (constant (car pair))))))
+
 (defun context () *gl*)
 
-(defun init (canvas &optional preserve)
+(defun bits (&rest names)
+  "The union of the named buffer bits, for CLEAR."
+  (let ((mask 0))
+    (dolist (name names mask)
+      (setf mask (logior mask (constant name))))))
+
+(defun init (canvas &optional preserve depth)
   "A WebGL2 context.
 
 PRESERVE keeps the drawing buffer after a frame, which costs a copy and is off
 unless something means to read the canvas back. A harness reading it without
 this gets a blank image and no error, because the buffer it is asking about was
-handed to the compositor and cleared."
+handed to the compositor and cleared.
+
+DEPTH IS OFF BY DEFAULT AND THAT IS THE RIGHT DEFAULT, NOT AN OVERSIGHT. The
+sprite path draws in one plane in the order it was given and has no use for a
+depth buffer; a 3D pass asks for one by passing DEPTH. Nobody should later tidy
+this to T. A context is created once per page and its attributes cannot be
+changed afterwards, so a depth buffer nobody reads is memory held and a cost paid
+on every clear for as long as the page is open -- and the two argument call the
+sprite client already makes would start paying it without saying so.
+
+Blend is left enabled, which is where the sprite path needs it, and that is the
+last this file has to say about it: turning it off and back is a pass's business
+and lives in state.lisp, whose cache is empty until something asks, so the first
+BLEND call after this issues a real GL call whatever it asks for."
   (let* ((attrs (new #j:Object))
          (gl (progn (setf (oget attrs "antialias") +false+
                           (oget attrs "alpha") +false+
-                          (oget attrs "depth") +false+
+                          (oget attrs "depth") (if depth +true+ +false+)
                           (oget attrs "preserveDrawingBuffer")
                           (if preserve +true+ +false+))
                     ((oget canvas "getContext") "webgl2" attrs))))
@@ -103,30 +153,65 @@ handed to the compositor and cleared."
         (error "~a" log)))
     shader))
 
+(defun %missing (name uniforms)
+  (let ((text (concatenate 'string "program " name
+                           " declares uniforms gl resolved to nothing:")))
+    (dolist (uniform uniforms)
+      (setf text (concatenate 'string text " " uniform)))
+    (complain text)))
+
 (defun add-program (name vertex fragment uniforms)
   "Compile and link a program the server described, and cache the location of
 every uniform it declared.
 
 The uniform list is the authority. getUniformLocation takes an array's element
 and never the array, so a name left off resolves to nothing here and every write
-to it later is dropped without a word."
+to it later is dropped without a word.
+
+A NULL LOCATION IS REPORTED AND NOT RAISED. GL is entitled to optimise out a
+uniform no code path reads, so a null is sometimes exactly right and sometimes a
+misspelling, and only a person can tell which. Both this client and horror-lge
+carried that fact as a comment and neither of them said anything at runtime;
+horror's note on it reads: a black world and nothing anywhere saying why. So it
+is said once, here, naming the program and every uniform that came back empty.
+
+Registering also clears *IN-USE*. USE caches the name of the bound program, and a
+resent shader replaces the handle under that same name, so without this a live
+shader edit leaves the previous program bound and the edit looks like it did
+nothing. It is masked today only because there is ever one program.
+
+The program this replaces is deleted, its stale locations dropped, and both
+shaders deleted once the link has taken its copy of them. Redefining a shader
+and resending is the normal way to work here, so a program leaked per resend is
+a leak per keystroke."
   (let* ((gl *gl*)
          (vs (%shader :vertex-shader vertex))
          (fs (%shader :fragment-shader fragment))
-         (handle ((oget gl "createProgram"))))
+         (handle ((oget gl "createProgram")))
+         (older (program-named name))
+         (missing '()))
     ((oget gl "attachShader") handle vs)
     ((oget gl "attachShader") handle fs)
     ((oget gl "linkProgram") handle)
+    ((oget gl "deleteShader") vs)
+    ((oget gl "deleteShader") fs)
     (unless (clbool ((oget gl "getProgramParameter") handle (constant :link-status)))
       (error "~a" ((oget gl "getProgramInfoLog") handle)))
+    (when older ((oget gl "deleteProgram") older))
     (setf *programs* (cons (cons name handle)
-                           (remove name *programs* :key #'car :test #'string=)))
+                           (remove name *programs* :key #'car :test #'string=))
+          *locations* (remove name *locations*
+                              :key (lambda (row) (car (car row)))
+                              :test #'string=)
+          *in-use* nil)
     (dotimes (i (alen uniforms))
-      (let ((uniform (aget uniforms i)))
-        (setf *locations*
-              (cons (cons (cons name (clstring uniform))
-                          ((oget gl "getUniformLocation") handle uniform))
-                    *locations*))))
+      (let* ((uniform (aget uniforms i))
+             (text (clstring uniform))
+             (where ((oget gl "getUniformLocation") handle uniform)))
+        (when (eq where #j:null)
+          (setf missing (cons text missing)))
+        (setf *locations* (cons (cons (cons name text) where) *locations*))))
+    (when missing (%missing name (reverse missing)))
     handle))
 
 (defun program-named (name)
@@ -145,17 +230,61 @@ to it later is dropped without a word."
 (defun viewport (width height)
   ((oget *gl* "viewport") 0 0 width height))
 
-(defun clear (r g b)
-  ((oget *gl* "clearColor") r g b 1.0)
-  ((oget *gl* "clear") (constant :color-buffer-bit)))
+(defun clear (r g b &optional (alpha 1.0) mask)
+  "Clear the buffers MASK names to R G B ALPHA.
+
+MASK defaults to the colour buffer alone, which is what the sprite path wants and
+what this did before it took a mask at all. A 3D pass passes
+(bits :color-buffer-bit :depth-buffer-bit): clearing colour and leaving depth
+draws the new frame against last frame's depths, and most of it fails the test
+and never appears."
+  ((oget *gl* "clearColor") r g b alpha)
+  ((oget *gl* "clear") (or mask (constant :color-buffer-bit))))
+
+(defun %where (name uniform)
+  "The location of UNIFORM in NAME, or NIL.
+
+A program that never declared it answers NIL, and a uniform GL resolved to
+nothing answers JS null -- which is an OBJECT here and therefore true to WHEN.
+Both have to come back as NIL or a write lands at a location that is not one."
+  (let ((found (location name uniform)))
+    (if (or (null found) (eq found #j:null)) nil found)))
 
 (defun set-2f (name uniform x y)
-  (let ((where (location name uniform)))
+  (let ((where (%where name uniform)))
     (when where ((oget *gl* "uniform2f") where x y))))
 
 (defun set-1f (name uniform x)
-  (let ((where (location name uniform)))
+  (let ((where (%where name uniform)))
     (when where ((oget *gl* "uniform1f") where x))))
+
+(defun set-3f (name uniform x y z)
+  (let ((where (%where name uniform)))
+    (when where ((oget *gl* "uniform3f") where x y z))))
+
+(defun set-4f (name uniform x y z w)
+  (let ((where (%where name uniform)))
+    (when where ((oget *gl* "uniform4f") where x y z w))))
+
+(defun set-1i (name uniform x)
+  "Write the integer X. A sampler's texture unit is an int and not a float, and
+uniform1f against a sampler sets nothing and reads black."
+  (let ((where (%where name uniform)))
+    (when where ((oget *gl* "uniform1i") where x))))
+
+(defun set-mat4 (name uniform m)
+  "Write M, sixteen floats column-major, into UNIFORM.
+
++FALSE+ AND NOT NIL FOR THE TRANSPOSE FLAG. CL NIL reaches JS as the JSCL NIL
+object, which is an object, which is truthy, so NIL there transposes every matrix
+this client ever writes -- and nothing fails: the world draws inside out, or does
+not draw, with no message anywhere. The same trap is why binding nothing must be
+JS null: bindFramebuffer given NIL never returns to the canvas.
+
+M is passed straight through and must already be a Float32Array in column-major
+order, which is what GL means by a matrix and what a shader's mat4 reads."
+  (let ((where (%where name uniform)))
+    (when where ((oget *gl* "uniformMatrix4fv") where +false+ m))))
 
 (defun %ensure-scratch (floats)
   (when (or (eq *scratch* nil)

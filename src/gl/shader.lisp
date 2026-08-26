@@ -1,6 +1,7 @@
 (defpackage #:lge2/gl/shader
   (:use #:cl)
   (:local-nicknames (#:d #:lge2/data)
+                    (#:fault #:lge2/run/fault)
                     (#:program #:lge2/gl/program))
   (:documentation "A shader written down as a class hierarchy.
 
@@ -21,12 +22,56 @@ changed and not because anybody remembered to ask.")
   (:export #:shader-class #:define-shader-entity #:define-class-shader
            #:class-shader #:direct-shaders #:effective-shaders #:inhibited
            #:effective-source #:shader-entities #:entity-program #:frame-for
-           #:*on-change* #:recompute))
+           #:*on-change* #:watch #:unwatch #:recompute))
 (in-package #:lge2/gl/shader)
 
+(defvar *listeners* (d:table)
+  "Named listeners, each called with a class name whenever its shaders are
+re-derived. Where the serve layer hangs a resend, so an edit at the REPL reaches
+the browser.
+
+A table and not one function slot because there is more than one subscriber. A
+game watches for the classes its own program is built from; the 3D layer watches
+for its own. Under a single slot the second one to start silently replaced the
+first, and what you saw was a shader edit that reached the browser until the
+afternoon you added a second thing that cared.")
+
 (defvar *on-change* nil
-  "Called with a class name whenever its shaders are re-derived. Where the
-serve layer hangs a resend, so an edit at the REPL reaches the browser.")
+  "One listener, for the length of one form.
+
+Kept alongside WATCH because they are different tools and both are worth having.
+A LET around a redefinition is how a REPL or a test hears exactly the changes
+that form caused and nothing else, with no name to invent and nothing to unwind.
+WATCH is for anything that outlives a form: it registers under a name, next to
+everyone else, and can be taken back off by that name. This one runs first, and
+throwing out of it is on the caller, since the caller is the form it is bound
+around.")
+
+(defun watch (name function)
+  "Call FUNCTION with a class name whenever that class's shaders are re-derived.
+
+NAME is the listener's own, and registering twice under one name replaces rather
+than doubles, so reloading the file that calls WATCH does not leave two."
+  (d:keep! *listeners* name function)
+  name)
+
+(defun unwatch (name)
+  (d:drop! *listeners* name)
+  nil)
+
+(defun %changed (name)
+  "Tell everyone listening that class NAME was re-derived.
+
+Every listener runs under FAULT:ATTEMPT, because a listener that throws is one
+subscriber's resend failing and it must not cost the others theirs: a game whose
+socket has gone away would otherwise stop the 3D layer from ever hearing about a
+shader again. ATTEMPT and not IGNORE-ERRORS, so what threw is in FAULT:FAULTS
+under the listener's own name instead of being a change that quietly did not
+arrive."
+  (when *on-change*
+    (funcall *on-change* name))
+  (d:do-map (who listener (d:all *listeners*))
+    (fault:attempt (lambda () (funcall listener name)) who)))
 
 (defvar *entities* (d:table))
 
@@ -94,8 +139,7 @@ declared rather than from the first time something asks."
     (if (sb-mop:class-finalized-p class)
         (progn
           (setf (effective-shaders class) (compute-effective-shaders class))
-          (when *on-change*
-            (funcall *on-change* (class-name class))))
+          (%changed (class-name class)))
         (sb-mop:finalize-inheritance class))
     (effective-shaders class)))
 
@@ -111,8 +155,7 @@ class that inherits from it, not only itself."
 
 (defmethod sb-mop:finalize-inheritance :after ((class shader-class))
   (setf (effective-shaders class) (compute-effective-shaders class))
-  (when *on-change*
-    (funcall *on-change* (class-name class))))
+  (%changed (class-name class)))
 
 (defun shader-entities ()
   (sort (d:keys (d:all *entities*)) #'string< :key #'symbol-name))

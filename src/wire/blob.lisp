@@ -99,16 +99,72 @@ answers something that cannot be scaled back."
                           e (1+ e)))
                   (logior (ash sign 31) (ash e 23) mantissa)))))))))))
 
-(defvar *scratch* (make-array 0 :element-type '(unsigned-byte 8))
-  "The octets on their way to base64, kept between frames.
+(defparameter +buffers+ 8
+  "How many scratch buffers the pool holds. A slot per thread that encodes at
+once, and a thread that finds none free makes its own rather than waiting, so
+this number is what it costs to keep, never what it is allowed to do.")
 
-One buffer rather than an allocation a frame. It is live only between %LE-BYTES
-and BASE64 inside one call, so two threads encoding at once would tread on each
-other, which is why nothing encodes off the tick.")
+(defparameter +least+ 4096)
+
+(defvar *pool* (make-array +buffers+ :initial-element nil)
+  "Scratch buffers nobody is using, claimed by compare-and-swap.
+
+A slot pool rather than a buffer per thread, because a table keyed by thread
+keeps a buffer alive for every REPL thread that ever encoded and then died, and
+wants either a lock or a weak table to be read safely. A slot goes to NIL when
+it is claimed and back to a buffer when it is let go, and both are one
+instruction.")
+
+(defvar *scratch* (make-array 0 :element-type '(unsigned-byte 8))
+  "The octets on their way to base64.
+
+THIS BUFFER BELONGS TO ONE CALL FOR THE LENGTH OF THAT CALL. %BLOB claims one
+out of the pool and rebinds this to it, so the buffer live between %LE-BYTES and
+%BASE64 is nobody else's: an asset encoded from a REPL thread while a tick
+broadcasts cannot land in the same octets. It used to be one buffer for the
+image, which meant nothing could encode off the tick, and that stopped being a
+price worth paying once meshes and textures had to be encoded too.
+
+Rebound rather than passed, so %ROOM's growth writes the binding: a claimed
+buffer that turns out too small is replaced privately, and the bigger one is
+what goes back to the pool.")
+
+(defun %claim (n)
+  "A buffer of at least N octets, out of the pool or fresh.
+
+No lock on the way through. The pool is read with SVREF and taken with
+COMPARE-AND-SWAP, which is a VOP, so a claim and the release that answers it
+cons nothing at all. Measured at the size flock encodes: twenty five thousand
+floats cost 133360 octets a call, against a base64 string of 133336 base-chars.
+The whole of the difference is the string's header, and the hundred thousand
+octets of buffer those floats need are not in it."
+  (declare (type fixnum n) (optimize (speed 3) (safety 1)))
+  (let ((want (max +least+ n)))
+    (declare (type fixnum want))
+    (loop :for i :of-type fixnum :below +buffers+
+          :for held := (svref *pool* i)
+          :do (when (and held (eq held (sb-ext:compare-and-swap (svref *pool* i)
+                                                                held nil)))
+                (return (if (>= (length (the (simple-array (unsigned-byte 8) (*))
+                                             held))
+                                want)
+                            held
+                            (make-array want :element-type '(unsigned-byte 8)))))
+          :finally (return (make-array want :element-type '(unsigned-byte 8))))))
+
+(defun %release (buffer)
+  "Put BUFFER back in the first empty slot, or drop it.
+
+Dropped rather than kept when every slot is full, which is what bounds the pool
+at +BUFFERS+ buffers however many threads went through it."
+  (loop :for i :of-type fixnum :below +buffers+
+        :do (when (null (sb-ext:compare-and-swap (svref *pool* i) nil buffer))
+              (return t))))
 
 (defun %room (n)
   (when (> n (length *scratch*))
-    (setf *scratch* (make-array (max 4096 n) :element-type '(unsigned-byte 8))))
+    (setf *scratch* (make-array (max +least+ n)
+                                :element-type '(unsigned-byte 8))))
   *scratch*)
 
 (defun %le-bytes (values width writer)
@@ -137,9 +193,17 @@ than the length being trusted."
 COERCE to VECTOR here looks free and is not: on a specialised array it makes a
 general one, which is every element boxed. At twenty five thousand boids that
 was a hundred and seventy five thousand fresh floats a frame, to read each of
-them once."
-  (multiple-value-bind (bytes count) (%le-bytes values width writer)
-    (%base64 bytes count)))
+them once.
+
+The claim is what makes this callable off the tick. UNWIND-PROTECT rather than a
+plain release, because a writer that throws on one bad value would otherwise
+take a buffer out of the pool for good, and eight of those is a pool that
+allocates every time forever."
+  (let ((*scratch* (%claim (* width (length values)))))
+    (unwind-protect
+         (multiple-value-bind (bytes count) (%le-bytes values width writer)
+           (%base64 bytes count))
+      (%release *scratch*))))
 
 (defun f32-blob (values)
   (%blob values 4 #'single-bits))

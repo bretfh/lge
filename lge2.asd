@@ -12,6 +12,7 @@
                #:hunchentoot
                #:lack
                #:lass
+               #:opticl
                #:sento
                #:spinneret
                #:uiop
@@ -26,11 +27,12 @@
                 :components ((:file "fault") (:file "actors") (:file "pool")))
                (:module "shared"
                 :serial t
-                :components ((:file "scalar")))
+                :components ((:file "scalar") (:file "rnd") (:file "math")))
                (:module "wire"
                 :serial t
                 :components ((:file "blob") (:file "frame") (:file "handshake")
-                             (:file "shaders") (:file "scene")))
+                             (:file "shaders") (:file "scene") (:file "mesh")
+                             (:file "render") (:file "view")))
                (:module "ecs"
                 :serial t
                 :components ((:file "store") (:file "world")
@@ -40,7 +42,8 @@
                (:module "gl"
                 :serial t
                 :components ((:file "layout") (:file "program")
-                             (:file "shader")))
+                             (:file "shader") (:file "mesh")
+                             (:file "target") (:file "pass")))
                (:module "build"
                 :serial t
                 :components ((:file "client") (:file "jscl")))

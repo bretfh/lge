@@ -325,11 +325,14 @@ half the bytes of a float, every frame, forever."
   "Resend whenever a shader class moves.
 
 Redefining TINTED at the REPL re-derives BOID, which lands here, which puts the
-new program on the wire. Nothing is rebuilt and nobody reloads."
-  (setf shader:*on-change*
-        (lambda (name)
-          (when (member name (list 'boid 'screen 'tinted))
-            (reshade)))))
+new program on the wire. Nothing is rebuilt and nobody reloads.
+
+Under a name of its own, so this and whatever else is listening both run. The
+game used to own the only slot there was."
+  (shader:watch :flock
+                (lambda (name)
+                  (when (member name (list 'boid 'screen 'tinted))
+                    (reshade)))))
 
 (defun greet (id)
   (sock:send-to id (program:frame))
@@ -357,6 +360,7 @@ new program on the wire. Nothing is rebuilt and nobody reloads."
 
 (defun stop ()
   (actors:cancel :flock)
+  (shader:unwatch :flock)
   (sock:stop)
   (actors:leave)
   t)

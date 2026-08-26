@@ -60,12 +60,22 @@ is that the reader can resolve the prefixes.")
     (setf *loaded* t)))
 
 (defun ensure-environment ()
+  "Bootstrap the cross-compiler once, and leave jscl.js where the page loads it
+from.
+
+ENSURE-DIRECTORIES-EXIST BEFORE THE COPY. static/ holds two build outputs and
+both are ignored, so the directory is not in the repository and a fresh clone
+or a fresh worktree does not have one. COMPILE-APPLICATION makes it, but it
+makes it after this runs, so without this line the very first make client on a
+new checkout fails inside the copy and reports a missing directory rather than
+anything to do with the client."
   (ensure-loaded)
   (unless *environment*
     (format t "~&; bootstrapping jscl~%")
     (with-context (call "BOOTSTRAP" (namestring *dist*) "jscl" :verbose nil))
-    (uiop:copy-file (merge-pathnames "jscl.js" *dist*)
-                    (merge-pathnames "static/jscl.js" (client:root)))
+    (let ((out (merge-pathnames "static/jscl.js" (client:root))))
+      (ensure-directories-exist out)
+      (uiop:copy-file (merge-pathnames "jscl.js" *dist*) out))
     (let ((ffi (find-package "JSCL-XC/FFI")))
       (when (and ffi (not (find-package "JSCL/FFI")))
         (rename-package ffi "JSCL-XC/FFI" '("JSCL/FFI"))))

@@ -16,6 +16,7 @@
                     (#:ecs-iterate #:lge2/ecs/iterate)
                     (#:shader #:lge2/gl/shader)
                     (#:layout #:lge2/gl/layout)
+                    (#:target #:lge2/gl/target)
                     (#:program #:lge2/gl/program)))
 (in-package #:lge2/test)
 
@@ -648,6 +649,50 @@ that exists so nothing calls (SIN X) is itself reported for containing (SIN X)."
 
 (check "u8-blob is a declared field kind"
        (member :u8-blob frame:+kinds+))
+
+(check "everything under src/shared reaches both images"
+       (let* ((named (mapcar #'file-namestring (client-files)))
+              (stray (remove-if
+                      (lambda (f) (member (file-namestring f) named :test #'string=))
+                      (directory (merge-pathnames "src/shared/*.lisp" (root))))))
+         (when stray
+           (fail "under src/shared and not in *client-files*: ~{~a~^ ~}"
+                 (mapcar #'file-namestring stray)))
+         (null stray)))
+
+(check "the client knows every enum a layout can name"
+       (let ((text (format nil "~{~a~%~}"
+                           (lines-of (build:client-file "src/client/gl")))))
+         (every (lambda (kind)
+                  (or (search (format nil "\"~a\"" (layout:kind-gl (first kind))) text)
+                      (fail "no gl constant named ~a, which layout kind ~s needs"
+                            (layout:kind-gl (first kind)) (first kind))))
+                layout:+kinds+)))
+
+(check "the default framebuffer is declared without anyone declaring it"
+       (let ((screen (target:named target:+screen+)))
+         (and screen (target:screenp screen) (zerop (target:width screen)))))
+
+(check "every frame the renderer needs is in the schema"
+       (every (lambda (name)
+                (or (frame:frame-declared-p name)
+                    (fail "no frame named ~a is declared" name)))
+              '("mesh" "unmesh" "render" "view" "draws" "look")))
+
+(check "a listener that throws does not stop the ones either side of it"
+       (let ((heard '()))
+         (shader:watch :check-first-throws
+                       (lambda (name) (declare (ignore name))
+                         (error "a deliberate listener")))
+         (shader:watch :check-survives (lambda (name) (push name heard)))
+         (shader:watch :check-last-throws
+                       (lambda (name) (declare (ignore name))
+                         (error "a deliberate listener")))
+         (unwind-protect
+              (progn (shader:recompute 'lit) (member 'lit heard))
+           (shader:unwatch :check-first-throws)
+           (shader:unwatch :check-survives)
+           (shader:unwatch :check-last-throws))))
 
 (format t "~&~d checks, ~d failures~%" *checks* *failures*)
 (sb-ext:exit :code (if (plusp *failures*) 1 0))

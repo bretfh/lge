@@ -1,8 +1,12 @@
 ;;; What the engine needs.
 ;;;
-;;; A package goes in here when a file actually requires one, not before. There
-;;; is no database, no image library and no audio codec in this list because
-;;; nothing in src/ names one yet.
+;;; A package goes in here when a file actually requires one, not before, and
+;;; sbcl-opticl is the one exception. It is in ahead of src/gl/texture.lisp,
+;;; which does not exist yet: the texture layer decodes PNG on the server and
+;;; opticl is what it will decode with. Nothing in src/ names it today.
+;;;
+;;; There is still no database and no audio codec in this list, because nothing
+;;; names one and nothing is about to.
 ;;;
 ;;; guix does not propagate asdf inputs, so the closure is walked here rather
 ;;; than listed: clack alone pulls in most of a hundred packages.
@@ -39,6 +43,7 @@
                    "sbcl-jzon"
                    "sbcl-lack"
                    "sbcl-lass"
+                   "sbcl-opticl"
                    "sbcl-spinneret"
                    "sbcl-usocket"
                    "sbcl-websocket-driver"))))

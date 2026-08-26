@@ -163,12 +163,50 @@ does on the way in."
                 (t value)))
     frame)
 
-  (defun %bytes (base64)
+  (defvar *decoder* nil
+    "The base64 decode loop, built once, as native JavaScript.
+
+THE LOOP HAS TO BE JAVASCRIPT'S AND NOT JSCL'S. The horror-lge renderer measured
+it: a vertex buffer for a four storey building is sixteen megabytes, so a
+per-byte loop written in Lisp is sixteen million iterations of cross-compiled
+code with a method call in each one, and that was most of the eight seconds the
+building took to appear. The same loop as native JS is a few tens of
+milliseconds. Sprite frames are small enough that nobody noticed; meshes and
+textures are not.
+
+This is the one place in the tree where a string of JavaScript is built and run.
+It is defensible because it is MECHANISM and not content: it decodes bytes and
+has no idea what they are. The rule the client lives by is that it knows how to
+draw what arrives and not what the thing is, and a byte loop does not touch
+that. :NONE rather than NIL when the constructor is refused, so a browser that
+will not build a function is asked once and not once a field.")
+
+  (defun %decoder ()
+    (or *decoder*
+        (setf *decoder*
+              (handler-case
+                  (new #j:Function "s"
+                       "const b=atob(s),n=b.length,a=new Uint8Array(n);for(let i=0;i<n;i++)a[i]=b.charCodeAt(i);return a;")
+                (error () :none)))))
+
+  (defun %bytes-slowly (base64)
+    "The decode loop in Lisp, for a browser that refused to build the other one.
+
+Correct at any size and unusable at a large one, which is the whole reason
+%DECODER exists. It is here so that a content policy forbidding the Function
+constructor costs frame rate rather than the picture."
     (let* ((binary (#j:atob base64))
            (n (oget binary "length"))
            (out (new #j:Uint8Array n)))
       (dotimes (i n out)
         (setf (oget out i) ((oget binary "charCodeAt") i)))))
+
+  (defun %bytes (base64)
+    "A base64 string as a Uint8Array."
+    (let ((decoder (%decoder)))
+      (if (eq decoder :none)
+          (%bytes-slowly base64)
+          (funcall decoder base64))))
 
   (defun decode (kind value)
     "One field, as the declaration says it should arrive.

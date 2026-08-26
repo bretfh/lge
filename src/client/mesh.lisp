@@ -1,0 +1,229 @@
+(defpackage #:lge2/client/mesh
+  (:use #:cl #:jscl/ffi)
+  (:import-from #:lge2/client/js #:+true+ #:+false+ #:+null+ #:aget #:alen)
+  (:import-from #:lge2/client/gl #:context #:constant #:constant-named)
+  (:documentation "Meshes on the card, held by name, and nothing that knows what
+a mesh is of.
+
+A mesh here is a vertex array, a vertex buffer, an index buffer and a count. The
+bytes arrive already packed and a LAYOUT that arrived with them says how to read
+them, so no offset, stride or type is written down in this file: the side that
+wrote the buffer and the side that tells the card how to read it come from one
+declaration and cannot drift apart.
+
+The registries are alists rebuilt on write, the way *PROGRAMS* is in gl.lisp, and
+the handles are plain JS objects. There is no DEFCLASS and no DEFSTRUCT anywhere
+in this client, and nothing here is going to be the first to find out how JSCL
+feels about a SETF accessor.
+
+A NAME OWNS ITS BUFFERS AND FREES THEM WHEN IT IS REPLACED. horror-lge shipped
+with no deletion anywhere in its client and leaked a VAO and two buffers on every
+drop and every resend; the same mistake here would leak a mesh per edit, and
+editing is how this engine is meant to be used.")
+  (:export #:add-mesh #:drop-mesh #:draw-mesh #:mesh-named
+           #:add-instances #:drop-instances #:draw-instanced #:instances-named
+           #:bind-nothing))
+(in-package #:lge2/client/mesh)
+
+(defvar *meshes* '())
+(defvar *instances* '())
+
+(defun mesh-named (name)
+  (cdr (assoc name *meshes* :test #'string=)))
+
+(defun instances-named (name)
+  (cdr (assoc name *instances* :test #'string=)))
+
+(defun %attribs (layout base divisor)
+  "Tell the card how to read LAYOUT's rows, one attribute a field, and answer how
+many fields that was.
+
+Components, type, offset and stride all come off the layout the server derived,
+so nothing here is written down a second time and nothing here can disagree with
+the code that packed the bytes. LOCATION is the field's index in declaration
+order, which is what binds it to a layout(location=N) in the shader, and BASE
+shifts the whole layout up -- which is how an instance layout takes the locations
+after a vertex layout's without either of them knowing about the other.
+
+INTEGER and NORMALISE are read with CLBOOL, which is the correct reader for a
+wire boolean and not merely a convenient one. It answers T for JS true, NIL for
+JS false, JS null and JS undefined, and SIGNALS A TYPE ERROR for anything else,
+so a field whose normalise arrived as a number or a string is a loud error rather
+than a quietly normalised attribute. A helper written to be forgiving about it
+would throw exactly that away, which is why there is not one.
+
+An integer field must go through vertexAttribIPointer. Read by
+vertexAttribPointer it is converted to a float on the way in, so a joint index of
+3 arrives in an int slot as whatever 3.0 becomes and the skin binds to the wrong
+bone -- with no error, because nothing about it is illegal."
+  (let* ((gl (context))
+         (stride (oget layout "stride"))
+         (fields (oget layout "fields"))
+         (count (alen fields)))
+    (dotimes (i count count)
+      (let* ((field (aget fields i))
+             (where (+ base (oget field "location")))
+             (kind (constant-named (clstring (oget field "type"))))
+             (components (oget field "components"))
+             (offset (oget field "offset")))
+        ((oget gl "enableVertexAttribArray") where)
+        (if (clbool (oget field "integer"))
+            ((oget gl "vertexAttribIPointer") where components kind stride offset)
+            ((oget gl "vertexAttribPointer") where components kind
+             (if (clbool (oget field "normalise")) +true+ +false+)
+             stride offset))
+        (when (plusp divisor)
+          ((oget gl "vertexAttribDivisor") where divisor))))))
+
+(defun drop-mesh (name)
+  "Delete the mesh called NAME: its vertex array and both its buffers.
+
+ACTUALLY DELETE THEM. horror-lge shipped with no deletion anywhere in its client
+-- grep deleteBuffer and the answer was nothing at all -- so every drop frame
+orphaned a VAO and two buffers, and so did every re-sent chunk, because the
+handler replaced the registry entry and let the old one go. A storey's vertex
+buffer is nine megabytes, and walking a circuit of the compound drops and re-adds
+the far buildings over and over: standing still leaked nothing and every crossing
+leaked the world. A mesh replaced by one of the same name has to free the one it
+replaces, and that is what ADD-MESH calls this for."
+  (let ((mesh (mesh-named name)))
+    (when mesh
+      (let ((gl (context)))
+        ((oget gl "deleteVertexArray") (oget mesh "vao"))
+        ((oget gl "deleteBuffer") (oget mesh "vbo"))
+        ((oget gl "deleteBuffer") (oget mesh "ibo")))
+      (setf *meshes* (remove name *meshes* :key #'car :test #'string=))
+      name)))
+
+(defun add-mesh (name layout verts indices)
+  "Upload VERTS and INDICES as the mesh called NAME, to be read under LAYOUT.
+
+VERTS is a Uint8Array and INDICES a Uint32Array. This file does not know or care
+what the bytes mean; the layout says how to walk them and the shader says what
+they are for. Both go up STATIC_DRAW, which is the truth about a mesh: the rows
+that change every frame are instances, and they live in ADD-INSTANCES.
+
+The number of vertex fields is recorded on the mesh, because that is where an
+instance layout's locations start.
+
+The vertex array is unbound at the end. The ELEMENT_ARRAY_BUFFER binding is part
+of vertex array state, so a VAO left bound here would quietly capture the next
+index buffer anybody uploaded."
+  (drop-mesh name)
+  (let* ((gl (context))
+         (vao ((oget gl "createVertexArray")))
+         (vbo ((oget gl "createBuffer")))
+         (ibo ((oget gl "createBuffer")))
+         (mesh (new #j:Object)))
+    ((oget gl "bindVertexArray") vao)
+    ((oget gl "bindBuffer") (constant :array-buffer) vbo)
+    ((oget gl "bufferData") (constant :array-buffer) verts (constant :static-draw))
+    (setf (oget mesh "vao") vao
+          (oget mesh "vbo") vbo
+          (oget mesh "ibo") ibo
+          (oget mesh "count") (alen indices)
+          (oget mesh "fields") (%attribs layout 0 0))
+    ((oget gl "bindBuffer") (constant :element-array-buffer) ibo)
+    ((oget gl "bufferData") (constant :element-array-buffer) indices
+     (constant :static-draw))
+    ((oget gl "bindVertexArray") +null+)
+    (setf *meshes* (cons (cons name mesh)
+                         (remove name *meshes* :key #'car :test #'string=)))
+    name))
+
+(defun draw-mesh (name)
+  "Draw the whole of the mesh called NAME as triangles.
+
+INDICES ARE U32 ALWAYS. Sixteen bits ceilings a mesh at 65,535 vertices, which is
+one 44 m floor of geometry, and past the ceiling the indices wrap: the mesh draws
+garbage rather than failing, which is a day to find. Two extra bytes an index is
+cheaper than two index paths and the bug that lives between them."
+  (let ((mesh (mesh-named name)))
+    (when mesh
+      (let ((gl (context)))
+        ((oget gl "bindVertexArray") (oget mesh "vao"))
+        ((oget gl "drawElements") (constant :triangles) (oget mesh "count")
+         (constant :unsigned-int) 0)))))
+
+(defun add-instances (name layout data)
+  "Upload DATA as the instance rows called NAME, to be read under LAYOUT.
+
+THE ARRAY_BUFFER BINDING IS NOT VERTEX ARRAY STATE, BUT THE ATTRIBUTE POINTERS
+ARE. That is the single easiest thing in this file to get wrong. Binding a buffer
+to ARRAY_BUFFER touches nothing any VAO remembers; only vertexAttribPointer does,
+and what it records is the buffer that was bound at the moment it was called. So
+uploading here disturbs no mesh, and the pointers into these rows are stated in
+DRAW-INSTANCED, where a vertex array is bound to catch them.
+
+An existing buffer of the same name is REUSED and refilled, never deleted and
+recreated. A vertex array whose pointers already name that buffer goes on naming
+it and keeps working; delete it and those pointers refer to an object that no
+longer exists, which draws nothing, reports nothing, and looks like a shader
+fault.
+
+DYNAMIC_DRAW and not STATIC_DRAW: instance rows are the thing that changes every
+frame, while the vertices they are drawn against do not."
+  (let* ((gl (context))
+         (found (instances-named name))
+         (rows (or found (new #j:Object)))
+         (buffer (if found (oget rows "buffer") ((oget gl "createBuffer")))))
+    ((oget gl "bindBuffer") (constant :array-buffer) buffer)
+    ((oget gl "bufferData") (constant :array-buffer) data (constant :dynamic-draw))
+    (setf (oget rows "buffer") buffer
+          (oget rows "layout") layout)
+    (unless found
+      (setf *instances* (cons (cons name rows) *instances*)))
+    name))
+
+(defun drop-instances (name)
+  "Delete the instance buffer called NAME.
+
+For something that means it and nothing else. Any vertex array whose pointers
+name this buffer is left naming a deleted object, which is the whole reason
+ADD-INSTANCES replaces the contents and not the buffer."
+  (let ((rows (instances-named name)))
+    (when rows
+      ((oget (context) "deleteBuffer") (oget rows "buffer"))
+      (setf *instances* (remove name *instances* :key #'car :test #'string=))
+      name)))
+
+(defun draw-instanced (name instance-name count)
+  "Draw the mesh NAME once for each of COUNT rows of INSTANCE-NAME.
+
+THIS IS WHAT MAKES THE SPRITE PATH A CASE OF THE MESH PATH AND NOT AN EXCEPTION
+TO IT. A sprite is six corners drawn N times against a twelve byte instance row,
+and a crowd of a thousand of them is one draw call rather than a vertex buffer
+rebuilt every frame.
+
+The instance attributes take the locations after the vertex layout's -- the count
+the mesh recorded when it was uploaded -- and each is given a divisor of one: one
+row a draw rather than one row a vertex.
+
+The pointers are stated on every call rather than once at upload. They land in
+whichever vertex array is bound, and an instance buffer is not owned by one mesh,
+since the same rows may be drawn against two of them. There is no single vertex
+array to bake them into, and a handful of pointer calls against a draw call is
+not a thing worth being clever about."
+  (let ((mesh (mesh-named name))
+        (rows (instances-named instance-name)))
+    (when (and mesh rows (plusp count))
+      (let ((gl (context)))
+        ((oget gl "bindVertexArray") (oget mesh "vao"))
+        ((oget gl "bindBuffer") (constant :array-buffer) (oget rows "buffer"))
+        (%attribs (oget rows "layout") (oget mesh "fields") 1)
+        ((oget gl "drawElementsInstanced") (constant :triangles)
+         (oget mesh "count") (constant :unsigned-int) 0 count)))))
+
+(defun bind-nothing ()
+  "Bind no vertex array at all.
+
++NULL+ AND NOT NIL. CL NIL reaches JS as the JSCL NIL object, which is an object,
+so binding NIL binds something.
+
+A fullscreen pass draws three vertices out of gl_VertexID with no buffer behind
+them, and horror's present pass simply inherited whichever mesh vertex array
+happened to be bound last. It got away with it because its shader reads no
+attributes. That is luck and not design, and it stops being luck the first time
+a present shader grows an attribute or a driver decides an enabled array with a
+deleted buffer under it is worth an error."
+  ((oget (context) "bindVertexArray") +null+))
