@@ -1,0 +1,58 @@
+(defpackage #:lge2/wire/texture
+  (:use #:cl #:lge2/wire/frame)
+  (:documentation "One picture, and the word that takes it away.
+
+LEVELS ARE A VECTOR OF BASE64 STRINGS AND NOT ONE BLOB. Coarsest last, and one
+string per level, because a level is what texImage takes: the client hands each
+string to atob and uploads the array it gets, and a single concatenated blob
+would have the client computing offsets into it out of dimensions it would then
+have to trust. Every one of them is a u8-blob's string by another name, which is
+the case lge2/wire/blob's fast path exists for -- texture octets are already
+octets, and rounding half a megabyte of them through a scratch buffer to arrive
+at what they already were is the whole cost of sending a picture.
+
+SIZE MATTERS HERE MORE THAN ANYWHERE ELSE ON THIS WIRE. horror-lge's atlas is 26
+layers of 64 pixels square with a full mip chain: 568 KB of octets, 757 KB once
+base64 has taken its third, and it goes as ONE FRAME. The socket has no chunking
+and no backpressure, so that frame is a single send that occupies the handler
+thread for as long as it takes and a single message the browser holds entire
+before any of it is parsed. It works at that size. It is not a mechanism that
+grows: a 2048 pixel atlas is a thousand times the pixels, and the answer when
+one is wanted is chunking on this wire and not a bigger frame through it.
+
+THE FORMAT TRAVELS AS THREE ENUM NAMES. Internal format, pixel format and pixel
+type are GL's own table -- RGBA8 is fed by RGBA and UNSIGNED_BYTE and by nothing
+else -- and sending all three keeps that table on the side that wrote the octets
+rather than making the client reconstruct it. They are not called FORMAT and TYPE
+because a field name becomes a variable in the generated constructor, and binding
+CL's own symbols is a package lock violation rather than a style question.
+
+KIND, THE FILTERS AND THE WRAPS ARE ENUM NAMES TOO, never numbers: the client
+resolves each through the one table it declares them in, so a name nobody listed
+is an error where it is said rather than an undefined read reaching texParameteri
+and configuring a sampler out of NaN.")
+  (:export #:texture #:texture-name #:texture-kind #:texture-width
+           #:texture-height #:texture-layers #:texture-levels
+           #:texture-internal #:texture-channels #:texture-element
+           #:texture-min-filter #:texture-mag-filter
+           #:texture-wrap-s #:texture-wrap-t
+           #:untexture #:untexture-name))
+(in-package #:lge2/wire/texture)
+
+(defframe texture ()
+  (name :string)
+  (kind :string)
+  (width :int)
+  (height :int)
+  (layers :int)
+  (levels :raw)
+  (internal :string)
+  (channels :string)
+  (element :string)
+  (min-filter :string)
+  (mag-filter :string)
+  (wrap-s :string)
+  (wrap-t :string))
+
+(defframe untexture ()
+  (name :string))

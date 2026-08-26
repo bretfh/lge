@@ -1,0 +1,302 @@
+(defpackage #:lge2/client/render
+  (:use #:cl #:jscl/ffi)
+  (:import-from #:lge2/client/js #:complain #:say #:aget #:alen)
+  (:import-from #:lge2/client/gl #:context #:constant #:constant-named #:use
+                #:program-named #:clear #:set-1f #:set-1i #:set-2f #:set-3f
+                #:set-mat4)
+  (:import-from #:lge2/client/state #:blend #:depth-test #:depth-func
+                #:depth-mask #:cull #:winding)
+  (:import-from #:lge2/client/target #:add-target #:drop-target #:target-named
+                #:bind #:bind-colour #:width-of #:height-of)
+  (:import-from #:lge2/client/mesh #:add-mesh #:drop-mesh #:mesh-named
+                #:draw-mesh #:add-instances #:drop-instances #:draw-instanced
+                #:bind-nothing)
+  (:import-from #:lge2/wire/frame #:absent-p)
+  (:import-from #:lge2/wire/render #:render-layouts #:render-targets
+                #:render-passes)
+  (:import-from #:lge2/wire/mesh #:mesh-name #:mesh-layout #:mesh-verts
+                #:mesh-indices #:unmesh-name)
+  (:import-from #:lge2/wire/view #:view-projection #:view-camera #:view-eye
+                #:draws-pass #:draws-mesh #:draws-instances #:draws-layout
+                #:draws-data)
+  (:documentation "The frame: the declared graph, the tick's draws, and the walk
+that turns one into the other.
+
+A PASS RUNS IN THE ORDER IT ARRIVED. lge2/gl/pass sorts by priority and then by
+name before it puts the graph on the wire, so the order is decided once, on the
+side that can see every pass, and this file never sorts anything. Two images
+therefore agree about it and one image agrees with itself twice.
+
+NOTHING IS INHERITED BETWEEN PASSES. Every pass states its whole state -- depth
+test, function and write mask, culling, winding, blending -- because a pass that
+draws correctly on its own and wrongly after another one ran is the worst kind
+of renderer bug: it is not in either pass.
+
+A DRAW NAMING A MESH OR A LAYOUT THIS CLIENT DOES NOT HOLD IS DROPPED WITH A
+COMPLAINT THAT NAMES IT. It is never drawn as nothing. A frame with nothing
+bound is a black screen with nothing anywhere saying why, and a black screen is
+the one failure that says nothing at all about its cause. The complaint is made
+once per name and not once per frame, because sixty identical lines a second is
+a log nobody reads.
+
+DRAWS ARE KEYED BY PASS AND MESH AND REPLACED, NOT ACCUMULATED. The wire has no
+mark for where a tick begins, so a list that only grew would draw the same mesh
+once per tick since the page opened. A game re-sends a draw whose instance rows
+moved and the previous one is replaced; a draw goes away when its mesh does,
+which is what UNMESH is for.
+
+A TARGET'S COLOUR IS OFFERED TO EVERY PASS THAT IS NOT DRAWING INTO IT, under a
+sampler named for the target: a target called \"offscreen\" arrives as
+u_offscreen. That is how a present or a post-process reads what an earlier pass
+wrote, and it is why a pass needs no source of its own on the wire. The target
+being drawn into is skipped, because sampling the framebuffer you are writing is
+undefined and looks like corruption rather than like a mistake.")
+  (:export #:accept-graph #:accept-mesh #:accept-unmesh #:accept-view
+           #:accept-draws #:frame #:graph-p #:layout-named #:forget-all))
+(in-package #:lge2/client/render)
+
+(defvar *layouts* '())
+(defvar *passes* '())
+(defvar *draws* '())
+(defvar *projection* nil)
+(defvar *camera* nil)
+(defvar *eye* nil)
+(defvar *clock* 0.0)
+(defvar *said* '())
+
+(defparameter +enums+
+  '(("NEVER" . :never) ("LESS" . :less) ("EQUAL" . :equal)
+    ("LEQUAL" . :lequal) ("GREATER" . :greater) ("NOTEQUAL" . :notequal)
+    ("GEQUAL" . :gequal) ("ALWAYS" . :always)
+    ("BACK" . :back) ("FRONT" . :front) ("FRONT_AND_BACK" . :front-and-back)
+    ("CCW" . :ccw) ("CW" . :cw))
+  "Every enum a pass can carry, as the wire spells it and as lge2/client/state
+wants it.
+
+The wire carries a NAME because a name is something both sides can check;
+lge2/client/state caches against a keyword because a keyword is something EQL
+can compare. This is the one place the two vocabularies meet. It would be better
+if state.lisp took the name, and then this would not exist.")
+
+(defun %enum (text)
+  (let ((found (assoc text +enums+ :test #'string=)))
+    (if found
+        (cdr found)
+        (error "a pass names ~a, which is not a state this client knows" text))))
+
+(defun %once (key text)
+  "Say TEXT the first time KEY goes wrong and never again.
+
+A draw is wrong once and then wrong on every frame after it, and sixty identical
+complaints a second buries the one line that mattered under the same line."
+  (unless (member key *said* :test #'string=)
+    (setf *said* (cons key *said*))
+    (complain text)))
+
+(defun layout-named (name)
+  (cdr (assoc name *layouts* :test #'string=)))
+
+(defun graph-p ()
+  (and *passes* t))
+
+(defun forget-all ()
+  (dolist (entry *draws*) (drop-instances (car entry)))
+  (setf *layouts* '() *passes* '() *draws* '() *said* '()))
+
+(defun %take-layouts (layouts)
+  (setf *layouts* '())
+  (dotimes (i (alen layouts))
+    (let ((l (aget layouts i)))
+      (setf *layouts* (cons (cons (clstring (oget l "name")) l) *layouts*)))))
+
+(defun %take-targets (targets canvas-width canvas-height)
+  (dolist (name (lge2/client/target:names)) (drop-target name))
+  (dotimes (i (alen targets))
+    (let ((tg (aget targets i)))
+      (add-target (clstring (oget tg "name"))
+                  (oget tg "width") (oget tg "height")
+                  (clstring (oget tg "colour"))
+                  (clbool (oget tg "depth"))
+                  (clbool (oget tg "screen"))
+                  canvas-width canvas-height))))
+
+(defun %take-passes (passes)
+  (let ((out '()))
+    (dotimes (i (alen passes))
+      (setf out (cons (aget passes i) out)))
+    (setf *passes* (reverse out))))
+
+(defun accept-graph (parsed canvas-width canvas-height)
+  "The declared render graph, whole: every layout, every target, every pass.
+
+Resent on redefinition, so this replaces rather than adds. Every target is
+dropped and rebuilt, because a target that changed size is a target whose
+framebuffer is the wrong size and there is nothing to say which ones moved."
+  (%take-layouts (render-layouts parsed))
+  (%take-targets (render-targets parsed) canvas-width canvas-height)
+  (%take-passes (render-passes parsed))
+  (setf *said* '())
+  (say (concatenate 'string "graph ok: "
+                    (clstring (#j:String (length *passes*))) " passes")))
+
+(defun accept-mesh (parsed)
+  (let* ((name (mesh-name parsed))
+         (which (mesh-layout parsed))
+         (layout (layout-named which)))
+    (cond ((null layout)
+           (complain (concatenate 'string "mesh " name " is written under layout "
+                                  which ", which this client does not hold. The "
+                                  "render frame carries every layout and has to "
+                                  "arrive first; the mesh was dropped rather "
+                                  "than uploaded against a guess")))
+          (t (add-mesh name layout (mesh-verts parsed) (mesh-indices parsed))
+             (say (concatenate 'string "mesh ok: " name))))))
+
+(defun accept-unmesh (parsed)
+  (let ((name (unmesh-name parsed)))
+    (dolist (entry *draws*)
+      (when (string= name (second entry))
+        (drop-instances (car entry))))
+    (setf *draws* (remove name *draws* :key #'second :test #'string=))
+    (drop-mesh name)))
+
+(defun accept-view (parsed)
+  (setf *projection* (view-projection parsed)
+        *camera* (view-camera parsed)
+        *eye* (view-eye parsed)))
+
+(defun %keep-draw (key pass name instances)
+  (setf *draws* (cons (list key name pass instances)
+                      (remove key *draws* :key #'car :test #'string=))))
+
+(defun accept-draws (parsed)
+  "One pass's worth of one mesh, with the instance rows to draw it against.
+
+The rows go up here and not in the frame loop, because they change once a tick
+and a frame may be drawn more often or less often than a tick arrives.
+Re-uploading unchanged rows every frame is the cost the wire was shaped to
+avoid."
+  (let* ((pass (draws-pass parsed))
+         (name (draws-mesh parsed))
+         (count (draws-instances parsed))
+         (which (draws-layout parsed))
+         (data (draws-data parsed))
+         (key (concatenate 'string pass "/" name)))
+    (cond ((null (mesh-named name))
+           (%once key (concatenate 'string "pass " pass " draws mesh " name
+                                   ", which this client does not hold. The "
+                                   "draw was dropped rather than drawn as "
+                                   "nothing")))
+          ((or (null count) (not (plusp count)) (absent-p data))
+           (%keep-draw key pass name 0))
+          ((null (layout-named which))
+           (%once key (concatenate 'string "pass " pass " draws " name
+                                   " against instance layout " which
+                                   ", which this client does not hold")))
+          (t (add-instances key (layout-named which) data)
+             (%keep-draw key pass name count)))))
+
+(defun %state (p)
+  (depth-test (clbool (oget p "depth-test")))
+  (depth-func (%enum (clstring (oget p "depth-func"))))
+  (depth-mask (clbool (oget p "depth-write")))
+  (let ((face (oget p "cull")))
+    (cull (if (absent-p face) nil (%enum (clstring face)))))
+  (winding (%enum (clstring (oget p "winding"))))
+  (let ((pair (oget p "blend")))
+    (cond ((absent-p pair) (blend nil))
+          (t (blend t)
+             ((oget (context) "blendFunc")
+              (constant-named (clstring (aget pair 0)))
+              (constant-named (clstring (aget pair 1))))))))
+
+(defun %clear (p)
+  "Clear what the pass declared, to the colour it declared.
+
+After the state and not before it. A depth clear is subject to the depth write
+mask, so clearing depth with writes off does nothing whatever and the frame
+keeps the last one's depths."
+  (let ((mask (oget p "clear-mask"))
+        (colour (oget p "clear")))
+    (unless (absent-p mask)
+      (let ((bits 0))
+        (dotimes (i (alen mask))
+          (setf bits (logior bits (constant-named (clstring (aget mask i))))))
+        (when (plusp bits)
+          (if (absent-p colour)
+              (clear 0.0 0.0 0.0 1.0 bits)
+              (clear (aget colour 0) (aget colour 1) (aget colour 2)
+                     (aget colour 3) bits)))))))
+
+(defun %samplers (name target-name)
+  (let ((unit 0))
+    (dolist (other (lge2/client/target:names))
+      (unless (string= other target-name)
+        (when (bind-colour other unit)
+          (set-1i name (concatenate 'string "u_" other) unit)
+          (setf unit (+ unit 1)))))))
+
+(defun %uniforms (name target-name)
+  "Everything the engine knows how to say, written to whichever of them the
+program declared.
+
+Writing all of them costs nothing a program did not ask for: a uniform the
+program never declared has no cached location and the setter drops it. That is
+what makes this list the engine's vocabulary rather than a per-game
+configuration."
+  (unless (eq *projection* nil) (set-mat4 name "u_projection" *projection*))
+  (unless (eq *camera* nil) (set-mat4 name "u_camera" *camera*))
+  (unless (eq *eye* nil)
+    (set-3f name "u_eye" (aget *eye* 0) (aget *eye* 1) (aget *eye* 2)))
+  (let ((tg (target-named target-name)))
+    (when tg (set-2f name "u_resolution" (width-of tg) (height-of tg))))
+  (set-1f name "u_time" *clock*)
+  (%samplers name target-name))
+
+(defun %fullscreen ()
+  "Three vertices out of gl_VertexID with no buffer bound at all.
+
+Three and not six: one triangle covering the viewport has no seam down the
+diagonal and rasterises fewer quads. BIND-NOTHING first, because whichever
+vertex array a mesh left bound would otherwise still be, with its attributes
+enabled over a buffer this shader never asked for."
+  (bind-nothing)
+  ((oget (context) "drawArrays") (constant :triangles) 0 3))
+
+(defun %draws-for (pass)
+  (dolist (entry (reverse *draws*))
+    (when (string= pass (third entry))
+      (let ((name (second entry))
+            (count (fourth entry)))
+        (cond ((null (mesh-named name))
+               (%once (car entry)
+                      (concatenate 'string "pass " pass " draws mesh " name
+                                   ", which this client no longer holds")))
+              ((plusp count) (draw-instanced name (car entry) count))
+              (t (draw-mesh name)))))))
+
+(defun %pass (p canvas-width canvas-height)
+  (let ((name (clstring (oget p "name")))
+        (program (clstring (oget p "program")))
+        (into (clstring (oget p "target"))))
+    (cond ((null (program-named program))
+           (%once name (concatenate 'string "pass " name " runs program "
+                                    program ", which this client has not "
+                                    "compiled. The shaders frame carries it "
+                                    "and has to arrive first; the pass was "
+                                    "skipped rather than run with nothing "
+                                    "bound")))
+          ((null (bind into canvas-width canvas-height)) nil)
+          (t (%state p)
+             (%clear p)
+             (use program)
+             (%uniforms program into)
+             (if (string= "fullscreen" (clstring (oget p "kind")))
+                 (%fullscreen)
+                 (%draws-for name))))))
+
+(defun frame (canvas-width canvas-height seconds)
+  "One frame: every pass, in the order the graph declared them."
+  (setf *clock* (+ *clock* seconds))
+  (dolist (p *passes*)
+    (%pass p canvas-width canvas-height)))

@@ -68,7 +68,40 @@ looks like, and a square is not.")
     (:short . "SHORT")
     (:unsigned-short . "UNSIGNED_SHORT")
     (:int . "INT")
-    (:unsigned-int . "UNSIGNED_INT")))
+    (:unsigned-int . "UNSIGNED_INT")
+    (:never . "NEVER") (:equal . "EQUAL") (:greater . "GREATER")
+    (:notequal . "NOTEQUAL") (:gequal . "GEQUAL") (:always . "ALWAYS")
+    (:front-and-back . "FRONT_AND_BACK") (:one . "ONE")
+    (:stencil-buffer-bit . "STENCIL_BUFFER_BIT")
+    (:framebuffer . "FRAMEBUFFER") (:renderbuffer . "RENDERBUFFER")
+    (:texture-2d . "TEXTURE_2D") (:texture0 . "TEXTURE0")
+    (:color-attachment0 . "COLOR_ATTACHMENT0")
+    (:depth-attachment . "DEPTH_ATTACHMENT")
+    (:framebuffer-complete . "FRAMEBUFFER_COMPLETE")
+    (:depth-component24 . "DEPTH_COMPONENT24")
+    (:texture-min-filter . "TEXTURE_MIN_FILTER")
+    (:texture-mag-filter . "TEXTURE_MAG_FILTER")
+    (:texture-wrap-s . "TEXTURE_WRAP_S") (:texture-wrap-t . "TEXTURE_WRAP_T")
+    (:nearest . "NEAREST") (:clamp-to-edge . "CLAMP_TO_EDGE")
+    (:rgba . "RGBA") (:rgba8 . "RGBA8") (:rgb8 . "RGB8") (:r8 . "R8")
+    (:rgba16f . "RGBA16F") (:rgba32f . "RGBA32F")
+    (:r11f-g11f-b10f . "R11F_G11F_B10F")
+    (:texture-2d-array . "TEXTURE_2D_ARRAY") (:linear . "LINEAR")
+    (:nearest-mipmap-nearest . "NEAREST_MIPMAP_NEAREST")
+    (:nearest-mipmap-linear . "NEAREST_MIPMAP_LINEAR")
+    (:linear-mipmap-nearest . "LINEAR_MIPMAP_NEAREST")
+    (:linear-mipmap-linear . "LINEAR_MIPMAP_LINEAR")
+    (:repeat . "REPEAT") (:mirrored-repeat . "MIRRORED_REPEAT")
+    (:rgb . "RGB") (:red . "RED"))
+  "Every enum this client names, keyword to the name GL spells it under.
+
+THE PASS AND TARGET ENUMS ARE HERE BECAUSE THE DECLARATIONS THAT NAME THEM ARE
+CHECKED AGAINST THIS TABLE AND NOTHING ELSE. lge2/gl/pass offers eight depth
+functions, three faces and three blend modes, and lge2/gl/target six colour
+formats. Until this list grew, six of those depth functions, FRONT_AND_BACK, the
+ONE factor that both non-alpha blend modes need, and every colour format were
+absent from it, so a pass or a target declaring one of them raised inside a
+state call instead of setting the state it named.")
 
 (defun constant (key)
   "A GL enum, read once at init.

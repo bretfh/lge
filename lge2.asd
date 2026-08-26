@@ -32,7 +32,8 @@
                 :serial t
                 :components ((:file "blob") (:file "frame") (:file "handshake")
                              (:file "shaders") (:file "scene") (:file "mesh")
-                             (:file "render") (:file "view")))
+                             (:file "render") (:file "view")
+                             (:file "texture") (:file "pose")))
                (:module "ecs"
                 :serial t
                 :components ((:file "store") (:file "world")
@@ -43,7 +44,8 @@
                 :serial t
                 :components ((:file "layout") (:file "program")
                              (:file "shader") (:file "mesh")
-                             (:file "target") (:file "pass")))
+                             (:file "target") (:file "texture")
+                             (:file "pass") (:file "sample") (:file "skin")))
                (:module "build"
                 :serial t
                 :components ((:file "client") (:file "jscl")))

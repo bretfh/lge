@@ -1,0 +1,231 @@
+(defpackage #:lge2/client/target
+  (:use #:cl #:jscl/ffi)
+  (:import-from #:lge2/client/js #:+null+ #:complain #:say)
+  (:import-from #:lge2/client/gl #:context #:constant #:constant-named
+                #:viewport)
+  (:documentation "Framebuffers on the card, held by name, and nothing that
+knows what is drawn into one.
+
+A TARGET NAMED \"screen\" IS THE DEFAULT FRAMEBUFFER AND BINDS TO +NULL+. Not
+NIL. CL NIL reaches JS as the JSCL NIL object, which is an object, which is
+truthy, so bindFramebuffer given NIL binds something that is not the canvas and
+never returns to it: every pass after the first draws into a framebuffer nobody
+can see, and nothing about that is an error. It is the same trap as the
+transpose flag on uniformMatrix4fv, and it costs an afternoon in exactly the
+same way.
+
+EVERY FRAMEBUFFER IS ASKED WHETHER IT IS COMPLETE BEFORE IT IS KEPT, and one
+that is not is dropped with its status in the message. horror-lge has
+FRAMEBUFFER_COMPLETE in its enum table and calls checkFramebufferStatus nowhere,
+so a target whose depth format the driver would not take drew nothing and said
+nothing. The check is one call at declaration against a bug that has no other
+symptom.
+
+READING PIXELS BACK IS readPixels AND NOT toDataURL. A canvas handed to the
+compositor has already been cleared by the time a screenshot asks for it, and a
+compositor screenshot of a headless browser has told this project a black frame
+was fine more than once. readPixels asks the framebuffer that was actually drawn
+into, which is the only thing that answers the question.
+
+SIZE ZERO MEANS THE CANVAS'S OWN, so a full-resolution target follows the window
+and a fixed one does not. A screen target re-reads the canvas on every bind,
+because the canvas is what it is and nothing here owns that number.")
+  (:export #:add-target #:drop-target #:target-named #:targets #:names
+           #:bind #:bind-screen #:bind-colour #:readback
+           #:width-of #:height-of #:screenp))
+(in-package #:lge2/client/target)
+
+(defvar *targets* '())
+
+(defun target-named (name)
+  (cdr (assoc name *targets* :test #'string=)))
+
+(defun targets () *targets*)
+
+(defun names ()
+  "Every declared target's name, in the order the graph declared them."
+  (reverse (mapcar #'car *targets*)))
+
+(defun screenp (target)
+  (clbool (oget target "screen")))
+
+(defun width-of (target) (oget target "width"))
+
+(defun height-of (target) (oget target "height"))
+
+(defun %size (want fallback)
+  (if (plusp want) want fallback))
+
+(defun %texture (width height format)
+  "A colour texture of exactly WIDTH by HEIGHT in FORMAT.
+
+texStorage2D and not texImage2D: immutable storage takes the sized internal
+format alone, so there is no format-plus-type-plus-internal-format triple to get
+wrong and no level that is silently the wrong size.
+
+BOTH FILTERS AND BOTH WRAPS ARE SET. The default minification filter wants a
+mipmap chain, and a texture with one level and that filter is INCOMPLETE: it
+samples as solid black with no error anywhere. A present pass reading it looks
+exactly like a world pass that drew nothing."
+  (let* ((gl (context))
+         (kind (constant :texture-2d))
+         (tex ((oget gl "createTexture"))))
+    ((oget gl "bindTexture") kind tex)
+    ((oget gl "texStorage2D") kind 1 format width height)
+    ((oget gl "texParameteri") kind (constant :texture-min-filter)
+     (constant :nearest))
+    ((oget gl "texParameteri") kind (constant :texture-mag-filter)
+     (constant :nearest))
+    ((oget gl "texParameteri") kind (constant :texture-wrap-s)
+     (constant :clamp-to-edge))
+    ((oget gl "texParameteri") kind (constant :texture-wrap-t)
+     (constant :clamp-to-edge))
+    ((oget gl "bindTexture") kind +null+)
+    tex))
+
+(defun %depth (width height)
+  (let* ((gl (context))
+         (kind (constant :renderbuffer))
+         (rbo ((oget gl "createRenderbuffer"))))
+    ((oget gl "bindRenderbuffer") kind rbo)
+    ((oget gl "renderbufferStorage") kind (constant :depth-component24)
+     width height)
+    ((oget gl "bindRenderbuffer") kind +null+)
+    rbo))
+
+(defun %keep (name entry)
+  (setf *targets* (cons (cons name entry)
+                        (remove name *targets* :key #'car :test #'string=)))
+  name)
+
+(defun %screen (name canvas-width canvas-height)
+  (let ((entry (new #j:Object)))
+    (setf (oget entry "fbo") +null+
+          (oget entry "colour") +null+
+          (oget entry "depth") +null+
+          (oget entry "width") canvas-width
+          (oget entry "height") canvas-height
+          (oget entry "screen") #j:true)
+    (%keep name entry)))
+
+(defun %fail (gl name status fbo tex rbo)
+  ((oget gl "deleteFramebuffer") fbo)
+  ((oget gl "deleteTexture") tex)
+  (unless (eq rbo +null+) ((oget gl "deleteRenderbuffer") rbo))
+  (complain (concatenate 'string "target " name
+                         " is not a complete framebuffer; gl answers status "
+                         (clstring (#j:String status))
+                         ". Nothing was registered under that name, so a pass"
+                         " naming it will say so rather than drawing into"
+                         " nowhere"))
+  nil)
+
+(defun add-target (name width height colour depth screen
+                   canvas-width canvas-height)
+  "Declare NAME as somewhere to draw. COLOUR is a GL enum NAME, the way a
+layout's field kind is. SCREEN says this is the default framebuffer, in which
+case nothing is allocated at all.
+
+Answers the name, or NIL when the framebuffer came back incomplete."
+  (drop-target name)
+  (if screen
+      (%screen name canvas-width canvas-height)
+      (let* ((gl (context))
+             (w (%size width canvas-width))
+             (h (%size height canvas-height))
+             (tex (%texture w h (constant-named colour)))
+             (rbo (if depth (%depth w h) +null+))
+             (fbo ((oget gl "createFramebuffer")))
+             (point (constant :framebuffer)))
+        ((oget gl "bindFramebuffer") point fbo)
+        ((oget gl "framebufferTexture2D") point (constant :color-attachment0)
+         (constant :texture-2d) tex 0)
+        (unless (eq rbo +null+)
+          ((oget gl "framebufferRenderbuffer") point (constant :depth-attachment)
+           (constant :renderbuffer) rbo))
+        (let ((status ((oget gl "checkFramebufferStatus") point)))
+          ((oget gl "bindFramebuffer") point +null+)
+          (if (= status (constant :framebuffer-complete))
+              (let ((entry (new #j:Object)))
+                (setf (oget entry "fbo") fbo
+                      (oget entry "colour") tex
+                      (oget entry "depth") rbo
+                      (oget entry "width") w
+                      (oget entry "height") h
+                      (oget entry "screen") #j:false)
+                (say (concatenate 'string "target ok: " name))
+                (%keep name entry))
+              (%fail gl name status fbo tex rbo))))))
+
+(defun drop-target (name)
+  "Delete the target called NAME and everything it owns.
+
+Actually delete them. A target is recreated whenever the graph is resent, and
+resending the graph is how this engine is meant to be used, so a framebuffer
+leaked per resend is a leak per keystroke. The screen target owns nothing and
+deleting the default framebuffer is not a thing, so it is only forgotten."
+  (let ((entry (target-named name)))
+    (when entry
+      (unless (screenp entry)
+        (let ((gl (context)))
+          ((oget gl "deleteFramebuffer") (oget entry "fbo"))
+          ((oget gl "deleteTexture") (oget entry "colour"))
+          (unless (eq (oget entry "depth") +null+)
+            ((oget gl "deleteRenderbuffer") (oget entry "depth")))))
+      (setf *targets* (remove name *targets* :key #'car :test #'string=))
+      name)))
+
+(defun bind-screen ()
+  ((oget (context) "bindFramebuffer") (constant :framebuffer) +null+))
+
+(defun bind (name canvas-width canvas-height)
+  "Bind the target called NAME and set the viewport to its size. Answers the
+target, or NIL and a complaint naming it.
+
+THE VIEWPORT MOVES WITH THE BINDING. A half-resolution target bound without one
+draws into its bottom-left quarter and the present pass magnifies that quarter,
+which reads as a camera that is suddenly wrong rather than as a viewport that
+was never set."
+  (let ((entry (target-named name)))
+    (cond ((null entry)
+           (complain (concatenate 'string "a pass names target " name
+                                  ", which this client does not hold; the pass"
+                                  " was skipped rather than drawn into"
+                                  " whatever was bound"))
+           nil)
+          ((screenp entry)
+           (setf (oget entry "width") canvas-width
+                 (oget entry "height") canvas-height)
+           (bind-screen)
+           (viewport canvas-width canvas-height)
+           entry)
+          (t ((oget (context) "bindFramebuffer") (constant :framebuffer)
+              (oget entry "fbo"))
+             (viewport (oget entry "width") (oget entry "height"))
+             entry))))
+
+(defun bind-colour (name unit)
+  "Bind the colour texture of NAME to texture UNIT, so a later pass can sample
+what an earlier one drew. The screen target has no texture and answers NIL."
+  (let ((entry (target-named name)))
+    (cond ((or (null entry) (screenp entry)) nil)
+          (t (let ((gl (context)))
+               ((oget gl "activeTexture") (+ (constant :texture0) unit))
+               ((oget gl "bindTexture") (constant :texture-2d)
+                (oget entry "colour"))
+               t)))))
+
+(defun readback (name canvas-width canvas-height)
+  "The pixels of NAME, RGBA, one byte a channel, bottom row first.
+
+readPixels and not toDataURL. Answers a Uint8Array of width times height times
+four, or NIL when there is no such target."
+  (let ((entry (bind name canvas-width canvas-height)))
+    (when entry
+      (let* ((gl (context))
+             (w (oget entry "width"))
+             (h (oget entry "height"))
+             (pixels (new #j:Uint8Array (* w h 4))))
+        ((oget gl "readPixels") 0 0 w h (constant :rgba)
+         (constant :unsigned-byte) pixels)
+        pixels))))

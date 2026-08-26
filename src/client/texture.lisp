@@ -1,0 +1,136 @@
+(defpackage #:lge2/client/texture
+  (:use #:cl #:jscl/ffi)
+  (:import-from #:lge2/client/js #:aget #:alen)
+  (:import-from #:lge2/client/gl #:context #:constant #:constant-named #:set-1i)
+  (:import-from #:lge2/wire/frame #:decode)
+  (:import-from #:lge2/wire/texture #:texture-name #:texture-kind #:texture-width
+                #:texture-height #:texture-layers #:texture-levels
+                #:texture-internal #:texture-channels #:texture-element
+                #:texture-min-filter #:texture-mag-filter #:texture-wrap-s
+                #:texture-wrap-t)
+  (:documentation "Textures on the card, held by name, and nothing that knows
+what a texture is of.
+
+The registry is an alist rebuilt on write, the way *PROGRAMS* is in gl.lisp and
+*MESHES* is in mesh.lisp, and a handle is a plain JS object. There is no DEFCLASS
+and no DEFSTRUCT anywhere in this client and no evidence that JSCL's accessors
+work; nothing here is going to be the first to find out.
+
+NOTHING IN THIS FILE CALLS generateMipmap AND NOTHING SHOULD. Every level arrives
+from the server, because box-filtering a cut surface's alpha averages its holes
+away: a railing turns solid at distance and splits back into bars as you walk up
+to it, with nothing anywhere reporting a fault, and generateMipmap is that box
+filter with no way to say otherwise. The server rescales each level to hold its
+coverage and sends the chain.
+
+BYTES COME OUT OF THE FFI AND NEVER OUT OF MAKE-ARRAY. Each level is a base64
+string decoded to a Uint8Array by the wire's own decoder, which is native
+JavaScript for a reason: half a megabyte through a cross-compiled per-byte loop
+is most of a second, and the same loop as JS is tens of milliseconds.
+
+A NAME OWNS ITS TEXTURE AND FREES IT WHEN IT IS REPLACED. horror-lge deleted no
+GL object of any kind, and its own note about the leak only ever counts the
+meshes -- deleteTexture appears nowhere in it at all. An atlas is half a megabyte
+on the card and a retexture is a resend, so the same omission here would leak a
+texture per edit of the workflow this engine exists for.")
+  (:export #:add-texture #:drop-texture #:bind-texture #:texture-named))
+(in-package #:lge2/client/texture)
+
+(defvar *textures* '())
+
+(defun texture-named (name)
+  (cdr (assoc name *textures* :test #'string=)))
+
+(defun drop-texture (name)
+  "Delete the texture called NAME. Actually delete it: this is the call
+horror-lge never made anywhere."
+  (let ((held (texture-named name)))
+    (when held
+      ((oget (context) "deleteTexture") (oget held "handle"))
+      (setf *textures* (remove name *textures* :key #'car :test #'string=))
+      name)))
+
+(defun %levels (gl target arrayp internal channels element width height layers
+                levels)
+  "Upload every level, halving the dimensions as it goes.
+
+The level index is the mip level and the dimensions are the ones that level has,
+not the base's. A texture whose levels disagree with their dimensions is
+incomplete and samples black, which is why the server checks every one of them
+before it sends any.
+
+texImage3D for an array and texImage2D for a plain one, and no unpack alignment
+is set because RGBA8 rows are a multiple of four however wide they are."
+  (let ((w width)
+        (h height))
+    (dotimes (i (alen levels))
+      (let ((bytes (decode :u8-blob (aget levels i))))
+        (if arrayp
+            ((oget gl "texImage3D") target i internal w h layers 0
+             channels element bytes)
+            ((oget gl "texImage2D") target i internal w h 0
+             channels element bytes)))
+      (setf w (max 1 (floor w 2))
+            h (max 1 (floor h 2))))))
+
+(defun add-texture (frame)
+  "Upload the texture FRAME describes, replacing whatever held that name.
+
+Takes the frame rather than a dozen arguments, so a socket handler is one line
+and no caller has to keep thirteen positions in the right order.
+
+The four sampler parameters are set every time and not defaulted. GL's own
+default minification is NEAREST_MIPMAP_LINEAR, so a texture uploaded with one
+level and no parameters set is incomplete and samples black -- and nothing about
+that is reported. The server refuses that combination at declaration; setting
+them here means the card is never asked to fall back on a default this engine
+does not control."
+  (let* ((gl (context))
+         (name (texture-name frame))
+         (kind (texture-kind frame))
+         (arrayp (string= kind "TEXTURE_2D_ARRAY"))
+         (target (constant-named kind))
+         (handle nil))
+    (drop-texture name)
+    (setf handle ((oget gl "createTexture")))
+    ((oget gl "bindTexture") target handle)
+    (%levels gl target arrayp
+             (constant-named (texture-internal frame))
+             (constant-named (texture-channels frame))
+             (constant-named (texture-element frame))
+             (texture-width frame) (texture-height frame)
+             (texture-layers frame) (texture-levels frame))
+    ((oget gl "texParameteri") target (constant :texture-min-filter)
+     (constant-named (texture-min-filter frame)))
+    ((oget gl "texParameteri") target (constant :texture-mag-filter)
+     (constant-named (texture-mag-filter frame)))
+    ((oget gl "texParameteri") target (constant :texture-wrap-s)
+     (constant-named (texture-wrap-s frame)))
+    ((oget gl "texParameteri") target (constant :texture-wrap-t)
+     (constant-named (texture-wrap-t frame)))
+    (let ((held (new #j:Object)))
+      (setf (oget held "handle") handle
+            (oget held "target") target
+            (oget held "layers") (texture-layers frame))
+      (setf *textures* (cons (cons name held)
+                             (remove name *textures*
+                                     :key #'car :test #'string=))))
+    name))
+
+(defun bind-texture (name program uniform unit)
+  "Bind the texture called NAME to texture UNIT and tell PROGRAM's UNIFORM which
+unit that was.
+
+BOTH HALVES OR NEITHER. activeTexture selects the unit the next bindTexture lands
+in, and the sampler uniform holds the unit NUMBER, so binding without writing the
+uniform reads unit zero and writing without binding reads whatever was there.
+Neither is an error and both are black.
+
+The unit is written with uniform1i. A sampler is an int, and uniform1f against
+one sets nothing at all."
+  (let ((held (texture-named name)))
+    (when held
+      (let ((gl (context)))
+        ((oget gl "activeTexture") (+ (constant :texture0) unit))
+        ((oget gl "bindTexture") (oget held "target") (oget held "handle"))
+        (set-1i program uniform unit)))))

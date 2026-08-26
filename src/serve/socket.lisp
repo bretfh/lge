@@ -37,6 +37,7 @@ about to be dropped, and sending it a world first is work thrown away.")
   (ready (bordeaux-threads:make-condition-variable))
   (queue '())
   (open t)
+  (greeted nil)
   (thread nil))
 
 (defclass server ()
@@ -120,14 +121,24 @@ that is the ordinary case rather than a rare one."
   (%write client (jzon:stringify table)))
 
 (defun broadcast (table &optional (server *server*))
-  "One frame to everyone. Stringified once: the JSON is the same for every
-socket, and building it per client is the commonest way a broadcast becomes the
-expensive part of a tick."
+  "One frame to everyone who has been greeted. Stringified once: the JSON is the
+same for every socket, and building it per client is the commonest way a
+broadcast becomes the expensive part of a tick.
+
+A CLIENT THAT HAS NOT BEEN GREETED IS NOT EVERYONE. %OPEN registers a client the
+moment its socket opens and *ON-JOIN* does not run until HELLO has come back and
+the schemas have agreed, so between those two there is a client in the registry
+that has been told nothing. A tick broadcasting into that window hands it a frame
+naming a mesh, a layout and a pass it has not been sent yet, and the renderer
+drops all three with a complaint that is correct and is about an ordering the
+game never got to control. The window is one round trip and a browser's boot, so
+it is hit on nearly every connection rather than rarely."
   (when server
     (let ((text (jzon:stringify table)))
       (d:do-map (id client (d:all (clients server)))
         (declare (ignore id))
-        (fault:attempt (lambda () (%write client text)) "sending a frame")))))
+        (when (client-greeted client)
+          (fault:attempt (lambda () (%write client text)) "sending a frame"))))))
 
 (defun %check-schema (client theirs)
   (let ((ours (frame:schema-hash)))
@@ -149,8 +160,11 @@ expensive part of a tick."
            (format t "~&; a frame from ~a has no type~%" id))
           ((string= type "hello")
            (if (%check-schema (client-of id server) (shake:hello-schema parsed))
-               (when *on-join*
-                 (fault:attempt (lambda () (funcall *on-join* id)) "greeting a client"))
+               (let ((client (client-of id server)))
+                 (when *on-join*
+                   (fault:attempt (lambda () (funcall *on-join* id))
+                                  "greeting a client"))
+                 (when client (setf (client-greeted client) t)))
                (%close server id)))
           (t
            (let ((handle (d:at (handlers) type)))

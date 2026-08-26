@@ -29,11 +29,16 @@ a game sets it to its own.")
     "src/wire/mesh"
     "src/wire/render"
     "src/wire/view"
+    "src/wire/pose"
     "src/client/js"
     "src/client/net"
     "src/client/gl"
     "src/client/state"
     "src/client/mesh"
+    "src/wire/texture"
+    "src/client/texture"
+    "src/client/target"
+    "src/client/render"
     "src/client/run"
     "src/client/slynk")
   "In load order, relative to *ROOT*, without the type.")
