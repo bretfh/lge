@@ -11,6 +11,8 @@
   (:import-from #:lge2/client/mesh #:add-mesh #:drop-mesh #:mesh-named
                 #:draw-mesh #:add-instances #:drop-instances #:draw-instanced
                 #:bind-nothing)
+  (:import-from #:lge2/client/texture #:add-texture #:drop-texture
+                #:bind-texture #:texture-named)
   (:import-from #:lge2/wire/frame #:absent-p)
   (:import-from #:lge2/wire/render #:render-layouts #:render-targets
                 #:render-passes)
@@ -51,7 +53,8 @@ u_offscreen. That is how a present or a post-process reads what an earlier pass
 wrote, and it is why a pass needs no source of its own on the wire. The target
 being drawn into is skipped, because sampling the framebuffer you are writing is
 undefined and looks like corruption rather than like a mistake.")
-  (:export #:accept-graph #:accept-mesh #:accept-unmesh #:accept-view
+  (:export #:accept-texture #:accept-untexture
+           #:accept-graph #:accept-mesh #:accept-unmesh #:accept-view
            #:accept-draws #:frame #:graph-p #:layout-named #:forget-all))
 (in-package #:lge2/client/render)
 
@@ -160,6 +163,15 @@ framebuffer is the wrong size and there is nothing to say which ones moved."
     (setf *draws* (remove name *draws* :key #'second :test #'string=))
     (drop-mesh name)))
 
+(defun accept-texture (parsed)
+  "A picture, uploaded and held by name. The frame is handed on whole: the
+texture layer reads its own fields, so nothing here has to know what a mip level
+or an internal format is."
+  (add-texture parsed))
+
+(defun accept-untexture (parsed)
+  (drop-texture (clstring (oget parsed "name"))))
+
 (defun accept-view (parsed)
   (setf *projection* (view-projection parsed)
         *camera* (view-camera parsed)
@@ -229,12 +241,38 @@ keeps the last one's depths."
                      (aget colour 3) bits)))))))
 
 (defun %samplers (name target-name)
+  "Every other target bound as a sampler named for it, and the next free unit.
+
+Answers the unit rather than nothing, because a pass's own declared textures
+follow these and two things binding to unit zero is one thing drawing the
+other's picture."
   (let ((unit 0))
-    (dolist (other (lge2/client/target:names))
+    (dolist (other (lge2/client/target:names) unit)
       (unless (string= other target-name)
         (when (bind-colour other unit)
           (set-1i name (concatenate 'string "u_" other) unit)
           (setf unit (+ unit 1)))))))
+
+(defun %textures (p program unit)
+  "The textures this pass declared, on the units after the target samplers.
+
+A pass naming a texture the client does not hold is reported once and skipped.
+Leaving the sampler unbound would not fail: it reads unit zero, so the pass
+would draw whatever the previous one left there, which looks like a shading bug
+a long way from the frame that caused it."
+  (let ((bounds (oget p "textures"))
+        (at unit))
+    (unless (absent-p bounds)
+      (dotimes (i (alen bounds) at)
+        (let* ((bound (aget bounds i))
+               (name (clstring (oget bound "texture")))
+               (uniform (clstring (oget bound "uniform"))))
+          (if (texture-named name)
+              (progn (bind-texture name program uniform at)
+                     (setf at (+ at 1)))
+              (%once (concatenate 'string "texture " name)
+                     (concatenate 'string "a pass binds texture " name
+                                  ", which this client does not hold"))))))))
 
 (defun %uniforms (name target-name)
   "Everything the engine knows how to say, written to whichever of them the
@@ -290,7 +328,7 @@ enabled over a buffer this shader never asked for."
           (t (%state p)
              (%clear p)
              (use program)
-             (%uniforms program into)
+             (%textures p program (%uniforms program into))
              (if (string= "fullscreen" (clstring (oget p "kind")))
                  (%fullscreen)
                  (%draws-for name))))))

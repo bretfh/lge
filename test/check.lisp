@@ -17,6 +17,7 @@
                     (#:shader #:lge2/gl/shader)
                     (#:layout #:lge2/gl/layout)
                     (#:target #:lge2/gl/target)
+                    (#:pass #:lge2/gl/pass)
                     (#:program #:lge2/gl/program)))
 (in-package #:lge2/test)
 
@@ -693,6 +694,12 @@ that exists so nothing calls (SIN X) is itself reported for containing (SIN X)."
            (shader:unwatch :check-first-throws)
            (shader:unwatch :check-survives)
            (shader:unwatch :check-last-throws))))
+
+(check "a pass binding a texture that is not declared is refused"
+       (and (null (ignore-errors
+                   (pass:pass "check-unbound" :program "surface" :target "screen"
+                              :textures (list (cons "nope" "u_nope")))))
+            (null (pass:named "check-unbound"))))
 
 (format t "~&~d checks, ~d failures~%" *checks* *failures*)
 (sb-ext:exit :code (if (plusp *failures*) 1 0))

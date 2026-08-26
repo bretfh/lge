@@ -4,6 +4,7 @@
                     (#:layout #:lge2/gl/layout)
                     (#:program #:lge2/gl/program)
                     (#:target #:lge2/gl/target)
+                    (#:picture #:lge2/gl/texture)
                     (#:wire #:lge2/wire/render))
   (:documentation "One step of the frame: a program, somewhere to put it, and
 the state it runs under.
@@ -34,7 +35,7 @@ is the one failure that costs an afternoon rather than a minute.")
   (:export #:pass #:defpass #:passes #:named #:forget
            #:name #:program-name #:target-name #:priority #:kind
            #:clear #:clear-mask #:depth-test #:depth-func #:depth-write
-           #:cull #:winding #:blend
+           #:cull #:winding #:blend #:textures
            #:+kinds+ #:+depth-funcs+ #:+faces+ #:+windings+ #:+blends+
            #:+clear-bits+ #:wire #:frame))
 (in-package #:lge2/gl/pass)
@@ -104,7 +105,8 @@ blending once and forgot.")
    (depth-write :initarg :depth-write :reader depth-write)
    (cull :initarg :cull :reader cull)
    (winding :initarg :winding :reader winding)
-   (blend :initarg :blend :reader blend))
+   (blend :initarg :blend :reader blend)
+   (textures :initarg :textures :reader textures))
   (:documentation "One pass, with every piece of state it needs written down.
 Nothing here is inherited from the pass before it and nothing here leaks into
 the pass after it."))
@@ -143,7 +145,7 @@ broken the same way twice."
 
 (defun pass (name &key program target (priority 0) (kind :draws) clear
                     clear-mask depth-test (depth-func :lequal) (depth-write t)
-                    cull (winding :ccw) blend &allow-other-keys)
+                    cull (winding :ccw) blend textures &allow-other-keys)
   "Declare NAME as a pass running PROGRAM into TARGET.
 
 Answers the name, as every registering function here does. Every state option
@@ -161,6 +163,14 @@ nothing about blending still has to turn it off."
     (error "pass ~a names target ~s, which is not declared. Every pass ends at ~
             a declared target and ~a is the one that means the canvas"
            name target target:+screen+))
+  (dolist (bound textures)
+    (unless (and (consp bound) (stringp (car bound)) (stringp (cdr bound)))
+      (error "pass ~a binds ~s, which is not a (texture . uniform) pair" name bound))
+    (unless (picture:named (car bound))
+      (error "pass ~a binds texture ~s, which is not declared. A sampler left ~
+              unbound reads unit zero, so the pass would draw whatever the ~
+              previous one happened to leave there"
+             name (car bound))))
   (unless (realp priority)
     (error "pass ~a has priority ~s, which is not a number" name priority))
   (let ((box (%clear name clear clear-mask)))
@@ -176,7 +186,8 @@ nothing about blending still has to turn it off."
                             :depth-test (and depth-test t)
                             :depth-func depth-func
                             :depth-write (and depth-write t)
-                            :cull cull :winding winding :blend blend)))
+                            :cull cull :winding winding :blend blend
+                            :textures textures)))
   name)
 
 (defmacro defpass (name &body options)
@@ -195,6 +206,14 @@ context once, because on a WebGL2RenderingContext they are prototype getters."
           (gethash "clear" table) (clear p)
           (gethash "clear-mask" table)
           (coerce (mapcar #'%clear-bit (clear-mask p)) 'vector)
+          (gethash "textures" table)
+          (coerce (mapcar (lambda (bound)
+                            (let ((one (make-hash-table :test 'equal)))
+                              (setf (gethash "texture" one) (car bound)
+                                    (gethash "uniform" one) (cdr bound))
+                              one))
+                          (textures p))
+                  'vector)
           (gethash "depth-test" table) (depth-test p)
           (gethash "depth-func" table) (%depth-func (depth-func p))
           (gethash "depth-write" table) (depth-write p)

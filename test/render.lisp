@@ -67,6 +67,7 @@ at the frame's fields would be reading a string and calling it a mesh."
   (find name vector :key (lambda (h) (gethash "name" h)) :test #'string=))
 
 (stage::declare-programs)
+(stage::declare-texture)
 (stage::declare-graph)
 (stage::declare-mesh)
 
@@ -89,15 +90,17 @@ at the frame's fields would be reading a string and calling it a mesh."
 
 (check "a vertex row's stride is derived and nobody typed it"
        (let ((l (named-in *layouts* "cube")))
-         (and l (eql 28 (gethash "stride" l)))))
+         (and l (eql 40 (gethash "stride" l)))))
 
 (check "a field is aligned to its own width and the row to the widest"
        (let* ((l (named-in *layouts* "cube"))
               (fields (gethash "fields" l)))
-         (and (= 3 (length fields))
+         (and (= 5 (length fields))
               (eql 0 (gethash "offset" (aref fields 0)))
               (eql 12 (gethash "offset" (aref fields 1)))
-              (eql 24 (gethash "offset" (aref fields 2))))))
+              (eql 24 (gethash "offset" (aref fields 2)))
+              (eql 32 (gethash "offset" (aref fields 3)))
+              (eql 36 (gethash "offset" (aref fields 4))))))
 
 (check "a location is the field's place in declaration order"
        (let ((fields (gethash "fields" (named-in *layouts* "cube"))))
@@ -105,7 +108,7 @@ at the frame's fields would be reading a string and calling it a mesh."
                :always (eql i (gethash "location" (aref fields i))))))
 
 (check "a normalised byte colour travels as a name and a flag"
-       (let ((colour (aref (gethash "fields" (named-in *layouts* "cube")) 2)))
+       (let ((colour (aref (gethash "fields" (named-in *layouts* "cube")) 4)))
          (and (string= "UNSIGNED_BYTE" (gethash "type" colour))
               (eql 3 (gethash "components" colour))
               (eq t (gethash "normalise" colour))
@@ -113,8 +116,8 @@ at the frame's fields would be reading a string and calling it a mesh."
 
 (check "an instance layout is the same mechanism as a vertex layout"
        (let ((l (named-in *layouts* "cube-rows")))
-         (and l (eql 24 (gethash "stride" l))
-              (= 2 (length (gethash "fields" l))))))
+         (and l (eql 28 (gethash "stride" l))
+              (= 3 (length (gethash "fields" l))))))
 
 (check "the offscreen target is the size it was declared, not the canvas's"
        (let ((tg (named-in *targets* "offscreen")))
@@ -195,7 +198,7 @@ at the frame's fields would be reading a string and calling it a mesh."
 
 (check "the vertex blob is a whole number of rows of the declared stride"
        (let ((bytes (unbase64 (frame:read-of "mesh" "verts" *mesh-frame*))))
-         (and (eql (* 24 28) (length bytes))
+         (and (eql (* 24 40) (length bytes))
               (eql 24 (layout:row-count (layout:named "cube") (length bytes))))))
 
 (check "every index is inside the mesh it indexes"
@@ -244,7 +247,7 @@ at the frame's fields would be reading a string and calling it a mesh."
 (check "instance locations start after the vertex layout's"
        (let ((verts (length (layout:fields (layout:named "cube"))))
              (rows (length (layout:fields (layout:named "cube-rows")))))
-         (and (= 3 verts) (= 2 rows))))
+         (and (= 5 verts) (= 3 rows))))
 
 (check "a draws frame round-trips every field the registry declared"
        (let ((built (frame:build "draws" :pass "world" :mesh "cube"

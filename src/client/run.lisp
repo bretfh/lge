@@ -7,7 +7,8 @@
                 #:viewport #:draw-quads #:set-1f)
   (:import-from #:lge2/client/target #:add-target #:readback)
   (:import-from #:lge2/client/render #:accept-graph #:accept-mesh
-                #:accept-unmesh #:accept-view #:accept-draws #:frame #:graph-p)
+                #:accept-unmesh #:accept-view #:accept-draws #:frame #:graph-p
+                #:accept-texture #:accept-untexture)
   (:import-from #:lge2/wire/shaders #:shaders-programs)
   (:import-from #:lge2/wire/view #:look)
   (:import-from #:lge2/wire/scene #:config-width #:config-height #:config-clear
@@ -131,6 +132,14 @@ sixtieths of a second and is not a wait anybody notices.")
 (defun %unmesh (parsed)
   (%flush)
   (accept-unmesh parsed))
+
+(defun %texture (parsed)
+  (%flush)
+  (accept-texture parsed))
+
+(defun %untexture (parsed)
+  (%flush)
+  (accept-untexture parsed))
 
 (defun %view (parsed)
   (%flush)
@@ -328,6 +337,8 @@ framebuffer itself is the only thing that knows."
         (on "scene" #'%scene)
         (on "render" #'%render)
         (on "mesh" #'%mesh)
+        (on "texture" #'%texture)
+        (on "untexture" #'%untexture)
         (on "unmesh" #'%unmesh)
         (on "view" #'%view)
         (on "draws" #'%draws)

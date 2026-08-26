@@ -6,6 +6,7 @@
                     (#:pass #:lge2/gl/pass)
                     (#:geometry #:lge2/gl/mesh)
                     (#:program #:lge2/gl/program)
+                    (#:picture #:lge2/gl/texture)
                     (#:shader #:lge2/gl/shader)
                     (#:view #:lge2/wire/view)
                     (#:scene #:lge2/wire/scene)
@@ -85,24 +86,37 @@ coincidence.")
 (shader:define-class-shader (cube :vertex)
   "layout(location = 0) in vec3 a_pos;"
   "layout(location = 1) in vec3 a_normal;"
-  "layout(location = 2) in vec3 a_colour;"
-  "layout(location = 3) in vec3 i_offset;"
-  "layout(location = 4) in vec3 i_tint;"
+  "layout(location = 2) in vec2 a_uv;"
+  "layout(location = 3) in float a_layer;"
+  "layout(location = 4) in vec3 a_colour;"
+  "layout(location = 5) in vec3 i_offset;"
+  "layout(location = 6) in vec3 i_tint;"
+  "layout(location = 7) in float i_layer;"
   "uniform mat4 u_projection;"
   "uniform mat4 u_camera;"
   "out vec3 v_normal;"
   "out vec3 v_colour;"
+  "out vec2 v_uv;"
+  "flat out int v_layer;"
   "void main() {"
   "  v_normal = a_normal;"
   "  v_colour = a_colour * i_tint;"
+  "  v_uv = a_uv;"
+  "  v_layer = int(a_layer + i_layer + 0.5);"
   "  gl_Position = u_projection * u_camera * vec4(a_pos + i_offset, 1.0);"
   "}")
 
 (shader:define-class-shader (cube :fragment 100)
+  "uniform sampler2DArray u_tiles;"
   "in vec3 v_normal;"
   "in vec3 v_colour;"
+  "in vec2 v_uv;"
+  "flat in int v_layer;"
   "out vec4 frag;"
-  "void main() { frag = vec4(lit(v_colour, v_normal), 1.0); }")
+  "void main() {"
+  "  vec3 tile = texture(u_tiles, vec3(v_uv, float(v_layer))).rgb;"
+  "  frag = vec4(lit(tile * v_colour, v_normal), 1.0);"
+  "}")
 
 (shader:define-shader-entity present () ())
 
@@ -137,14 +151,20 @@ coincidence.")
     (setf (symbol-value place) (float value 1.0))))
 
 (defparameter +faces+
-  '(((1.0 0.0 0.0) (0.0 0.0 -1.0) (0.0 1.0 0.0) (222 96 84))
-    ((-1.0 0.0 0.0) (0.0 0.0 1.0) (0.0 1.0 0.0) (152 62 56))
-    ((0.0 1.0 0.0) (1.0 0.0 0.0) (0.0 0.0 -1.0) (110 210 122))
-    ((0.0 -1.0 0.0) (1.0 0.0 0.0) (0.0 0.0 1.0) (68 140 82))
-    ((0.0 0.0 1.0) (1.0 0.0 0.0) (0.0 1.0 0.0) (92 132 232))
-    ((0.0 0.0 -1.0) (-1.0 0.0 0.0) (0.0 1.0 0.0) (58 90 162)))
+  '(((1.0 0.0 0.0) (0.0 0.0 -1.0) (0.0 1.0 0.0) (232 226 220) 9)
+    ((-1.0 0.0 0.0) (0.0 0.0 1.0) (0.0 1.0 0.0) (232 226 220) 9)
+    ((0.0 1.0 0.0) (1.0 0.0 0.0) (0.0 0.0 -1.0) (255 255 255) 3)
+    ((0.0 -1.0 0.0) (1.0 0.0 0.0) (0.0 0.0 1.0) (200 200 205) 2)
+    ((0.0 0.0 1.0) (1.0 0.0 0.0) (0.0 1.0 0.0) (232 226 220) 9)
+    ((0.0 0.0 -1.0) (-1.0 0.0 0.0) (0.0 1.0 0.0) (232 226 220) 9))
   "Each face as its outward normal, the direction that is right when you look at
-it from outside, the direction that is up, and its colour.
+it from outside, the direction that is up, its colour, and the atlas layer it
+takes its texture from.
+
+The sides take one layer and the top and bottom take others, so a cube reads as
+a made thing rather than as a shape wrapped in one picture. The tint stays,
+multiplied into the sample: a texture and a colour are different questions and
+the shader answers both.
 
 RIGHT CROSS UP IS THE NORMAL for every row, and that is what makes the four
 corners come out counter-clockwise seen from outside. Get one row's right and up
@@ -181,11 +201,14 @@ a shape whose whole character is that it is not smooth."
                                :adjustable t :fill-pointer 0))
         (base 0))
     (dolist (face +faces+)
-      (destructuring-bind (normal right up colour) face
+      (destructuring-bind (normal right up colour layer) face
         (dolist (corner +corners+)
           (dotimes (i 3)
             (%f32 verts (%axis normal right up (first corner) (second corner) i)))
           (dotimes (i 3) (%f32 verts (nth i normal)))
+          (%f32 verts (* 0.5 (+ 1.0 (first corner))))
+          (%f32 verts (* 0.5 (+ 1.0 (second corner))))
+          (%f32 verts (float layer 1.0))
           (dolist (c colour) (vector-push-extend c verts))
           (vector-push-extend 0 verts))
         (dolist (k +winding+) (vector-push-extend (+ base k) indices))
@@ -194,11 +217,19 @@ a shape whose whole character is that it is not smooth."
             (coerce indices '(simple-array (unsigned-byte 32) (*))))))
 
 (defparameter +rows+
-  '((1.90 0.00 1.00 0.62 0.58)
-    (-0.95 -1.65 0.72 1.00 0.66)
-    (-0.95 1.65 0.60 0.80 1.00))
-  "One cube an entry: where it stands on x and on z, then the colour its faces
-are multiplied by.
+  '((1.90 0.00 1.00 0.92 0.88 0.0)
+    (-0.95 -1.65 0.92 1.00 0.94 8.0)
+    (-0.95 1.65 0.90 0.94 1.00 4.0))
+  "One cube an entry: where it stands on x and on z, the colour its faces are
+multiplied by, and how far its atlas layers are shifted along.
+
+The layer offset is per instance, so three cubes sharing one mesh and one
+texture are still three different materials. It is bounded by what the sheet
+holds: the tileset's last row is empty, and an offset that walks a face into it
+draws a black cube rather than failing, because sampling a layer that exists and
+is blank is not an error anywhere. That is the instance row doing what
+it is for: the thing that differs travels with the instance and the thing that
+does not stays in the vertex buffer.
 
 A TRIANGLE AND NOT A ROW. The camera orbits, so three cubes in a line spend a
 third of every turn edge-on to it and overlap into one shape. Three points a
@@ -221,10 +252,12 @@ does not."
         (%f32 out (second row))
         (%f32 out (third row))
         (%f32 out (fourth row))
-        (%f32 out (fifth row))))))
+        (%f32 out (fifth row))
+        (%f32 out (sixth row))))))
 
 (defun declare-programs ()
-  (shader:entity-program 'cube :uniforms (list "u_projection" "u_camera"))
+  (shader:entity-program 'cube
+                         :uniforms (list "u_projection" "u_camera" "u_tiles"))
   (shader:entity-program 'present :uniforms (list "u_offscreen")))
 
 (defun declare-graph ()
@@ -237,21 +270,62 @@ client says it either: the number is derived once and travels."
   (layout:deflayout "cube"
     (pos 3 :f32)
     (normal 3 :f32)
+    (uv 2 :f32)
+    (layer 1 :f32)
     (colour 3 :u8 :normalise t))
   (layout:deflayout "cube-rows"
     (offset 3 :f32)
-    (tint 3 :f32))
+    (tint 3 :f32)
+    (layer 1 :f32))
   (target:deftarget "offscreen"
     :width *wide* :height *high* :colour :rgba8 :depth t)
   (pass:defpass "world"
     :program "cube" :target "offscreen" :priority 10 :kind :draws
     :clear (list 0.07 0.08 0.13 1.0) :clear-mask (list :colour :depth)
     :depth-test t :depth-func :lequal :depth-write t
-    :cull :back :winding :ccw :blend nil)
+    :cull :back :winding :ccw :blend nil
+    :textures (list (cons "tiles" "u_tiles")))
   (pass:defpass "present"
     :program "present" :target "screen" :priority 20 :kind :fullscreen
     :clear (list 0.0 0.0 0.0 1.0) :clear-mask (list :colour)
     :depth-test nil :depth-write nil :cull nil :blend nil))
+
+(defparameter +tile+ 64)
+
+(defun declare-texture ()
+  "The tileset beside this file, cut into layers and given a mip chain.
+
+A 512 by 256 sheet of 64 pixel tiles becomes a 64 by 64 array texture of thirty
+two layers, because an atlas laid out as a grid and an atlas laid out as layers
+are the same bytes in a different order and only one of them can be sampled
+without bleeding. A grid needs a half-texel inset at every tile edge and still
+bleeds once it is minified; layers have edges the hardware already knows about.
+
+The chain is built here rather than by the driver. GENERATEMIPMAP box-filters
+alpha along with everything else, so a cut surface averages its holes away and a
+railing turns solid at distance."
+  (multiple-value-bind (sheet width height)
+      (picture:png-octets (merge-pathnames "tileset.png"
+                                           (asdf:system-source-directory :stage)))
+    (let* ((across (floor width +tile+))
+           (down (floor height +tile+))
+           (layers (* across down))
+           (base (make-array (* layers +tile+ +tile+ 4)
+                             :element-type '(unsigned-byte 8))))
+      (dotimes (layer layers)
+        (let ((tx (* +tile+ (mod layer across)))
+              (ty (* +tile+ (floor layer across))))
+          (dotimes (row +tile+)
+            (let ((from (* 4 (+ (* width (+ ty row)) tx)))
+                  (into (* 4 (+ (* layer +tile+ +tile+) (* row +tile+)))))
+              (replace base sheet :start1 into :end1 (+ into (* 4 +tile+))
+                                  :start2 from)))))
+      (picture:deftexture "tiles"
+        :kind :2d-array :width +tile+ :height +tile+ :layers layers
+        :levels (picture:mips base +tile+ +tile+ :layers layers)
+        :min-filter :nearest-mipmap-linear :mag-filter :nearest
+        :wrap-s :clamp-to-edge :wrap-t :clamp-to-edge)
+      layers)))
 
 (defun declare-mesh ()
   (multiple-value-bind (verts indices) (cube-bytes)
@@ -293,12 +367,17 @@ better place for it, and there is not one yet."
 (defun greet (id)
   "Everything a new arrival needs, in the order the contract says.
 
-SHADERS before RENDER, because a pass names a program. RENDER before MESH and
+SHADERS before RENDER, because a pass names a program, and TEXTURE before RENDER
+for the same reason. Not before DRAWS -- before RENDER. The draw loop starts at
+boot and runs on every frame the browser offers, so a graph that lands one frame
+ahead of a texture it binds is a pass drawing with an unbound sampler, and the
+complaint it makes is correct and is about an ordering this file controls. RENDER before MESH and
 before DRAWS, because a mesh and a draw list name a layout and a draw list names
 a pass. A frame naming something the client does not hold is dropped with a
 complaint, which is loud and is still a frame that did not draw."
   (sock:send-to id (config-frame))
   (sock:send-to id (program:frame))
+  (dolist (f (picture:frames)) (sock:send-to id f))
   (sock:send-to id (pass:frame))
   (dolist (f (geometry:frames)) (sock:send-to id f))
   (sock:send-to id (view-frame))
@@ -327,6 +406,7 @@ holding two descriptions of the same thing."
 
 (defun start (&key (port 8080))
   (declare-programs)
+  (declare-texture)
   (declare-graph)
   (declare-mesh)
   (setf *clock* 0.0 *spin* 0.0)
