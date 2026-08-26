@@ -1,4 +1,4 @@
-.PHONY: check serve game relay agrees shots bench verify client example flock repl clean
+.PHONY: check serve game relay agrees live shots bench verify client example flock repl clean
 
 SBCL := ./lge2-sbcl --eval "(require :asdf)"
 
@@ -16,6 +16,9 @@ game:
 relay:
 	$(SBCL) --non-interactive --load test/relay.lisp
 
+live:
+	$(SBCL) --non-interactive --load test/live.lisp
+
 agrees:
 	$(SBCL) --non-interactive --load test/agrees.lisp
 
@@ -28,7 +31,7 @@ bench:
 flock: static/client.js
 	$(SBCL) --load examples/flock/run.lisp
 
-verify: check serve game relay agrees
+verify: check serve game relay agrees live
 
 client: static/client.js
 

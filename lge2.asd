@@ -39,7 +39,7 @@
                              (:file "schedule")))
                (:module "gl"
                 :serial t
-                :components ((:file "program")))
+                :components ((:file "program") (:file "shader")))
                (:module "build"
                 :serial t
                 :components ((:file "client") (:file "jscl")))

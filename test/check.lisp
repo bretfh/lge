@@ -13,7 +13,9 @@
                     (#:store #:lge2/ecs/store)
                     (#:world #:lge2/ecs/world)
                     (#:ecs #:lge2/ecs/component)
-                    (#:ecs-iterate #:lge2/ecs/iterate)))
+                    (#:ecs-iterate #:lge2/ecs/iterate)
+                    (#:shader #:lge2/gl/shader)
+                    (#:program #:lge2/gl/program)))
 (in-package #:lge2/test)
 
 (defvar *checks* 0)
@@ -495,6 +497,72 @@ that exists so nothing calls (SIN X) is itself reported for containing (SIN X)."
            (let ((before (sb-ext:get-bytes-consed)))
              (dotimes (i 10) (pass))
              (< (- (sb-ext:get-bytes-consed) before) 4096)))))
+
+(shader:define-shader-entity lit () ())
+(shader:define-class-shader (lit :fragment)
+  "vec3 light(vec3 c) { return c * 2.0; }")
+
+(shader:define-shader-entity fogged () ())
+(shader:define-class-shader (fogged :fragment 10)
+  "vec3 fog(vec3 c) { return c * 0.5; }")
+
+(shader:define-shader-entity surface (lit fogged) ())
+(shader:define-class-shader (surface :fragment 100)
+  "void main() { frag = vec4(fog(light(vec3(1.0))), 1.0); }")
+
+(defun source-of (name)
+  (shader:effective-source name :fragment))
+
+(check "a shader is every fragment along the precedence list"
+       (let ((text (source-of 'surface)))
+         (and (search "light(vec3 c)" text)
+              (search "fog(vec3 c)" text)
+              (search "void main" text))))
+
+(check "a fragment comes before the one that calls it"
+       (let ((text (source-of 'surface)))
+         (< (search "light(vec3 c)" text)
+            (search "fog(vec3 c)" text)
+            (search "void main" text))))
+
+(check "the version line goes on exactly once, and first"
+       (progn
+         (shader:entity-program 'surface)
+         (let ((text (program:fragment (program:named "surface"))))
+           (and (zerop (search "#version 300 es" text))
+                (null (search "#version" text :start2 15))))))
+
+(check "a class with no shader of that type answers nothing"
+       (null (shader:effective-source 'surface :vertex)))
+
+(check "redefining a mixin moves the mixin and everything under it"
+       (let ((heard '()))
+         (let ((shader:*on-change* (lambda (n) (push n heard))))
+           (shader:define-class-shader (lit :fragment)
+             "vec3 light(vec3 c) { return c * 3.0; }"))
+         (and (member 'lit heard)
+              (member 'surface heard)
+              (search "c * 3.0" (source-of 'surface)))))
+
+(check "a class can refuse what a mixin insists on"
+       (progn
+         (setf (shader:inhibited (find-class 'surface)) '((fogged . :fragment)))
+         (shader:recompute 'surface)
+         (let ((text (source-of 'surface)))
+           (and (search "light(vec3 c)" text)
+                (not (search "fog(vec3 c)" text))))))
+
+(check "and takes it back when it stops refusing"
+       (progn
+         (setf (shader:inhibited (find-class 'surface)) '())
+         (shader:recompute 'surface)
+         (and (search "fog(vec3 c)" (source-of 'surface)) t)))
+
+(check "a shader entity becomes a program under its own name"
+       (progn
+         (shader:entity-program 'surface :uniforms '("u_time"))
+         (let ((p (program:named "surface")))
+           (and p (search "void main" (program:fragment p))))))
 
 (check "the shims agree with the host"
        (every (lambda (x)

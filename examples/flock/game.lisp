@@ -6,7 +6,8 @@
                     (#:scene #:lge2/wire/scene)
                     (#:s #:lge2/shared/scalar)
                     (#:sock #:lge2/serve/socket)
-                    (#:boids #:flock/boids))
+                    (#:boids #:flock/boids)
+                    (#:shader #:lge2/gl/shader))
   (:documentation "Boids, and no client code.
 
 Three rules over a uniform grid: keep apart, point the way your neighbours
@@ -19,12 +20,12 @@ Turn the knobs while it runs and the flock changes shape under you:
   (flock:knob :cohesion 2.5)      they ball up
   (flock:knob :perception 12.0)   they stop being a flock at all
   (flock:spill 3000)              more of them
-  (flock:reshade)                 after editing *FRAGMENT*
+  (flock:reshade)                 after editing a shader mixin
 
 State is parallel arrays and not a vector of structs, because that is the shape
 the component store wants and this is what it will be measured against.")
   (:export #:start #:stop #:spill #:knob #:knobs #:reshade #:count-of
-           #:*width* #:*height* #:*vertex* #:*fragment*))
+           #:screen #:tinted #:boid #:*width* #:*height*))
 (in-package #:flock)
 
 (defparameter *width* 1280)
@@ -73,30 +74,35 @@ socket, not the tick, is what falls over first.")
   "Every number worth turning while it runs, by the name you turn it under.
 Written down so KNOBS can print them and KNOB can refuse one that is not here.")
 
-(defparameter *vertex* "
-layout(location = 0) in vec2 a_pos;
-layout(location = 1) in vec3 a_color;
-uniform vec2 u_resolution;
-out vec3 v_color;
-void main() {
-  vec2 clip = (a_pos / u_resolution) * 2.0 - 1.0;
-  gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
-  v_color = a_color;
-}
-")
+(shader:define-shader-entity screen () ())
 
-(defparameter *fragment* "
-in vec3 v_color;
-out vec4 frag;
-void main() { frag = vec4(v_color, 0.92); }
-")
+(shader:define-class-shader (screen :vertex)
+  "layout(location = 0) in vec2 a_pos;"
+  "layout(location = 1) in vec3 a_color;"
+  "uniform vec2 u_resolution;"
+  "out vec3 v_color;"
+  "void main() {"
+  "  vec2 clip = (a_pos / u_resolution) * 2.0 - 1.0;"
+  "  gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);"
+  "  v_color = a_color;"
+  "}")
+
+(shader:define-shader-entity tinted () ())
+
+(shader:define-class-shader (tinted :fragment 10)
+  "vec3 tint(vec3 c) { return c; }")
+
+(shader:define-shader-entity boid (screen tinted) ())
+
+(shader:define-class-shader (boid :fragment 100)
+  "in vec3 v_color;"
+  "out vec4 frag;"
+  "void main() { frag = vec4(tint(v_color), 0.92); }")
 
 (defun declare-program ()
-  (program:defprogram "boid"
-    :vertex *vertex*
-    :fragment *fragment*
-    :uniforms '("u_resolution" "u_time")
-    :attributes '("a_pos" "a_color")))
+  (shader:entity-program 'boid
+                         :uniforms (list "u_resolution" "u_time")
+                         :attributes (list "a_pos" "a_color")))
 
 (defun count-of () *count*)
 
@@ -315,6 +321,16 @@ half the bytes of a float, every frame, forever."
   (declare-program)
   (sock:broadcast (program:frame)))
 
+(defun watch-shaders ()
+  "Resend whenever a shader class moves.
+
+Redefining TINTED at the REPL re-derives BOID, which lands here, which puts the
+new program on the wire. Nothing is rebuilt and nobody reloads."
+  (setf shader:*on-change*
+        (lambda (name)
+          (when (member name (list 'boid 'screen 'tinted))
+            (reshade)))))
+
 (defun greet (id)
   (sock:send-to id (program:frame))
   (sock:send-to id (config-frame))
@@ -333,6 +349,7 @@ half the bytes of a float, every frame, forever."
                         (lambda (all) (cons (list (scene:act-name act)) all))))))
   (setf sock:*on-join* #'greet)
   (sock:start :port port)
+  (watch-shaders)
   (actors:repeat (/ 1.0 *rate*) #'tick :as :flock :what "the flock tick")
   (format t "~&; flock: http://localhost:~a  -- ~d boids, click for more~%"
           port count)
