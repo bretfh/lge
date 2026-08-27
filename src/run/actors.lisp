@@ -73,10 +73,20 @@ run at all."
 (defun runningp () (and *actors* t))
 
 (defun boot ()
-  (let ((sys (sento.actor-system:make-actor-system (%config))))
-    (setf *actors* sys
-          *wheel* (sento.actor-system:scheduler sys))
-    sys))
+  "The actor system, made if there is not one and answered if there is.
+
+BOOTING TWICE USED TO ORPHAN A SYSTEM. This unconditionally made a second one
+and overwrote the reference to the first, which left its wheel thread and every
+pinned actor running with nothing able to reach them: LEAVE only shuts down
+whatever the reference currently holds. Two ticks then broadcast into one
+registry and the frames interleave. Answering the running one instead makes
+starting a game twice a no-op here rather than a leak, which is what a REPL
+does by accident all day."
+  (or *actors*
+      (let ((sys (sento.actor-system:make-actor-system (%config))))
+        (setf *actors* sys
+              *wheel* (sento.actor-system:scheduler sys))
+        sys)))
 
 (defun leave ()
   (dolist (name (ticks)) (cancel name))
@@ -159,8 +169,20 @@ ran on time drifts against real time by however long it has been taking.
 A firing whose predecessor has not finished is DROPPED rather than queued. A
 game that has fallen behind wants the next tick, not all the ones it missed, and
 a mailbox that grows without bound is how falling behind turns into running out
-of memory. Asking again under one name replaces what was there."
-  (when *wheel*
+of memory. Asking again under one name replaces what was there.
+
+THUNK IS CALLED, NOT CLOSED OVER, and a game should hand this a symbol or a
+generic rather than a function object. A closure over #'TICK holds the function
+as it was when this was called, so redefining TICK at the REPL changes nothing
+while everything TICK calls updates immediately -- which is the worst shape a
+staleness can have, because the parts that work convince you the part that does
+not is something else."
+  (unless *wheel*
+    (error "there is no wheel to repeat ~a on; the actor system is not booted. ~
+            This used to answer NIL in silence, and a game whose tick was never ~
+            registered looks exactly like a game whose tick does nothing"
+           as))
+  (progn
     (cancel as)
     (let* ((signature (gensym "LGE2-REPEAT-"))
            (seconds (quantised seconds))
@@ -186,7 +208,9 @@ of memory. Asking again under one name replaces what was there."
       as)))
 
 (defun after (seconds thunk &key (what "a delay"))
-  (when *wheel*
+  (unless *wheel*
+    (error "there is no wheel to run ~a on; the actor system is not booted" what))
+  (progn
     (sento.wheel-timer:schedule-once *wheel* (quantised seconds)
                                      (off-wheel thunk what))))
 

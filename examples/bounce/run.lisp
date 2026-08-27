@@ -1,3 +1,4 @@
 (require :asdf)
 (asdf:load-system :bounce)
-(bounce:start :port 8080)
+(lge2/game/serve:start 'bounce:bounce :port 8080)
+(loop (sleep 3600))

@@ -1,11 +1,12 @@
 (defpackage #:bounce
   (:use #:cl)
   (:local-nicknames (#:d #:lge2/data)
-                    (#:actors #:lge2/run/actors)
+                    (#:frame #:lge2/wire/frame)
                     (#:program #:lge2/gl/program)
                     (#:scene #:lge2/wire/scene)
                     (#:s #:lge2/shared/scalar)
-                    (#:sock #:lge2/serve/socket))
+                    (#:sock #:lge2/serve/socket)
+                    (#:game #:lge2/game/protocol))
   (:documentation "A whole game, and it has no client code.
 
 Everything the browser needs arrives as a frame: the shader that draws a body,
@@ -13,10 +14,18 @@ the size of the world, the colour behind it, and the bodies themselves. The
 client that renders this is the engine's, unmodified, and knows nothing about
 bouncing.
 
+It is also the whole of what a game has to write. There is no START, no STOP, no
+GREET and no tick registration here: those are the same in every game and the
+engine has them. What is left is four methods and the bouncing.
+
+Run it with (lge2/game/serve:start 'bounce:bounce :port 8080).
+
 Try it while it runs. (bounce:gravity 0) and the bodies float; (bounce:spill 60)
 and there are sixty of them; edit *FRAGMENT* and (bounce:reshade) and they are a
-different colour before you have let go of the key. None of that is a rebuild.")
-  (:export #:start #:stop #:gravity #:spill #:reshade #:bodies #:*gravity*
+different colour before you have let go of the key -- and that last one is now
+the registry resending rather than anything this file arranged. None of it is a
+rebuild.")
+  (:export #:bounce #:gravity #:spill #:reshade #:bodies #:how-many #:*gravity*
            #:*bounce* #:*width* #:*height* #:*vertex* #:*fragment*))
 (in-package #:bounce)
 
@@ -37,7 +46,12 @@ nothing writes to that vector except the tick. Anything else asks here, and the
 tick drains it. It is the smallest version of the rule that lets a bigger world
 tick its regions in parallel.")
 (defvar *clock* 0.0)
-(defvar *running* nil)
+
+(defclass bounce (game:game)
+  ((count :initarg :count :reader how-many :initform 24))
+  (:default-initargs :name "bounce" :rate 60)
+  (:documentation "A world of bouncing bodies. COUNT is how many it starts with;
+SPILL changes it while it runs."))
 
 (defstruct (body (:constructor make-body (x y dx dy size spin r g b)))
   x y dx dy size spin (angle 0.0) r g b)
@@ -166,7 +180,36 @@ world's own size."
           ((string= name "pointer") (spawn x y))
           (t nil))))
 
-(defun tick (seconds)
+(defmethod game:setup ((g bounce))
+  (declare-program)
+  (setf *clock* 0.0)
+  (spill (how-many g)))
+
+(defmethod game:declared ((g bounce))
+  "The engine's declarations, and then how big the canvas is.
+
+CONFIG belongs to the sprite path and carries the canvas size, which is the one
+thing in it a game still has to say."
+  (append (call-next-method) (list (config-frame))))
+
+(defmethod game:greet ((g bounce) id)
+  (call-next-method)
+  (sock:send-to id (scene-frame)))
+
+(defmethod game:act ((g bounce) id what)
+  "A key or a click, held until the tick drains it.
+
+Sockets deliver on their own threads and the tick owns the body vector, so
+nothing here touches it."
+  (declare (ignore id))
+  (when (and (string= "act" (frame:frame-type what)) (scene:act-down what))
+    (d:swap! *pending*
+             (lambda (all)
+               (cons (list (scene:act-name what) (scene:act-x what)
+                           (scene:act-y what))
+                     all)))))
+
+(defmethod game:tick ((g bounce) seconds)
   (let ((seconds (min seconds 0.1)))
     (dolist (act (%take-pending)) (%apply act))
     (incf *clock* seconds)
@@ -175,42 +218,9 @@ world's own size."
     (sock:broadcast (scene-frame))))
 
 (defun reshade ()
-  "Re-declare the programs and send them again. The browser has the new shader
-before you have let go of the key, and nothing was rebuilt."
-  (declare-program)
-  (sock:broadcast (program:frame)))
+  "Re-declare the program.
 
-(defun greet (id)
-  (sock:send-to id (program:frame))
-  (sock:send-to id (config-frame))
-  (sock:send-to id (scene-frame)))
-
-(defun start (&key (port 8080) (count 24))
-  (declare-program)
-  (spill count)
-  (setf *clock* 0.0)
-  (actors:boot)
-  (sock:on "act"
-           (lambda (id act)
-             (declare (ignore id))
-             (when (scene:act-down act)
-               (d:swap! *pending*
-                        (lambda (all)
-                          (cons (list (scene:act-name act)
-                                      (scene:act-x act)
-                                      (scene:act-y act))
-                                all))))))
-  (setf sock:*on-join* #'greet)
-  (sock:start :port port)
-  (actors:repeat (/ 1.0 *rate*) #'tick :as :bounce :what "the bounce tick")
-  (setf *running* t)
-  (format t "~&; bounce: http://localhost:~a  -- click to add one, space for ~
-             gravity~%" port)
-  t)
-
-(defun stop ()
-  (actors:cancel :bounce)
-  (sock:stop)
-  (actors:leave)
-  (setf *running* nil)
-  t)
+That is the whole of it now. DEFPROGRAM tells the registry, the engine is
+listening, and the browser has the new shader before you have let go of the key.
+This used to broadcast by hand, and every game had its own copy of it."
+  (declare-program))

@@ -8,7 +8,8 @@
   (:import-from #:lge2/client/target #:add-target #:readback)
   (:import-from #:lge2/client/render #:accept-graph #:accept-mesh
                 #:accept-unmesh #:accept-view #:accept-draws #:frame #:graph-p
-                #:accept-texture #:accept-untexture)
+                #:accept-texture #:accept-untexture #:accept-uniforms)
+  (:import-from #:lge2/client/skin #:accept-skeleton #:accept-pose)
   (:import-from #:lge2/wire/shaders #:shaders-programs)
   (:import-from #:lge2/wire/view #:look)
   (:import-from #:lge2/wire/scene #:config-width #:config-height #:config-clear
@@ -141,9 +142,21 @@ sixtieths of a second and is not a wait anybody notices.")
   (%flush)
   (accept-untexture parsed))
 
+(defun %skeleton (parsed)
+  (%flush)
+  (accept-skeleton parsed))
+
+(defun %pose (parsed)
+  (%flush)
+  (accept-pose parsed))
+
 (defun %view (parsed)
   (%flush)
   (accept-view parsed))
+
+(defun %uniforms-frame (parsed)
+  (%flush)
+  (accept-uniforms parsed))
 
 (defun %draws (parsed)
   (%flush)
@@ -340,7 +353,10 @@ framebuffer itself is the only thing that knows."
         (on "texture" #'%texture)
         (on "untexture" #'%untexture)
         (on "unmesh" #'%unmesh)
+        (on "skeleton" #'%skeleton)
+        (on "pose" #'%pose)
         (on "view" #'%view)
+        (on "uniforms" #'%uniforms-frame)
         (on "draws" #'%draws)
         (connect)
         (%watch-input)

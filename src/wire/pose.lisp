@@ -35,9 +35,18 @@ reason RENDER precedes MESH: a frame naming something the client does not hold
 is dropped, and a dropped pose is a character in its bind pose rather than an
 error.
 
+THE SHAPE OF THE TEXTURE AND THE REASONS A POSE IS REFUSED ARE DECLARED HERE
+AND NOWHERE ELSE. Both images need them and neither may guess: the game
+declares a placeholder of that shape and the browser replaces it with the real
+floats, so a width the two sides disagreed about is a rig reading its second
+joint out of its first one's translation, which is a fold rather than an error.
+PALETTE-TEXTURE is the same reasoning about the name.
+
 No :LOCAL-NICKNAMES: the client loads this file.")
   (:export #:pose #:pose-skeleton #:pose-clip #:pose-joints #:pose-palette
-           #:skeleton #:skeleton-name #:skeleton-joints #:skeleton-names))
+           #:skeleton #:skeleton-name #:skeleton-joints #:skeleton-names
+           #:palette-texture #:pose-fault
+           #:+palette-floats+ #:+palette-columns+))
 (in-package #:lge2/wire/pose)
 
 (defframe pose ()
@@ -50,3 +59,49 @@ No :LOCAL-NICKNAMES: the client loads this file.")
   (name :string)
   (joints :int)
   (names :vector))
+
+(defparameter +palette-floats+ 16
+  "How many floats one joint contributes to a palette. The same number
+lge2/gl/skin calls +MATRIX-FLOATS+, said again on the side of the wire that has
+never heard of a skeleton: the client checks a palette's length against the
+joint count it was told about, and it cannot reach the image that built it.")
+
+(defparameter +palette-columns+ 4
+  "How many texels one joint's matrix occupies, a mat4 being four RGBA32F
+texels. A palette of N joints is therefore +PALETTE-COLUMNS+ wide and N high,
+one row a joint, and the vertex shader reads a bone with four texelFetch calls
+down one row. Four and not sixteen across one row: a row per joint means the
+row index IS the joint index, so a shader indexes bones with the number it
+already has instead of multiplying it by four and hoping both sides multiplied
+by the same four.")
+
+(defun palette-texture (skeleton)
+  "The name SKELETON's palette is held under on the card.
+
+Derived and not declared, because both sides need it and neither may invent it:
+a game names it to bind a sampler to it and the browser names it to replace what
+is under it, and a name spelled twice is a name that can be spelled two ways.
+The colon keeps it out of the space of names a game picks for its own pictures."
+  (concatenate 'string "palette:" skeleton))
+
+(defun pose-fault (held joints floats)
+  "Why a pose must not reach the card, or NIL when it may. HELD is the joint
+count the receiver holds for the skeleton the pose names, or NIL for a skeleton
+it holds nothing about.
+
+A KEYWORD AND NOT A SENTENCE, so this is one rule compiled into both images
+rather than a rule on one side and a paraphrase on the other. The receiver turns
+it into something a person reads, and a test on either side can ask the question
+without a browser.
+
+Each of the three is silent if it is let through. An unknown skeleton has no
+shape to check the floats against, so the palette would be uploaded at whatever
+height its length implied and every bone after the first would be read out of
+the wrong row. A joint count disagreeing with the skeleton is the same fault
+arriving one frame later. A palette that is not a whole number of matrices
+leaves the last row of the texture undefined, which samples as a bone of zeroes:
+a limb collapsed to the origin, and nothing anywhere saying why."
+  (cond ((null held) :unknown-skeleton)
+        ((not (eql held joints)) :joint-count)
+        ((not (eql floats (* +palette-floats+ joints))) :palette-length)
+        (t nil)))

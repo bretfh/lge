@@ -2,7 +2,8 @@
   (:use #:cl)
   (:local-nicknames (#:d #:lge2/data)
                     (#:fault #:lge2/run/fault)
-                    (#:program #:lge2/gl/program))
+                    (#:program #:lge2/gl/program)
+                    (#:uniform #:lge2/gl/uniform))
   (:documentation "A shader written down as a class hierarchy.
 
 The idea is Trial's, and its shape is worth naming: a class carries GLSL of its
@@ -18,11 +19,28 @@ rebuilt. That is the whole engine's argument applied to the one part of a game
 that is most painful to iterate on.
 
 Recomputation hangs off FINALIZE-INHERITANCE, so it happens because a class
-changed and not because anybody remembered to ask.")
+changed and not because anybody remembered to ask.
+
+A SLOT MAY DECLARE A UNIFORM, AND ONE DECLARATION BUYS BOTH ENDS OF IT. The
+GLSL line, the name the client caches a location under and the channel the value
+travels on all come off :UNIFORM, so there is no second place holding the same
+name that can drift. Trial's version of this generates the setter and not the
+declaration and says so in its own manual, which is why its examples write every
+uniform name twice; generating both costs nothing extra and is the reason to do
+this at all.
+
+THE UNIFORM LIST IS COMPUTED AT FINALISATION AND CACHED, exactly as
+EFFECTIVE-SHADERS is. Trial's note on its own version reads \"this is slow. We
+could COMPILE on finalize-inheritance, but that would be ugly\" -- it walks
+CLASS-SLOTS with a TYPEP per slot per entity per frame. The hook is already here
+and already fires for the right reason, so the walk happens when a class
+changes and never when a frame is drawn.")
   (:export #:shader-class #:define-shader-entity #:define-class-shader
            #:class-shader #:direct-shaders #:effective-shaders #:inhibited
            #:effective-source #:shader-entities #:entity-program #:frame-for
-           #:*on-change* #:watch #:unwatch #:recompute))
+           #:*on-change* #:watch #:unwatch #:recompute
+           #:uniform-slot #:effective-uniforms #:compute-effective-uniforms
+           #:uniform-names #:uniforms-frame))
 (in-package #:lge2/gl/shader)
 
 (defvar *listeners* (d:table)
@@ -78,15 +96,44 @@ arrive."
 (defclass shader-class (standard-class)
   ((direct :initform '() :accessor direct-shaders)
    (effective :initform '() :accessor effective-shaders)
+   (uniforms :initform '() :accessor effective-uniforms)
    (inhibited :initform '() :accessor inhibited))
   (:documentation "The metaclass of anything carrying GLSL.
 
 DIRECT is what this class says itself, as a plist of shader type to a list of
 (priority text). EFFECTIVE is what it comes to once the precedence list has been
-walked, as a plist of type to an ordered list of text."))
+walked, as a plist of type to an ordered list of text. UNIFORMS is every uniform
+its slots declare, its own and its mixins', worked out at the same moment and
+held for the same reason."))
 
 (defmethod sb-mop:validate-superclass ((class shader-class) (super standard-class))
   t)
+
+(defclass uniform-slot (sb-mop:standard-direct-slot-definition)
+  ((uniform :initarg :uniform :initform nil :reader slot-uniform-type)
+   (uniform-name :initarg :uniform-name :initform nil
+                 :reader slot-uniform-name)
+   (uniform-count :initarg :uniform-count :initform 1
+                  :reader slot-uniform-count))
+  (:documentation "A slot that also names a uniform.
+
+:UNIFORM carries the TYPE and not a T, which is the whole difference from
+Trial's: knowing the type is what lets the declaration be generated rather than
+typed out again in the GLSL. :UNIFORM-NAME overrides the derived name and
+:UNIFORM-COUNT makes it an array."))
+
+(defmethod sb-mop:direct-slot-definition-class ((class shader-class)
+                                                &rest initargs)
+  "Give a slot that declares a uniform a slot definition that can hold one, and
+refuse a type outside the table here, where the DEFCLASS form is.
+
+The check is a call to UNIFORM:VALIDATE and not a look at a list, so the table
+lives in one file and a type nobody listed stops the class being defined instead
+of reaching a shader as the word NIL."
+  (let ((type (getf initargs :uniform)))
+    (cond ((null type) (call-next-method))
+          (t (uniform:validate type (getf initargs :uniform-count 1))
+             (find-class 'uniform-slot)))))
 
 (defun class-shader (type class)
   (getf (direct-shaders class) type))
@@ -129,6 +176,36 @@ insists on."
                                                   :key #'first))))
     out))
 
+(defun %direct-uniforms (class)
+  (loop :for slot :in (sb-mop:class-direct-slots class)
+        :when (typep slot 'uniform-slot)
+          :collect (uniform:uniform (sb-mop:slot-definition-name slot)
+                                    (slot-uniform-type slot)
+                                    :name (slot-uniform-name slot)
+                                    :count (slot-uniform-count slot))))
+
+(defun compute-effective-uniforms (class)
+  "Every uniform CLASS's slots declare, its mixins' included, once each.
+
+Walked least specific first, so a mixin's uniforms are declared before the class
+that uses them, which is the order GLSL wants for the same reason the fragments
+are in that order.
+
+DUPLICATES ARE DROPPED KEEPING THE MOST SPECIFIC, by slot and then by uniform
+name. A subclass that restates an inherited slot means to replace it, and two
+declarations of one name in one shader is a compile error out of the driver
+naming a line the author never wrote."
+  (let ((out '()))
+    (dolist (super (%supers class))
+      (setf out (append out (%direct-uniforms super))))
+    (remove-duplicates
+     (remove-duplicates out :key #'uniform:uniform-slot :test #'eq)
+     :key #'uniform:uniform-name :test #'string=)))
+
+(defun %derive (class)
+  (setf (effective-shaders class) (compute-effective-shaders class)
+        (effective-uniforms class) (compute-effective-uniforms class)))
+
 (defun recompute (class)
   "Work out what CLASS compiles to, and say so.
 
@@ -137,9 +214,8 @@ and the whole point of declaring one is that it is real from the moment it is
 declared rather than from the first time something asks."
   (let ((class (if (symbolp class) (find-class class) class)))
     (if (sb-mop:class-finalized-p class)
-        (progn
-          (setf (effective-shaders class) (compute-effective-shaders class))
-          (%changed (class-name class)))
+        (progn (%derive class)
+               (%changed (class-name class)))
         (sb-mop:finalize-inheritance class))
     (effective-shaders class)))
 
@@ -154,27 +230,62 @@ class that inherits from it, not only itself."
       (recompute class))))
 
 (defmethod sb-mop:finalize-inheritance :after ((class shader-class))
-  (setf (effective-shaders class) (compute-effective-shaders class))
+  (%derive class)
   (%changed (class-name class)))
 
 (defun shader-entities ()
   (sort (d:keys (d:all *entities*)) #'string< :key #'symbol-name))
+
+(defun %finalised (name)
+  (let ((class (if (symbolp name) (find-class name) name)))
+    (unless (sb-mop:class-finalized-p class)
+      (sb-mop:finalize-inheritance class))
+    class))
 
 (defun effective-source (name type)
   "What class NAME compiles to for TYPE, as one piece of GLSL.
 
 The BODY, with no version line: PROGRAM:SOURCE puts that on, and it has to go on
 exactly once. Adding it here as well is how a shader ends up declaring its
-version on line five, which the driver reports and nothing else does."
-  (let ((class (find-class name)))
-    (unless (sb-mop:class-finalized-p class)
-      (sb-mop:finalize-inheritance class))
-    (let ((chunks (getf (effective-shaders class) type)))
-      (when chunks
-        (format nil "~{~a~^~%~}" chunks)))))
+version on line five, which the driver reports and nothing else does.
+
+THE DECLARED UNIFORMS GO ON TOP, and on top of every stage the class has
+fragments for. Declaring one name in two stages is legal GLSL sharing one
+location, and it is what makes a bone matrix array reachable from a vertex
+shader and a fog colour from a fragment one without the author saying which
+stage a slot belongs to. A stage the class says nothing about still answers
+nothing at all: a class carrying uniforms and no vertex source has no vertex
+source, and a file that was only ever declarations would link to nothing."
+  (let* ((class (%finalised name))
+         (chunks (getf (effective-shaders class) type))
+         (declared (uniform:block-of (effective-uniforms class))))
+    (when chunks
+      (format nil "~{~a~^~%~}" (if declared (cons declared chunks) chunks)))))
+
+(defun uniform-names (name)
+  "Every uniform name class NAME's slots declare, arrays already spread into
+their elements, in the shape PROGRAM's uniform list wants."
+  (uniform:names (effective-uniforms (%finalised name))))
+
+(defun uniforms-frame (pass object)
+  "What OBJECT currently holds for every uniform its class declares, as the
+frame for the pass called PASS.
+
+The uniform list is read off the class and never recomputed here. That is the
+whole point of caching it at finalisation: this runs once per pass per tick and
+the walk it would otherwise do runs with it."
+  (uniform:values-frame pass
+                        (effective-uniforms (%finalised (class-of object)))
+                        object))
 
 (defmacro define-shader-entity (name supers slots &rest options)
-  "A class that carries GLSL. Otherwise an ordinary DEFCLASS."
+  "A class that carries GLSL. Otherwise an ordinary DEFCLASS.
+
+RECOMPUTE-USERS AND NOT RECOMPUTE, because redefining a class is a live edit
+like any other and a mixin that gained a uniform has to move every class under
+it. Redefining one at the REPL leaves its subclasses finalised against the old
+slots otherwise, and what you see is a declaration that reached the mixin's own
+shader and none of the shaders that inherit it."
   `(progn
      (defclass ,name ,supers ,slots
        ,@(unless (find :metaclass options :key #'car)
@@ -182,7 +293,7 @@ version on line five, which the driver reports and nothing else does."
        ,@options)
      (d:keep! *entities* ',name (find-class ',name))
      (sb-mop:finalize-inheritance (find-class ',name))
-     (recompute ',name)
+     (recompute-users (find-class ',name))
      ',name))
 
 (defmacro define-class-shader ((name type &optional (priority 0)) &body chunks)
@@ -195,11 +306,19 @@ every class that inherits from NAME and tells whoever is listening."
          (list (list ,priority (format nil "~{~a~^~%~}" (list ,@chunks))))))
 
 (defun entity-program (name &key (uniforms '()) (attributes '()))
-  "Declare a program from what class NAME compiles to, under its own name."
+  "Declare a program from what class NAME compiles to, under its own name.
+
+WHAT THE SLOTS DECLARED JOINS THE UNIFORM LIST HERE. The client caches locations
+by exactly the names on that list, so a generated declaration whose name never
+reached it is a uniform the shader has and nothing can write. UNIFORMS is what
+the caller adds on top -- the engine's own five and anything a game writes by
+hand -- and a name given twice is kept once, the caller's first."
   (program:program (string-downcase (symbol-name name))
                    :vertex (or (effective-source name :vertex) "")
                    :fragment (or (effective-source name :fragment) "")
-                   :uniforms uniforms
+                   :uniforms (remove-duplicates
+                              (append uniforms (uniform-names name))
+                              :test #'string= :from-end t)
                    :attributes attributes))
 
 (defun frame-for (name &key (uniforms '()) (attributes '()))

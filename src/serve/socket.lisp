@@ -235,12 +235,44 @@ piece of JSON."
             ((string= path "/favicon.ico") (list 404 '() '("")))
             (t (list 404 '(:content-type "text/plain") (list "not here")))))))
 
+(defparameter *patience* 5.0
+  "Seconds to wait for the acceptor to come up before giving up on it.")
+
+(defun %accepting-p (port)
+  (handler-case
+      (let ((probe (usocket:socket-connect "127.0.0.1" port :timeout 0.2)))
+        (usocket:socket-close probe)
+        t)
+    (error () nil)))
+
+(defun %await (port)
+  "Block until PORT accepts a connection, or give up saying so.
+
+CLACKUP ANSWERS BEFORE THE ACCEPTOR HAS BOUND. It starts a thread and returns,
+so a STOP that follows closely enough reaches into a taskmaster whose process
+slot is still unbound -- and that error is signalled in hunchentoot's own thread,
+where no handler of ours can see it, which under --disable-debugger takes the
+whole image down. A restart is exactly that sequence and that is how this was
+found. Waiting here costs a few milliseconds once and makes stopping safe at any
+moment afterwards."
+  (let ((until (+ (get-internal-real-time)
+                  (* *patience* internal-time-units-per-second))))
+    (loop :until (%accepting-p port)
+          :do (when (> (get-internal-real-time) until)
+                (error "the socket on ~a did not come up within ~a seconds"
+                       port *patience*))
+              (sleep 0.01))
+    t))
+
 (defun start (&key (port *port*) (check-client t))
   "Serve the page and the socket.
 
 CHECK-CLIENT refuses to start against a bundle older than its sources, because
 that failure is silent on both sides and looks exactly like a broken renderer.
-It is the one thing worth being unable to start over."
+It is the one thing worth being unable to start over.
+
+Answers only once the port is accepting, so that whatever the caller does next
+is dealing with a server that exists."
   (when check-client (build:assert-current))
   (setf hunchentoot:*catch-errors-p* t)
   (let ((srv (make-instance 'server)))
@@ -251,6 +283,7 @@ It is the one thing worth being unable to start over."
                                        :debug nil
                                        :use-default-middlewares nil)
           *server* srv)
+    (%await port)
     (format t "~&; lge2 on http://localhost:~a  schema ~a~%"
             port (frame:schema-hash))
     srv))

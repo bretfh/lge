@@ -1,6 +1,7 @@
 (defpackage #:lge2/gl/target
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data))
+  (:local-nicknames (#:d #:lge2/data)
+                    (#:registry #:lge2/gl/registry))
   (:documentation "Somewhere to draw, declared in the image and sent as a frame.
 
 THE DEFAULT FRAMEBUFFER IS A DECLARED TARGET NAMED \"screen\", REGISTERED BY
@@ -79,7 +80,12 @@ wants."))
   "Declare NAME as somewhere to draw, WIDTH by HEIGHT, in COLOUR, with or
 without DEPTH. Zero for either dimension means the canvas's own.
 
-Answers the name, as every registering function here does."
+Answers the name, as every registering function here does.
+
+The notification goes out after the KEEP! and not before, so a listener that
+resends looks NAME up and finds the size and format just declared. A target
+whose colour format or size is refused never reaches the KEEP! and notifies
+nothing."
   (colour-gl colour)
   (unless (and (integerp width) (integerp height) (<= 0 width) (<= 0 height))
     (error "target ~a is ~s by ~s; a size is two non-negative whole numbers, ~
@@ -88,6 +94,7 @@ Answers the name, as every registering function here does."
   (d:keep! *targets* name
            (make-instance 'target :name name :width width :height height
                                   :colour colour :depth (and depth t)))
+  (registry:changed :target name)
   name)
 
 (defmacro deftarget (name &body options)
@@ -96,12 +103,17 @@ Answers the name, as every registering function here does."
 (defun forget (name)
   "Drop the target called NAME. It will not drop \"screen\": every pass ends at
 a declared target, and taking away the one every graph ends at would leave every
-pass naming something that is not there."
+pass naming something that is not there.
+
+A refusal notifies nothing, because a refusal changed nothing: the error is
+signalled before the DROP! and \"screen\" is still there afterwards, exactly as
+it was."
   (when (string= +screen+ name)
     (error "the default framebuffer cannot be forgotten. Every pass names a ~
             target and ~a is the one a pass names when it means the canvas"
            +screen+))
-  (d:drop! *targets* name))
+  (d:drop! *targets* name)
+  (registry:changed :target name))
 
 (defun wire (target)
   "TARGET as the client will be told about it."

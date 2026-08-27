@@ -10,7 +10,8 @@ browser to parse one at a time, which is merely slow. The fatal one is that
 geometry compiled into a client rather than sent to one is a literal form, and
 JSCL's reader overflows its stack on a large one at around five thousand
 elements. A string is a string at any length.")
-  (:export #:base64 #:f32-blob #:u8-blob #:u16-blob #:u32-blob #:single-bits))
+  (:export #:base64 #:f32-blob #:u8-blob #:u16-blob #:u32-blob #:single-bits
+           #:f32-into #:u16-into #:u32-into))
 (in-package #:lge2/wire/blob)
 
 (defparameter +b64-chars+
@@ -207,6 +208,28 @@ allocates every time forever."
 
 (defun f32-blob (values)
   (%blob values 4 #'single-bits))
+
+(defun %into (out bits width)
+  (declare (type (unsigned-byte 32) bits) (type fixnum width))
+  (dotimes (i width out)
+    (vector-push-extend (ldb (byte 8 (* i 8)) bits) out)))
+
+(defun f32-into (out x)
+  "One single-precision float onto OUT, little-endian, four octets.
+
+For a game packing a row by hand against a declared layout. Every example in
+this tree had written this loop itself over SINGLE-BITS, which is four lines of
+byte order in a file that is otherwise about the game -- and byte order written
+out four times is byte order that can be written out wrong once."
+  (%into out (single-bits (float x 1.0)) 4))
+
+(defun u16-into (out x)
+  "One sixteen-bit number onto OUT, little-endian, two octets."
+  (%into out (logand (round x) #xffff) 2))
+
+(defun u32-into (out x)
+  "One thirty-two-bit number onto OUT, little-endian, four octets."
+  (%into out (logand (round x) #xffffffff) 4))
 
 (defun u8-blob (values)
   "VALUES as base64.

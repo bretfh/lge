@@ -64,7 +64,7 @@ frame the game sends for SECONDS. SAY is sent once the scene has started."
   (format t "~&~d checks, ~d failures~%" *checks* *failures*)
   (sb-ext:exit :code (if (plusp *failures*) 1 0)))
 
-(bounce:start :port +port+ :count 6)
+(lge2/game/serve:start 'bounce:bounce :port +port+ :count 6)
 (sleep 0.6)
 
 (unwind-protect
@@ -152,6 +152,6 @@ void main() { frag = vec4(v_color.bgr, 1.0); }
          (and (> (length scenes) 30) (< 0.5 span 1.5))))
 
        nil)
-  (bounce:stop))
+  (lge2/game/serve:stop))
 
 (report-and-exit)

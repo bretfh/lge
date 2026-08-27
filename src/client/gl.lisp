@@ -5,6 +5,7 @@
   (:export #:init #:context #:add-program #:use #:program-named #:location
            #:viewport #:clear #:bits #:draw-quads #:constant #:constant-named
            #:set-1f #:set-2f #:set-3f #:set-4f #:set-1i #:set-mat4
+           #:set-2i #:set-3i #:set-4i #:set-mat3 #:set-many #:set-matrices
            #:shape-of #:+packed-per-instance+))
 (in-package #:lge2/client/gl)
 
@@ -283,27 +284,24 @@ Both have to come back as NIL or a write lands at a location that is not one."
   (let ((found (location name uniform)))
     (if (or (null found) (eq found #j:null)) nil found)))
 
-(defun set-2f (name uniform x y)
-  (let ((where (%where name uniform)))
-    (when where ((oget *gl* "uniform2f") where x y))))
+(defmacro %write (name uniform call &rest args)
+  "ARGS through CALL, if UNIFORM has a location in NAME. Every setter below is
+this, and a dozen copies of the guard is a dozen chances to miss it."
+  `(let ((where (%where ,name ,uniform)))
+     (when where ((oget *gl* ,call) where ,@args))))
 
-(defun set-1f (name uniform x)
-  (let ((where (%where name uniform)))
-    (when where ((oget *gl* "uniform1f") where x))))
-
-(defun set-3f (name uniform x y z)
-  (let ((where (%where name uniform)))
-    (when where ((oget *gl* "uniform3f") where x y z))))
-
-(defun set-4f (name uniform x y z w)
-  (let ((where (%where name uniform)))
-    (when where ((oget *gl* "uniform4f") where x y z w))))
+(defun set-1f (name uniform x) (%write name uniform "uniform1f" x))
+(defun set-2f (name uniform x y) (%write name uniform "uniform2f" x y))
+(defun set-3f (name uniform x y z) (%write name uniform "uniform3f" x y z))
+(defun set-4f (name uniform x y z w) (%write name uniform "uniform4f" x y z w))
+(defun set-2i (name uniform x y) (%write name uniform "uniform2i" x y))
+(defun set-3i (name uniform x y z) (%write name uniform "uniform3i" x y z))
+(defun set-4i (name uniform x y z w) (%write name uniform "uniform4i" x y z w))
 
 (defun set-1i (name uniform x)
-  "Write the integer X. A sampler's texture unit is an int and not a float, and
-uniform1f against a sampler sets nothing and reads black."
-  (let ((where (%where name uniform)))
-    (when where ((oget *gl* "uniform1i") where x))))
+  "The integer X. A sampler's unit is an int, and uniform1f against a sampler
+sets nothing and reads black."
+  (%write name uniform "uniform1i" x))
 
 (defun set-mat4 (name uniform m)
   "Write M, sixteen floats column-major, into UNIFORM.
@@ -311,13 +309,24 @@ uniform1f against a sampler sets nothing and reads black."
 +FALSE+ AND NOT NIL FOR THE TRANSPOSE FLAG. CL NIL reaches JS as the JSCL NIL
 object, which is an object, which is truthy, so NIL there transposes every matrix
 this client ever writes -- and nothing fails: the world draws inside out, or does
-not draw, with no message anywhere. The same trap is why binding nothing must be
-JS null: bindFramebuffer given NIL never returns to the canvas.
+not draw, with no message anywhere. lge2/client/js's +FALSE+ has the rest of it.
 
 M is passed straight through and must already be a Float32Array in column-major
 order, which is what GL means by a matrix and what a shader's mat4 reads."
-  (let ((where (%where name uniform)))
-    (when where ((oget *gl* "uniformMatrix4fv") where +false+ m))))
+  (%write name uniform "uniformMatrix4fv" +false+ m))
+
+(defun set-mat3 (name uniform m)
+  "M, nine floats column-major. +FALSE+ AND NOT NIL, for SET-MAT4's reason."
+  (%write name uniform "uniformMatrix3fv" +false+ m))
+
+(defun set-many (name uniform call values)
+  "VALUES, a typed array, through CALL: uniform1fv, uniform3iv and the rest.
+CALL is named and not chosen here; lge2/wire/uniforms pairs a type with it."
+  (%write name uniform call values))
+
+(defun set-matrices (name uniform call values)
+  "VALUES, several matrices' worth of floats, through CALL, +FALSE+ transpose."
+  (%write name uniform call +false+ values))
 
 (defun %ensure-scratch (floats)
   (when (or (eq *scratch* nil)

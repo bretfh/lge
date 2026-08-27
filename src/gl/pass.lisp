@@ -5,6 +5,7 @@
                     (#:program #:lge2/gl/program)
                     (#:target #:lge2/gl/target)
                     (#:picture #:lge2/gl/texture)
+                    (#:registry #:lge2/gl/registry)
                     (#:wire #:lge2/wire/render))
   (:documentation "One step of the frame: a program, somewhere to put it, and
 the state it runs under.
@@ -129,7 +130,10 @@ broken the same way twice."
                    (string< (name a) (name b)))))))
 
 (defun forget (name)
-  (d:drop! *passes* name))
+  "Drop the pass called NAME, and say so, because a client that goes on running
+a step this image has taken out of the graph draws something nobody declared."
+  (d:drop! *passes* name)
+  (registry:changed :pass name))
 
 (defun %clear (name clear mask)
   (dolist (bit mask) (%clear-bit bit))
@@ -150,7 +154,13 @@ broken the same way twice."
 
 Answers the name, as every registering function here does. Every state option
 has a value here whether the caller gave one or not, because a pass that says
-nothing about blending still has to turn it off."
+nothing about blending still has to turn it off.
+
+The notification goes out after the KEEP! and not before, so a listener that
+rebuilds the graph frame builds it from the pass just declared. A pass naming a
+program, a target or a texture that is not declared never reaches the KEEP! and
+notifies nothing: the client keeps running the graph it has, which is the last
+one that could be drawn."
   (unless (member kind +kinds+)
     (error "pass ~a is of kind ~s; it must be one of ~{~a~^ ~}"
            name kind +kinds+))
@@ -188,6 +198,7 @@ nothing about blending still has to turn it off."
                             :depth-write (and depth-write t)
                             :cull cull :winding winding :blend blend
                             :textures textures)))
+  (registry:changed :pass name)
   name)
 
 (defmacro defpass (name &body options)

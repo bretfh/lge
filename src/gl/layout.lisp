@@ -1,6 +1,7 @@
 (defpackage #:lge2/gl/layout
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data))
+  (:local-nicknames (#:d #:lge2/data)
+                    (#:registry #:lge2/gl/registry))
   (:documentation "A row of bytes, described once and read by both images.
 
 Stride and offsets are DERIVED here and travel on the wire, so the side writing
@@ -89,7 +90,10 @@ padding that keeps the next one aligned."))
   (sort (d:vals (d:all *layouts*)) #'string< :key #'name))
 
 (defun forget (name)
-  (d:drop! *layouts* name))
+  "Drop the layout called NAME, and say so, because a client still holding it
+would go on reading rows under a description nothing declares any more."
+  (d:drop! *layouts* name)
+  (registry:changed :layout name))
 
 (defun %align (at to)
   (let ((over (mod at to)))
@@ -135,12 +139,17 @@ optional :NORMALISE or :INTEGER.
 
 Answers the name, as every registering function here does. Redeclaring replaces,
 because a layout is a description and not a resource: what holds bytes is a mesh,
-and a mesh names the layout it was written under."
+and a mesh names the layout it was written under.
+
+The notification goes out after the KEEP! and not before, so a listener that
+resends looks NAME up and finds the row it was just given rather than the one it
+replaced."
   (unless decls
     (error "layout ~a declares no fields" name))
   (multiple-value-bind (fields stride) (%fields name decls)
     (d:keep! *layouts* name
              (make-instance 'layout :name name :fields fields :stride stride)))
+  (registry:changed :layout name)
   name)
 
 (defmacro deflayout (name &body decls)

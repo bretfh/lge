@@ -8,13 +8,16 @@
                     (#:program #:lge2/gl/program)
                     (#:picture #:lge2/gl/texture)
                     (#:shader #:lge2/gl/shader)
+                    (#:skin #:lge2/gl/skin)
+                    (#:pose #:lge2/wire/pose)
                     (#:view #:lge2/wire/view)
                     (#:scene #:lge2/wire/scene)
                     (#:m #:lge2/shared/math)
                     (#:s #:lge2/shared/scalar)
                     (#:actors #:lge2/run/actors)
                     (#:sock #:lge2/serve/socket))
-  (:documentation "Three cubes, an offscreen target, and no client code.
+  (:documentation "Three cubes, a rigged arm, an offscreen target, and no client
+code.
 
 This is the smallest game that uses the whole 3D layer, and it is here to prove
 the layer rather than to be a game. What it declares is what a real one would:
@@ -38,14 +41,43 @@ to its widest field and neither this file nor the client writes that number
 down. Getting the padding wrong here would draw every face out of the next
 one's normal, which is why the padding is derived and not typed.
 
+STEP THREE IS THE ARM AND IT IS THE ONE THING HERE THAT MOVES A VERTEX ON THE
+CARD. A three joint rig stands at the origin, a looping clip bends it, and every
+tick sends a POSE: sixteen floats a joint, already through the inverse bind, as
+a four by three RGBA32F texture the vertex shader reads with texelFetch. The
+rings where two bones meet are weighted half and half, so the seam bends rather
+than hinging, and the colour is the weighted bone index -- which means the
+gradient down the arm IS the weights, drawn. If it ever folds to a point, the
+inverse binds are being applied twice or in the wrong order.
+
+THE JOINT ATTRIBUTE IS uvec4 AND NOT ivec4, AND THE DIFFERENCE IS THE WHOLE
+DRAW. A joint index is a :U8 field read with vertexAttribIPointer, which makes
+it UNSIGNED integer data, and a shader input of signed integer type is not
+linkable against unsigned attribute data: every drawElements is INVALID_OPERATION
+with the message \"vertex shader input type does not match the type of the bound
+vertex attribute\", the draw never happens, and the arm is simply absent. Nothing
+in the Lisp is wrong when that happens and nothing in the Lisp can see it -- the
+mesh uploads, the pass runs, the palette goes up, and the log says every one of
+them was fine. It cost this file an afternoon. Signed joints would want :I8.
+
+THE PALETTE'S PLACEHOLDER IS AN IDENTITY PALETTE AND NOT A BLANK. A pass may
+only bind a texture that is declared, so the arm pass would have nothing to name
+before the first pose arrived. The declared one is RGBA8 holding the identity
+matrix per joint, and an identity palette IS the bind pose -- 255 reads back as
+exactly 1.0 through texelFetch -- so the arm stands straight until the first
+pose lands instead of collapsing while it waits.
+
 Turn it while it runs:
 
   (stage:knob :distance 8.0)     stand further back
   (stage:knob :orbit 0.0)        stop the camera
+  (stage:knob :swing 0.0)        straighten the elbow
   (stage:reshade)                after editing a shader mixin")
   (:export #:start #:stop #:knob #:knobs #:reshade #:tick #:greet
            #:cube-bytes #:rows-bytes #:view-frame #:draws-frame
-           #:lit #:cube #:present))
+           #:arm-bytes #:arm-draws-frame #:pose-frame #:rig-frame
+           #:identity-palette #:declare-rig
+           #:lit #:cube #:present #:skinned #:arm))
 (in-package #:stage)
 
 (defparameter *rate* 30)
@@ -56,17 +88,46 @@ coincidence.")
 (defparameter *high* 180)
 (defparameter *canvas-wide* 1280)
 (defparameter *canvas-high* 720)
-(defparameter *distance* 6.4)
-(defparameter *eye-height* 2.6)
+(defparameter *distance* 7.8)
+(defparameter *eye-height* 3.2)
 (defparameter *orbit* 0.55)
 (defparameter *half* 0.5)
+(defparameter *look-at* 1.2
+  "How high up the arm the camera aims. The cubes sit on the floor and the arm
+stands two and a half metres out of it, and a camera aimed at the origin puts
+the thing that moves along the top edge of the frame.")
+
+(defparameter *bone* 0.9
+  "How long one bone of the arm is, which is also how far apart its joints stand
+in the bind pose and how tall one segment of the mesh is. One number, because a
+mesh whose rings did not sit exactly on the joints would shear at every seam.")
+
+(defparameter *swing* 0.9
+  "How far the elbow turns each way, in radians.")
+
+(defparameter *curl* 1.1
+  "How far the wrist turns each way, in radians. Two joints bending the same way
+is a bow and reads as one hinge; two out of phase is unmistakably two.
+
+THE WRIST IS A QUARTER PERIOD BEHIND THE ELBOW, and that is about screenshots
+rather than about animation. Given the same phase, both joints pass through zero
+at the same instant twice a cycle, and a picture taken at a moment nobody chose
+lands on a perfectly straight column often enough to be believed -- which looks
+exactly like a rig whose palette is stuck at the identity. Out of phase, there is
+no moment at which the arm is straight. %XTURN says why they also bend about
+different axes.")
 
 (defvar *clock* 0.0)
 (defvar *spin* 0.0)
+(defvar *palette* nil
+  "The buffer PALETTE fills every tick. Allocated once and handed back forever,
+because SKIN:PALETTE conses nothing when it is given one and that is the whole
+argument of the file it lives in.")
 
 (defparameter *knobs*
   '((:distance . *distance*) (:eye-height . *eye-height*)
-    (:orbit . *orbit*) (:half . *half*))
+    (:orbit . *orbit*) (:half . *half*) (:look-at . *look-at*)
+    (:swing . *swing*) (:curl . *curl*))
   "Every number worth turning while it runs, by the name you turn it under.")
 
 (shader:define-shader-entity lit () ())
@@ -140,15 +201,68 @@ coincidence.")
   "  frag = vec4(colour * edge, 1.0);"
   "}")
 
+(shader:define-shader-entity skinned () ())
+
+(shader:define-class-shader (skinned :vertex 10)
+  "uniform highp sampler2D u_palette;"
+  "mat4 bone(int j) {"
+  "  return mat4(texelFetch(u_palette, ivec2(0, j), 0),"
+  "              texelFetch(u_palette, ivec2(1, j), 0),"
+  "              texelFetch(u_palette, ivec2(2, j), 0),"
+  "              texelFetch(u_palette, ivec2(3, j), 0));"
+  "}"
+  "mat4 skin(uvec4 joints, vec4 weights) {"
+  "  return bone(int(joints.x)) * weights.x + bone(int(joints.y)) * weights.y"
+  "       + bone(int(joints.z)) * weights.z + bone(int(joints.w)) * weights.w;"
+  "}")
+
+(shader:define-shader-entity arm (lit skinned) ())
+
+(shader:define-class-shader (arm :vertex 100)
+  "layout(location = 0) in vec3 a_pos;"
+  "layout(location = 1) in vec3 a_normal;"
+  "layout(location = 2) in uvec4 a_joints;"
+  "layout(location = 3) in vec4 a_weights;"
+  "uniform mat4 u_projection;"
+  "uniform mat4 u_camera;"
+  "out vec3 v_normal;"
+  "out float v_bone;"
+  "void main() {"
+  "  mat4 m = skin(a_joints, a_weights);"
+  "  v_normal = mat3(m) * a_normal;"
+  "  v_bone = dot(vec4(a_joints), a_weights);"
+  "  gl_Position = u_projection * u_camera * (m * vec4(a_pos, 1.0));"
+  "}")
+
+(shader:define-class-shader (arm :fragment 100)
+  "in vec3 v_normal;"
+  "in float v_bone;"
+  "out vec4 frag;"
+  "vec3 tone(float b) {"
+  "  vec3 hip = vec3(0.97, 0.45, 0.30);"
+  "  vec3 elbow = vec3(0.38, 0.86, 0.55);"
+  "  vec3 wrist = vec3(0.45, 0.58, 0.99);"
+  "  return b < 1.0 ? mix(hip, elbow, b) : mix(elbow, wrist, b - 1.0);"
+  "}"
+  "void main() {"
+  "  frag = vec4(lit(tone(clamp(v_bone, 0.0, 2.0)), v_normal), 1.0);"
+  "}")
+
 (defun knobs ()
   (mapcar (lambda (pair) (list (car pair) (symbol-value (cdr pair)))) *knobs*))
 
 (defun knob (name value)
-  "Set one of *KNOBS* while it runs."
+  "Set one of *KNOBS* while it runs.
+
+A knob the clip was built out of redeclares the clip, because a clip holds the
+keyframes it was declared with and not the numbers they came from. Turning one
+and seeing nothing happen would be the knob lying about what it does."
   (let ((place (cdr (assoc name *knobs*))))
     (unless place
       (error "no knob called ~s; there is ~{~s~^ ~}" name (mapcar #'car *knobs*)))
-    (setf (symbol-value place) (float value 1.0))))
+    (setf (symbol-value place) (float value 1.0))
+    (when (member name '(:swing :curl)) (declare-rig))
+    (symbol-value place)))
 
 (defparameter +faces+
   '(((1.0 0.0 0.0) (0.0 0.0 -1.0) (0.0 1.0 0.0) (232 226 220) 9)
@@ -255,9 +369,189 @@ does not."
         (%f32 out (fifth row))
         (%f32 out (sixth row))))))
 
+(defparameter +rig-rings+
+  '((0 0.34 (0 0 0 0) (255 0 0 0))
+    (1 0.30 (0 1 0 0) (128 127 0 0))
+    (2 0.26 (1 2 0 0) (128 127 0 0))
+    (3 0.22 (2 0 0 0) (255 0 0 0)))
+  "The arm as four rings stacked up the Y axis: which joint the ring sits on,
+how wide it is, the four joints its corners are bound to, and the four weights.
+
+THE RINGS AT THE JOINTS ARE HALF AND HALF, AND THAT IS THE WHOLE DEMONSTRATION.
+A ring bound entirely to one bone hinges: the segment above it swings and the
+segment below it does not, and the two pull apart at the seam. Weighted half to
+each, the ring lands on the average of the two bones' matrices and the surface
+bends through the joint instead of breaking at it. 128 and 127 and not 128 and
+128, because a weight is a normalised octet and the four have to come to 255 or
+the vertex is scaled by however much they miss it by.
+
+The taper is not decoration. A column of constant width has no up and no down in
+a still picture, so a rig that had quietly been posed upside down would look
+exactly like one that had not.")
+
+(defparameter +side-normals+
+  '((0.0 0.0 -1.0) (1.0 0.0 0.0) (0.0 0.0 1.0) (-1.0 0.0 0.0))
+  "The outward normal of the face between corner C of a ring and corner C+1,
+in the order +CORNERS+ names them.")
+
+(defun %zturn (radians)
+  "A turn of RADIANS about Z as a quaternion, (x y z w)."
+  (list 0.0 0.0 (s:sin* (* 0.5 radians)) (s:cos* (* 0.5 radians))))
+
+(defun %xturn (radians)
+  "A turn of RADIANS about X as a quaternion, (x y z w).
+
+THE TWO JOINTS BEND ABOUT DIFFERENT AXES, and that is about screenshots rather
+than about animation. The camera orbits the Y axis, so a bend about Z is side-on
+from two quarters of every turn and edge-on from the other two: a picture taken
+at a moment nobody chose lands on the edge-on view half the time, and an arm bent
+straight towards the lens looks exactly like an arm that is not bent. Bending the
+wrist about X puts the two joints a quarter turn apart, so from every angle at
+least one of them is side-on."
+  (list (s:sin* (* 0.5 radians)) 0.0 0.0 (s:cos* (* 0.5 radians))))
+
+(defun %shift (dy)
+  "The matrix that moves a point DY along Y, column-major, sixteen numbers."
+  (vector 1.0 0.0 0.0 0.0
+          0.0 1.0 0.0 0.0
+          0.0 0.0 1.0 0.0
+          0.0 dy  0.0 1.0))
+
+(defun declare-rig ()
+  "The skeleton and the clip that bends it.
+
+THE INVERSE BIND IS THE INVERSE OF WHERE THE JOINT STANDS AND NOTHING ELSE.
+Joint one stands at *BONE* up the Y axis in the bind pose, so its inverse bind
+moves a point *BONE* DOWN: that is what takes a vertex of the mesh out of the
+pose it was modelled in and into the joint's own frame, ready to be put back by
+wherever the joint has moved to. Get it the right way up and a rig at rest is
+the identity, joint by joint, and the arm stands exactly where the mesh was
+written. Get it wrong and the whole thing folds into the origin, which is the
+one failure that looks like a bug in the shader and is not.
+
+EVERY JOINT WITH A PARENT NEEDS A TRANSLATION TRACK EVEN THOUGH IT NEVER MOVES.
+A channel a clip leaves out is not a channel of zeroes -- it is the identity --
+and the identity translation puts a joint exactly on top of its parent. The
+offset from the parent lives in the clip because that is where a joint's local
+transform lives; the bind pose is only what the inverse binds undo."
+  (skin:defskeleton "arm"
+    :joints (vector "hip" "elbow" "wrist")
+    :parents (vector -1 0 1)
+    :inverses (vector (%shift 0.0)
+                      (%shift (- *bone*))
+                      (%shift (* -2.0 *bone*))))
+  (skin:defclip "wave"
+    :skeleton "arm"
+    :duration 2.0
+    :loop t
+    :joints (list (list 1
+                        :translate (list (list 0.0 0.0 *bone* 0.0))
+                        :rotate (list (list* 0.0 (%zturn (- *swing*)))
+                                      (list* 1.0 (%zturn *swing*))
+                                      (list* 2.0 (%zturn (- *swing*)))))
+                  (list 2
+                        :translate (list (list 0.0 0.0 *bone* 0.0))
+                        :rotate (list (list* 0.0 (%xturn 0.0))
+                                      (list* 0.5 (%xturn *curl*))
+                                      (list* 1.0 (%xturn 0.0))
+                                      (list* 1.5 (%xturn (- *curl*)))
+                                      (list* 2.0 (%xturn 0.0)))))))
+
+(defun identity-palette (joints)
+  "A palette of JOINTS identity matrices as RGBA8 octets: four texels a joint,
+one row a joint, the shape LGE2/WIRE/POSE derives.
+
+AN IDENTITY MATRIX HOLDS NOTHING BUT ZERO AND ONE, which is why the placeholder
+can be eight bit at all. texelFetch on an RGBA8 texture answers the octet over
+255, so 255 comes back as exactly 1.0 and 0 as exactly 0.0, and the shader
+cannot tell this apart from the RGBA32F palette that replaces it. Element (row
+R, column C) is at (+ (* C 4) R), so the one in each texel sits in the channel
+whose index is the texel's own."
+  (let ((columns pose:+palette-columns+))
+    (let ((out (make-array (* joints columns 4) :element-type '(unsigned-byte 8)
+                                                :initial-element 0)))
+      (dotimes (j joints out)
+        (dotimes (c columns)
+          (setf (aref out (+ (* j columns 4) (* c 4) c)) 255))))))
+
+(defun declare-palette ()
+  "The arm's palette as a declared texture, so that a pass may name it at all.
+
+A pass binding a texture that is not declared does not register, and the palette
+is the one texture this game never builds: it is uploaded by the browser out of
+a pose frame. What is declared here is its shape and its name and an identity
+matrix per joint, which is the bind pose, so the arm is standing correctly from
+the first frame the graph is bound rather than from the first pose that lands.
+NEAREST both ways and one level, because a palette is fetched by texel index and
+a filtered bone matrix is not a bone matrix."
+  (let* ((rig (or (skin:skeleton-named "arm")
+                  (error "declare-palette needs the arm skeleton, which ~
+                          declare-rig declares. A palette placeholder is one ~
+                          row a joint and there is nothing to count")))
+         (joints (skin:joint-count rig)))
+    (picture:deftexture (pose:palette-texture "arm")
+      :kind :2d :width pose:+palette-columns+ :height joints :layers 1
+      :levels (list (identity-palette joints))
+      :min-filter :nearest :mag-filter :nearest
+      :wrap-s :clamp-to-edge :wrap-t :clamp-to-edge)
+    joints))
+
+(defun %ring-corner (ring corner)
+  (let ((half (second ring))
+        (xz (nth corner +corners+)))
+    (list (* half (first xz)) (* *bone* (first ring)) (* half (second xz)))))
+
+(defun %rig-vertex (out point normal ring)
+  (dolist (c point) (%f32 out c))
+  (dolist (c normal) (%f32 out c))
+  (dolist (j (third ring)) (vector-push-extend j out))
+  (dolist (w (fourth ring)) (vector-push-extend w out)))
+
+(defun arm-bytes ()
+  "The arm as a vertex blob and an index blob: fourteen quads of four vertices
+of thirty two bytes, and eighty four indices.
+
+Four vertices a quad and none shared, for the cube's reason: a corner of a box
+has more than one normal and a vertex has one. The joints and the weights come
+off the ring, so every vertex of a ring is bound the same way however many faces
+it was copied into -- which is what keeps the seam continuous after it bends.
+
+CCW SEEN FROM OUTSIDE, and the order that gives it is bottom corner, top corner,
+top next, bottom next: the first edge runs up and the second runs round, and
+up crossed with round is the outward normal. The other way round culls every
+side face and draws an arm you can see the inside of."
+  (let ((verts (make-array 0 :element-type '(unsigned-byte 8)
+                             :adjustable t :fill-pointer 0))
+        (indices (make-array 0 :element-type '(unsigned-byte 32)
+                               :adjustable t :fill-pointer 0))
+        (base 0))
+    (flet ((quad (normal corners)
+             (dolist (pair corners)
+               (%rig-vertex verts (%ring-corner (first pair) (second pair))
+                            normal (first pair)))
+             (dolist (k +winding+) (vector-push-extend (+ base k) indices))
+             (incf base 4)))
+      (dotimes (s (1- (length +rig-rings+)))
+        (let ((low (nth s +rig-rings+))
+              (high (nth (1+ s) +rig-rings+)))
+          (dotimes (c 4)
+            (let ((d (mod (1+ c) 4)))
+              (quad (nth c +side-normals+)
+                    (list (list low c) (list high c)
+                          (list high d) (list low d)))))))
+      (quad '(0.0 -1.0 0.0)
+            (loop :for c :below 4 :collect (list (first +rig-rings+) c)))
+      (quad '(0.0 1.0 0.0)
+            (loop :for c :from 3 :downto 0
+                  :collect (list (car (last +rig-rings+)) c))))
+    (values (coerce verts '(simple-array (unsigned-byte 8) (*)))
+            (coerce indices '(simple-array (unsigned-byte 32) (*))))))
+
 (defun declare-programs ()
   (shader:entity-program 'cube
                          :uniforms (list "u_projection" "u_camera" "u_tiles"))
+  (shader:entity-program 'arm
+                         :uniforms (list "u_projection" "u_camera" "u_palette"))
   (shader:entity-program 'present :uniforms (list "u_offscreen")))
 
 (defun declare-graph ()
@@ -266,7 +560,16 @@ does not."
 The vertex row is twelve bytes of position, twelve of normal and three of
 normalised colour, and the layout makes that a stride of twenty eight. The
 instance row is six floats. Nothing here says twenty eight and nothing on the
-client says it either: the number is derived once and travels."
+client says it either: the number is derived once and travels.
+
+THE ARM'S JOINTS ARE :INTEGER AND ITS WEIGHTS ARE :NORMALISE, and the two flags
+are not interchangeable. A joint index read through vertexAttribPointer is
+converted to a float on the way in and arrives in an ivec4 as whatever that
+became, so the vertex binds to the wrong bone with nothing illegal having
+happened anywhere. A weight is the opposite case: it is an octet standing for a
+fraction, and read as an integer it is 255 rather than 1.0 and the vertex flies
+off two hundred and fifty five times as far as it should."
+  (declare-palette)
   (layout:deflayout "cube"
     (pos 3 :f32)
     (normal 3 :f32)
@@ -277,6 +580,11 @@ client says it either: the number is derived once and travels."
     (offset 3 :f32)
     (tint 3 :f32)
     (layer 1 :f32))
+  (layout:deflayout "arm"
+    (pos 3 :f32)
+    (normal 3 :f32)
+    (joints 4 :u8 :integer t)
+    (weights 4 :u8 :normalise t))
   (target:deftarget "offscreen"
     :width *wide* :height *high* :colour :rgba8 :depth t)
   (pass:defpass "world"
@@ -285,6 +593,11 @@ client says it either: the number is derived once and travels."
     :depth-test t :depth-func :lequal :depth-write t
     :cull :back :winding :ccw :blend nil
     :textures (list (cons "tiles" "u_tiles")))
+  (pass:defpass "arm"
+    :program "arm" :target "offscreen" :priority 15 :kind :draws
+    :depth-test t :depth-func :lequal :depth-write t
+    :cull :back :winding :ccw :blend nil
+    :textures (list (cons (pose:palette-texture "arm") "u_palette")))
   (pass:defpass "present"
     :program "present" :target "screen" :priority 20 :kind :fullscreen
     :clear (list 0.0 0.0 0.0 1.0) :clear-mask (list :colour)
@@ -331,7 +644,40 @@ railing turns solid at distance."
   (multiple-value-bind (verts indices) (cube-bytes)
     (geometry:defmesh "cube"
       :layout "cube" :verts verts :indices indices
-      :bounds (list (- *half*) (- *half*) (- *half*) *half* *half* *half*))))
+      :bounds (list (- *half*) (- *half*) (- *half*) *half* *half* *half*)))
+  (multiple-value-bind (verts indices) (arm-bytes)
+    (geometry:defmesh "arm"
+      :layout "arm" :verts verts :indices indices
+      :bounds (list -3.0 -0.5 -3.0 3.0 3.4 3.0)))
+  (values))
+
+(defun rig-frame ()
+  "The arm's skeleton, as the client will be told about it. It has to reach a
+client before any pose naming it, the way a layout precedes a mesh: a pose
+naming a skeleton the client holds nothing about is refused, and a refused pose
+is a rig in its bind pose rather than an error."
+  (skin:skeleton-frame (skin:skeleton-named "arm")))
+
+(defun pose-frame ()
+  "The arm's palette at the current clock, as a pose frame.
+
+The clip is sampled here and never in the browser. What crosses is sixteen
+floats a joint already multiplied through the inverse bind; the client holds no
+keyframes and does not know what a clip is, exactly as it holds no shader
+source."
+  (let ((clip (skin:clip-named "wave")))
+    (unless *palette*
+      (setf *palette* (skin:palette-buffer clip)))
+    (skin:frame clip *clock* *palette*)))
+
+(defun arm-draws-frame ()
+  "The arm, drawn once, with no instance rows at all.
+
+A draw with no instances is a plain drawElements, which is what one of a thing
+is. It goes out once when a client arrives and never again: what moves is the
+palette, and re-sending an unchanged draw list every tick is exactly the cost
+the wire was shaped to avoid."
+  (view:draws :pass "arm" :mesh "arm"))
 
 (defun view-frame ()
   "Where the frame is seen from: a perspective projection matching the offscreen
@@ -344,7 +690,7 @@ everything by whatever the window happened to be."
          (eye (m:v3 (* *distance* (s:sin* angle))
                     *eye-height*
                     (* *distance* (s:cos* angle))))
-         (camera (m:m4look-at eye (m:v3 0.0 0.0 0.0) (m:v3 0.0 1.0 0.0)))
+         (camera (m:m4look-at eye (m:v3 0.0 *look-at* 0.0) (m:v3 0.0 1.0 0.0)))
          (projection (m:m4perspective (s:deg 52.0)
                                       (/ (float *wide* 1.0) (float *high* 1.0))
                                       0.1 100.0)))
@@ -374,19 +720,27 @@ ahead of a texture it binds is a pass drawing with an unbound sampler, and the
 complaint it makes is correct and is about an ordering this file controls. RENDER before MESH and
 before DRAWS, because a mesh and a draw list name a layout and a draw list names
 a pass. A frame naming something the client does not hold is dropped with a
-complaint, which is loud and is still a frame that did not draw."
+complaint, which is loud and is still a frame that did not draw.
+
+SKELETON BEFORE POSE, for the same reason and with a sharper edge: a pose whose
+skeleton the client has not heard of is refused outright, because a palette on
+its own is a run of floats whose length is the only clue to its shape."
   (sock:send-to id (config-frame))
   (sock:send-to id (program:frame))
   (dolist (f (picture:frames)) (sock:send-to id f))
   (sock:send-to id (pass:frame))
   (dolist (f (geometry:frames)) (sock:send-to id f))
+  (sock:send-to id (rig-frame))
+  (sock:send-to id (pose-frame))
   (sock:send-to id (view-frame))
-  (sock:send-to id (draws-frame)))
+  (sock:send-to id (draws-frame))
+  (sock:send-to id (arm-draws-frame)))
 
 (defun tick (seconds)
   (incf *clock* seconds)
   (sock:broadcast (view-frame))
-  (sock:broadcast (draws-frame)))
+  (sock:broadcast (draws-frame))
+  (sock:broadcast (pose-frame)))
 
 (defun reshade ()
   (declare-programs)
@@ -401,15 +755,16 @@ name and a client that took the new source and not the new graph would be
 holding two descriptions of the same thing."
   (shader:watch :stage
                 (lambda (name)
-                  (when (member name (list 'lit 'cube 'present))
+                  (when (member name (list 'lit 'cube 'present 'skinned 'arm))
                     (reshade)))))
 
 (defun start (&key (port 8080))
+  (declare-rig)
   (declare-programs)
   (declare-texture)
   (declare-graph)
   (declare-mesh)
-  (setf *clock* 0.0 *spin* 0.0)
+  (setf *clock* 0.0 *spin* 0.0 *palette* nil)
   (actors:boot)
   (sock:on "look"
            (lambda (id frame)
@@ -419,9 +774,9 @@ holding two descriptions of the same thing."
   (sock:start :port port)
   (watch-shaders)
   (actors:repeat (/ 1.0 *rate*) #'tick :as :stage :what "the stage tick")
-  (format t "~&; stage: http://localhost:~a  -- three cubes through a ~dx~d ~
-             target, click and move the mouse~%"
-          port *wide* *high*)
+  (format t "~&; stage: http://localhost:~a  -- three cubes and a ~d joint arm ~
+             through a ~dx~d target, click and move the mouse~%"
+          port (skin:joint-count (skin:skeleton-named "arm")) *wide* *high*)
   t)
 
 (defun stop ()

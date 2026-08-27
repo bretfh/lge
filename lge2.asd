@@ -33,7 +33,8 @@
                 :components ((:file "blob") (:file "frame") (:file "handshake")
                              (:file "shaders") (:file "scene") (:file "mesh")
                              (:file "render") (:file "view")
-                             (:file "texture") (:file "pose")))
+                             (:file "texture") (:file "pose")
+                             (:file "uniforms")))
                (:module "ecs"
                 :serial t
                 :components ((:file "store") (:file "world")
@@ -42,7 +43,9 @@
                              (:file "schedule")))
                (:module "gl"
                 :serial t
-                :components ((:file "layout") (:file "program")
+                :components ((:file "registry")
+                             (:file "layout") (:file "program")
+                             (:file "uniform")
                              (:file "shader") (:file "mesh")
                              (:file "target") (:file "texture")
                              (:file "pass") (:file "sample") (:file "skin")))
@@ -51,4 +54,7 @@
                 :components ((:file "client") (:file "jscl")))
                (:module "serve"
                 :serial t
-                :components ((:file "page") (:file "socket") (:file "relay")))))
+                :components ((:file "page") (:file "socket") (:file "relay")))
+               (:module "game"
+                :serial t
+                :components ((:file "protocol") (:file "serve")))))

@@ -2,6 +2,7 @@
   (:use #:cl)
   (:local-nicknames (#:d #:lge2/data)
                     (#:blob #:lge2/wire/blob)
+                    (#:registry #:lge2/gl/registry)
                     (#:wire #:lge2/wire/texture))
   (:documentation "Pictures, declared in the image and sent as a frame.
 
@@ -86,9 +87,7 @@ own table, not something the client should be made to reinvent.")
              key what (mapcar #'first table))))
 
 (defun kind-gl (kind) (second (%found kind +kinds+ "texture kind")))
-
 (defun filter-gl (filter) (second (%found filter +filters+ "filter")))
-
 (defun wrap-gl (wrap) (second (%found wrap +wraps+ "wrap mode")))
 
 (defun mip-filter-p (filter)
@@ -96,11 +95,8 @@ own table, not something the client should be made to reinvent.")
   (and (search "MIPMAP" (filter-gl filter)) t))
 
 (defun texel-bytes (texel) (second (%found texel +texels+ "texel format")))
-
 (defun texel-gl (texel) (third (%found texel +texels+ "texel format")))
-
 (defun texel-channels (texel) (fourth (%found texel +texels+ "texel format")))
-
 (defun texel-element (texel) (fifth (%found texel +texels+ "texel format")))
 
 (defclass texture ()
@@ -129,19 +125,20 @@ Base64 over a level is a function of that level alone."))
             (name tx) (width tx) (height tx) (texel-gl (texel tx))
             (layers tx) (length (levels tx)))))
 
-(defun named (name)
-  (d:at (d:all *textures*) name))
+(defun named (name) (d:at (d:all *textures*) name))
 
-(defun textures ()
-  (sort (d:vals (d:all *textures*)) #'string< :key #'name))
+(defun textures () (sort (d:vals (d:all *textures*)) #'string< :key #'name))
 
 (defun forget (name)
   "Drop the texture called NAME, and mean it.
 
 horror-lge deleted no GL object at all and its own note about the leak counts
 only the meshes. An atlas is half a megabyte on the card and a retexture is a
-resend, so the same omission here is a leak per keystroke."
-  (d:drop! *textures* name))
+resend, so the same omission here is a leak per keystroke. Notified as a
+declaration is, since a client holding a dropped picture is as wrong as one
+holding a stale picture, and NAMED answering nothing is what says which."
+  (d:drop! *textures* name)
+  (registry:changed :texture name))
 
 (defun level-dimensions (width height level)
   "The width and height of LEVEL, halving and never going below one."
@@ -232,7 +229,8 @@ texture, which samples black with nothing raised anywhere."
 are octet vectors coarsest last, sampled under the two filters and the two wraps.
 
 Answers the name, as every registering function here does. Redeclaring replaces
-and re-encodes, which is what a texture being edited from the REPL wants."
+and re-encodes, which is what a texture being edited from the REPL wants. The
+notification follows the KEEP!, so a texture that fails a check notifies nothing."
   (kind-gl kind) (wrap-gl wrap-s) (wrap-gl wrap-t) (filter-gl min-filter)
   (when (mip-filter-p mag-filter)
     (error "texture ~a magnifies with ~a. Magnifying is the case where there is ~
@@ -250,6 +248,7 @@ and re-encodes, which is what a texture being edited from the REPL wants."
                           :payload (%payload name kind width height layers
                                              levels texel min-filter mag-filter
                                              wrap-s wrap-t)))
+  (registry:changed :texture name)
   name)
 
 (defmacro deftexture (name &body options)

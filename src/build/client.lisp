@@ -37,7 +37,10 @@ a game sets it to its own.")
     "src/client/mesh"
     "src/wire/texture"
     "src/client/texture"
+    "src/client/skin"
     "src/client/target"
+    "src/wire/uniforms"
+    "src/client/uniforms"
     "src/client/render"
     "src/client/run"
     "src/client/slynk")

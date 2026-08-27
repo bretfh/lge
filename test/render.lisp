@@ -9,6 +9,9 @@
                     (#:pass #:lge2/gl/pass)
                     (#:geometry #:lge2/gl/mesh)
                     (#:program #:lge2/gl/program)
+                    (#:picture #:lge2/gl/texture)
+                    (#:skin #:lge2/gl/skin)
+                    (#:pose #:lge2/wire/pose)
                     (#:build #:lge2/build/client)))
 (in-package #:lge2/test/render)
 
@@ -66,6 +69,7 @@ at the frame's fields would be reading a string and calling it a mesh."
 (defun named-in (vector name)
   (find name vector :key (lambda (h) (gethash "name" h)) :test #'string=))
 
+(stage::declare-rig)
 (stage::declare-programs)
 (stage::declare-texture)
 (stage::declare-graph)
@@ -226,6 +230,131 @@ at the frame's fields would be reading a string and calling it a mesh."
 
 (check "the mesh's box is six floats"
        (eql 6 (length (geometry:bounds *cube*))))
+
+(defvar *rig* (skin:skeleton-named "arm"))
+(defvar *arm-frame* (geometry:frame "arm"))
+(defvar *arm-verts* (unbase64 (frame:read-of "mesh" "verts" *arm-frame*)))
+
+(check "a rigged vertex row is a position, a normal, four joints and four
+        weights, and the layout derives thirty two bytes for it"
+       (let* ((l (named-in *layouts* "arm"))
+              (fields (and l (gethash "fields" l))))
+         (and l (eql 32 (gethash "stride" l))
+              (= 4 (length fields))
+              (eql 0 (gethash "offset" (aref fields 0)))
+              (eql 12 (gethash "offset" (aref fields 1)))
+              (eql 24 (gethash "offset" (aref fields 2)))
+              (eql 28 (gethash "offset" (aref fields 3))))))
+
+(check "a joint index travels as an integer attribute and a weight as a
+        normalised one, and neither carries the other's flag"
+       (let ((fields (gethash "fields" (named-in *layouts* "arm"))))
+         (and (string= "UNSIGNED_BYTE" (gethash "type" (aref fields 2)))
+              (eq t (gethash "integer" (aref fields 2)))
+              (null (gethash "normalise" (aref fields 2)))
+              (string= "UNSIGNED_BYTE" (gethash "type" (aref fields 3)))
+              (eq t (gethash "normalise" (aref fields 3)))
+              (null (gethash "integer" (aref fields 3))))))
+
+(check "the arm is fourteen quads: four vertices each and two triangles each"
+       (let ((mesh (geometry:named "arm")))
+         (and (eql 56 (geometry:vertices mesh))
+              (eql 28 (geometry:tris mesh))
+              (eql (* 56 32) (length *arm-verts*))
+              (eql 56 (layout:row-count (layout:named "arm")
+                                        (length *arm-verts*))))))
+
+(check "every index of the arm is inside the arm"
+       (let ((indices (u32s (frame:read-of "mesh" "indices" *arm-frame*))))
+         (and (= 84 (length indices))
+              (every (lambda (i) (and (<= 0 i) (< i 56))) indices))))
+
+(check "every vertex's four weights come to 255, so nothing is scaled by how
+        far they missed by"
+       (loop :for row :below 56
+             :always (= 255 (loop :for c :below 4
+                                  :sum (aref *arm-verts* (+ (* row 32) 28 c))))))
+
+(check "no vertex names a joint the skeleton has not got"
+       (loop :for row :below 56
+             :always (loop :for c :below 4
+                           :always (< (aref *arm-verts* (+ (* row 32) 24 c))
+                                      (skin:joint-count *rig*)))))
+
+(check "the palette texture is four texels wide and one row a joint"
+       (let ((tx (picture:named (pose:palette-texture "arm"))))
+         (and tx
+              (eql pose:+palette-columns+ (picture:width tx))
+              (eql (skin:joint-count *rig*) (picture:height tx))
+              (eql 1 (length (picture:levels tx)))
+              (eql (* pose:+palette-columns+ (skin:joint-count *rig*) 4)
+                   (length (first (picture:levels tx)))))))
+
+(check "the placeholder palette is the identity matrix per joint, which is the
+        bind pose and not a blank"
+       (let ((bytes (stage:identity-palette 2)))
+         (and (eql 32 (length bytes))
+              (equal '(255 0 0 0  0 255 0 0  0 0 255 0  0 0 0 255)
+                     (coerce (subseq bytes 0 16) 'list))
+              (equal (coerce (subseq bytes 0 16) 'list)
+                     (coerce (subseq bytes 16) 'list)))))
+
+(check "the arm pass binds the palette under u_palette and clears nothing"
+       (let* ((p (named-in *passes* "arm"))
+              (bound (and p (gethash "textures" p))))
+         (and p (string= "offscreen" (gethash "target" p))
+              (string= "draws" (gethash "kind" p))
+              (eq t (gethash "depth-test" p))
+              (= 1 (length bound))
+              (string= (pose:palette-texture "arm")
+                       (gethash "texture" (aref bound 0)))
+              (string= "u_palette" (gethash "uniform" (aref bound 0)))
+              (zerop (length (gethash "clear-mask" p))))))
+
+(check "the arm pass runs after the pass that clears the target it draws into"
+       (< (position "world" *passes* :key (lambda (p) (gethash "name" p))
+                                     :test #'string=)
+          (position "arm" *passes* :key (lambda (p) (gethash "name" p))
+                                   :test #'string=)))
+
+(check "the skinned mixin reads the palette with texelFetch and the program
+        declares the sampler it reads"
+       (let ((p (program:named "arm")))
+         (and p (search "texelFetch(u_palette" (program:vertex p))
+              (search "uniform highp sampler2D u_palette" (program:vertex p))
+              (member "u_palette" (program:uniforms p) :test #'string=)
+              (member "u_projection" (program:uniforms p) :test #'string=))))
+
+(defvar *pose* (stage:pose-frame))
+
+(check "a pose carries sixteen floats a joint and says which skeleton they are"
+       (and (string= "pose" (frame:frame-type *pose*))
+            (string= "arm" (frame:read-of "pose" "skeleton" *pose*))
+            (eql (skin:joint-count *rig*) (frame:read-of "pose" "joints" *pose*))
+            (eql (* 4 pose:+palette-floats+ (skin:joint-count *rig*))
+                 (length (unbase64 (frame:read-of "pose" "palette" *pose*))))))
+
+(check "a skeleton frame names every joint of the rig the pose names"
+       (let ((f (stage:rig-frame)))
+         (and (string= "skeleton" (frame:frame-type f))
+              (eql (skin:joint-count *rig*) (frame:read-of "skeleton" "joints" f))
+              (equal '("hip" "elbow" "wrist")
+                     (coerce (frame:read-of "skeleton" "names" f) 'list)))))
+
+(check "the arm is drawn once and not against instance rows"
+       (let ((f (stage:arm-draws-frame)))
+         (and (string= "arm" (frame:read-of "draws" "pass" f))
+              (string= "arm" (frame:read-of "draws" "mesh" f))
+              (pass:named (frame:read-of "draws" "pass" f))
+              (geometry:named (frame:read-of "draws" "mesh" f))
+              (null (frame:read-of "draws" "instances" f))
+              (null (frame:read-of "draws" "data" f)))))
+
+(check "the palette moves when the clock does"
+       (let ((before (frame:read-of "pose" "palette" (stage:pose-frame))))
+         (stage:tick 0.37)
+         (not (string= before
+                       (frame:read-of "pose" "palette" (stage:pose-frame))))))
 
 (defvar *draws* (stage:draws-frame))
 

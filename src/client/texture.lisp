@@ -33,7 +33,8 @@ GL object of any kind, and its own note about the leak only ever counts the
 meshes -- deleteTexture appears nowhere in it at all. An atlas is half a megabyte
 on the card and a retexture is a resend, so the same omission here would leak a
 texture per edit of the workflow this engine exists for.")
-  (:export #:add-texture #:drop-texture #:bind-texture #:texture-named))
+  (:export #:add-texture #:drop-texture #:bind-texture #:texture-named
+           #:hold-texture))
 (in-package #:lge2/client/texture)
 
 (defvar *textures* '())
@@ -72,6 +73,18 @@ is set because RGBA8 rows are a multiple of four however wide they are."
              channels element bytes)))
       (setf w (max 1 (floor w 2))
             h (max 1 (floor h 2))))))
+
+(defun hold-texture (name held)
+  "Put HELD under NAME, replacing whatever was there.
+
+Exported because this file is not the only uploader. A palette is a float
+texture built entirely on the client and never declared on the server, so
+SRC/CLIENT/SKIN.LISP makes its own handle -- but BIND-TEXTURE looks here, so an
+uploader keeping its own list would upload something no pass could ever bind.
+The registry is one place and this is the way into it."
+  (setf *textures* (cons (cons name held)
+                         (remove name *textures* :key #'car :test #'string=)))
+  name)
 
 (defun add-texture (frame)
   "Upload the texture FRAME describes, replacing whatever held that name.
@@ -112,9 +125,7 @@ does not control."
       (setf (oget held "handle") handle
             (oget held "target") target
             (oget held "layers") (texture-layers frame))
-      (setf *textures* (cons (cons name held)
-                             (remove name *textures*
-                                     :key #'car :test #'string=))))
+      (hold-texture name held))
     name))
 
 (defun bind-texture (name program uniform unit)

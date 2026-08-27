@@ -1,0 +1,158 @@
+(require :asdf)
+(asdf:load-system :lge2)
+
+(defpackage #:lge2/test/lifecycle
+  (:use #:cl)
+  (:local-nicknames (#:d #:lge2/data)
+                    (#:fault #:lge2/run/fault)
+                    (#:actors #:lge2/run/actors)
+                    (#:sock #:lge2/serve/socket)
+                    (#:registry #:lge2/gl/registry)
+                    (#:layout #:lge2/gl/layout)
+                    (#:target #:lge2/gl/target)
+                    (#:pass #:lge2/gl/pass)
+                    (#:program #:lge2/gl/program)
+                    (#:game #:lge2/game/protocol)
+                    (#:serve #:lge2/game/serve)))
+(in-package #:lge2/test/lifecycle)
+
+(defvar *checks* 0)
+(defvar *failures* 0)
+
+(defun fail (fmt &rest args)
+  (incf *failures*)
+  (format *error-output* "~&FAIL  ~?~%" fmt args))
+
+(defmacro check (name form)
+  `(progn (incf *checks*)
+          (handler-case (unless ,form (fail "~a" ,name))
+            (error (e) (fail "~a~%      ~a" ,name e)))))
+
+(defparameter +port+ 8531
+  "Nobody else's. The agents working beside this one were given other ranges.")
+
+(defvar *ticks* 0)
+(defvar *torn* 0)
+(defvar *greeted* '())
+
+(defclass probe (game:game) ()
+  (:default-initargs :name "probe" :port +port+ :rate 60 :check-client nil))
+
+(defmethod game:setup ((g probe))
+  (program:program "probe" :vertex "void main(){}" :fragment "void main(){}"
+                           :uniforms '())
+  (layout:layout "probe-row" '(pos 3 :f32))
+  (target:target "probe-target" :width 8 :height 8)
+  (pass:pass "probe-pass" :program "probe" :target "probe-target"))
+
+(defmethod game:tick ((g probe) seconds)
+  (declare (ignore seconds))
+  (incf *ticks*))
+
+(defmethod game:teardown ((g probe))
+  (incf *torn*))
+
+(defclass silent (game:game) ()
+  (:default-initargs :name "silent" :port (1+ +port+) :check-client nil))
+
+(defclass thrower (probe) ()
+  (:default-initargs :name "thrower" :port (+ 2 +port+) :check-client nil))
+
+(defmethod game:teardown ((g thrower))
+  (error "a deliberate teardown"))
+
+(defun settle (&optional (seconds 0.4))
+  (sleep seconds))
+
+(check "a game that declares nothing refuses to start"
+       (prog1 (null (ignore-errors (serve:start 'silent)))
+         (serve:stop)))
+
+(check "the actor system is not booted twice into two systems"
+       (progn (actors:boot)
+              (let ((first (actors:system)))
+                (prog1 (eq first (actors:boot))
+                  (actors:leave)))))
+
+(check "repeating without a wheel is an error and not a silent nothing"
+       (progn (actors:leave)
+              (null (ignore-errors
+                     (actors:repeat 0.1 (lambda (s) (declare (ignore s)))
+                                    :as :probe-none)))))
+
+(let ((g (serve:start 'probe)))
+
+  (check "start answers a started game and records it"
+         (and (typep g 'probe) (game:startedp g) (eq g (serve:current))))
+
+  (check "setup ran before the socket opened"
+         (and (pass:named "probe-pass") (layout:named "probe-row")))
+
+  (check "the tick is registered under the engine's name"
+         (member :lge2-game (actors:ticks)))
+
+  (setf *ticks* 0)
+  (settle)
+  (check "the tick actually fires" (plusp *ticks*))
+
+  (check "redefining the tick method is live with no restart"
+         (progn
+           (eval '(defmethod lge2/game/protocol:tick
+                      ((g lge2/test/lifecycle::probe) seconds)
+                    (declare (ignore seconds))
+                    (incf lge2/test/lifecycle::*ticks* 100)))
+           (setf *ticks* 0)
+           (settle)
+           (prog1 (and (plusp *ticks*) (zerop (mod *ticks* 100)))
+             (eval '(defmethod lge2/game/protocol:tick
+                        ((g lge2/test/lifecycle::probe) seconds)
+                      (declare (ignore seconds))
+                      (incf lge2/test/lifecycle::*ticks*))))))
+
+  (check "the default declared order puts programs and textures before the graph"
+         (let* ((frames (game:declared g))
+                (types (mapcar #'lge2/wire/frame:frame-type frames))
+                (shaders (position "shaders" types :test #'string=))
+                (render (position "render" types :test #'string=)))
+           (and shaders render (< shaders render))))
+
+  (check "starting again does not leave two ticks running"
+         (let ((again (serve:start 'probe)))
+           (prog1 (and (= 1 (length (actors:ticks))) (not (eq again g)))
+             (setf g again))))
+
+  (check "a registry change resends without the game wiring anything"
+         (let ((heard '()))
+           (registry:watch :lifecycle-probe
+                           (lambda (kind name) (push (cons kind name) heard)))
+           (unwind-protect
+                (progn (layout:layout "probe-row" '(pos 3 :f32) '(uv 2 :f32))
+                       (equal '(:layout . "probe-row") (first heard)))
+             (registry:unwatch :lifecycle-probe))))
+
+  (setf *torn* 0)
+  (serve:stop)
+  (check "stop tears the game down and clears it" (and (= 1 *torn*) (null (serve:current))))
+  (check "stop cancels the tick" (null (actors:ticks)))
+  (check "stop leaves the actor system down" (not (actors:runningp))))
+
+(let ((g (serve:start 'thrower)))
+  (declare (ignore g))
+  (serve:stop)
+  (check "a throwing teardown does not stop the rest of the stop"
+         (and (null (serve:current))
+              (not (actors:runningp))
+              (null (actors:ticks)))))
+
+(check "restart keeps the port it was running on"
+       (let ((g (serve:start 'probe :port (+ 3 +port+))))
+         (declare (ignore g))
+         (let ((back (serve:restart)))
+           (prog1 (= (+ 3 +port+) (game:port-of back))
+             (serve:stop)))))
+
+(check "restart with nothing running and no class named is an error"
+       (null (ignore-errors (serve:restart))))
+
+(format t "~&~d checks, ~d failures~%" *checks* *failures*)
+(sb-ext:exit :code (if (plusp *failures*) 1 0))

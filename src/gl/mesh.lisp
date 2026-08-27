@@ -2,6 +2,7 @@
   (:use #:cl)
   (:local-nicknames (#:d #:lge2/data)
                     (#:layout #:lge2/gl/layout)
+                    (#:registry #:lge2/gl/registry)
                     (#:wire #:lge2/wire/mesh))
   (:documentation "Geometry, declared in the image and sent as a frame.
 
@@ -72,8 +73,14 @@ client: every drop orphaned a vertex array and two buffers, and so did every
 resend, because the handler replaced the entry and let the old one go. A
 storey's vertex buffer is nine megabytes, so walking a circuit of the compound
 left a predecessor on the card at every crossing. Standing still leaked nothing
-and every crossing leaked the world."
-  (d:drop! *meshes* name))
+and every crossing leaked the world.
+
+Notified with the same kind and name a declaration is, because a client holding
+geometry the server has dropped is exactly as wrong as one holding stale
+geometry. What tells the listener which of the two happened is that NAMED
+answers nothing."
+  (d:drop! *meshes* name)
+  (registry:changed :mesh name))
 
 (defun %vertices (name layout-name verts)
   (unless (vectorp verts)
@@ -121,7 +128,12 @@ and every crossing leaked the world."
 INDICES, inside the box BOUNDS.
 
 Answers the name, as every registering function here does. Redeclaring replaces
-and re-encodes, which is what a mesh being edited from the REPL wants."
+and re-encodes, which is what a mesh being edited from the REPL wants.
+
+The notification goes out after the KEEP! and not before, so a listener that
+resends looks NAME up and finds the payload just encoded. A mesh that fails one
+of the three checks never reaches the KEEP! and so notifies nothing: what the
+client holds is the last version that was whole."
   (let* ((vertices (%vertices name layout verts))
          (tris (%tris name indices vertices))
          (box (%bounds name bounds)))
@@ -133,6 +145,7 @@ and re-encodes, which is what a mesh being edited from the REPL wants."
                             :payload (wire:mesh :name name :layout layout
                                                 :verts verts :indices indices
                                                 :bounds box :tris tris))))
+  (registry:changed :mesh name)
   name)
 
 (defmacro defmesh (name &body options)

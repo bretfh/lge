@@ -1,0 +1,152 @@
+(defpackage #:lge2/gl/uniform
+  (:use #:cl)
+  (:local-nicknames (#:program #:lge2/gl/program)
+                    (#:wire #:lge2/wire/uniforms))
+  (:documentation "One uniform, declared once and spent twice.
+
+A GAME CANNOT HAND A SHADER A VALUE UNLESS BOTH ENDS AGREE ABOUT THE NAME, and
+the way that agreement is normally kept is by typing the name twice: once in the
+GLSL and once in whatever writes it. Trial's shader entities do exactly half of
+this and say so -- its :UNIFORM slot option generates the setter and not the
+declaration -- so its own examples write every uniform name in the class and
+again in the shader text, and drift between them is a value that silently goes
+nowhere. Here the declaration and the channel come off ONE slot option, so there
+is no second place to keep in step.
+
+WHAT THIS FILE HOLDS IS THE DECLARATION AND NOT THE CLASS. Everything below is a
+pure function of a slot name, a type and a count: the GLSL line, the name the
+client caches a location under, the element names an array resolves to, and the
+frame a set of values packs into. lge2/gl/shader owns the metaclass and the
+caching; this owns what a uniform IS. Split that way because the metaclass half
+needs this at class-definition time and this needs nothing back, so the
+dependency is one directional and the file order says so.
+
+AN ARRAY BECOMES ITS ELEMENTS AND NEVER STAYS AN ARRAY. getUniformLocation takes
+u_thing[0] and never u_thing, so a program declaring the array name alone
+resolves to nothing and every write to it is dropped without a word. That is
+what PROGRAM:ARRAY-UNIFORMS was written for and this is what calls it.")
+  (:export #:uniform #:uniform-slot #:uniform-name #:uniform-type
+           #:uniform-count #:validate #:derived-name
+           #:line-of #:block-of #:element-names #:names #:values-frame))
+(in-package #:lge2/gl/uniform)
+
+(defstruct (uniform (:constructor %make (slot name type count)))
+  "One declared uniform: which slot holds it, what the client caches it under,
+its type keyword and how many elements of that type it is."
+  (slot nil)
+  (name "" :type string)
+  (type :float)
+  (count 1 :type fixnum))
+
+(defmethod print-object ((u uniform) stream)
+  (print-unreadable-object (u stream :type t)
+    (format stream "~a ~a~@[[~d]~]" (uniform-name u)
+            (wire:row-glsl (wire:type-row (uniform-type u)))
+            (and (> (uniform-count u) 1) (uniform-count u)))))
+
+(defun validate (type count)
+  "Refuse a type outside the table or a count that is not a whole number of
+elements, at the point the slot is declared rather than at the first draw."
+  (wire:type-row type)
+  (unless (and (integerp count) (plusp count))
+    (error "a uniform of ~s asks for ~s elements; that is a whole number above ~
+            zero, and one for anything that is not an array"
+           type count))
+  count)
+
+(defun derived-name (slot)
+  "The uniform SLOT declares, when the author named no other: FOG-COLOUR becomes
+u_fog_colour.
+
+Downcased with the hyphens turned into underscores, because a hyphen is not a
+GLSL identifier character, and prefixed with u_ because every uniform this
+engine writes already is and a shader reads better when they all look alike."
+  (concatenate 'string "u_"
+               (substitute #\_ #\- (string-downcase (string slot)))))
+
+(defun uniform (slot type &key name (count 1))
+  "Declare that SLOT carries a uniform of TYPE, under NAME or the name derived
+from SLOT, as COUNT elements."
+  (validate type count)
+  (%make slot (or name (derived-name slot)) type count))
+
+(defun line-of (u)
+  "The GLSL line that declares U. The half Trial leaves to the author."
+  (format nil "uniform ~a ~a~@[[~d]~];"
+          (wire:row-glsl (wire:type-row (uniform-type u)))
+          (uniform-name u)
+          (and (> (uniform-count u) 1) (uniform-count u))))
+
+(defun block-of (uniforms)
+  "Every declaration in UNIFORMS as one piece of GLSL, or NIL if there are none.
+
+NIL and not an empty string, so a stage with no uniforms and no fragments of its
+own still answers nothing at all rather than answering a blank line that would
+make EFFECTIVE-SOURCE look like it had something to say."
+  (when uniforms
+    (format nil "~{~a~^~%~}" (mapcar #'line-of uniforms))))
+
+(defun element-names (u)
+  "Every name the client must cache a location under for U: the name itself when
+it is one element, and u_thing[0] and its siblings when it is an array."
+  (if (> (uniform-count u) 1)
+      (program:array-uniforms (uniform-name u) (uniform-count u))
+      (list (uniform-name u))))
+
+(defun names (uniforms)
+  (loop :for u :in uniforms :append (element-names u)))
+
+(defun %numbers (value out)
+  "VALUE flattened onto OUT, reversed. A number is one number; a vector or a
+list is its elements, however deep, so a mat4 written as sixteen numbers and an
+array of four v3s written as four three-element vectors both arrive as a flat
+run of the numbers a uniform call wants."
+  (cond ((null value) out)
+        ((realp value) (cons value out))
+        ((stringp value)
+         (error "a uniform slot holds ~s; a uniform holds numbers" value))
+        ((or (consp value) (vectorp value))
+         (let ((acc out))
+           (map nil (lambda (x) (setf acc (%numbers x acc))) value)
+           acc))
+        (t (error "a uniform slot holds ~s, which is not a number and not a ~
+                   sequence of them"
+                  value))))
+
+(defun %row (u glsl offset)
+  (let ((table (make-hash-table :test 'equal)))
+    (setf (gethash "name" table) (uniform-name u)
+          (gethash "type" table) glsl
+          (gethash "count" table) (uniform-count u)
+          (gethash "offset" table) offset)
+    table))
+
+(defun values-frame (pass uniforms object)
+  "The frame carrying what OBJECT currently holds for every one of UNIFORMS, for
+the pass called PASS.
+
+Each value is checked against the element count its type and its count demand,
+here, where the slot can be named. A vec3 given two numbers is otherwise a card
+reading the third out of whatever follows it, which is a colour that is nearly
+right and nothing anywhere saying so.
+
+OFFSET IS AN ELEMENT INDEX AND NOT A BYTE OFFSET, because what the client has is
+a typed array and what it does with it is SUBARRAY."
+  (let ((floats '()) (ints '()) (rows '()) (nf 0) (ni 0))
+    (dolist (u uniforms)
+      (let* ((row (wire:type-row (uniform-type u)))
+             (want (* (uniform-count u) (wire:row-components row)))
+             (got (nreverse (%numbers (slot-value object (uniform-slot u)) '())))
+             (intp (wire:row-integer-p row)))
+        (unless (= want (length got))
+          (error "uniform ~a is ~a and holds ~d number~:p; it wants ~d"
+                 (uniform-name u) (wire:row-glsl row) (length got) want))
+        (push (%row u (wire:row-glsl row) (if intp ni nf)) rows)
+        (cond (intp (dolist (x got) (push (round x) ints))
+                    (incf ni want))
+              (t (dolist (x got) (push (float x 1.0) floats))
+                 (incf nf want)))))
+    (wire:uniforms :pass pass
+                   :names (coerce (nreverse rows) 'vector)
+                   :floats (coerce (nreverse floats) 'vector)
+                   :ints (coerce (nreverse ints) 'vector))))

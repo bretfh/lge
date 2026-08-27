@@ -1,6 +1,7 @@
 (defpackage #:lge2/gl/program
   (:use #:cl)
   (:local-nicknames (#:d #:lge2/data)
+                    (#:registry #:lge2/gl/registry)
                     (#:wire #:lge2/wire/shaders))
   (:documentation "Shader programs, declared in the image and sent as a frame.
 
@@ -52,19 +53,29 @@ takes the element and never the array."
   (loop :for i :below n :collect (format nil "~a[~d]" name i)))
 
 (defun program (name &key vertex fragment uniforms attributes)
+  "Declare NAME as a program, and say so once it is declared.
+
+The notification goes out after the KEEP! and not before, so a listener that
+resends looks NAME up and finds the source it was just given. Editing a shader
+IS this call, so this is the notification that carries a live shader edit to
+every browser."
   (d:keep! *programs* name
            (make-instance 'program :name name
                                    :vertex (source vertex)
                                    :fragment (source fragment)
                                    :uniforms uniforms
                                    :attributes attributes))
+  (registry:changed :program name)
   name)
 
 (defmacro defprogram (name &body options)
   `(program ,name ,@options))
 
 (defun forget (name)
-  (d:drop! *programs* name))
+  "Drop the program called NAME, and say so, because a client still holding it
+would go on binding a program this image no longer declares."
+  (d:drop! *programs* name)
+  (registry:changed :program name))
 
 (defun named (name)
   (d:at (d:all *programs*) name))

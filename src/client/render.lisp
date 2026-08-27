@@ -3,7 +3,9 @@
   (:import-from #:lge2/client/js #:complain #:say #:aget #:alen)
   (:import-from #:lge2/client/gl #:context #:constant #:constant-named #:use
                 #:program-named #:clear #:set-1f #:set-1i #:set-2f #:set-3f
-                #:set-mat4)
+                #:set-4f #:set-mat4)
+  (:import-from #:lge2/wire/uniforms #:uniforms-pass)
+  (:import-from #:lge2/client/uniforms #:hold #:forget-uniforms #:write-values)
   (:import-from #:lge2/client/state #:blend #:depth-test #:depth-func
                 #:depth-mask #:cull #:winding)
   (:import-from #:lge2/client/target #:add-target #:drop-target #:target-named
@@ -47,6 +49,15 @@ once per tick since the page opened. A game re-sends a draw whose instance rows
 moved and the previous one is replaced; a draw goes away when its mesh does,
 which is what UNMESH is for.
 
+ONE TEXTURE UNIT COUNTER IS THREADED THROUGH THREE THINGS AND STARTED ONCE. A
+pass hands units out in this order and no other: the game's own sampler-typed
+uniforms first, then the other targets bound under their own names, then the
+textures the pass declared. Each stage answers the next free unit and the next
+one carries on from it. Restarting anywhere in that chain is two things bound to
+unit zero and one of them drawing the other's picture, which is the failure
+%SAMPLERS was already written to avoid and which a declared sampler uniform
+would have reintroduced.
+
 A TARGET'S COLOUR IS OFFERED TO EVERY PASS THAT IS NOT DRAWING INTO IT, under a
 sampler named for the target: a target called \"offscreen\" arrives as
 u_offscreen. That is how a present or a post-process reads what an earlier pass
@@ -55,7 +66,8 @@ being drawn into is skipped, because sampling the framebuffer you are writing is
 undefined and looks like corruption rather than like a mistake.")
   (:export #:accept-texture #:accept-untexture
            #:accept-graph #:accept-mesh #:accept-unmesh #:accept-view
-           #:accept-draws #:frame #:graph-p #:layout-named #:forget-all))
+           #:accept-draws #:accept-uniforms
+           #:frame #:graph-p #:layout-named #:forget-all))
 (in-package #:lge2/client/render)
 
 (defvar *layouts* '())
@@ -104,7 +116,12 @@ complaints a second buries the one line that mattered under the same line."
 
 (defun forget-all ()
   (dolist (entry *draws*) (drop-instances (car entry)))
+  (forget-uniforms)
   (setf *layouts* '() *passes* '() *draws* '() *said* '()))
+
+(defun %pass-named (name)
+  (dolist (p *passes* nil)
+    (when (string= name (clstring (oget p "name"))) (return p))))
 
 (defun %take-layouts (layouts)
   (setf *layouts* '())
@@ -208,6 +225,29 @@ avoid."
           (t (add-instances key (layout-named which) data)
              (%keep-draw key pass name count)))))
 
+(defun accept-uniforms (parsed)
+  "One pass's worth of a game's own uniform values, held until that pass runs.
+
+Held per pass and replaced rather than accumulated, the way a draw list is: the
+wire has no mark for where a tick begins. A game that sends a fog colour once
+keeps it, because the last frame for a pass is what that pass writes every frame
+after it until another arrives.
+
+A FRAME NAMING A PASS THIS CLIENT DOES NOT HOLD, OR ONE WHOSE PROGRAM IT HAS NOT
+COMPILED, IS REPORTED ONCE AND DROPPED. Keeping it would write names into
+whatever program happened to be bound, where every setter silently drops them,
+and the game would watch a value that never moved with nothing anywhere saying
+why."
+  (let* ((pass (uniforms-pass parsed))
+         (p (%pass-named pass)))
+    (if (and p (program-named (clstring (oget p "program"))))
+        (hold pass parsed)
+        (%once (concatenate 'string "uniforms/" pass)
+               (concatenate 'string "uniforms arrived for pass " pass
+                            ", which this client does not hold, or whose "
+                            "program it has not compiled. They were dropped "
+                            "rather than written to whatever was bound")))))
+
 (defun %state (p)
   (depth-test (clbool (oget p "depth-test")))
   (depth-func (%enum (clstring (oget p "depth-func"))))
@@ -240,18 +280,20 @@ keeps the last one's depths."
               (clear (aget colour 0) (aget colour 1) (aget colour 2)
                      (aget colour 3) bits)))))))
 
-(defun %samplers (name target-name)
-  "Every other target bound as a sampler named for it, and the next free unit.
+(defun %samplers (name target-name unit)
+  "Every other target bound as a sampler named for it, from UNIT on, and the
+next free unit.
 
-Answers the unit rather than nothing, because a pass's own declared textures
-follow these and two things binding to unit zero is one thing drawing the
-other's picture."
-  (let ((unit 0))
-    (dolist (other (lge2/client/target:names) unit)
+Takes the unit rather than starting at zero, and answers one rather than
+nothing, because it is the middle of a chain: the game's declared sampler
+uniforms come before it and the pass's own textures after, and any of the three
+starting again at zero is one of them drawing another's picture."
+  (let ((at unit))
+    (dolist (other (lge2/client/target:names) at)
       (unless (string= other target-name)
-        (when (bind-colour other unit)
-          (set-1i name (concatenate 'string "u_" other) unit)
-          (setf unit (+ unit 1)))))))
+        (when (bind-colour other at)
+          (set-1i name (concatenate 'string "u_" other) at)
+          (setf at (+ at 1)))))))
 
 (defun %textures (p program unit)
   "The textures this pass declared, on the units after the target samplers.
@@ -274,14 +316,20 @@ a long way from the frame that caused it."
                      (concatenate 'string "a pass binds texture " name
                                   ", which this client does not hold"))))))))
 
-(defun %uniforms (name target-name)
-  "Everything the engine knows how to say, written to whichever of them the
-program declared.
+(defun %uniforms (name target-name pass)
+  "Everything the engine knows how to say and everything the game does, written
+to whichever of them the program declared, and the next free texture unit.
 
 Writing all of them costs nothing a program did not ask for: a uniform the
 program never declared has no cached location and the setter drops it. That is
 what makes this list the engine's vocabulary rather than a per-game
-configuration."
+configuration -- and the game's own values come after it, so a game may not
+quietly redefine u_time.
+
+THE UNIT COUNTER STARTS HERE, at zero, and is handed on rather than restarted.
+WRITE-VALUES takes it first because a sampler a game declared is written before
+anything else is bound, %SAMPLERS carries on from what it answers, and %TEXTURES
+from what that answers."
   (unless (eq *projection* nil) (set-mat4 name "u_projection" *projection*))
   (unless (eq *camera* nil) (set-mat4 name "u_camera" *camera*))
   (unless (eq *eye* nil)
@@ -289,7 +337,7 @@ configuration."
   (let ((tg (target-named target-name)))
     (when tg (set-2f name "u_resolution" (width-of tg) (height-of tg))))
   (set-1f name "u_time" *clock*)
-  (%samplers name target-name))
+  (%samplers name target-name (write-values name pass 0)))
 
 (defun %fullscreen ()
   "Three vertices out of gl_VertexID with no buffer bound at all.
@@ -328,7 +376,7 @@ enabled over a buffer this shader never asked for."
           (t (%state p)
              (%clear p)
              (use program)
-             (%textures p program (%uniforms program into))
+             (%textures p program (%uniforms program into name))
              (if (string= "fullscreen" (clstring (oget p "kind")))
                  (%fullscreen)
                  (%draws-for name))))))

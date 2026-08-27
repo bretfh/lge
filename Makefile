@@ -1,4 +1,4 @@
-.PHONY: check fixes math gl texture skin render serve game relay agrees live shots bench verify client example stage flock repl clean
+.PHONY: check fixes math gl registry texture uniforms skin pose render lifecycle serve game relay agrees live shots bench verify client example stage flock repl clean
 
 SBCL := ./lge2-sbcl --eval "(require :asdf)"
 
@@ -16,14 +16,26 @@ math:
 gl:
 	$(SBCL) --non-interactive --load test/gl.lisp
 
+registry:
+	$(SBCL) --non-interactive --load test/registry.lisp
+
 texture:
 	$(SBCL) --non-interactive --load test/texture.lisp
+
+uniforms:
+	$(SBCL) --non-interactive --load test/uniforms.lisp
 
 skin:
 	$(SBCL) --non-interactive --load test/skin.lisp
 
+pose:
+	$(SBCL) --non-interactive --load test/pose.lisp
+
 render:
 	$(SBCL) --non-interactive --load test/render.lisp
+
+lifecycle:
+	$(SBCL) --non-interactive --load test/lifecycle.lisp
 
 serve:
 	$(SBCL) --non-interactive --load test/serve.lisp
@@ -49,7 +61,7 @@ bench:
 flock: static/client.js
 	$(SBCL) --load examples/flock/run.lisp
 
-verify: check fixes math gl texture skin render serve game relay agrees live
+verify: check fixes math gl registry texture uniforms skin pose render lifecycle serve game relay agrees live
 
 client: static/client.js
 
