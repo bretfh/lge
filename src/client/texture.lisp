@@ -97,7 +97,15 @@ default minification is NEAREST_MIPMAP_LINEAR, so a texture uploaded with one
 level and no parameters set is incomplete and samples black -- and nothing about
 that is reported. The server refuses that combination at declaration; setting
 them here means the card is never asked to fall back on a default this engine
-does not control."
+does not control.
+
+THE DIMENSIONS ARE KEPT ALONGSIDE THE HANDLE BECAUSE NOTHING ELSE CAN ANSWER
+THEM. WebGL2 is ES 3.0 and has no glGetTexLevelParameter, so once the levels are
+uploaded the card will not say how big they are; a texture redeclared at a
+smaller size and one that never arrived look identical from outside. Three
+numbers a texture is nothing to hold and it is the only way anything -- a
+harness, a tool, or a pass sizing itself to what it binds -- can tell the
+difference."
   (let* ((gl (context))
          (name (texture-name frame))
          (kind (texture-kind frame))
@@ -124,6 +132,8 @@ does not control."
     (let ((held (new #j:Object)))
       (setf (oget held "handle") handle
             (oget held "target") target
+            (oget held "width") (texture-width frame)
+            (oget held "height") (texture-height frame)
             (oget held "layers") (texture-layers frame))
       (hold-texture name held))
     name))

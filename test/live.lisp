@@ -1,21 +1,29 @@
 (require :asdf)
-(asdf:load-system :flock)
+(asdf:load-system :lge2)
+(load (merge-pathnames "live-harness.lisp" *load-truename*))
 
 (defpackage #:lge2/test/live
   (:use #:cl)
   (:local-nicknames (#:d #:lge2/data)
-                    (#:frame #:lge2/wire/frame)
-                    (#:fault #:lge2/run/fault)
+                    (#:page #:lge2/test/live-harness)
+                    (#:build #:lge2/build/client)
+                    (#:game #:lge2/game/protocol)
+                    (#:serve #:lge2/game/serve)
+                    (#:registry #:lge2/gl/registry)
+                    (#:layout #:lge2/gl/layout)
+                    (#:target #:lge2/gl/target)
+                    (#:pass #:lge2/gl/pass)
+                    (#:geometry #:lge2/gl/mesh)
+                    (#:picture #:lge2/gl/texture)
                     (#:program #:lge2/gl/program)
                     (#:shader #:lge2/gl/shader)
-                    (#:sock #:lge2/serve/socket)
-                    (#:jzon #:com.inuoe.jzon)
-                    (#:wsd #:websocket-driver)))
+                    (#:blob #:lge2/wire/blob)
+                    (#:view #:lge2/wire/view)
+                    (#:sock #:lge2/serve/socket)))
 (in-package #:lge2/test/live)
 
 (defvar *checks* 0)
 (defvar *failures* 0)
-(defparameter +port+ (+ 8300 (random 900)))
 
 (defun fail (fmt &rest args)
   (incf *failures*)
@@ -23,79 +31,344 @@
 
 (defmacro check (name form)
   `(progn (incf *checks*)
-          (handler-case (unless ,form (fail "~a" ,name))
+          (handler-case (if ,form
+                            (format t "~&  ok  ~a~%" ,name)
+                            (fail "~a" ,name))
             (error (e) (fail "~a~%      ~a" ,name e)))))
 
 (defun report-and-exit ()
   (format t "~&~d checks, ~d failures~%" *checks* *failures*)
+  (finish-output)
   (sb-ext:exit :code (if (plusp *failures*) 1 0)))
 
-(defun watching ()
-  "A client that keeps every fragment shader it is ever sent, newest first."
-  (let ((seen (d:box '()))
-        (client (wsd:make-client (format nil "ws://localhost:~a/" +port+))))
-    (wsd:on :message client
-            (lambda (text)
-              (fault:attempt
-               (lambda ()
-                 (let* ((parsed (jzon:parse text))
-                        (type (frame:frame-type parsed)))
-                   (when (string= "welcome" type)
-                     (wsd:send client
-                               (jzon:stringify
-                                (frame:build "hello" :schema (frame:schema-hash)))))
-                   (when (string= "shaders" type)
-                     (let ((programs (frame:read-of "shaders" "programs" parsed)))
-                       (when (plusp (length programs))
-                         (d:swap! seen
-                                  (lambda (all)
-                                    (cons (gethash "fragment" (aref programs 0))
-                                          all))))))))
-               "a frame the harness was reading")))
-    (wsd:start-connection client)
-    (values seen client)))
+(setf *random-state* (make-random-state t))
+(defparameter +port+ (+ 8700 (random 40)))
+(defparameter +debug-port+ (+ 8750 (random 40)))
 
-(flock:start :port +port+ :count 40)
-(sleep 0.6)
+;;; the game the browser is pointed at
+
+(shader:define-shader-entity tinted () ())
+
+(shader:define-class-shader (tinted :fragment 10)
+  "vec3 tint(vec3 c) { return c; }")
+
+(shader:define-shader-entity surface (tinted)
+  ((glow :initform (vector 0.25 0.5 0.75) :accessor glow :uniform :vec3)))
+
+(shader:define-class-shader (surface :vertex)
+  "layout(location = 0) in vec2 a_pos;"
+  "layout(location = 1) in vec2 a_offset;"
+  "void main() { gl_Position = vec4(a_pos * 0.35 + a_offset, 0.0, 1.0); }")
+
+(shader:define-class-shader (surface :fragment 100)
+  "out vec4 frag;"
+  "void main() { frag = vec4(tint(u_glow), 1.0); }")
+
+(shader:define-shader-entity present () ())
+
+(shader:define-class-shader (present :vertex)
+  "out vec2 v_uv;"
+  "void main() {"
+  "  vec2 corner = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));"
+  "  v_uv = corner;"
+  "  gl_Position = vec4(corner * 2.0 - 1.0, 0.0, 1.0);"
+  "}")
+
+(shader:define-class-shader (present :fragment)
+  "uniform sampler2D u_offscreen;"
+  "in vec2 v_uv;"
+  "out vec4 frag;"
+  "void main() { frag = vec4(texture(u_offscreen, v_uv).rgb, 1.0); }")
+
+(defvar *surface* nil)
+
+(defun declare-programs ()
+  (shader:entity-program 'surface :attributes (list "a_pos" "a_offset"))
+  (shader:entity-program 'present :uniforms (list "u_offscreen")))
+
+(defun quad-bytes (columns)
+  "COLUMNS unit quads side by side, as vertex octets and indices.
+
+Two numbers a vertex and six indices a quad, so the count the browser reports
+back moves when COLUMNS does and moves by a number nothing else could produce."
+  (let ((verts (make-array 0 :element-type '(unsigned-byte 8)
+                             :adjustable t :fill-pointer 0))
+        (indices (make-array 0 :element-type '(unsigned-byte 32)
+                               :adjustable t :fill-pointer 0)))
+    (flet ((f32 (x)
+             (let ((bits (blob:single-bits (float x 1.0))))
+               (dotimes (i 4)
+                 (vector-push-extend (ldb (byte 8 (* i 8)) bits) verts)))))
+      (dotimes (c columns)
+        (let ((shift (* 1.2 (- c (/ (1- columns) 2.0))))
+              (base (* 4 c)))
+          (dolist (corner '((-0.5 -0.5) (0.5 -0.5) (0.5 0.5) (-0.5 0.5)))
+            (f32 (+ (first corner) shift))
+            (f32 (second corner)))
+          (dolist (k '(0 1 2 0 2 3))
+            (vector-push-extend (+ base k) indices)))))
+    (values (coerce verts '(simple-array (unsigned-byte 8) (*)))
+            (coerce indices '(simple-array (unsigned-byte 32) (*))))))
+
+(defun declare-mesh (columns)
+  (multiple-value-bind (verts indices) (quad-bytes columns)
+    (geometry:defmesh "quad"
+      :layout "verts" :verts verts :indices indices
+      :bounds (list -4.0 -1.0 0.0 4.0 1.0 0.0))))
+
+(defun rows-bytes (n)
+  "N instance rows, each an offset in clip space."
+  (let ((out (make-array 0 :element-type '(unsigned-byte 8)
+                           :adjustable t :fill-pointer 0)))
+    (flet ((f32 (x)
+             (let ((bits (blob:single-bits (float x 1.0))))
+               (dotimes (i 4)
+                 (vector-push-extend (ldb (byte 8 (* i 8)) bits) out)))))
+      (dotimes (i n)
+        (f32 (- (* 0.3 i) 0.45))
+        (f32 (* 0.12 (- (mod i 3) 1)))))
+    (coerce out '(simple-array (unsigned-byte 8) (*)))))
+
+(defun draws-frame (n)
+  (view:draws :pass "world" :mesh "quad" :instances n
+              :layout "rows" :data (rows-bytes n)))
+
+(defun solid (width height)
+  (make-array (* width height 4) :element-type '(unsigned-byte 8)
+                                 :initial-element 180))
+
+(defun declare-texture (side)
+  (picture:deftexture "probe-tex"
+    :kind :2d :width side :height side :layers 1
+    :levels (list (solid side side))
+    :min-filter :nearest :mag-filter :nearest
+    :wrap-s :clamp-to-edge :wrap-t :clamp-to-edge))
+
+(defun declare-graph ()
+  (layout:deflayout "verts"
+    (pos 2 :f32))
+  (layout:deflayout "rows"
+    (offset 2 :f32))
+  (layout:deflayout "probe"
+    (pad 2 :f32))
+  (target:deftarget "screen"
+    :width 640 :height 360)
+  (target:deftarget "offscreen"
+    :width 160 :height 90 :colour :rgba8 :depth nil)
+  (pass:defpass "world"
+    :program "surface" :target "offscreen" :priority 10 :kind :draws
+    :clear (list 0.02 0.03 0.05 1.0) :clear-mask (list :colour)
+    :depth-test nil :depth-func :lequal :depth-write nil
+    :cull nil :winding :ccw :blend nil)
+  (pass:defpass "present"
+    :program "present" :target "screen" :priority 20 :kind :fullscreen
+    :clear (list 0.0 0.0 0.0 1.0) :clear-mask (list :colour)
+    :depth-test nil :depth-write nil :cull nil :blend nil))
+
+(defclass live (game:game) ()
+  (:default-initargs :name "live" :rate 30)
+  (:documentation "One quad mesh drawn into a small target and put on the
+screen. Everything it declares is here to be redeclared while a browser watches,
+and it draws at all so that the pixels are worth reading."))
+
+(defmethod game:setup ((g live))
+  (declare (ignore g))
+  (setf *surface* (make-instance 'surface))
+  (declare-programs)
+  (declare-texture 8)
+  (declare-graph)
+  (declare-mesh 1)
+  (shader:watch :lge2-live
+                (lambda (name) (declare (ignore name)) (declare-programs))))
+
+(defmethod game:teardown ((g live))
+  (declare (ignore g))
+  (shader:unwatch :lge2-live))
+
+(defmethod game:shading ((g live))
+  (declare (ignore g))
+  (list (cons "world" *surface*)))
+
+(defmethod game:greet ((g live) id)
+  (call-next-method)
+  (sock:send-to id (draws-frame 2)))
+
+(defmethod game:tick ((g live) seconds)
+  (declare (ignore seconds))
+  (sock:broadcast (draws-frame 2)))
+
+;;; what the page is asked
+
+(defparameter +drawn-instances+
+  "return L('(fourth (assoc \"world/quad\" lge2/client/render::*draws* :test (function string=)))')")
+
+(defparameter +probe-stride+
+  "return L('(lge2/client/render:layout-named \"probe\")').stride")
+
+(defparameter +offscreen-width+
+  "return L('(lge2/client/target:target-named \"offscreen\")').width")
+
+(defparameter +world-depth-func+
+  "return L('(lge2/client/render::%pass-named \"world\")')['depth-func']")
+
+(defparameter +quad-indices+
+  "return L('(lge2/client/mesh:mesh-named \"quad\")').count")
+
+(defparameter +texture-width+
+  "return L('(lge2/client/texture:texture-named \"probe-tex\")').width")
+
+(defparameter +glow-value+
+  "return L('(lge2/wire/uniforms:uniforms-floats (cdr (assoc \"world\" lge2/client/uniforms::*held* :test (function string=))))')[0]")
+
+(defparameter +live-uniform-linked+
+  "var p=L('(lge2/client/gl:program-named \"surface\")');
+   var gl=L('(lge2/client/gl:context)');
+   return gl.getUniformLocation(p,'u_live')===null?0:1")
+
+(defparameter +offscreen-red+
+  "var px=L('(lge2/client/target:readback \"offscreen\" 0 0)');
+   var sum=0;
+   for(var i=0;i<px.length;i+=4){sum+=px[i]}
+   return sum")
+
+(defun near (value want)
+  (and (realp value) (< (abs (- value want)) 0.02)))
+
+(defun changed-from (was)
+  (lambda (v) (and (not (page:erred-p v)) (not (equal v was)))))
+
+;;; the run
+
+(let ((stale (build:stale-sources)))
+  (when stale
+    (format t "~&; the bundle is older than ~{~a~^, ~}; rebuilding it~%"
+            (mapcar #'file-namestring stale))
+    (lge2/build/jscl:compile-client)))
+
+(serve:start 'live :port +port+)
+(sleep 0.4)
 
 (unwind-protect
-     (progn
+     (let ((up (page:open-page (format nil "http://localhost:~a/" +port+)
+                               +debug-port+)))
+
+(check "a browser connects, is greeted, and holds a render graph" up)
 
 (check "a shader entity composes through its precedence list"
-       (let ((text (program:fragment (program:named "boid"))))
+       (let ((text (program:fragment (program:named "surface"))))
          (and (search "vec3 tint" text)
               (search "void main" text)
               (< (search "vec3 tint" text) (search "void main" text)))))
 
 (check "the version line goes on once, and first"
-       (let ((text (program:fragment (program:named "boid"))))
+       (let ((text (program:fragment (program:named "surface"))))
          (and (zerop (search "#version 300 es" text))
               (null (search "#version" text :start2 15)))))
 
-(check "redefining a mixin reaches a client that is already connected"
-       (multiple-value-bind (seen client) (watching)
-         (sleep 1.0)
-         (let ((before (first (d:held seen))))
-           (shader:define-class-shader (flock:tinted :fragment 10)
-             "vec3 tint(vec3 c) { return c.bgr; }")
-           (sleep 1.0)
-           (let ((after (first (d:held seen))))
-             (handler-case (wsd:close-connection client) (error () nil))
-             (and before after
-                  (search "return c;" before)
-                  (search "c.bgr" after))))))
+(check "a redefined tick method is what the page's next frame draws"
+       (let ((before (page:page-js +drawn-instances+)))
+         (defmethod game:tick ((g live) seconds)
+           (declare (ignore seconds))
+           (sock:broadcast (draws-frame 5)))
+         (and (eql before 2)
+              (eql 5 (page:page-until +drawn-instances+
+                                      (lambda (v) (eql v 5)))))))
 
-(check "and it is the class it was mixed into that moved"
-       (search "c.bgr" (program:fragment (program:named "boid"))))
+(check "setf on a uniform slot changes the value the page holds for that pass"
+       (let ((before (page:page-js +glow-value+)))
+         (setf (glow *surface*) (vector 0.9 0.1 0.2))
+         (and (near before 0.25)
+              (near (page:page-until +glow-value+
+                                     (lambda (v) (near v 0.9)))
+                    0.9))))
 
-(check "putting the mixin back puts the program back"
-       (progn
-         (shader:define-class-shader (flock:tinted :fragment 10)
-           "vec3 tint(vec3 c) { return c; }")
-         (and (search "return c;" (program:fragment (program:named "boid")))
-              (null (search "c.bgr" (program:fragment (program:named "boid")))))))
+(check "a redefined layout reaches the page as a new stride"
+       (let ((before (page:page-js +probe-stride+)))
+         (layout:deflayout "probe"
+           (pad 2 :f32)
+           (more 2 :f32))
+         (and (eql before 8)
+              (eql 16 (page:page-until +probe-stride+
+                                       (lambda (v) (eql v 16)))))))
+
+(check "a redefined target is rebuilt on the card at the new size"
+       (let ((before (page:page-js +offscreen-width+)))
+         (target:deftarget "offscreen"
+           :width 192 :height 90 :colour :rgba8 :depth nil)
+         (and (eql before 160)
+              (eql 192 (page:page-until +offscreen-width+
+                                        (lambda (v) (eql v 192)))))))
+
+(check "a redefined pass reaches the page as new state in the pass list it walks"
+       (let ((before (page:page-js +world-depth-func+)))
+         (pass:defpass "world"
+           :program "surface" :target "offscreen" :priority 10 :kind :draws
+           :clear (list 0.02 0.03 0.05 1.0) :clear-mask (list :colour)
+           :depth-test nil :depth-func :greater :depth-write nil
+           :cull nil :winding :ccw :blend nil)
+         (and (equal before "LEQUAL")
+              (equal "GREATER"
+                     (page:page-until +world-depth-func+
+                                      (lambda (v) (equal v "GREATER")))))))
+
+(check "a mesh and a texture the page already holds survive a graph resend"
+       (and (eql 6 (page:page-js +quad-indices+))
+            (eql 8 (page:page-js +texture-width+))))
+
+(check "a redefined mesh is on the card with its new index count"
+       (let ((before (page:page-js +quad-indices+)))
+         (declare-mesh 3)
+         (and (eql before 6)
+              (eql 18 (page:page-until +quad-indices+
+                                       (lambda (v) (eql v 18)))))))
+
+(check "a redefined texture is on the card at its new dimensions"
+       (let ((before (page:page-js +texture-width+)))
+         (declare-texture 16)
+         (and (eql before 8)
+              (eql 16 (page:page-until +texture-width+
+                                       (lambda (v) (eql v 16)))))))
+
+(check "a redefined shader mixin is recompiled and relinked in the page"
+       (let ((before (page:page-js +live-uniform-linked+)))
+         (shader:define-class-shader (tinted :fragment 10)
+           "uniform float u_live;"
+           "vec3 tint(vec3 c) { return c.bgr * (1.0 - u_live); }")
+         (and (eql before 0)
+              (eql 1 (page:page-until +live-uniform-linked+
+                                      (lambda (v) (eql v 1)))))))
+
+(check "and the card drew the new shader, as pixels read back off the target"
+       (let ((before (page:page-js +offscreen-red+)))
+         (shader:define-class-shader (tinted :fragment 10)
+           "uniform float u_live;"
+           "vec3 tint(vec3 c) { return c.gbr * (1.0 - u_live); }")
+         (let ((after (page:page-until +offscreen-red+ (changed-from before))))
+           (and (realp before) (realp after) (/= before after)))))
+
+(check "unwatching the engine's listener stops a redefinition reaching the page"
+       (let ((listener (d:at (registry:listeners) :lge2-game))
+             (before (page:page-js +quad-indices+)))
+         (registry:unwatch :lge2-game)
+         (declare-mesh 5)
+         (let ((deaf (page:page-steady +quad-indices+ 2.0)))
+           (registry:watch :lge2-game listener)
+           (declare-mesh 7)
+           (let ((heard (page:page-until +quad-indices+
+                                         (lambda (v) (eql v 42)))))
+             (and (eql before 18)
+                  (eql deaf 18)
+                  (eql heard 42))))))
 
        nil)
-  (flock:stop))
+  (progn (ignore-errors
+          (format *error-output* "~&      fault  ~s~%" (page:fault-text)))
+         (page:close-page)
+         (serve:stop)))
+
+(when (plusp *failures*)
+  (format *error-output* "~&      the page said:~%")
+  (dolist (line (page:said))
+    (format *error-output* "        ~a~%" line)))
 
 (report-and-exit)

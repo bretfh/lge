@@ -88,6 +88,7 @@ under the listener's own name instead of being a change that quietly did not
 arrive."
   (when *on-change*
     (funcall *on-change* name))
+  (fault:attempt (lambda () (%remake name)) "re-declaring a program")
   (d:do-map (who listener (d:all *listeners*))
     (fault:attempt (lambda () (funcall listener name)) who)))
 
@@ -305,7 +306,31 @@ every class that inherits from NAME and tells whoever is listening."
   `(setf (class-shader ,type (find-class ',name))
          (list (list ,priority (format nil "~{~a~^~%~}" (list ,@chunks))))))
 
-(defun entity-program (name &key (uniforms '()) (attributes '()))
+(defvar *made* (d:table)
+  "Which classes have been turned into a program, and with what.
+
+Kept so a class can be turned into one again by itself. A REPL edit to a mixin
+re-derives every class under it, but nothing was re-declaring the PROGRAM: a
+shader class change and a program change are different registries, and only
+ENTITY-PROGRAM joins them. Remembering the options here is what lets that join
+happen without a game being the one to remember.")
+
+(defun %remake (name)
+  "Re-declare the program for class NAME, if it was ever made into one.
+
+THIS IS THE JOIN THAT WAS MISSING. Redefining a shader mixin fired this file's
+listeners and nothing under src/ subscribed to them, so the only thing that ever
+turned a re-derived class back into a program was a game calling ENTITY-PROGRAM
+by hand out of its own watcher. Two of the three examples did not, and a shader
+edit in either of them silently did nothing in the browser. Re-declaring here
+calls PROGRAM:PROGRAM, which announces to the registry, which the engine is
+already listening to -- so one edit reaches the page through machinery that
+already existed and was not connected at one end."
+  (let ((how (d:at (d:all *made*) name)))
+    (when how
+      (apply #'entity-program name how))))
+
+(defun entity-program (name &key (uniforms '()) (attributes '()) &allow-other-keys)
   "Declare a program from what class NAME compiles to, under its own name.
 
 WHAT THE SLOTS DECLARED JOINS THE UNIFORM LIST HERE. The client caches locations
@@ -319,7 +344,9 @@ hand -- and a name given twice is kept once, the caller's first."
                    :uniforms (remove-duplicates
                               (append uniforms (uniform-names name))
                               :test #'string= :from-end t)
-                   :attributes attributes))
+                   :attributes attributes)
+  (d:keep! *made* name (list :uniforms uniforms :attributes attributes))
+  name)
 
 (defun frame-for (name &key (uniforms '()) (attributes '()))
   (entity-program name :uniforms uniforms :attributes attributes)

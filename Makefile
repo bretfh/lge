@@ -1,4 +1,4 @@
-.PHONY: check fixes math gl registry texture uniforms skin pose render lifecycle serve game relay agrees live shots bench verify client example stage flock repl clean
+.PHONY: check fixes math gl registry texture uniforms skin pose render lifecycle repl serve game relay agrees live shots bench verify client example stage flock repl clean
 
 SBCL := ./lge2-sbcl --eval "(require :asdf)"
 
@@ -37,6 +37,9 @@ render:
 lifecycle:
 	$(SBCL) --non-interactive --load test/lifecycle.lisp
 
+repl:
+	$(SBCL) --non-interactive --load test/repl.lisp
+
 serve:
 	$(SBCL) --non-interactive --load test/serve.lisp
 
@@ -61,6 +64,9 @@ bench:
 flock: static/client.js
 	$(SBCL) --load examples/flock/run.lisp
 
+# repl is not in verify: it reads printed forms back with JSCL's own reader,
+# which is the right test and costs a cross-compiler bootstrap to set up. Run it
+# with the client build, not with the suite.
 verify: check fixes math gl registry texture uniforms skin pose render lifecycle serve game relay agrees live
 
 client: static/client.js
