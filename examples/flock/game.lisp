@@ -8,7 +8,9 @@
                     (#:s #:lge2/shared/scalar)
                     (#:sock #:lge2/serve/socket)
                     (#:boids #:flock/boids)
-                    (#:shader #:lge2/gl/shader))
+                    (#:frame #:lge2/wire/frame)
+                    (#:shader #:lge2/gl/shader)
+                    (#:game #:lge2/game/protocol))
   (:documentation "Boids, and no client code.
 
 Three rules over a uniform grid: keep apart, point the way your neighbours
@@ -21,11 +23,15 @@ Turn the knobs while it runs and the flock changes shape under you:
   (flock:knob :cohesion 2.5)      they ball up
   (flock:knob :perception 12.0)   they stop being a flock at all
   (flock:spill 3000)              more of them
-  (flock:reshade)                 after editing a shader mixin
+
+Editing a shader mixin needs no verb at all: redefining one re-derives every
+class under it, which re-declares the program, which the engine resends. RESHADE
+is here for editing the source strings the program is built from, which is a
+different thing and not a class change.
 
 State is parallel arrays and not a vector of structs, because that is the shape
 the component store wants and this is what it will be measured against.")
-  (:export #:start #:stop #:spill #:reshade #:count-of
+  (:export #:flock #:spill #:reshade #:count-of
            #:screen #:tinted #:boid #:*width* #:*height*))
 (in-package #:flock)
 
@@ -103,7 +109,7 @@ socket, not the tick, is what falls over first.")
 
 (defun declare-program ()
   (shader:entity-program 'boid
-                         :uniforms (list "u_resolution" "u_time")
+                         :uniforms (list "u_resolution")
                          :attributes (list "a_pos" "a_color")))
 
 (defun count-of () *count*)
@@ -300,7 +306,42 @@ half the bytes of a float, every frame, forever."
              (spill n)))
           (t nil))))
 
-(defun tick (seconds)
+(defclass flock (game:game)
+  ((count :initarg :count :reader how-many :initform 1200))
+  (:default-initargs :name "flock" :rate 60)
+  (:documentation "A flock of boids. COUNT is how many it starts with; SPILL
+changes it while it runs."))
+
+(defmethod game:setup ((g flock))
+  (declare-program)
+  (setf *clock* 0.0 *tick* 0)
+  (spill (how-many g)))
+
+(defmethod game:declared ((g flock))
+  "The engine's declarations, then how big the world is.
+
+CONFIG is the sprite path's frame and this game means every field of it: the
+canvas size, the clear colour, the program to draw with and the shape to draw.
+A game with a render graph declares those four things four other ways and sends
+no CONFIG at all."
+  (append (call-next-method) (list (config-frame))))
+
+(defmethod game:greet ((g flock) id)
+  (call-next-method)
+  (sock:send-to id (scene-frame)))
+
+(defmethod game:act ((g flock) id what)
+  "A key or a click, held until the tick drains it.
+
+Sockets deliver on their own threads and the tick owns the boid arrays, so
+nothing here touches them. It is the smallest version of the rule that lets a
+bigger world tick its regions in parallel."
+  (declare (ignore id))
+  (when (and (string= "act" (frame:frame-type what)) (scene:act-down what))
+    (d:swap! *pending*
+             (lambda (all) (cons (list (scene:act-name what)) all)))))
+
+(defmethod game:tick ((g flock) seconds)
   (let ((seconds (min seconds 0.05)))
     (dolist (act (%take-pending)) (%apply act))
     (incf *clock* seconds)
@@ -310,49 +351,9 @@ half the bytes of a float, every frame, forever."
       (sock:broadcast (scene-frame)))))
 
 (defun reshade ()
-  (declare-program)
-  (sock:broadcast (program:frame)))
+  "Re-declare the program, for when the GLSL source strings themselves moved.
 
-(defun watch-shaders ()
-  "Resend whenever a shader class moves.
-
-Redefining TINTED at the REPL re-derives BOID, which lands here, which puts the
-new program on the wire. Nothing is rebuilt and nobody reloads.
-
-Under a name of its own, so this and whatever else is listening both run. The
-game used to own the only slot there was."
-  (shader:watch :flock
-                (lambda (name)
-                  (when (member name (list 'boid 'screen 'tinted))
-                    (reshade)))))
-
-(defun greet (id)
-  (sock:send-to id (program:frame))
-  (sock:send-to id (config-frame))
-  (sock:send-to id (scene-frame)))
-
-(defun start (&key (port 8080) (count 1200))
-  (declare-program)
-  (spill count)
-  (setf *clock* 0.0 *tick* 0)
-  (actors:boot)
-  (sock:on "act"
-           (lambda (id act)
-             (declare (ignore id))
-             (when (scene:act-down act)
-               (d:swap! *pending*
-                        (lambda (all) (cons (list (scene:act-name act)) all))))))
-  (setf sock:*on-join* #'greet)
-  (sock:start :port port)
-  (watch-shaders)
-  (actors:repeat (/ 1.0 *rate*) #'tick :as :flock :what "the flock tick")
-  (format t "~&; flock: http://localhost:~a  -- ~d boids, click for more~%"
-          port count)
-  t)
-
-(defun stop ()
-  (actors:cancel :flock)
-  (shader:unwatch :flock)
-  (sock:stop)
-  (actors:leave)
-  t)
+A shader CLASS edit needs nothing: it re-derives every class under it and
+re-declares the program by itself. This is for *VERTEX* and *FRAGMENT*, which are
+strings the program is built from and not part of any class."
+  (declare-program))

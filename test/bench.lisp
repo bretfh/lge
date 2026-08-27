@@ -5,6 +5,10 @@
   (:use #:cl))
 (in-package #:lge2/test/bench)
 
+(defvar *game* (make-instance 'flock:flock :check-client nil)
+  "One game to tick. The bench measures the tick, and the tick is a method now,
+so it needs something to dispatch on.")
+
 (defparameter +counts+ '(300 1200 3000 6000 12000 25000))
 (defparameter +ticks+ 60)
 (defparameter +step+ (/ 1.0 60))
@@ -18,8 +22,8 @@
 
 (defun bench-tick (n)
   (flock:spill n)
-  (dotimes (i 5) (flock::tick +step+))
-  (ms (lambda () (flock::tick +step+)) +ticks+))
+  (dotimes (i 5) (lge2/game/protocol:tick *game* +step+))
+  (ms (lambda () (lge2/game/protocol:tick *game* +step+)) +ticks+))
 
 (defun bench-ecs (n)
   (flock/boids:build n)

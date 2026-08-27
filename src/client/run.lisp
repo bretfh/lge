@@ -4,12 +4,13 @@
                 #:+true+ #:+null+)
   (:import-from #:lge2/client/net #:connect #:on #:send)
   (:import-from #:lge2/client/gl #:init #:context #:add-program #:clear
-                #:viewport #:draw-quads #:set-1f)
+                #:viewport #:set-1f)
   (:import-from #:lge2/client/target #:add-target #:readback)
   (:import-from #:lge2/client/render #:accept-graph #:accept-mesh
                 #:accept-unmesh #:accept-view #:accept-draws #:frame #:graph-p
                 #:accept-texture #:accept-untexture #:accept-uniforms)
   (:import-from #:lge2/client/skin #:accept-skeleton #:accept-pose)
+  (:import-from #:lge2/client/sprite #:draw-quads)
   (:import-from #:lge2/client/target #:screen-size)
   (:import-from #:lge2/wire/shaders #:shaders-programs)
   (:import-from #:lge2/wire/render #:render-targets)

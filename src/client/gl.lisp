@@ -1,44 +1,18 @@
 (defpackage #:lge2/client/gl
   (:use #:cl #:jscl/ffi)
-  (:import-from #:lge2/client/js #:complain #:+true+ #:+false+ #:aget #:alen)
-  (:import-from #:lge2/shared/scalar #:sin* #:cos*)
+  (:import-from #:lge2/client/js #:complain #:say #:+true+ #:+false+ #:aget
+                #:alen)
   (:export #:init #:context #:add-program #:use #:program-named #:location
-           #:viewport #:clear #:bits #:draw-quads #:constant #:constant-named
+           #:viewport #:clear #:bits #:constant #:constant-named
            #:set-1f #:set-2f #:set-3f #:set-4f #:set-1i #:set-mat4
-           #:set-2i #:set-3i #:set-4i #:set-mat3 #:set-many #:set-matrices
-           #:shape-of #:+packed-per-instance+))
+           #:set-2i #:set-3i #:set-4i #:set-mat3 #:set-many #:set-matrices))
 (in-package #:lge2/client/gl)
 
 (defvar *gl* nil)
 (defvar *constants* '())
 (defvar *programs* '())
 (defvar *locations* '())
-(defvar *buffer* nil)
-(defvar *vao* nil)
 (defvar *in-use* nil)
-(defvar *scratch* nil)
-
-(defparameter +floats-per-vertex+ 5
-  "x, y, r, g, b. Two triangles or one, no index buffer, nothing to keep in
-step.")
-
-(defparameter +packed-per-instance+ 4
-  "x, y, angle, size -- four sixteen-bit numbers, as the wire carries them.")
-
-(defparameter +quad+
-  '((-0.5 . -0.5) (0.5 . -0.5) (0.5 . 0.5)
-    (-0.5 . -0.5) (0.5 . 0.5) (-0.5 . 0.5))
-  "Six corners in the order two triangles want them, around the centre.")
-
-(defparameter +dart+
-  '((1.0 . 0.0) (-0.7 . 0.55) (-0.7 . -0.55))
-  "One triangle, nose along the angle. What something that is going somewhere
-looks like, and a square is not.")
-
-(defun shape-of (name)
-  (cond ((null name) +quad+)
-        ((string= name "dart") +dart+)
-        (t +quad+)))
 
 (defparameter +constant-names+
   '((:array-buffer . "ARRAY_BUFFER")
@@ -171,8 +145,6 @@ BLEND call after this issues a real GL call whatever it asks for."
           *in-use* nil)
     ((oget gl "enable") (constant :blend))
     ((oget gl "blendFunc") (constant :src-alpha) (constant :one-minus-src-alpha))
-    (setf *vao* ((oget gl "createVertexArray"))
-          *buffer* ((oget gl "createBuffer")))
     gl))
 
 (defun %shader (kind source)
@@ -188,11 +160,21 @@ BLEND call after this issues a real GL call whatever it asks for."
     shader))
 
 (defun %missing (name uniforms)
+  "Say which declared uniforms the card resolved to nothing.
+
+SAID AND NOT COMPLAINED, because this cannot tell the two cases apart. A uniform
+the shader never reads is optimised out and its location is null, which is
+correct and harmless; a uniform whose name was mistyped is null for a completely
+different reason and every write to it is dropped in silence. Both look like
+this. A banner over the game for the harmless case is a banner that gets ignored
+by the time the other one appears, so this goes to the console, where somebody
+looking for a uniform that will not take a value will find it."
   (let ((text (concatenate 'string "program " name
-                           " declares uniforms gl resolved to nothing:")))
+                           " declares uniforms gl resolved to nothing, either"
+                           " unused in the shader or misspelled here:")))
     (dolist (uniform uniforms)
       (setf text (concatenate 'string text " " uniform)))
-    (complain text)))
+    (say text)))
 
 (defun add-program (name vertex fragment uniforms)
   "Compile and link a program the server described, and cache the location of
@@ -327,73 +309,3 @@ CALL is named and not chosen here; lge2/wire/uniforms pairs a type with it."
 (defun set-matrices (name uniform call values)
   "VALUES, several matrices' worth of floats, through CALL, +FALSE+ transpose."
   (%write name uniform call +false+ values))
-
-(defun %ensure-scratch (floats)
-  (when (or (eq *scratch* nil)
-            (< (alen *scratch*) floats))
-    (setf *scratch* (new #j:Float32Array floats)))
-  *scratch*)
-
-(defun %corner (into at x y r g b)
-  (setf (oget into at) x
-        (oget into (+ at 1)) y
-        (oget into (+ at 2)) r
-        (oget into (+ at 3)) g
-        (oget into (+ at 4)) b)
-  (+ at +floats-per-vertex+))
-
-(defun %expand (packed tints count shape width height)
-  "Four sixteen-bit numbers and one packed colour a thing, into SHAPE's corners.
-
-The wire carries one row per thing and the GPU wants triangles, and turning one
-into the other is the client's whole job here. Sending vertices instead would be
-three to six times the bytes to say the same thing, every frame.
-
-Positions arrive quantised against the world's own size and are scaled back
-here. Rotation is done here rather than in the vertex shader because the
-alternative is an angle per vertex: the same arithmetic once per corner instead
-of once per thing, plus the bytes to carry it."
-  (let* ((corners (length shape))
-         (verts (%ensure-scratch (* count corners +floats-per-vertex+)))
-         (sx (/ width 65535.0))
-         (sy (/ height 65535.0))
-         (at 0))
-    (dotimes (i count verts)
-      (let* ((base (* i +packed-per-instance+))
-             (x (* (aget packed base) sx))
-             (y (* (aget packed (+ base 1)) sy))
-             (angle (- (/ (aget packed (+ base 2)) 10430.0) 3.14159265))
-             (size (aget packed (+ base 3)))
-             (colour (aget tints i))
-             (r (/ (logand (ash colour -16) 255) 255.0))
-             (g (/ (logand (ash colour -8) 255) 255.0))
-             (b (/ (logand colour 255) 255.0))
-             (cs (* size (cos* angle)))
-             (sn (* size (sin* angle))))
-        (dolist (corner shape)
-          (let ((lx (car corner))
-                (ly (cdr corner)))
-            (setf at (%corner verts at
-                              (+ x (- (* lx cs) (* ly sn)))
-                              (+ y (+ (* lx sn) (* ly cs)))
-                              r g b))))))))
-
-(defun draw-quads (name packed tints count width height &optional shape-name)
-  (when (plusp count)
-    (let* ((gl *gl*)
-           (shape (shape-of shape-name))
-           (corners (length shape))
-           (verts (%expand packed tints count shape width height))
-           (stride (* 4 +floats-per-vertex+)))
-      (use name)
-      (set-2f name "u_resolution" width height)
-      ((oget gl "bindVertexArray") *vao*)
-      ((oget gl "bindBuffer") (constant :array-buffer) *buffer*)
-      ((oget gl "bufferData") (constant :array-buffer)
-       ((oget verts "subarray") 0 (* count corners +floats-per-vertex+))
-       (constant :dynamic-draw))
-      ((oget gl "enableVertexAttribArray") 0)
-      ((oget gl "vertexAttribPointer") 0 2 (constant :float) +false+ stride 0)
-      ((oget gl "enableVertexAttribArray") 1)
-      ((oget gl "vertexAttribPointer") 1 3 (constant :float) +false+ stride 8)
-      ((oget gl "drawArrays") (constant :triangles) 0 (* count corners)))))

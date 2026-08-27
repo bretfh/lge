@@ -33,6 +33,7 @@ a game sets it to its own.")
     "src/client/js"
     "src/client/net"
     "src/client/gl"
+    "src/client/sprite"
     "src/client/state"
     "src/client/mesh"
     "src/wire/texture"
