@@ -1,6 +1,7 @@
 (defpackage #:stage
   (:use #:cl)
   (:local-nicknames (#:blob #:lge2/wire/blob)
+                    (#:knob #:lge2/game/knob)
                     (#:game #:lge2/game/protocol)
                     (#:frame #:lge2/wire/frame)
                     (#:layout #:lge2/gl/layout)
@@ -75,7 +76,7 @@ Turn it while it runs:
   (stage:knob :orbit 0.0)        stop the camera
   (stage:knob :swing 0.0)        straighten the elbow
   (stage:reshade)                after editing a shader mixin")
-  (:export #:stage #:knob #:knobs #:reshade
+  (:export #:stage #:reshade
            #:cube-bytes #:rows-bytes #:view-frame #:draws-frame
            #:arm-bytes #:arm-draws-frame #:pose-frame #:rig-frame
            #:identity-palette #:declare-rig
@@ -126,11 +127,13 @@ different axes.")
 because SKIN:PALETTE conses nothing when it is given one and that is the whole
 argument of the file it lives in.")
 
-(defparameter *knobs*
-  '((:distance . *distance*) (:eye-height . *eye-height*)
-    (:orbit . *orbit*) (:half . *half*) (:look-at . *look-at*)
-    (:swing . *swing*) (:curl . *curl*))
-  "Every number worth turning while it runs, by the name you turn it under.")
+(knob:defknob :distance *distance*)
+(knob:defknob :eye-height *eye-height*)
+(knob:defknob :orbit *orbit*)
+(knob:defknob :half *half*)
+(knob:defknob :look-at *look-at*)
+(knob:defknob :swing *swing* :after (lambda () (declare-rig)))
+(knob:defknob :curl *curl* :after (lambda () (declare-rig)))
 
 (shader:define-shader-entity lit () ())
 
@@ -250,21 +253,6 @@ argument of the file it lives in.")
   "  frag = vec4(lit(tone(clamp(v_bone, 0.0, 2.0)), v_normal), 1.0);"
   "}")
 
-(defun knobs ()
-  (mapcar (lambda (pair) (list (car pair) (symbol-value (cdr pair)))) *knobs*))
-
-(defun knob (name value)
-  "Set one of *KNOBS* while it runs.
-
-A knob the clip was built out of redeclares the clip, because a clip holds the
-keyframes it was declared with and not the numbers they came from. Turning one
-and seeing nothing happen would be the knob lying about what it does."
-  (let ((place (cdr (assoc name *knobs*))))
-    (unless place
-      (error "no knob called ~s; there is ~{~s~^ ~}" name (mapcar #'car *knobs*)))
-    (setf (symbol-value place) (float value 1.0))
-    (when (member name '(:swing :curl)) (declare-rig))
-    (symbol-value place)))
 
 (defparameter +faces+
   '(((1.0 0.0 0.0) (0.0 0.0 -1.0) (0.0 1.0 0.0) (232 226 220) 9)

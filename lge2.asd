@@ -34,7 +34,7 @@
                              (:file "shaders") (:file "scene") (:file "mesh")
                              (:file "render") (:file "view")
                              (:file "texture") (:file "pose")
-                             (:file "uniforms")))
+                             (:file "uniforms") (:file "repl")))
                (:module "ecs"
                 :serial t
                 :components ((:file "store") (:file "world")
@@ -57,4 +57,5 @@
                 :components ((:file "page") (:file "socket") (:file "relay")))
                (:module "game"
                 :serial t
-                :components ((:file "protocol") (:file "serve")))))
+                :components ((:file "protocol") (:file "knob") (:file "serve")
+                             (:file "repl")))))

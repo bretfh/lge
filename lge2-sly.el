@@ -22,6 +22,7 @@
 ;;; Code:
 
 (require 'sly)
+(require 'cl-lib)
 
 (defvar lge2-sly-relay-host "127.0.0.1"
   "Host the engine's Slynk relay listens on.")
@@ -32,8 +33,20 @@
 (defvar lge2-sly-browser-connection nil
   "The SLY connection to the JSCL image, or nil.")
 
-(defvar lge2-sly-client-path "/lisp-game-engine-v2/src/client/"
-  "Files under this path are the browser's.  Everything else is the server's.")
+(define-obsolete-variable-alias
+  'lge2-sly-client-path 'lge2-sly-client-paths "lge2 P6")
+
+(defvar lge2-sly-client-paths (list "/lisp-game-engine-v2/src/client/")
+  "Files under any of these paths are the browser's; everything else is the
+server's.
+
+A list and not one string, because a game has client files of its own and this
+routing is what decides which image `C-c C-c' reaches.  With a single literal, a
+game living anywhere else had its client code sent to SBCL, where JSCL forms do
+not compile and the error names neither the file nor the reason.  Add your
+game's path:
+
+  (add-to-list \='lge2-sly-client-paths \"/mygame/client/\")")
 
 (defun lge2-sly-connect-browser ()
   "Connect SLY to the JSCL image in the browser, through the relay."
@@ -46,7 +59,8 @@
 (defun lge2-sly--client-buffer-p ()
   "Whether this buffer's file is compiled into the browser."
   (when buffer-file-name
-    (string-match-p lge2-sly-client-path buffer-file-name)))
+    (cl-some (lambda (path) (string-match-p path buffer-file-name))
+             lge2-sly-client-paths)))
 
 (defun lge2-sly--browser-live-p ()
   (and (lge2-sly--client-buffer-p)

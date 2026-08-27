@@ -1,7 +1,19 @@
 (defpackage #:lge2/client/slynk
   (:use #:cl #:jscl/ffi)
   (:import-from #:lge2/client/js #:say)
-  (:export #:connect #:*socket* #:*channel*))
+  (:import-from #:lge2/wire/repl #:said #:evaluate-id #:evaluate-form)
+  (:documentation "SLY's half of the browser, and the engine's own.
+
+TWO WAYS IN AND THEY DO NOT MEET. One is the relay: a websocket to /slynk
+carrying slynk's wire format, driven by emacs, which is where completion and a
+REPL buffer would come from if this file implemented them. The other is one
+EVALUATE frame on the game socket, answered with one SAID, which is what
+LGE2/GAME/REPL's ! is made of. They share a reader, a printer and nothing else,
+and the second works whether or not the first was ever started -- which matters,
+because the first is off by default and the game socket never is.
+
+THE RELAY IS NOT DIALLED UNTIL THE SERVER SAYS THERE IS ONE. See OFFERED.")
+  (:export #:connect #:drop #:offered #:*socket* #:*channel*))
 (in-package #:lge2/client/slynk)
 
 (defvar *socket* nil)
@@ -28,6 +40,15 @@ way, and tracking the quote is what keeps a string's contents intact."
                  (setf in-string (not in-string)))
                 (in-string (write-char c out))
                 (t (write-char (char-downcase c) out))))))))
+
+(defun said-of (condition)
+  "CONDITION as text, and text even when it will not print.
+
+A condition whose report function throws is a condition nobody will ever see the
+name of, because the throw happens inside the handler that was going to say what
+broke. Both places that turn one into a string go through here."
+  (handler-case (princ-to-string condition)
+    (error () "an error that will not print")))
 
 (defun send (message)
   (when (and *socket* (= (oget *socket* "readyState") 1))
@@ -145,9 +166,7 @@ inspector -- they all fall through here."
                       (setf result
                             (handler-case (dispatch form)
                               (error (c)
-                                (setf condition
-                                      (handler-case (princ-to-string c)
-                                        (error () "an error that will not print")))
+                                (setf condition (said-of c))
                                 nil))))))
         (when (and output (string/= output ""))
           (send `(:write-string ,output)))
@@ -241,6 +260,79 @@ over so a name inside one is not taken for a reference."
           (lambda (event) (declare (ignore event)) (say "slynk: relay error")))
     socket))
 
+(defun drop ()
+  "Let go of the relay socket, because the server stopped relaying.
+
+Cleared before the close and not in the handler, so a caller that asks twice
+does not reach into a socket that is already going."
+  (let ((socket *socket*))
+    (setf *socket* nil
+          *channel* nil)
+    (unless (eq socket nil)
+      (handler-case ((oget socket "close"))
+        (error (e) (say (concatenate 'string "slynk drop: " (said-of e))))))))
+
+(defun offered ()
+  "Dial the relay, and only if the server says there is one to dial.
+
+/slynk IS A ROUTE THE RELAY TAKES WHEN IT STARTS, and the page has no other way
+to know. Dialling regardless is what this used to do, and with the relay off --
+which is its default and the whole security posture of src/serve/relay.lisp --
+every page ever served opened a websocket to a 404, failed, and left a red line
+in a console nobody was reading. A plain GET on the same path is the server's
+answer: 200 while the relay holds the route, 404 when nothing does.
+
+ASKED ONCE. A page that was told no and then had a relay started under it is not
+left out: the relay tells the pages that are open, through the engine's own
+socket and the EVALUATE frame below, which is a channel that does not depend on
+the relay existing."
+  (handler-case
+      (let ((asking (#j:fetch (jsstring "/slynk"))))
+        ((oget asking "then")
+         (lambda (response)
+           (if (= (oget response "status") 200)
+               (connect)
+               (say "slynk: no relay; (lge2/serve/relay:start) on the server")))
+         (lambda (reason)
+           (declare (ignore reason))
+           (say "slynk: could not ask whether there is a relay"))))
+    (error (e)
+      (say (concatenate 'string "slynk: could not ask for a relay: "
+                        (said-of e))))))
+
+(defun evaluated (text)
+  "TEXT read and evaluated here, as a list of the value and whether it went bad.
+
+THE SAME CARE HANDLE-REX TAKES, and for the same three reasons. ENSURE-READABLE
+first, because a qualified name this image has never interned signals in the
+READER and never reaches the evaluator, and a reader error naming a stream
+position is a poor answer to a form somebody typed in another image. The
+condition comes back as the value with BAD set, because there is nobody on this
+side to catch a throw and the asker is in the other image. And *PACKAGE* is
+CL-USER whatever SET-PACKAGE last did to it, so what an unqualified symbol means
+does not depend on where a SLY buffer left the REPL.
+
+THE ANSWER IS NOT CASE FOLDED, which is the one place this file's DOWNCASED must
+not be used. It is text for a person to read at a REPL rather than a form to be
+read back, and folding it would turn the value #\\A into #\\a."
+  (let ((*package* (or (find-package "CL-USER") *package*)))
+    (let ((form (handler-case (progn (ensure-readable text)
+                                     (read-from-string text))
+                  (error (c) (return-from evaluated (list (said-of c) t))))))
+      (handler-case
+          (list (let ((*print-readably* nil) (*print-case* :downcase))
+                  (prin1-to-string (eval form)))
+                nil)
+        (error (c) (list (said-of c) t))))))
+
+(defun accept-evaluate (parsed)
+  "One EVALUATE frame, answered with one SAID carrying the id it asked under."
+  (let ((id (evaluate-id parsed))
+        (answer (evaluated (evaluate-form parsed))))
+    (lge2/client/net:send (said :id id
+                                :value (first answer)
+                                :bad (second answer)))))
+
 (defparameter +exports+
   '("CONNECTION-INFO" "INTERACTIVE-EVAL" "INTERACTIVE-EVAL-REGION"
     "EVAL-AND-GRAB-OUTPUT" "SET-PACKAGE" "PING" "SLYNK-ADD-LOAD-PATHS"
@@ -250,18 +342,26 @@ package that exists before the first message arrives, or the reader signals on
 the qualified name and the connection never gets started.")
 
 (defun bootstrap ()
-  "Make the SLYNK and SLYNK-MREPL packages with plain function calls.
+  "Make the SLYNK and SLYNK-MREPL packages with plain function calls, take the
+EVALUATE frame, and ask whether there is a relay.
 
 Not DEFPACKAGE. That macro expands to an EVAL-WHEN :COMPILE-TOPLEVEL which the
 cross-compiler's package registry does not carry into the browser, so these
-packages have to be built here, at load time, where the browser is."
+packages have to be built here, at load time, where the browser is.
+
+THE EVALUATE HANDLER IS REGISTERED HERE AND NOT IN RUN.LISP'S BOOT. Handlers are
+a registry a file adds to rather than a list one file owns, this file is the last
+the bundle loads, and registering after BOOT has run is the same registry either
+way. It costs run.lisp no line and it means the engine's REPL channel arrives and
+leaves with the file that implements it."
   (or (find-package "SLYNK") (make-package "SLYNK" :use '("CL")))
   (export (mapcar (lambda (name) (intern name "SLYNK")) +exports+)
           (find-package "SLYNK"))
   (or (find-package "SLYNK-MREPL") (make-package "SLYNK-MREPL" :use '("CL")))
   (export (list (intern "CREATE-MREPL" "SLYNK-MREPL"))
           (find-package "SLYNK-MREPL"))
+  (lge2/client/net:on "evaluate" #'accept-evaluate)
   (say "slynk: packages ready")
-  (connect))
+  (offered))
 
 (bootstrap)

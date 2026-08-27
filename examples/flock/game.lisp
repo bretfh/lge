@@ -1,6 +1,7 @@
 (defpackage #:flock
   (:use #:cl)
   (:local-nicknames (#:d #:lge2/data)
+                    (#:knob #:lge2/game/knob)
                     (#:actors #:lge2/run/actors)
                     (#:program #:lge2/gl/program)
                     (#:scene #:lge2/wire/scene)
@@ -24,7 +25,7 @@ Turn the knobs while it runs and the flock changes shape under you:
 
 State is parallel arrays and not a vector of structs, because that is the shape
 the component store wants and this is what it will be measured against.")
-  (:export #:start #:stop #:spill #:knob #:knobs #:reshade #:count-of
+  (:export #:start #:stop #:spill #:reshade #:count-of
            #:screen #:tinted #:boid #:*width* #:*height*))
 (in-package #:flock)
 
@@ -66,13 +67,14 @@ socket, not the tick, is what falls over first.")
 (defvar *tick* 0)
 (defvar *pending* (d:box '()))
 
-(defparameter *knobs*
-  '((:perception . *perception*) (:separation . *separation*)
-    (:max-speed . *max-speed*) (:min-speed . *min-speed*)
-    (:sep-weight . *sep-weight*) (:ali-weight . *ali-weight*)
-    (:coh-weight . *coh-weight*) (:size . *size*))
-  "Every number worth turning while it runs, by the name you turn it under.
-Written down so KNOBS can print them and KNOB can refuse one that is not here.")
+(knob:defknob :perception *perception*)
+(knob:defknob :separation *separation*)
+(knob:defknob :max-speed *max-speed*)
+(knob:defknob :min-speed *min-speed*)
+(knob:defknob :sep-weight *sep-weight*)
+(knob:defknob :ali-weight *ali-weight*)
+(knob:defknob :coh-weight *coh-weight*)
+(knob:defknob :size *size*)
 
 (shader:define-shader-entity screen () ())
 
@@ -105,16 +107,6 @@ Written down so KNOBS can print them and KNOB can refuse one that is not here.")
                          :attributes (list "a_pos" "a_color")))
 
 (defun count-of () *count*)
-
-(defun knobs ()
-  (mapcar (lambda (pair) (list (car pair) (symbol-value (cdr pair)))) *knobs*))
-
-(defun knob (name value)
-  "Set one of *KNOBS* while it runs."
-  (let ((place (cdr (assoc name *knobs*))))
-    (unless place
-      (error "no knob called ~s; there is ~{~s~^ ~}" name (mapcar #'car *knobs*)))
-    (setf (symbol-value place) (float value 1.0))))
 
 (defun %grow (n)
   (setf *cap* n

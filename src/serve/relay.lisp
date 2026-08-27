@@ -21,8 +21,27 @@ the client is then only for a cold start, a new file, or a change to the shape
 of a frame.
 
 It is an unauthenticated eval endpoint, so it is off unless started and it
-refuses anything that is not loopback.")
-  (:export #:start #:stop #:running-p #:route #:*port* #:*only-loopback*))
+refuses anything that is not loopback.
+
+TURNING IT ON IS ONE CALL, AND THERE IS NO TARGET AND NO EXAMPLE THAT MAKES IT:
+
+    (lge2/serve/relay:start)
+
+after the game is up, and then M-x sly-connect to 127.0.0.1 4010. START takes
+the /slynk route on the socket the game is already serving, so there is nothing
+to restart and nothing to configure. STOP gives the route back.
+
+AND THE PAGE IS TOLD, both ways. Before this the client dialled /slynk at load
+whatever the server had, so every page ever served opened a websocket to a 404
+and put a red line in a console nobody was reading -- an asymmetry that made the
+relay look broken rather than off. Now ROUTE answers a plain GET on /slynk while
+it holds the route, the client asks once and dials only on a yes, and *ANNOUNCE*
+tells the pages that are already open when the answer changes under them. None
+of that reaches further than a browser on this machine: the GET is behind the
+same loopback refusal as the websocket, and all it discloses to a caller that is
+already local is whether a relay it could have dialled anyway is there.")
+  (:export #:start #:stop #:running-p #:route #:*port* #:*only-loopback*
+           #:*announce*))
 (in-package #:lge2/serve/relay)
 
 (defvar *port* 4010)
@@ -32,6 +51,17 @@ refuses anything that is not loopback.")
 The TCP half binds to 127.0.0.1 and tunnels over ssh, but the websocket half
 rides the same port the game is served on, so tunnelling the TCP side does not
 close the browser side. Turning this off publishes an eval endpoint.")
+(defvar *announce* nil
+  "Called with T when the relay comes up and NIL when it goes, if anything is
+listening, and left alone if nothing is.
+
+LGE2/GAME/REPL sets it, and the hook is here rather than a call there because
+src/serve/ is loaded before src/game/ and a package cannot name one that does
+not exist yet. What it does with it is tell every page that is already open to
+dial or to let go: a page asks once at load whether there is a relay and does not
+ask again, so without this, starting the relay would reach the next page load and
+no page that was watching at the time.")
+
 (defvar *browser* (d:box nil))
 (defvar *stream* (d:box nil))
 (defvar *server* (d:box nil))
@@ -96,14 +126,24 @@ route, so it can sit in SOCK:*EXTRA-ROUTES* and decline."
       (wsd:start-connection socket))))
 
 (defun route (env path)
-  "SOCK:*EXTRA-ROUTES* entry. Declines unless this is a websocket asking for
-/slynk, and refuses one that did not come from this machine."
-  (when (and (string= path "/slynk") (wsd:websocket-p env))
+  "SOCK:*EXTRA-ROUTES* entry. Declines unless this is /slynk, and refuses one
+that did not come from this machine.
+
+A WEBSOCKET IS THE RELAY AND A PLAIN GET IS THE QUESTION. The route only exists
+while the relay is running, so 200 here and 404 from the socket's own fall
+through are the two answers to 'is there a relay', and the client asks before it
+dials rather than finding out by failing. It is the same refusal in front of both:
+a caller that is not loopback is told no before either arm is reached, and the
+GET says nothing a caller on this machine could not have learned by opening the
+websocket."
+  (when (string= path "/slynk")
     (cond ((and *only-loopback* (not (loopback-p env)))
            (format t "~&; slynk: refused ~a, which is not loopback~%"
                    (getf env :remote-addr))
            (list 403 '(:content-type "text/plain") (list "not from here")))
-          (t (handle env)))))
+          ((wsd:websocket-p env) (handle env))
+          (t (list 200 '(:content-type "text/plain" :cache-control "no-cache")
+                   (list "up"))))))
 
 (defun %from-sly (stream)
   (let ((body (read-packet stream))
@@ -142,11 +182,20 @@ a compare-and-swap because a newer connection may already have replaced it."
           (bordeaux-threads:make-thread (lambda () (%serve-sly client))
                                         :name "lge2 slynk sly"))))
 
+(defun %announce (upp)
+  "Say that the relay came up or went, if anything asked to be told.
+
+Under FAULT:ATTEMPT because whatever is listening is another subsystem's code
+and a listener that throws must not be the reason STOP leaves the route on."
+  (when *announce*
+    (fault:attempt (lambda () (funcall *announce* upp))
+                   "announcing the relay")))
+
 (defun start (&key (port *port*))
-  "Listen for SLY, and take the /slynk route.
+  "Listen for SLY, take the /slynk route, and tell the open pages.
 
 Not started by the engine. A relay nobody asked for is an eval endpoint nobody
-asked for."
+asked for. This is the one call that asks: everything else is already running."
   (when (running-p)
     (format t "~&; slynk: already running~%")
     (return-from start nil))
@@ -164,6 +213,7 @@ asked for."
                  (d:put! *server* nil)
                  (d:put! *thread* nil)))
              :name "lge2 slynk listener")))
+  (%announce t)
   (format t "~&; slynk: sly on ~a, browser on /slynk~%" port)
   t)
 
@@ -177,5 +227,6 @@ asked for."
   (d:put! *thread* nil)
   (d:put! *browser* nil)
   (d:put! *stream* nil)
+  (%announce nil)
   (format t "~&; slynk: stopped~%")
   t)

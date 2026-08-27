@@ -43,6 +43,7 @@ a game sets it to its own.")
     "src/client/uniforms"
     "src/client/render"
     "src/client/run"
+    "src/wire/repl"
     "src/client/slynk")
   "In load order, relative to *ROOT*, without the type.")
 
