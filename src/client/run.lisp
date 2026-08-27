@@ -10,7 +10,9 @@
                 #:accept-unmesh #:accept-view #:accept-draws #:frame #:graph-p
                 #:accept-texture #:accept-untexture #:accept-uniforms)
   (:import-from #:lge2/client/skin #:accept-skeleton #:accept-pose)
+  (:import-from #:lge2/client/target #:screen-size)
   (:import-from #:lge2/wire/shaders #:shaders-programs)
+  (:import-from #:lge2/wire/render #:render-targets)
   (:import-from #:lge2/wire/view #:look)
   (:import-from #:lge2/wire/scene #:config-width #:config-height #:config-clear
                 #:config-program #:config-shape #:scene-packed #:scene-tint
@@ -106,6 +108,20 @@ sixtieths of a second and is not a wait anybody notices.")
         (say (concatenate 'string "program ok: " name))))
     (setf *ready* t)))
 
+(defun %resize (size)
+  "Size the canvas to what the graph declared, if it declared one.
+
+A 3D game used to have to send the sprite path's CONFIG frame, with its program
+and shape fields filled in with empty strings it did not mean, because the canvas
+size was the one thing in it a render graph still needed and there was nowhere
+else to put it. There is now: the screen target is the canvas."
+  (when size
+    (setf *width* (car size)
+          *height* (cdr size)
+          (oget *canvas* "width") (car size)
+          (oget *canvas* "height") (cdr size))
+    (viewport (car size) (cdr size))))
+
 (defun %flush ()
   "Apply whatever is parked, if there is a context to apply it to."
   (when (context)
@@ -116,6 +132,7 @@ sixtieths of a second and is not a wait anybody notices.")
     (let ((waiting *parked-render*))
       (when waiting
         (setf *parked-render* nil)
+        (%resize (screen-size (render-targets waiting)))
         (accept-graph waiting (oget *canvas* "width") (oget *canvas* "height"))))))
 
 (defun %shaders (parsed)

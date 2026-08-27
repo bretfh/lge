@@ -66,14 +66,16 @@ at the frame's fields would be reading a string and calling it a mesh."
             :do (write-string line out) (write-char #\Newline out))
       (get-output-stream-string out))))
 
+(defvar *probe* nil)
+
+(defun step-once (seconds)
+  (lge2/game/protocol:tick *probe* seconds))
+
 (defun named-in (vector name)
   (find name vector :key (lambda (h) (gethash "name" h)) :test #'string=))
 
-(stage::declare-rig)
-(stage::declare-programs)
-(stage::declare-texture)
-(stage::declare-graph)
-(stage::declare-mesh)
+(setf *probe* (make-instance 'stage:stage :check-client nil))
+(lge2/game/protocol:setup *probe*)
 
 (defvar *graph* (pass:frame))
 (defvar *layouts* (frame:read-of "render" "layouts" *graph*))
@@ -131,11 +133,24 @@ at the frame's fields would be reading a string and calling it a mesh."
               (eq t (gethash "depth" tg))
               (null (gethash "screen" tg)))))
 
-(check "the default framebuffer travels as a target nobody declared"
+(check "the default framebuffer travels as a target, sized as the game declared"
        (let ((tg (named-in *targets* "screen")))
          (and tg (eq t (gethash "screen" tg))
-              (zerop (gethash "width" tg))
-              (zerop (gethash "height" tg)))))
+              (eql stage::*canvas-wide* (gethash "width" tg))
+              (eql stage::*canvas-high* (gethash "height" tg)))))
+
+(check "a game that says nothing about the canvas leaves the page to decide"
+       (let ((held (lge2/gl/target:named "screen")))
+         (unwind-protect
+              (progn (lge2/gl/target:target "screen")
+                     (let ((tg (named-in (frame:read-of "render" "targets"
+                                                        (pass:frame))
+                                         "screen")))
+                       (and (zerop (gethash "width" tg))
+                            (zerop (gethash "height" tg)))))
+           (lge2/gl/target:target "screen"
+                                  :width (lge2/gl/target:width held)
+                                  :height (lge2/gl/target:height held)))))
 
 (check "passes arrive in run order, priority first"
        (loop :for i :from 1 :below (length *passes*)
@@ -352,7 +367,7 @@ at the frame's fields would be reading a string and calling it a mesh."
 
 (check "the palette moves when the clock does"
        (let ((before (frame:read-of "pose" "palette" (stage:pose-frame))))
-         (stage:tick 0.37)
+         (step-once 0.37)
          (not (string= before
                        (frame:read-of "pose" "palette" (stage:pose-frame))))))
 
@@ -398,13 +413,13 @@ at the frame's fields would be reading a string and calling it a mesh."
 
 (check "the camera moves when the clock does"
        (let ((before (frame:read-of "view" "camera" (stage:view-frame))))
-         (stage:tick 0.5)
+         (step-once 0.5)
          (not (string= before
                        (frame:read-of "view" "camera" (stage:view-frame))))))
 
 (check "the instance rows move when the clock does"
        (let ((before (frame:read-of "draws" "data" (stage:draws-frame))))
-         (stage:tick 0.5)
+         (step-once 0.5)
          (not (string= before
                        (frame:read-of "draws" "data" (stage:draws-frame))))))
 

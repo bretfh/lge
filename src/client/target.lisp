@@ -1,6 +1,6 @@
 (defpackage #:lge2/client/target
   (:use #:cl #:jscl/ffi)
-  (:import-from #:lge2/client/js #:+null+ #:complain #:say)
+  (:import-from #:lge2/client/js #:+null+ #:complain #:say #:aget #:alen)
   (:import-from #:lge2/client/gl #:context #:constant #:constant-named
                 #:viewport)
   (:documentation "Framebuffers on the card, held by name, and nothing that
@@ -32,7 +32,7 @@ and a fixed one does not. A screen target re-reads the canvas on every bind,
 because the canvas is what it is and nothing here owns that number.")
   (:export #:add-target #:drop-target #:target-named #:targets #:names
            #:bind #:bind-screen #:bind-colour #:readback
-           #:width-of #:height-of #:screenp))
+           #:width-of #:height-of #:screenp #:screen-size))
 (in-package #:lge2/client/target)
 
 (defvar *targets* '())
@@ -177,6 +177,21 @@ deleting the default framebuffer is not a thing, so it is only forgotten."
 
 (defun bind-screen ()
   ((oget (context) "bindFramebuffer") (constant :framebuffer) +null+))
+
+(defun screen-size (targets)
+  "The size the graph declares for the canvas, or NIL for whatever it already is.
+
+THE SCREEN TARGET IS THE CANVAS and its declared size is the canvas's size. That
+is why a game no longer sends a CONFIG frame: canvas width and height were the
+only fields in it that meant anything to a game with a render graph, and they
+were already being declared here under another name. A screen target left at zero
+means the page decides, which is what a game that does not care should say."
+  (dotimes (i (alen targets) nil)
+    (let ((tg (aget targets i)))
+      (when (and (clbool (oget tg "screen"))
+                 (plusp (oget tg "width"))
+                 (plusp (oget tg "height")))
+        (return (cons (oget tg "width") (oget tg "height")))))))
 
 (defun bind (name canvas-width canvas-height)
   "Bind the target called NAME and set the viewport to its size. Answers the

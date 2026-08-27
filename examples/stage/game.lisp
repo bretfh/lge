@@ -1,6 +1,8 @@
 (defpackage #:stage
   (:use #:cl)
   (:local-nicknames (#:blob #:lge2/wire/blob)
+                    (#:game #:lge2/game/protocol)
+                    (#:frame #:lge2/wire/frame)
                     (#:layout #:lge2/gl/layout)
                     (#:target #:lge2/gl/target)
                     (#:pass #:lge2/gl/pass)
@@ -73,7 +75,7 @@ Turn it while it runs:
   (stage:knob :orbit 0.0)        stop the camera
   (stage:knob :swing 0.0)        straighten the elbow
   (stage:reshade)                after editing a shader mixin")
-  (:export #:start #:stop #:knob #:knobs #:reshade #:tick #:greet
+  (:export #:stage #:knob #:knobs #:reshade
            #:cube-bytes #:rows-bytes #:view-frame #:draws-frame
            #:arm-bytes #:arm-draws-frame #:pose-frame #:rig-frame
            #:identity-palette #:declare-rig
@@ -585,6 +587,8 @@ off two hundred and fifty five times as far as it should."
     (normal 3 :f32)
     (joints 4 :u8 :integer t)
     (weights 4 :u8 :normalise t))
+  (target:deftarget "screen"
+    :width *canvas-wide* :height *canvas-high*)
   (target:deftarget "offscreen"
     :width *wide* :height *high* :colour :rgba8 :depth t)
   (pass:defpass "world"
@@ -700,88 +704,56 @@ everything by whatever the window happened to be."
   (view:draws :pass "world" :mesh "cube" :instances (length +rows+)
               :layout "cube-rows" :data (rows-bytes)))
 
-(defun config-frame ()
-  "How big the canvas is.
+(defclass stage (game:game) ()
+  (:default-initargs :name "stage" :rate 30)
+  (:documentation "Three cubes and an arm. Everything it has to say is below and
+none of it is lifecycle."))
 
-The only thing this game has to say about the page. CONFIG is the sprite path's
-frame and the canvas size is the one field of it that means something to a game
-with a render graph; a render frame that carried its own canvas size would be a
-better place for it, and there is not one yet."
-  (scene:config :width *canvas-wide* :height *canvas-high*
-                :clear (vector 0.0 0.0 0.0) :program "" :shape ""))
+(defmethod game:setup ((g stage))
+  (declare-rig)
+  (declare-programs)
+  (declare-texture)
+  (declare-graph)
+  (declare-mesh)
+  (setf *clock* 0.0 *spin* 0.0 *palette* nil))
 
-(defun greet (id)
-  "Everything a new arrival needs, in the order the contract says.
+(defmethod game:greet ((g stage) id)
+  "The engine's declarations, then this game's first frame of state.
 
-SHADERS before RENDER, because a pass names a program, and TEXTURE before RENDER
-for the same reason. Not before DRAWS -- before RENDER. The draw loop starts at
-boot and runs on every frame the browser offers, so a graph that lands one frame
-ahead of a texture it binds is a pass drawing with an unbound sampler, and the
-complaint it makes is correct and is about an ordering this file controls. RENDER before MESH and
-before DRAWS, because a mesh and a draw list name a layout and a draw list names
-a pass. A frame naming something the client does not hold is dropped with a
-complaint, which is loud and is still a frame that did not draw.
+CALL-NEXT-METHOD sends programs, textures, the graph and the meshes in the order
+the client can take them, which is the engine's to know and used to be eighteen
+lines here. What is left is what only this game knows: its rig, its pose, where
+it is seen from and what it is drawing.
 
-SKELETON BEFORE POSE, for the same reason and with a sharper edge: a pose whose
-skeleton the client has not heard of is refused outright, because a palette on
-its own is a run of floats whose length is the only clue to its shape."
-  (sock:send-to id (config-frame))
-  (sock:send-to id (program:frame))
-  (dolist (f (picture:frames)) (sock:send-to id f))
-  (sock:send-to id (pass:frame))
-  (dolist (f (geometry:frames)) (sock:send-to id f))
+SKELETON BEFORE POSE, and that one is still ours: a pose whose skeleton the
+client has not heard of is refused outright, because a palette on its own is a
+run of floats whose length is the only clue to its shape."
+  (call-next-method)
   (sock:send-to id (rig-frame))
   (sock:send-to id (pose-frame))
   (sock:send-to id (view-frame))
   (sock:send-to id (draws-frame))
   (sock:send-to id (arm-draws-frame)))
 
-(defun tick (seconds)
+(defmethod game:tick ((g stage) seconds)
   (incf *clock* seconds)
   (sock:broadcast (view-frame))
   (sock:broadcast (draws-frame))
+  (sock:broadcast (arm-draws-frame))
   (sock:broadcast (pose-frame)))
 
+(defmethod game:act ((g stage) id what)
+  (declare (ignore id))
+  (when (string= "look" (frame:frame-type what))
+    (incf *spin* (* 0.004 (view:look-dx what)))))
+
 (defun reshade ()
-  (declare-programs)
-  (sock:broadcast (program:frame))
-  (sock:broadcast (pass:frame)))
+  "Re-declare the programs.
 
-(defun watch-shaders ()
-  "Resend whenever one of this game's shader classes moves.
-
-The render frame goes out with the programs, because a pass names a program by
-name and a client that took the new source and not the new graph would be
-holding two descriptions of the same thing."
-  (shader:watch :stage
-                (lambda (name)
-                  (when (member name (list 'lit 'cube 'present 'skinned 'arm))
-                    (reshade)))))
-
-(defun start (&key (port 8080))
-  (declare-rig)
-  (declare-programs)
-  (declare-texture)
-  (declare-graph)
-  (declare-mesh)
-  (setf *clock* 0.0 *spin* 0.0 *palette* nil)
-  (actors:boot)
-  (sock:on "look"
-           (lambda (id frame)
-             (declare (ignore id))
-             (incf *spin* (* 0.004 (view:look-dx frame)))))
-  (setf sock:*on-join* #'greet)
-  (sock:start :port port)
-  (watch-shaders)
-  (actors:repeat (/ 1.0 *rate*) #'tick :as :stage :what "the stage tick")
-  (format t "~&; stage: http://localhost:~a  -- three cubes and a ~d joint arm ~
-             through a ~dx~d target, click and move the mouse~%"
-          port (skin:joint-count (skin:skeleton-named "arm")) *wide* *high*)
-  t)
-
-(defun stop ()
-  (actors:cancel :stage)
-  (shader:unwatch :stage)
-  (sock:stop)
-  (actors:leave)
-  t)
+Nothing else. DEFPROGRAM tells the registry and the engine resends both the
+shaders and the graph, because a pass names a program and a client holding the
+new source against the old graph would hold two descriptions of one world. This
+used to broadcast by hand, and the list of class names it watched was
+hand-maintained: add a shader entity, forget to list it, and its edits silently
+stopped arriving."
+  (declare-programs))
