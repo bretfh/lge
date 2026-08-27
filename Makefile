@@ -1,4 +1,4 @@
-.PHONY: check fixes math gl registry texture uniforms skin pose render lifecycle repl serve game relay agrees live shots bench verify client example stage flock repl clean
+.PHONY: check fixes math gl registry texture uniforms skin pose render lifecycle bang serve game relay agrees live shots bench verify client example stage flock repl clean
 
 SBCL := ./lge2-sbcl --eval "(require :asdf)"
 
@@ -37,7 +37,7 @@ render:
 lifecycle:
 	$(SBCL) --non-interactive --load test/lifecycle.lisp
 
-repl:
+bang:
 	$(SBCL) --non-interactive --load test/repl.lisp
 
 serve:
