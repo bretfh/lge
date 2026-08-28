@@ -1,14 +1,35 @@
 (defpackage #:lge2/client/input
   (:use #:cl #:jscl/ffi)
-  (:import-from #:lge2/client/js #:+true+ #:say)
-  (:import-from #:lge2/client/net #:send)
+  (:import-from #:lge2/client/js #:+true+ #:say #:aget #:alen)
+  (:import-from #:lge2/client/net #:send #:on)
   (:import-from #:lge2/client/audio #:unlock-audio)
+  (:import-from #:lge2/wire/frame #:absent-p)
   (:import-from #:lge2/wire/view #:look)
   (:import-from #:lge2/wire/scene #:act)
+  (:import-from #:lge2/wire/keymap #:keymap-name #:keymap-keys)
   (:documentation "Keys, the pointer, and the lock that makes a mouse a mouse.
 
 Its own file because RUN.LISP was two files: the frame loop and this. They share
 nothing but the socket -- the loop never reads a key and nothing here ever draws.
+
+THIS FILE HOLDS THE ONLY TABLE OF BINDINGS THERE IS AND IT DID NOT DECIDE ANY OF
+IT. A code arrives from the keymap frame paired with an action, everything
+downstream asks for the action, and rebinding is a redefinition on the server
+and a resend. The client never learns a new key; it is told one. horror-lge's
+client/input.lisp:5-8 states it and this is the same arrangement.
+
+BOTH GO UP AND THE CODE IS NOT DROPPED. An ACT carries the raw event.code as
+well as the action it resolved to, because a code is what a rebinding screen has
+to print, what a text field needs, and what a game asking about a key nobody
+bound has left. A key with no binding sends its code with no action rather than
+being swallowed: an unbound key is still a key somebody pressed, and a game that
+wants to hear about one should not have to add a binding to be told.
+
+HELD-P IS A LOOKUP AND NOT A WALK. horror-lge's ACT-DOWN-P maphashed every held
+code for every question and was asked about eight times a frame, once per thing
+the movement code wanted to know. What is kept here instead is a count per
+action, so the question is one property read whatever is on the keyboard, and
+the walk happens once when a map arrives rather than once per question.
 
 DELTAS ARE ACCUMULATED AND SENT ONCE A FRAME. A browser delivers several
 mousemove events between two frames, and one LOOK frame per event is a socket
@@ -26,7 +47,8 @@ EVERY HELD KEY IS RELEASED WHEN THE LOCK GOES. The browser sends no keyup for
 anything that was down when focus left, so a key held at that moment stays held
 forever and the player walks into a wall until they press it again.")
   (:export #:watch-input #:send-look #:release-held #:locked-p #:held
-           #:pointer-dx #:pointer-dy #:buttons))
+           #:pointer-dx #:pointer-dy #:buttons
+           #:accept-keymap #:action-of #:held-p #:keymap-of))
 (in-package #:lge2/client/input)
 
 (defvar *held* '())
@@ -39,10 +61,100 @@ forever and the player walks into a wall until they press it again.")
 because RUN.LISP owns the canvas and a file that asked it for one would make
 the two of them circular.")
 
+(defvar *bindings* (new #j:Object)
+  "Code to action, as a plain object, so that resolving a key is a property read.
+
+An object and not an alist because this is asked on every keydown and keyup and
+walked by nothing. What is stored is CL strings on both sides, which is what
+makes the STRINGP guard in ACTION-OF able to tell a binding from a property the
+prototype answered.")
+
+(defvar *down* (new #j:Object)
+  "Action to how many keys bound to it are held, as a plain object.
+
+A COUNT AND NOT A FLAG, because more than one key may name one action: with a
+flag, letting go of the arrow while WASD is still down would say forward had
+stopped. The count is what makes HELD-P a lookup.")
+
+(defvar *keymap* ""
+  "The name of the map now held, so a page can say which one it is holding.")
+
 (defun held () *held*)
 (defun pointer-dx () *dx*)
 (defun pointer-dy () *dy*)
 (defun buttons () *buttons*)
+(defun keymap-of () *keymap*)
+
+(defun action-of (code)
+  "What CODE is bound to in the map now held, or NIL for a key nobody bound.
+
+STRINGP AND NOT MERELY PRESENT. A plain object answers its prototype for a name
+like toString, so a key that happened to be spelled that way would resolve to a
+function and be sent as one. What was stored is a string and nothing else is."
+  (let ((found (oget *bindings* code)))
+    (if (stringp found) found nil)))
+
+(defun %count (action)
+  (let ((n (oget *down* action)))
+    (if (numberp n) n 0)))
+
+(defun held-p (action)
+  "Whether any key bound to ACTION is held.
+
+One property read, whatever is on the keyboard. This is the question a game's
+own prediction asks several times a frame, and the answer is a number that was
+kept up to date at the two moments a key changed rather than recomputed here."
+  (plusp (%count action)))
+
+(defun %hold (code)
+  "Count CODE as held and answer what it means, or NIL if it means nothing."
+  (let ((action (action-of code)))
+    (when action
+      (setf (oget *down* action) (+ 1 (%count action))))
+    action))
+
+(defun %let-go (code)
+  "Stop counting CODE as held and answer what it meant.
+
+Floored at zero rather than trusted. A keyup can arrive for a key this page
+never saw go down -- pressed before the tab had focus, or released after a
+rebind changed what it counts towards -- and a count below zero would leave an
+action held forever."
+  (let ((action (action-of code)))
+    (when action
+      (setf (oget *down* action) (max 0 (- (%count action) 1))))
+    action))
+
+(defun %recount ()
+  "Count the held keys again, under whatever map has just arrived.
+
+O(keys held) and it runs once per rebinding, which is the trade HELD-P is
+making. Counting under the old map is the alternative and it is wrong twice
+over: an action that lost its key would stay held until that key was pressed and
+released again, and an action that gained one would not be held by a key that is
+down at this moment."
+  (setf *down* (new #j:Object))
+  (dolist (code *held*)
+    (%hold code)))
+
+(defun accept-keymap (parsed)
+  "Take the whole map the server is shipping and resolve by it from now on.
+
+The map arrives whole and replaces whatever was held, because a client holding
+half a table has no way to know that is what it holds. An empty map is a legal
+map and means every key is unbound, which is what a game with no controls has."
+  (let ((bindings (new #j:Object))
+        (keys (keymap-keys parsed)))
+    (unless (absent-p keys)
+      (dotimes (i (alen keys))
+        (let ((entry (aget keys i)))
+          (setf (oget bindings (clstring (oget entry "key")))
+                (clstring (oget entry "action"))))))
+    (setf *bindings* bindings
+          *keymap* (or (keymap-name parsed) ""))
+    (%recount)
+    (say (concatenate 'string "keymap " *keymap*)))
+  *keymap*)
 
 (defun send-look ()
   "The accumulated pointer movement, once, if there was any.
@@ -56,8 +168,9 @@ saying what one could."
 
 (defun release-held ()
   (dolist (code *held*)
-    (send (act :name code :down nil :x 0.0 :y 0.0)))
-  (setf *held* '()))
+    (send (act :name code :action (action-of code) :down nil :x 0.0 :y 0.0)))
+  (setf *held* '()
+        *down* (new #j:Object)))
 
 (defun %lock-options ()
   (let ((options (new #j:Object)))
@@ -109,15 +222,23 @@ saying what one could."
      (unless (clbool (oget event "repeat"))
        (let ((code (clstring (oget event "code"))))
          (setf *held* (cons code (remove code *held* :test #'string=)))
-         (send (act :name code :down t :x 0.0 :y 0.0))))))
+         (send (act :name code :action (%hold code)
+                    :down t :x 0.0 :y 0.0))))))
   ((oget #j:window "addEventListener") "keyup"
    (lambda (event)
      (let ((code (clstring (oget event "code"))))
        (setf *held* (remove code *held* :test #'string=))
-       (send (act :name code :down nil :x 0.0 :y 0.0))))))
+       (send (act :name code :action (%let-go code)
+                  :down nil :x 0.0 :y 0.0))))))
 
 (defun watch-input (canvas)
+  "Hang the keyboard, the pointer and the lock off CANVAS, and take the map.
+
+THE KEYMAP HANDLER IS REGISTERED HERE AND NOT IN RUN.LISP, because the table it
+fills is this file's and nothing else reads it. A game with an input verb of its
+own registers its own handler the same way."
   (setf *canvas* canvas)
+  (on "keymap" #'accept-keymap)
   (%watch-keys)
   (%watch-pointer)
   (%watch-lock))

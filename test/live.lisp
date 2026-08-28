@@ -19,6 +19,9 @@
                     (#:shader #:lge2/gl/shader)
                     (#:blob #:lge2/wire/blob)
                     (#:view #:lge2/wire/view)
+                    (#:wire #:lge2/wire/frame)
+                    (#:scene #:lge2/wire/scene)
+                    (#:keys #:lge2/game/keymap)
                     (#:sock #:lge2/serve/socket)))
 (in-package #:lge2/test/live)
 
@@ -42,8 +45,10 @@
   (sb-ext:exit :code (if (plusp *failures*) 1 0)))
 
 (setf *random-state* (make-random-state t))
-(defparameter +port+ (+ 8700 (random 40)))
-(defparameter +debug-port+ (+ 8750 (random 40)))
+(defparameter +port+ (+ 8300 (random 20))
+  "Its own range. test/serve.lisp holds 8600-8689 and the two overlapped for a
+while, which never bit only because verify runs them one after another.")
+(defparameter +debug-port+ (+ 8360 (random 20)))
 
 ;;; the game the browser is pointed at
 
@@ -81,6 +86,20 @@
   "void main() { frag = vec4(texture(u_offscreen, v_uv).rgb, 1.0); }")
 
 (defvar *surface* nil)
+
+(defvar *acted* (d:box '())
+  "Every action the server was told about, newest first.
+
+What proves the loop closed. A page that resolves a key locally has resolved it
+somewhere nobody can spend; the assertion worth making is that pressing the
+newly bound key put the action on the socket and this image read it.")
+
+(defun declare-keys (&rest bindings)
+  "The map the page is given. Redeclared by the check below with another key in
+it, which is the whole feature under test."
+  (keys:keymap "live-keys"
+               :bindings (or bindings '(("KeyW" :forward) ("KeyS" :back))))
+  (keys:use "live-keys"))
 
 (defun declare-programs ()
   (shader:entity-program 'surface :attributes (list "a_pos" "a_offset"))
@@ -174,6 +193,7 @@ and it draws at all so that the pixels are worth reading."))
 (defmethod game:setup ((g live))
   (declare (ignore g))
   (setf *surface* (make-instance 'surface))
+  (declare-keys)
   (declare-programs)
   (declare-texture 8)
   (declare-graph)
@@ -196,6 +216,15 @@ and it draws at all so that the pixels are worth reading."))
 (defmethod game:tick ((g live) seconds)
   (declare (ignore seconds))
   (sock:broadcast (draws-frame 2)))
+
+(defmethod game:act ((g live) id what)
+  "Whatever the page sent, by action and never by code."
+  (declare (ignore id))
+  (when (and (string= "act" (wire:frame-type what)) (scene:act-down what))
+    (d:swap! *acted*
+             (let ((action (keys:action (scene:act-action what)))
+                   (code (scene:act-name what)))
+               (lambda (all) (cons (cons code action) all))))))
 
 ;;; what the page is asked
 
@@ -230,6 +259,43 @@ and it draws at all so that the pixels are worth reading."))
    var sum=0;
    for(var i=0;i<px.length;i+=4){sum+=px[i]}
    return sum")
+
+(defparameter +map-held+
+  "return String(L('(lge2/client/input:keymap-of)'))")
+
+(defun asks-action (code)
+  "The action the page resolves CODE to, as a JS string.
+
+STRING() AROUND IT because a CL string in the page is an array of characters and
+returnByValue would hand back an array. Empty for a key nobody bound, which is
+what the client answers and is not an error."
+  (format nil "return String(L('(or (lge2/client/input:action-of ~s) \"\")'))"
+          code))
+
+(defun presses (code)
+  "Press CODE in the page for real and answer whether FORWARD is held.
+
+A dispatched KeyboardEvent goes through the page's own keydown listener, so what
+is exercised is the client's resolution and its send, not a function called by
+name from outside it."
+  (format nil "window.dispatchEvent(new KeyboardEvent('keydown',{code:'~a'}));~
+               return L('(if (lge2/client/input:held-p \"forward\") 1 0)')"
+          code))
+
+(defun releases (code)
+  (format nil "window.dispatchEvent(new KeyboardEvent('keyup',{code:'~a'}));~
+               return L('(if (lge2/client/input:held-p \"forward\") 1 0)')"
+          code))
+
+(defun heard-code (code &key (seconds 4.0))
+  "Wait for CODE to turn up in what the page told the server, and answer the
+pair it arrived as. Polled for the reason PAGE-UNTIL polls: a press and a socket
+are a race, and a fixed wait is either slow or short."
+  (loop :repeat (max 1 (round (/ seconds 0.1)))
+        :for found := (assoc code (d:held *acted*) :test #'string=)
+        :when found :do (return-from heard-code found)
+        :do (sleep 0.1))
+  nil)
 
 (defun near (value want)
   (and (realp value) (< (abs (- value want)) 0.02)))
@@ -345,6 +411,28 @@ and it draws at all so that the pixels are worth reading."))
            "vec3 tint(vec3 c) { return c.gbr * (1.0 - u_live); }")
          (let ((after (page:page-until +offscreen-red+ (changed-from before))))
            (and (realp before) (realp after) (/= before after)))))
+
+(check "a browser is greeted with the current keymap and resolves a code by it"
+       (and (equal "live-keys" (page:page-js +map-held+))
+            (equal "forward" (page:page-js (asks-action "KeyW")))
+            (equal "back" (page:page-js (asks-action "KeyS")))
+            (equal "" (page:page-js (asks-action "KeyJ")))))
+
+(check "a keymap redefined at the repl rebinds the page, and the new key works"
+       (let ((before (page:page-js (asks-action "KeyJ"))))
+         (declare-keys '("KeyJ" :forward) '("KeyS" :back))
+         (let ((after (page:page-until (asks-action "KeyJ")
+                                       (lambda (v) (equal v "forward")))))
+           (d:put! *acted* '())
+           (let* ((down (page:page-js (presses "KeyJ")))
+                  (heard (heard-code "KeyJ"))
+                  (up (page:page-js (releases "KeyJ"))))
+             (and (equal before "")
+                  (equal after "forward")
+                  (equal "" (page:page-js (asks-action "KeyW")))
+                  (eql down 1)
+                  (eql up 0)
+                  (equal (cons "KeyJ" :forward) heard))))))
 
 (check "unwatching the engine's listener stops a redefinition reaching the page"
        (let ((listener (d:at (registry:listeners) :lge2-game))

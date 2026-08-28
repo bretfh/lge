@@ -34,7 +34,7 @@
                              (:file "shaders") (:file "scene") (:file "mesh")
                              (:file "render") (:file "view")
                              (:file "texture") (:file "pose")
-                             (:file "sound")
+                             (:file "sound") (:file "keymap")
                              (:file "uniforms") (:file "repl")))
                (:module "ecs"
                 :serial t
@@ -67,5 +67,5 @@
                              (:file "relay")))
                (:module "game"
                 :serial t
-                :components ((:file "protocol") (:file "knob") (:file "serve")
-                             (:file "repl")))))
+                :components ((:file "protocol") (:file "knob") (:file "keymap")
+                             (:file "serve") (:file "repl")))))

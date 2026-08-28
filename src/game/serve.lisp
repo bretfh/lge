@@ -12,7 +12,8 @@
                     (#:geometry #:lge2/gl/mesh)
                     (#:pass #:lge2/gl/pass)
                     (#:shader #:lge2/gl/shader)
-                    (#:sound #:lge2/audio/sound))
+                    (#:sound #:lge2/audio/sound)
+                    (#:keymap #:lge2/game/keymap))
   (:documentation "Starting, stopping, greeting and resending: everything that is
 the same in every game.
 
@@ -59,9 +60,18 @@ client must already hold, and a game's SETUP or its first tick may ask for one
 before a single mesh has arrived. Sending the table ahead of everything costs a
 few hundred bytes and means there is no window in which a play is dropped. The
 clips themselves are not in this list at all -- they are URLs the browser fetches
-over HTTP, and no audio byte has ever been on this socket."
+over HTTP, and no audio byte has ever been on this socket.
+
+THE KEYMAP GOES AHEAD OF EVEN THAT, and for the same kind of reason read from
+the same end: nothing in the graph depends on it, and a player leaning on a key
+while the first mesh is still arriving should have that key mean something. It
+is a few hundred bytes and there is then no window in which a press resolves to
+nothing. There is always exactly one, even for a game that declared no map,
+because a client holding no table and a client holding an empty one are the same
+client and only one of the two can be said out loud."
   (declare (ignore game))
-  (append (list (sound:frame))
+  (append (keymap:frames)
+          (list (sound:frame))
           (list (program:frame))
           (picture:frames)
           (list (pass:frame))
@@ -96,6 +106,14 @@ are what the server measures and wraps with before it packs a single row: the
 browser is handed quads and an atlas and never learns what a glyph is. Its sheet
 is a texture and travels as one, under its own arm.
 
+A KEYMAP SENDS WHICHEVER MAP IS CURRENT AND NOT THE ONE THAT CHANGED. A game
+may hold several and only one is on the wire, so what a redefinition means is
+that the current map may now be different from what the browser has -- which is
+true whether the map that moved was the current one, or the change was a game
+switching to another. Sending the current one covers both and costs a few
+hundred bytes; deciding here which case it was would mean this file knowing
+which of the two things a keymap notification can be.
+
 A SOUND SENDS THE WHOLE SOUND TABLE, because the table is declared as one frame.
 It is names, buses, gains, intervals and URLs and it is smaller than a single mip
 level, so there is nothing to save by sending one entry, and the client rebuilds
@@ -120,6 +138,7 @@ declaration was resent and it should only say that when one was."
                                           "a texture")))
                 (when frame (sock:broadcast frame) t)))
     (:font nil)
+    (:keymap (sock:broadcast (keymap:frame)) t)
     (:sound (sock:broadcast (sound:frame)) t)
     (:asset nil)
     (t (format t "~&; nothing resends a ~(~a~), so ~a changed and no client ~

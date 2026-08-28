@@ -11,6 +11,7 @@
                     (#:program #:lge2/gl/program)
                     (#:picture #:lge2/gl/texture)
                     (#:mip #:lge2/gl/mip)
+                    (#:keymap #:lge2/game/keymap)
                     (#:font #:lge2/gl/font)
                     (#:text #:lge2/gl/text)
                     (#:shader #:lge2/gl/shader)
@@ -88,16 +89,26 @@ handed a column in offscreen pixels and answers the lines, and FONT:MEASURE
 centres the world label over its cube. ~/git/cl/lge picks widths like :w (px 20)
 by eye because a server cannot measure DOM text; this one measured it.
 
+STEP FIVE IS THE KEYBOARD AND THIS GAME DOES NOT KNOW WHICH KEYS IT HAS. It
+declares a keymap -- codes paired with actions it named -- and dispatches on the
+action, so there is no \"KeyW\" anywhere below this line. Rebinding is a
+DEFKEYMAP at the REPL: the registry notifies, the engine resends, and the
+browser resolves the new key on the next press with nothing rebuilt and nobody
+reconnected. Two maps are declared to make the point that switching is one call.
+
 Turn it while it runs:
 
   (stage:knob :distance 8.0)     stand further back
   (stage:knob :orbit 0.0)        stop the camera
   (stage:knob :swing 0.0)        straighten the elbow
-  (stage:reshade)                after editing a shader mixin")
+  (stage:reshade)                after editing a shader mixin
+  (stage:fly-by \"esdf\")          the same actions, one row to the left
+  (keymap:defkeymap \"wasd\"       or bind them wherever you like
+    (\"KeyI\" :closer))")
   (:export #:stage #:reshade
            #:cube-bytes #:rows-bytes #:view-frame #:draws-frame
            #:arm-bytes #:arm-draws-frame #:pose-frame #:rig-frame
-           #:identity-palette #:declare-rig
+           #:identity-palette #:declare-rig #:declare-keys #:fly-by #:fly
            #:hud-text #:hud-draws-frame #:label-draws-frame
            #:lit #:cube #:present #:skinned #:arm #:caption #:hud #:label))
 (in-package #:stage)
@@ -860,12 +871,58 @@ everything by whatever the window happened to be."
   (view:draws :pass "world" :mesh "cube" :instances (length +rows+)
               :layout "cube-rows" :data (rows-bytes)))
 
+(defparameter *step* 0.25
+  "How far one press moves the camera. A press and not a hold: what this example
+is showing is that an action arrives, and repeating it under a held key would be
+a movement model, which is the game's business and not the engine's.")
+
+(defun declare-keys ()
+  "Two maps of the same six actions, and the first of them is the live one.
+
+Every key here is an event.code and every action is a keyword this file made up.
+Nothing below dispatches on a code, which is the point: the ESDF map is the
+identical set of actions one row to the left, and switching between them is
+FLY-BY and not an edit anywhere in the game."
+  (keymap:defkeymap "wasd"
+    ("KeyA" :left) ("ArrowLeft" :left)
+    ("KeyD" :right) ("ArrowRight" :right)
+    ("KeyW" :closer) ("ArrowUp" :closer)
+    ("KeyS" :further) ("ArrowDown" :further)
+    ("KeyQ" :higher)
+    ("KeyE" :lower))
+  (keymap:defkeymap "esdf"
+    ("KeyS" :left) ("ArrowLeft" :left)
+    ("KeyF" :right) ("ArrowRight" :right)
+    ("KeyE" :closer) ("ArrowUp" :closer)
+    ("KeyD" :further) ("ArrowDown" :further)
+    ("KeyW" :higher)
+    ("KeyR" :lower))
+  (keymap:use "wasd"))
+
+(defun fly-by (name)
+  "Make the map called NAME the live one. Live: a browser already watching is
+rebound by the resend and never hears about it."
+  (keymap:use name))
+
+(defun fly (action)
+  "Move the camera the way ACTION says, or do nothing for an action nobody
+declared -- which is what an unbound key resolves to and is not an error."
+  (case action
+    (:left (decf *spin* *step*))
+    (:right (incf *spin* *step*))
+    (:closer (setf *distance* (max 2.0 (- *distance* *step*))))
+    (:further (setf *distance* (min 24.0 (+ *distance* *step*))))
+    (:higher (incf *eye-height* *step*))
+    (:lower (decf *eye-height* *step*)))
+  action)
+
 (defclass stage (game:game) ()
   (:default-initargs :name "stage" :rate 30)
   (:documentation "Three cubes and an arm. Everything it has to say is below and
 none of it is lifecycle."))
 
 (defmethod game:setup ((g stage))
+  (declare-keys)
   (declare-rig)
   (declare-programs)
   (declare-texture)
@@ -904,9 +961,17 @@ run of floats whose length is the only clue to its shape."
   (sock:broadcast (pose-frame)))
 
 (defmethod game:act ((g stage) id what)
+  "The pointer turns the camera and a key does whatever it was bound to.
+
+KEYMAP:ACTION AND NOT SCENE:ACT-NAME. What arrives is a code and the action the
+client resolved it to, and this game reads only the second: it is why there is
+no key code in this file outside DECLARE-KEYS, and why rebinding it costs a form
+at a REPL rather than an edit here and a client build."
   (declare (ignore id))
-  (when (string= "look" (frame:frame-type what))
-    (incf *spin* (* 0.004 (view:look-dx what)))))
+  (cond ((string= "look" (frame:frame-type what))
+         (incf *spin* (* 0.004 (view:look-dx what))))
+        ((and (string= "act" (frame:frame-type what)) (scene:act-down what))
+         (fly (keymap:action (scene:act-action what))))))
 
 (defun reshade ()
   "Re-declare the programs.

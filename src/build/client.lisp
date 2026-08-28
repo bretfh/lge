@@ -46,6 +46,7 @@ a game sets it to its own.")
     "src/wire/sound"
     "src/audio/throttle"
     "src/client/audio"
+    "src/wire/keymap"
     "src/client/input"
     "src/client/render"
     "src/client/run"
