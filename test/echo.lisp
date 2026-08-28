@@ -131,6 +131,73 @@ port is a failure that looks like a broken handshake and is not one.")
          (echo:clear)
          (null (echo:keys-of "unit-n"))))
 
+;;; Two threads asking at once. A tick broadcasting while a join handler greets
+;;; the same client is the ordinary case rather than a rare one, so the answer
+;;; has to be right when both arrive together and not only when they queue.
+
+(defparameter +racers+ 32
+  "Threads offering one payload at one instant. Enough that a read followed by a
+write loses reliably: with the decision and the remembering apart, every thread
+that reads before any of them writes is told to send, and thirty-two of them
+starting together nearly all do.")
+
+(defun %together (n function)
+  "Call FUNCTION with each of the numbers below N, in N threads that start as
+close to at once as they can be made to, and answer what each returned.
+
+The latch is what makes this a race rather than a sequence. Threads made in a
+loop otherwise start staggered by however long MAKE-THREAD takes, which is long
+enough that each one finishes before the next begins and the check then passes
+against code that has no business passing it."
+  (let ((go (d:box nil)))
+    (mapcar #'bordeaux-threads:join-thread
+            (loop :for i :below n
+                  :collect (let ((mine i))
+                             (bordeaux-threads:make-thread
+                              (lambda ()
+                                (loop :until (d:held go) :do (sleep 0.0001))
+                                (funcall function mine))
+                              :name "echo racer"))
+                  :finally (d:put! go t)))))
+
+(check "many threads offering one payload are answered yes exactly once"
+       (progn
+         (echo:forget "race-a")
+         (= 1 (count t (%together +racers+
+                                  (lambda (i)
+                                    (declare (ignore i))
+                                    (echo:sendp "race-a" "world/cube" "abc")))))))
+
+(check "a racing key is remembered once and the payload is the one offered"
+       (and (equal '("world/cube") (echo:keys-of "race-a"))
+            (string= "abc" (echo:held "race-a" "world/cube"))))
+
+(defmacro with-bound ((n) &body body)
+  "Run BODY with the bound globally at N, and put it back afterwards.
+
+SETF AND NOT A LET, AND THAT IS THE WHOLE OF WHY THIS MACRO EXISTS. A special
+bound with LET is bound in the binding thread and in no other, so a racer made
+inside one reads the global and the checks above it silently exercise a bound of
+sixty-four while claiming to exercise one of eight. Every other check in this
+file may use LET; the ones that make threads may not."
+  (let ((was (gensym "WAS")))
+    `(let ((,was echo:*bound*))
+       (setf echo:*bound* ,n)
+       (unwind-protect (progn ,@body)
+         (setf echo:*bound* ,was)))))
+
+(check "threads racing for the last slot do not push a client past the bound"
+       (with-bound (8)
+         (echo:forget "race-b")
+         (dotimes (i 7) (echo:sendp "race-b" (format nil "key-~d" i) "abc"))
+         (let ((answers (%together +racers+
+                                   (lambda (i)
+                                     (echo:sendp "race-b"
+                                                 (format nil "late-~d" i)
+                                                 "abc")))))
+           (and (= 8 (echo:count-of "race-b"))
+                (= +racers+ (count-if-not #'null answers))))))
+
 (check "the key a draw list lands under is the client's own"
        (and (string= "world/cube" (view:draws-key "world" "cube"))
             (string= "hud/quad" (view:draws-key "hud" "quad"))

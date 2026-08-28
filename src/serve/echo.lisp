@@ -54,7 +54,18 @@ a frame that was written to a socket and never handled, and a client in that
 position is not helped by being told nothing changed. FORCE sends and still
 remembers, so one forced frame does not turn the cache off for good; FORGET drops
 everything known about one client, which is the bigger hammer and what a
-reconnect wants.")
+reconnect wants.
+
+DECIDING AND REMEMBERING ARE ONE SWAP AND NOT A READ FOLLOWED BY A WRITE. This
+file first shipped with the two apart and a docstring calling the gap between
+them acceptable, on the grounds that the loser of the race sends a frame that was
+already sent and a duplicate is the harmless way to be wrong. That was true and
+beside the point: a table in a box already offers the pair as one operation and
+taking it costs nothing. LGE2/DATA:SWAP! applies a pure function to what the box
+holds and retries until nothing got in between, so the map a caller is answered
+is the one its own application built. Every decision here is read back out of
+that answer, which means no two threads can be told to send the same bytes and
+no lock stands anywhere on the path.")
   (:export #:sendp #:forget #:clear #:held #:keys-of #:count-of #:fullp
            #:*on* #:*bound*))
 (in-package #:lge2/serve/echo)
@@ -83,22 +94,31 @@ and a game that has more than sixty-four of those is a game that knows it.")
   "Session id to what that client is holding.")
 
 (defstruct (memo (:constructor %memo ()))
-  (sent (d:table))
-  (full nil))
+  (state (d:box (cons (d:no-map) nil)))
+  (told (d:box nil)))
+
+(defun %sent (memo)
+  "What this client is holding: key to the payload it was last sent under it."
+  (car (d:held (memo-state memo))))
 
 (defun %for (id)
+  "This client's memo, making one if there is none.
+
+CLAIM AND NOT A KEEP!, so that two threads greeting and ticking the same client
+at once are handed the same object rather than one of them quietly replacing the
+other's table with an empty one."
   (or (d:at (d:all *seen*) id)
       (d:claim *seen* id (%memo))))
 
 (defun held (id key)
   "The last payload the client called ID was sent under KEY, or NIL."
   (let ((memo (d:at (d:all *seen*) id)))
-    (and memo (d:at (d:all (memo-sent memo)) key))))
+    (and memo (d:at (%sent memo) key))))
 
 (defun keys-of (id)
   "Every key this client is remembered under, for reading at a REPL."
   (let ((memo (d:at (d:all *seen*) id)))
-    (if memo (d:keys (d:all (memo-sent memo))) '())))
+    (if memo (d:keys (%sent memo)) '())))
 
 (defun count-of (id)
   (length (keys-of id)))
@@ -107,26 +127,42 @@ and a game that has more than sixty-four of those is a game that knows it.")
   "Whether this client has reached *BOUND* and stopped learning new keys."
   (>= (count-of id) *bound*))
 
-(defun %keep (memo id key text)
-  "Remember TEXT under KEY unless this client is full and KEY is new.
+(defun %decide (state key text force)
+  "What this client holds once TEXT under KEY has been considered, and what was
+decided about it.
 
-Answers whether it was remembered. Nothing above cares: a key that was not
-remembered means the next frame under it is compared against nothing and goes,
-which is the direction a doubt should fall."
-  (let ((sent (d:all (memo-sent memo))))
-    (cond ((or (d:at sent key) (< (d:size sent) *bound*))
-           (d:keep! (memo-sent memo) key text)
-           t)
-          (t
-           (unless (memo-full memo)
-             (setf (memo-full memo) t)
-             (format t "~&; ~a is holding ~d frame keys and will not learn ~a. ~
-                        Frames under a key it has not got go every time, which ~
-                        costs bytes and draws correctly. Raise ~
-                        lge2/serve/echo:*bound* if the game really has that ~
-                        many things to draw~%"
-                     id *bound* key))
-           nil))))
+PURE, BECAUSE IT RUNS AGAIN WHENEVER ANOTHER THREAD GETS THERE FIRST. Nothing is
+printed here and nothing outside it is touched: a retried function that had done
+either would have done it more than once. The bound is read here rather than
+around the swap for the same reason a payload is -- a client one key short of
+*BOUND* being offered two new keys at once must learn one of them and not both.
+
+THE DECISION RIDES IN THE VALUE AND CANNOT RIDE IN THE MAP. Reading it back out
+of the map afterwards was tried and is wrong: FSET:WITH answers the map it was
+given when the value it is handed compares equal to the value already there, so a
+forced resend of unchanged bytes leaves the map identical to the one before it and
+there is nothing in it to tell the caller its write was the write that landed.
+What a swap does answer is the pair this application built, which no other thread
+holds, so the decision goes in the cdr where it is unambiguous by construction."
+  (let* ((sent (car state))
+         (had (d:at sent key)))
+    (cond ((and had (not force) (string= had text)) (cons sent nil))
+          ((or had (< (d:size sent) *bound*)) (cons (d:with sent key text) t))
+          (t (cons sent :full)))))
+
+(defun %say-full (memo id key)
+  "Say once that this client has stopped learning keys.
+
+Once per client and not once per frame, and the flag is turned with a CAS rather
+than a SETF because two threads reaching the bound together would otherwise both
+print. What it costs to be wrong here is a duplicate line, which is why this is
+the only place a race would have been tolerable and is still not left open."
+  (when (d:cas (memo-told memo) nil t)
+    (format t "~&; ~a is holding ~d frame keys and will not learn ~a. ~
+               Frames under a key it has not got go every time, which costs ~
+               bytes and draws correctly. Raise lge2/serve/echo:*bound* if the ~
+               game really has that many things to draw~%"
+            id *bound* key)))
 
 (defun sendp (id key text &optional force)
   "Whether TEXT should go to the client called ID under KEY, remembering it if
@@ -137,17 +173,19 @@ frame is, so it goes: that is every frame this engine sent before this file
 existed and every frame a game has not thought about since. FORCE goes and is
 still remembered, so the frame after it is compared against what actually landed.
 
-TWO THREADS ASKING AT ONCE MAY BOTH BE TOLD YES, and that is the right way for
-this to be wrong. A tick broadcasting while a join handler greets the same client
-is the ordinary case, not a rare one, and the loser of that race sends a frame
-that was already sent -- which is what happened before this file and is a
-duplicate rather than an omission. A lock around the pair would buy the other
-failure."
+ONE SWAP DECIDES AND REMEMBERS, and the answer comes back in the pair that swap
+built. Three of them: T, so these bytes were not there and now are; NIL, so this
+client is holding them already and nothing was written; :FULL, so it is at
+*BOUND* and the frame goes without being remembered, which costs bytes and draws
+correctly. Two threads offering the same payload at the same instant are answered
+T and NIL, in some order, and never T and T."
   (cond ((or (not *on*) (null key)) t)
         (t (let* ((memo (%for id))
-                  (had (d:at (d:all (memo-sent memo)) key)))
-             (cond ((and had (not force) (string= had text)) nil)
-                   (t (%keep memo id key text) t))))))
+                  (decided (cdr (d:swap! (memo-state memo)
+                                         #'%decide key text force))))
+             (cond ((eq decided :full) (%say-full memo id key) t)
+                   (decided t)
+                   (t nil))))))
 
 (defun forget (id)
   "Forget everything the client called ID was holding.
