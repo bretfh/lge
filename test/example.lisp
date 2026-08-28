@@ -7,6 +7,9 @@
                     (#:frame #:lge2/wire/frame)
                     (#:fault #:lge2/run/fault)
                     (#:program #:lge2/gl/program)
+                    (#:tex #:lge2/gl/texture)
+                    (#:mesh #:lge2/gl/mesh)
+                    (#:layout #:lge2/gl/layout)
                     (#:sock #:lge2/serve/socket)
                     (#:jzon #:com.inuoe.jzon)
                     (#:wsd #:websocket-driver)))
@@ -158,6 +161,63 @@ void main() { frag = vec4(v_color.bgr, 1.0); }
               (span (- (frame:read-of "scene" "time" (car (last scenes)))
                        (frame:read-of "scene" "time" (first scenes)))))
          (and (> (length scenes) 30) (< 0.5 span 1.5))))
+
+;;; What a redefinition costs a connected client. Every check here re-declares
+;;; something while a client is collecting, which is what an author does at a
+;;; REPL all afternoon and what nothing measured until now.
+
+(defun during (thunk)
+  "Call THUNK a moment from now, in another thread, so that a client which is
+collecting frames is connected while it happens."
+  (bordeaux-threads:make-thread
+   (lambda () (sleep 0.25) (funcall thunk))
+   :name "a redefinition"))
+
+(defun watching (thunk &key (seconds 1.2))
+  (let ((thread (during thunk)))
+    (prog1 (play :seconds seconds)
+      (bordeaux-threads:join-thread thread))))
+
+(defparameter +texel+ (make-array 16 :element-type '(unsigned-byte 8)
+                                     :initial-element 200))
+
+(defun probe-texture (fill)
+  (tex:deftexture "probe-sheet"
+    :width 2 :height 2 :min-filter :linear :mag-filter :linear
+    :levels (list (make-array 16 :element-type '(unsigned-byte 8)
+                                 :initial-element fill))))
+
+(defun probe-mesh ()
+  (layout:layout "probe-row" '(pos 3 :f32))
+  (mesh:mesh "probe-mesh" :layout "probe-row"
+             :verts (make-array 24 :element-type '(unsigned-byte 8)
+                                   :initial-element 0)
+             :indices #(0 1 0)
+             :bounds #(0.0 0.0 0.0 1.0 1.0 1.0)))
+
+(check "a declaration re-evaluated unchanged reaches a client once"
+       (progn
+         (probe-texture 200)
+         (let ((frames (watching (lambda () (dotimes (i 3)
+                                              (probe-texture 200)
+                                              (sleep 0.08))))))
+           (= 2 (length (all-of-type frames "texture"))))))
+
+(check "a declaration that did change reaches the client every time it did"
+       (let ((frames (watching (lambda () (loop :for fill :in '(1 2 3)
+                                                :do (probe-texture fill)
+                                                    (sleep 0.08))))))
+         (= 4 (length (all-of-type frames "texture")))))
+
+(check "dropping a declaration tells the client, and does not raise instead"
+       (progn
+         (probe-mesh)
+         (let* ((before (length (fault:faults)))
+                (frames (watching (lambda () (mesh:forget "probe-mesh"))))
+                (gone (of-type frames "unmesh")))
+           (and gone
+                (string= "probe-mesh" (frame:read-of "unmesh" "name" gone))
+                (= before (length (fault:faults)))))))
 
 (check "a client that has not drawn is greeted in full and ticked at not at all"
        (let ((quiet (all-of-type (play :seconds 1.0 :drawing nil) "scene"))

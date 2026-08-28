@@ -14,7 +14,14 @@
                     (#:shader #:lge2/gl/shader)
                     (#:widgets #:lge2/ui/screen)
                     (#:sound #:lge2/audio/sound)
-                    (#:keymap #:lge2/game/keymap))
+                    (#:keymap #:lge2/game/keymap)
+                    (#:wire-graph #:lge2/wire/render)
+                    (#:wire-shaders #:lge2/wire/shaders)
+                    (#:wire-mesh #:lge2/wire/mesh)
+                    (#:wire-texture #:lge2/wire/texture)
+                    (#:wire-sound #:lge2/wire/sound)
+                    (#:wire-keymap #:lge2/wire/keymap)
+                    (#:wire-uniforms #:lge2/wire/uniforms))
   (:documentation "Starting, stopping, greeting and resending: everything that is
 the same in every game.
 
@@ -95,11 +102,41 @@ that has no widgets exactly one NIL."
 
 The blunt instrument, and the one to reach for from a REPL after changing several
 things at once. A single redefinition does not need it: the registry listener
-sends the one frame that moved."
+sends the one frame that moved.
+
+UNKEYED, WHICH IS WHAT MAKES IT BLUNT. Everything else the engine sends names the
+slot it lands in and is dropped when the client is already holding those bytes.
+This is the call an author reaches for when they doubt that -- when a page has
+been left open through a restart, or a frame was written to a socket and never
+handled -- and a blunt instrument that quietly sent nothing would be no
+instrument. So it sends the world, every time, as it always did."
   (when (and game sock:*server*)
     (dolist (frame (declared game))
       (sock:broadcast frame))
     t))
+
+(defun %moved (present key what frame-of gone-of)
+  "Broadcast what a client should hold for a declaration that just changed:
+FRAME-OF when PRESENT, and GONE-OF when it is not.
+
+A FORGET IS A CHANGE AND NOBODY WAS SENDING IT. The registry says so in as many
+words -- a forget notifies with the same kind and name a declaration does, and
+the listener tells the two apart by looking the name up and finding nothing --
+and this file did not look. It asked for the frame of a name that was no longer
+there, the lookup raised, FAULT:ATTEMPT wrote it down, and nothing went. So
+LGE2/GL/MESH:UNMESH-FRAME and LGE2/GL/TEXTURE:UNTEXTURE-FRAME were built, tested,
+exported, and sent by nothing: dropping a mesh at a REPL deleted it here, left it
+on the card, and recorded a fault where the resend should have been.
+
+Both frames go under one key because they land in one slot. The client fills that
+slot from one and empties it from the other, so a drop and a redeclaration are
+two payloads under one name, and each differs from the last."
+  (let ((frame (fault:attempt (lambda ()
+                                (funcall (if present frame-of gone-of)))
+                              what)))
+    (when frame
+      (sock:broadcast frame :key key)
+      t)))
 
 (defun %resend (kind name)
   "One registry's change, as the frame that carries it.
@@ -142,21 +179,42 @@ already the cheapest thing that is correct: what a menu costs is its own rows.
 This arm covers a widget being declared as well as a screen being declared,
 which is right -- a new prop on a widget changes what its trees draw as.
 
+EVERY FRAME HERE CARRIES THE KEY OF THE SLOT IT LANDS IN, and this is the path
+that pays for it. A redefinition is what an author does over and over, and most
+of the time what comes out the far end is the bytes that were already there: a
+buffer saved re-evaluates every declaration in it, and a re-evaluated DEFPROGRAM
+sends the graph frame from this arm and again from every pass that named the
+program. Keyed, the second of any pair of identical frames is a string
+comparison. Measured in make bench: five evaluations of one unchanged DEFTEXTURE
+went from five frames and 1,810 bytes to one and 362. Nothing is filtered, nothing is
+thresholded, and nothing decides for the author which of their declarations are
+too expensive to be live -- the frame is built either way, and it is the socket
+that is spared.
+
+The keys are the wire's own and not spelled here. A client holds one graph, one
+shader table, one sound table and one keymap, and it holds a mesh and a picture
+under their names; LGE2/SERVE/ECHO says what happens to a picture that sends a
+key finer than that, which is that the drop and the redeclaration cancel and the
+card keeps geometry the server believes it took back.
+
 Answers whether anything went, because the line %LISTEN prints says a
 declaration was resent and it should only say that when one was."
   (case kind
-    ((:layout :target :pass) (sock:broadcast (pass:frame)) t)
-    (:program (sock:broadcast (program:frame))
-              (sock:broadcast (pass:frame))
+    ((:layout :target :pass)
+     (sock:broadcast (pass:frame) :key wire-graph:+graph-key+) t)
+    (:program (sock:broadcast (program:frame) :key wire-shaders:+shaders-key+)
+              (sock:broadcast (pass:frame) :key wire-graph:+graph-key+)
               t)
-    (:mesh (let ((frame (fault:attempt (lambda () (geometry:frame name)) "a mesh")))
-             (when frame (sock:broadcast frame) t)))
-    (:texture (let ((frame (fault:attempt (lambda () (picture:frame name))
-                                          "a texture")))
-                (when frame (sock:broadcast frame) t)))
+    (:mesh (%moved (geometry:named name) (wire-mesh:mesh-key name) "a mesh"
+                   (lambda () (geometry:frame name))
+                   (lambda () (geometry:unmesh-frame name))))
+    (:texture (%moved (picture:named name) (wire-texture:texture-key name)
+                      "a texture"
+                      (lambda () (picture:frame name))
+                      (lambda () (picture:untexture-frame name))))
     (:font nil)
-    (:keymap (sock:broadcast (keymap:frame)) t)
-    (:sound (sock:broadcast (sound:frame)) t)
+    (:keymap (sock:broadcast (keymap:frame) :key wire-keymap:+keymap-key+) t)
+    (:sound (sock:broadcast (sound:frame) :key wire-sound:+sounds-key+) t)
     (:asset nil)
     (:widget (let ((frames (widgets:frames)))
                (when frames
@@ -170,11 +228,12 @@ declaration was resent and it should only say that when one was."
 (defun %listen ()
   "Resend whatever changed, and say what went.
 
-NOTHING IS FILTERED ON SIZE. A DEFTEXTURE re-evaluated at a REPL is three
-quarters of a megabyte on the wire, and an author who cannot see that a keystroke
-was a network event will wonder why the page stutters when they save. Saying
-which declaration moved is what makes that visible without deciding for them
-which ones are too expensive to be live."
+NOTHING IS FILTERED ON SIZE. A redefinition is a network event, and an author
+who cannot see that a keystroke was one will wonder why the page stutters when
+they save. Saying which declaration moved is what makes that visible without
+deciding for them which ones are too expensive to be live. What it says is what
+went: a frame the client was already holding is not resent and this line is not
+printed for it."
   (registry:watch
    +listener+
    (lambda (kind name)
@@ -212,12 +271,20 @@ textures 404 until it did."
   "Every pass's uniform values, as the game says where to find them.
 
 Silent when a game declares none, which is most of them: the engine's own five
-uniforms cover a game that only needs a camera and a clock."
+uniforms cover a game that only needs a camera and a clock.
+
+KEYED BY PASS, WHICH IS WHERE THEY LAND. This goes out on every tick whether a
+slot moved or not -- that is the point of it, since it means SETF on a shader
+entity's slot from a REPL is visible on the next frame with no verb to remember
+-- and a game whose fog colour was set once and left otherwise pays for that
+convenience sixty times a second forever. Built every tick either way, because
+building the frame is how the engine finds out whether the slot moved."
   (dolist (pair (shading game))
     (let ((frame (fault:attempt
                   (lambda () (shader:uniforms-frame (car pair) (cdr pair)))
                   "a pass's uniforms")))
-      (when frame (sock:broadcast frame)))))
+      (when frame
+        (sock:broadcast frame :key (wire-uniforms:uniforms-key (car pair)))))))
 
 (defun %step (game seconds)
   "The game's tick, and then whatever its shaders are holding.

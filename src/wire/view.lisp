@@ -38,7 +38,7 @@ per-click negotiation. One bit and no tree, so the client still does not know
 what it is drawing.")
   (:export #:view #:view-projection #:view-camera #:view-eye
            #:draws #:draws-pass #:draws-mesh #:draws-instances
-           #:draws-layout #:draws-data #:draws-key
+           #:draws-layout #:draws-data #:draws-key #:+view-key+
            #:grab #:grab-lock
            #:look #:look-dx #:look-dy #:look-buttons))
 (in-package #:lge2/wire/view)
@@ -57,6 +57,13 @@ Pass and mesh and nothing else, for the same reason. A game drawing one mesh in
 two passes is drawing two things and a client holds two lists; a game re-sending
 one pass's rows for one mesh is replacing one."
   (concatenate 'string pass "/" mesh))
+
+(defparameter +view-key+ "view"
+  "The one slot a client holds where it is seen from in.
+
+A client holds one projection, one camera and one eye, and a VIEW frame replaces
+all three at once. There is no second slot for a second view to land in, so this
+is its type and nothing else.")
 
 (defframe view ()
   (projection :f32-blob)

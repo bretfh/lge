@@ -75,8 +75,8 @@ small enough that a lookup over it costs nothing on this side, and the order is
 what a rebinding screen shows a player.
 
 PAYLOAD IS THE ENCODED FRAME AND IT IS BUILT ONCE, HERE, as a texture's is. It
-is a few hundred bytes rather than three quarters of a megabyte, so the reason
-is the other one: a resend must not be able to disagree with what was checked,
+is a few hundred bytes and a texture's is capped at sixty-four kilobytes, so
+saving the encoding is not the reason here; the reason is the other one: a resend must not be able to disagree with what was checked,
 and a frame assembled at send time is assembled from slots that could have been
 written to since."))
 

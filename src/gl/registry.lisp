@@ -102,11 +102,22 @@ this morning. ATTEMPT and not IGNORE-ERRORS, which is the rule everywhere under
 src: what threw is in FAULT:FAULTS under the listener's name, rather than a
 change that quietly did not arrive.
 
-WHAT THIS COSTS IS THE AUTHOR'S BUSINESS. A DEFTEXTURE re-evaluated at a REPL is
-a 757 KB frame, and re-evaluating the buffer it sits in sends it again. There is
+WHAT THIS COSTS IS THE AUTHOR'S BUSINESS. Re-evaluating the buffer a declaration
+sits in notifies again, and a listener that resends will send it again. There is
 deliberately no threshold here: a size limit in the mechanism is a redefinition
 that silently does not arrive, which is worse than a slow one that does, and it
 would be reached by exactly the assets an author most wants to iterate on. A
-listener that wants to know may log the size it is about to send."
+listener that wants to know may log the size it is about to send.
+
+THE NUMBER THAT USED TO BE IN THIS PARAGRAPH WAS 757 KB AND IT WAS STALE. It was
+written when a texture's levels travelled inline and it survived two changes that
+falsified it: LGE2/GL/BULK caps an inline declaration at sixty-four kilobytes and
+sends anything larger as a URL, and the resend path keys its frames so that an
+unchanged one is compared and not sent. Measured now, in make bench, five
+evaluations of examples/stage's DEFTEXTURE put 362 bytes and one frame on the
+wire where they used to put 1,810 and five. This engine has a meter precisely
+because horror-lge carries two sincere figures that disagree by a documented
+factor of sixteen, and a docstring here repeating a number nobody re-measured
+would be the third."
   (d:do-map (who listener (d:all *listeners*))
     (fault:attempt (lambda () (funcall listener kind name)) who)))

@@ -48,8 +48,21 @@ and configuring a sampler out of NaN.")
            #:texture-internal #:texture-channels #:texture-element
            #:texture-min-filter #:texture-mag-filter
            #:texture-wrap-s #:texture-wrap-t #:texture-url
-           #:untexture #:untexture-name))
+           #:untexture #:untexture-name #:texture-key))
 (in-package #:lge2/wire/texture)
+
+(defun texture-key (name)
+  "The one slot a client holds the picture called NAME in.
+
+TEXTURE AND UNTEXTURE SHARE IT, for the reason LGE2/WIRE/MESH:MESH-KEY gives.
+This is the key an author's afternoon pays for: a DEFTEXTURE is re-evaluated
+every time the buffer it sits in is saved, and most of those evaluations produce
+the bytes that were already there. Unchanged, the second one is a string
+comparison and no frame at all. Five saves of examples/stage's tileset is one
+frame of 362 bytes where it was five of 1,810; the frame is small because its
+levels went over HTTP, and a declaration under LGE2/GL/BULK:*LIMIT* that stays
+inline saves proportionally more."
+  (concatenate 'string "texture/" name))
 
 (defframe texture ()
   (name :string)

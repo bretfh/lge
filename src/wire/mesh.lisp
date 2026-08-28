@@ -39,8 +39,19 @@ reused across reloads and tabs. A frame with neither is a complaint and not a
 crash: the client says which mesh arrived empty and draws the rest.")
   (:export #:mesh #:mesh-name #:mesh-layout #:mesh-verts #:mesh-indices
            #:mesh-bounds #:mesh-tris #:mesh-url
-           #:unmesh #:unmesh-name))
+           #:unmesh #:unmesh-name #:mesh-key))
 (in-package #:lge2/wire/mesh)
+
+(defun mesh-key (name)
+  "The one slot a client holds the mesh called NAME in.
+
+MESH AND UNMESH SHARE IT, and that is the whole reason this is a function rather
+than a string written twice. Both land in the same slot -- one fills it and one
+empties it -- so a drop followed by a redeclaration is two different payloads
+under one key and both go. Keyed apart, a mesh redeclared to exactly what it was
+before a drop would be seen as bytes the client already had, and the client would
+be left holding nothing while the server believed it had sent the geometry."
+  (concatenate 'string "mesh/" name))
 
 (defframe mesh ()
   (name :string)

@@ -19,8 +19,17 @@ that names it. It is not drawn as nothing: horror-lge sends its atlas before
 its world because the world handler draws a frame the moment it arrives and a
 frame drawn with nothing bound is a black one, and a black screen is the one
 failure that says nothing at all about its cause.")
-  (:export #:render #:render-layouts #:render-targets #:render-passes))
+  (:export #:render #:render-layouts #:render-targets #:render-passes
+           #:+graph-key+))
 (in-package #:lge2/wire/render)
+
+(defparameter +graph-key+ "graph"
+  "The one slot a client holds layouts, targets and passes in.
+
+The frame is called RENDER and the thing is called the graph, and this is spelled
+for the thing: three registries send it and every one of them means the whole
+picture has been redescribed. A key per registry would have a layout change and a
+pass change look like different frames to a cache and they are the same frame.")
 
 (defframe render ()
   (layouts :raw)

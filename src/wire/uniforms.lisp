@@ -23,11 +23,20 @@ is something both sides can check and an index into a table is not, and +TYPES+
 below is the one place that name, its element count, its blob and its setter are
 written down.")
   (:export #:uniforms #:uniforms-pass #:uniforms-names #:uniforms-floats
-           #:uniforms-ints
+           #:uniforms-ints #:uniforms-key
            #:+types+ #:type-row #:row-of-glsl
            #:row-glsl #:row-components #:row-integer-p #:row-call
            #:row-matrix-p))
 (in-package #:lge2/wire/uniforms)
+
+(defun uniforms-key (pass)
+  "The one slot a client holds PASS's uniform values in.
+
+Per pass, because ACCEPT-UNIFORMS holds them per pass and replaces rather than
+accumulates. This is the key most games send most often: a shading list goes out
+every tick whether a slot moved or not, and a game whose fog colour is set once
+and left pays for it thirty times a second without one."
+  (concatenate 'string "uniforms/" pass))
 
 (defframe uniforms ()
   (pass :string)

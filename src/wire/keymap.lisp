@@ -30,8 +30,17 @@ know that is what it holds, and a partial resend would leave a key bound to
 something the server stopped meaning. The frame carries the name of the map as
 well, because a client that can say which map it is holding is a client whose
 screenshot can be read.")
-  (:export #:keymap #:keymap-name #:keymap-keys))
+  (:export #:keymap #:keymap-name #:keymap-keys #:+keymap-key+))
 (in-package #:lge2/wire/keymap)
+
+(defparameter +keymap-key+ "keymap"
+  "The one slot a client holds its bindings in.
+
+Not keyed by the map's name, though the frame carries one. A game holding three
+maps has one on the wire, so keyed by name a switch to a map that was current a
+moment ago would find its bytes remembered and send nothing, and the page would
+go on resolving keys against the map it was already holding -- which is the map
+the game just switched away from.")
 
 (defframe keymap ()
   (name :string)

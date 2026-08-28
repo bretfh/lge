@@ -7,7 +7,9 @@
                     (#:build #:lge2/build/client)
                     (#:registry #:lge2/gl/registry)
                     (#:thr #:lge2/audio/throttle)
-                    (#:snd #:lge2/audio/sound)))
+                    (#:snd #:lge2/audio/sound)
+                    (#:game #:lge2/game/protocol)
+                    (#:serve #:lge2/game/serve)))
 (in-package #:lge2/test/audio)
 
 (defvar *checks* 0)
@@ -214,14 +216,14 @@
 
 (registry:unwatch :check-audio)
 
-(check "the engine resends a sound and says so in one place"
-       (let ((text (with-open-file (in (merge-pathnames "src/game/serve.lisp"
-                                                        (root)))
-                     (with-output-to-string (out)
-                       (loop :for line := (read-line in nil nil)
-                             :while line :do (write-line line out))))))
-         (and (search "(:sound (sock:broadcast (sound:frame))" text)
-              (search "(list (sound:frame))" text))))
+(check "the engine has an arm that resends a sound, and knows when it has none"
+       (and (serve::%resend :sound "check-again")
+            (null (serve::%resend :nothing-of-that-kind "check-again"))))
+
+(check "a sound table is in what a game declares, exactly once"
+       (let ((types (mapcar #'frame:frame-type
+                            (game:declared (make-instance 'game:game)))))
+         (= 1 (count "sounds" types :test #'string=))))
 
 (check "the client sources include the audio files, in load order"
        (let ((files build:*client-files*))

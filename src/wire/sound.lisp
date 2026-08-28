@@ -38,8 +38,16 @@ wildcard. POSITION AND GAIN ARE OPTIONAL, absent meaning respectively that the
 sound is not in the world and that the declared gain stands.")
   (:export #:sounds #:sounds-buses #:sounds-table
            #:play #:play-name #:play-source #:play-gain
-           #:play-x #:play-y #:play-z))
+           #:play-x #:play-y #:play-z #:+sounds-key+))
 (in-package #:lge2/wire/sound)
+
+(defparameter +sounds-key+ "sounds"
+  "The one slot a client holds the sound table in.
+
+There is no key here for PLAY and there must not be one. A play is an event: two
+identical ones are two sounds, and a cache that could not tell them apart would
+eat the second and the game would lose a footstep whenever two fell on the same
+beat.")
 
 (defframe sounds ()
   (buses :vector)

@@ -9,7 +9,9 @@
   (:local-nicknames (#:page #:lge2/test/live-harness)
                     (#:serve #:lge2/game/serve)
                     (#:sock #:lge2/serve/socket)
-                    (#:meter #:lge2/serve/meter)))
+                    (#:meter #:lge2/serve/meter)
+                    (#:jzon #:com.inuoe.jzon)
+                    (#:wsd #:websocket-driver)))
 (in-package #:lge2/test/bench)
 
 (defvar *game* (make-instance 'flock:flock :check-client nil)
@@ -175,11 +177,94 @@ second snapshot is NIL and would overwrite a good reading with nothing."
   (format t "  wire is building and stringifying one scene frame.~%")
   (format t "  ceiling is what the tick alone would allow, ignoring everything else.~%~%"))
 
+;;; The other path anybody pays for: a declaration re-evaluated at a REPL while
+;;; a page is watching. A connect happens once and a redefinition happens all
+;;; afternoon, and until this was measured the second one was a guess.
+;;;
+;;; No browser here. What is being counted is what the server put on a socket,
+;;; which is the server's own number and the same whoever is reading it, and a
+;;; headless chrome per row would buy nothing but forty seconds.
+
+(defparameter +redefine-port+ 8904)
+(defparameter +redefinitions+ 5)
+
+(defun watcher (port)
+  "A client that agrees about the schema, says it has drawn, and reads nothing.
+
+It has to say READY: a client that cannot draw is not broadcast at, so a watcher
+that stayed quiet would measure a redefinition costing nothing and be wrong in
+the flattering direction."
+  (let ((client (wsd:make-client (format nil "ws://localhost:~a/" port))))
+    (wsd:on :message client
+            (lambda (text)
+              (let ((parsed (jzon:parse text)))
+                (when (string= "welcome" (lge2/wire/frame:frame-type parsed))
+                  (wsd:send client (jzon:stringify
+                                    (lge2/wire/frame:build
+                                     "hello"
+                                     :schema (lge2/wire/frame:schema-hash))))
+                  (wsd:send client (jzon:stringify
+                                    (lge2/wire/frame:build "ready" :frames 1)))))))
+    (wsd:start-connection client)
+    client))
+
+(defun texture-bytes (id)
+  "Bytes and frames of type TEXTURE this client has been sent.
+
+The per-type row and not the total, because the tick is running throughout and a
+total would be a redefinition plus two seconds of a game drawing. The meter
+counts by type for exactly this: two sessions with the same total can be paying
+for opposite things."
+  (let ((row (assoc "texture" (meter:kinds-of id) :test #'string=)))
+    (if row (list (second row) (third row)) (list 0 0))))
+
+(defun redefine-cost (on)
+  "What +REDEFINITIONS+ evaluations of a DEFTEXTURE whose bytes did not change
+put on the wire, to one client that has drawn, with the echo cache ON or off."
+  (let ((was lge2/serve/echo:*on*)
+        (client nil))
+    (setf lge2/serve/echo:*on* on)
+    (unwind-protect
+         (progn
+           (serve:start 'stage:stage :port +redefine-port+ :check-client nil)
+           (setf client (watcher +redefine-port+))
+           (loop :repeat 60
+                 :until (and (sock:ids) (every #'sock:drawing-p (sock:ids)))
+                 :do (sleep 0.05))
+           (sleep 0.5)
+           (let* ((id (first (sock:ids)))
+                  (greeted (texture-bytes id)))
+             (dotimes (i +redefinitions+)
+               (stage::declare-texture)
+               (sleep 0.2))
+             (sleep 0.3)
+             (let ((now (texture-bytes id)))
+               (list (- (first now) (first greeted))
+                     (- (second now) (second greeted))))))
+      (progn (when client
+               (handler-case (wsd:close-connection client) (error () nil)))
+             (serve:stop)
+             (setf lge2/serve/echo:*on* was)))))
+
+(defun print-redefine ()
+  (let* ((off (redefine-cost nil))
+         (on (redefine-cost t)))
+    (format t "~&~%  redefine  echo        bytes   frames~%")
+    (format t "  ------------------------------------------~%")
+    (format t "  ~9a ~4a ~11:d ~8:d~%" "texture" "off" (first off) (second off))
+    (format t "  ~9a ~4a ~11:d ~8:d~%" "texture" "on" (first on) (second on))
+    (format t "~%  ~d evaluations of one DEFTEXTURE whose bytes did not change,~%"
+            +redefinitions+)
+    (format t "  to one client that has already been greeted with it. texture~%")
+    (format t "  frames only: the tick is running throughout and its own frames~%")
+    (format t "  are not what this row is about.~%~%")))
+
 ;;; The connect rows are measured after the tick rows and never beside them.
 ;;; SERVE:START boots the actor system and pins a tick actor, and a bench that
 ;;; timed a serial loop with somebody else's flock ticking on another thread
 ;;; would be timing the machine's spare capacity.
 
 (main)
+(print-redefine)
 (print-connect (connect-rows))
 (sb-ext:exit :code 0)
