@@ -18,6 +18,7 @@ understands is reading a table rather than reading a branch.")
            #:server #:clients #:client #:client-socket #:send #:send-to
            #:broadcast #:client-id #:*port* #:*extra-routes*
            #:route #:unroute #:routes #:serve-file #:client-session
+           #:client-drawing #:drawing-p
            #:*on-join* #:*on-leave* #:socket-of #:ids))
 (in-package #:lge2/serve/socket)
 
@@ -61,6 +62,7 @@ about to be dropped, and sending it a world first is work thrown away.")
   (queue '())
   (open t)
   (greeted nil)
+  (drawing nil)
   (thread nil))
 
 (defclass server ()
@@ -145,24 +147,38 @@ that is the ordinary case rather than a rare one."
   (%write client (jzon:stringify table)))
 
 (defun broadcast (table &optional (server *server*))
-  "One frame to everyone who has been greeted. Stringified once: the JSON is the
-same for every socket, and building it per client is the commonest way a
-broadcast becomes the expensive part of a tick.
+  "One frame to everyone who has drawn. Stringified once: the JSON is the same for
+every socket, and building it per client is the commonest way a broadcast becomes
+the expensive part of a tick.
 
-A CLIENT THAT HAS NOT BEEN GREETED IS NOT EVERYONE. %OPEN registers a client the
-moment its socket opens and *ON-JOIN* does not run until HELLO has come back and
-the schemas have agreed, so between those two there is a client in the registry
-that has been told nothing. A tick broadcasting into that window hands it a frame
-naming a mesh, a layout and a pass it has not been sent yet, and the renderer
-drops all three with a complaint that is correct and is about an ordering the
-game never got to control. The window is one round trip and a browser's boot, so
-it is hit on nearly every connection rather than rarely."
+A CLIENT THAT CANNOT DRAW IS NOT EVERYONE, and this used to wait for the wrong
+signal. It waited for GREETED, which is set when HELLO comes back and the schemas
+agree -- and hello is sent before a program is compiled or a mesh uploaded, so
+between it and the first drawn frame there is a client being broadcast at that
+can do nothing with any of it.
+
+MEASURED, BECAUSE THE FIRST GUESS WAS WRONG BY A FACTOR OF FIFTY. Reading the
+connect bench, this looked like it was most of examples/flock's megabyte. It is
+not: hello arrives after 54 bytes and ready after 20,263, so the window is four
+frames and twenty kilobytes, and the megabyte behind it is flock broadcasting
+twelve hundred boids at thirty a second to a page that can draw all of them. That
+is the sprite path costing what it costs, and *SEND-EVERY* is the knob for it.
+Twenty kilobytes a connection is still worth not sending, and greeted is still
+the wrong question; the number is just smaller than it looked.
+
+SEND-TO IS NOT GATED AND MUST NOT BE. The greeting is what lets a client start,
+so it goes to a client that cannot yet draw by definition. A tick does not."
   (when server
     (let ((text (jzon:stringify table)))
       (d:do-map (id client (d:all (clients server)))
         (declare (ignore id))
-        (when (client-greeted client)
+        (when (client-drawing client)
           (fault:attempt (lambda () (%write client text)) "sending a frame"))))))
+
+(defun drawing-p (id &optional (server *server*))
+  "Whether the client called ID has said it has drawn a frame."
+  (let ((client (and server (client-of id server))))
+    (and client (client-drawing client) t)))
 
 (defun %check-schema (client theirs)
   (let ((ours (frame:schema-hash)))
@@ -182,6 +198,9 @@ it is hit on nearly every connection rather than rarely."
          (type (frame:field-of parsed "type")))
     (cond ((null type)
            (format t "~&; a frame from ~a has no type~%" id))
+          ((string= type "ready")
+           (let ((client (client-of id server)))
+             (when client (setf (client-drawing client) t))))
           ((string= type "hello")
            (if (%check-schema (client-of id server) (shake:hello-schema parsed))
                (let ((client (client-of id server)))

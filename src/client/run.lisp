@@ -14,6 +14,8 @@
   (:import-from #:lge2/client/target #:screen-size)
   (:import-from #:lge2/wire/shaders #:shaders-programs)
   (:import-from #:lge2/wire/render #:render-targets)
+  (:import-from #:lge2/wire/handshake #:ready)
+  (:import-from #:lge2/client/input #:send-look #:watch-input)
   (:import-from #:lge2/wire/view #:look)
   (:import-from #:lge2/wire/scene #:config-width #:config-height #:config-clear
                 #:config-program #:config-shape #:scene-packed #:scene-tint
@@ -74,11 +76,6 @@ and nothing else.")
 (defvar *drawn* 0)
 (defvar *parked-shaders* nil)
 (defvar *parked-render* nil)
-(defvar *held* '())
-(defvar *dx* 0.0)
-(defvar *dy* 0.0)
-(defvar *buttons* 0)
-(defvar *locked* nil)
 (defvar *last* nil)
 (defvar *readback* nil
   "Whether this page was asked to hand its canvas back rather than be looked at.
@@ -266,16 +263,31 @@ framebuffer itself is the only thing that knows."
     (setf *last* stamp)
     (if (null was) 0.0 (min 0.1 (/ (- stamp was) 1000.0)))))
 
-(defun %send-look ()
-  (when (or (/= *dx* 0.0) (/= *dy* 0.0))
-    (send (look :dx *dx* :dy *dy* :buttons *buttons*))
-    (setf *dx* 0.0 *dy* 0.0)))
-
 (defun %drew-something ()
   (and *ready* (>= *drawn* +settle+) (or (plusp *count*) (graph-p))))
 
+(defvar *told-ready* nil)
+
+(defun %say-ready ()
+  "Tell the server, once, the first time a frame actually drew.
+
+HELLO SAYS THE IMAGES AGREE AND THIS SAYS THE PAGE CAN DRAW. The server gates its
+per-tick broadcasts on this rather than on hello, which is sent before a program
+is compiled or a mesh uploaded. Measured on examples/flock: hello lands after 54
+bytes and this after 20,263, so the window is four frames -- worth not sending,
+and much smaller than it looked from the connect bench, where the megabyte behind
+it turned out to be the game talking to a page that could draw perfectly well.
+
+%DREW-SOMETHING and not merely a first pass through the loop. The loop runs from
+boot, long before there is a program to use or a mesh to draw, and answering
+early would restore exactly the thing this removes."
+  (unless *told-ready*
+    (when (%drew-something)
+      (setf *told-ready* t)
+      (send (ready :frames *drawn*)))))
+
 (defun %tick (stamp)
-  (handler-case (progn (%flush) (draw (%seconds stamp)) (%send-look))
+  (handler-case (progn (%flush) (draw (%seconds stamp)) (send-look) (%say-ready))
     (error (e) (complain (concatenate 'string "the frame threw: "
                                       (princ-to-string e)))))
   (if (and *readback* (not *given-back*) (%drew-something))
@@ -283,72 +295,6 @@ framebuffer itself is the only thing that knows."
         (error (e) (complain (concatenate 'string "readback: "
                                           (princ-to-string e)))))
       (#j:requestAnimationFrame #'%tick)))
-
-(defun %release-held ()
-  (dolist (code *held*)
-    (send (act :name code :down nil :x 0.0 :y 0.0)))
-  (setf *held* '()))
-
-(defun %lock-options ()
-  (let ((options (new #j:Object)))
-    (setf (oget options "unadjustedMovement") +true+)
-    options))
-
-(defun %ask-for-lock ()
-  (handler-case ((oget *canvas* "requestPointerLock") (%lock-options))
-    (error () (handler-case ((oget *canvas* "requestPointerLock"))
-                (error () nil)))))
-
-(defun %locked-p ()
-  (eq (oget #j:document "pointerLockElement") *canvas*))
-
-(defun %watch-lock ()
-  ((oget #j:document "addEventListener") "pointerlockchange"
-   (lambda (event)
-     (declare (ignore event))
-     (setf *locked* (%locked-p))
-     (unless *locked*
-       (setf *dx* 0.0 *dy* 0.0 *buttons* 0)
-       (%release-held))))
-  ((oget *canvas* "addEventListener") "click"
-   (lambda (event)
-     (declare (ignore event))
-     (unless (%locked-p) (%ask-for-lock)))))
-
-(defun %watch-pointer ()
-  ((oget #j:window "addEventListener") "mousemove"
-   (lambda (event)
-     (when *locked*
-       (setf *dx* (+ *dx* (oget event "movementX"))
-             *dy* (+ *dy* (oget event "movementY"))))))
-  ((oget #j:window "addEventListener") "mousedown"
-   (lambda (event) (setf *buttons* (oget event "buttons"))))
-  ((oget #j:window "addEventListener") "mouseup"
-   (lambda (event) (setf *buttons* (oget event "buttons"))))
-  ((oget *canvas* "addEventListener") "pointerdown"
-   (lambda (event)
-     (let ((box ((oget *canvas* "getBoundingClientRect"))))
-       (send (act :name "pointer" :down t
-                  :x (- (oget event "clientX") (oget box "left"))
-                  :y (- (oget event "clientY") (oget box "top"))))))))
-
-(defun %watch-keys ()
-  ((oget #j:window "addEventListener") "keydown"
-   (lambda (event)
-     (unless (clbool (oget event "repeat"))
-       (let ((code (clstring (oget event "code"))))
-         (setf *held* (cons code (remove code *held* :test #'string=)))
-         (send (act :name code :down t :x 0.0 :y 0.0))))))
-  ((oget #j:window "addEventListener") "keyup"
-   (lambda (event)
-     (let ((code (clstring (oget event "code"))))
-       (setf *held* (remove code *held* :test #'string=))
-       (send (act :name code :down nil :x 0.0 :y 0.0))))))
-
-(defun %watch-input ()
-  (%watch-keys)
-  (%watch-pointer)
-  (%watch-lock))
 
 (defun boot ()
   (handler-case
@@ -377,7 +323,7 @@ framebuffer itself is the only thing that knows."
         (on "uniforms" #'%uniforms-frame)
         (on "draws" #'%draws)
         (connect)
-        (%watch-input)
+        (watch-input *canvas*)
         (#j:requestAnimationFrame #'%tick)
         (say "lge2 client up"))
     (error (e)

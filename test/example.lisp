@@ -28,9 +28,14 @@ looks like a broken handshake and is not one.")
           (handler-case (unless ,form (fail "~a" ,name))
             (error (e) (fail "~a~%      ~a" ,name e)))))
 
-(defun play (&key (seconds 1.0) (say nil))
+(defun play (&key (seconds 1.0) (say nil) (drawing t))
   "Connect as a well-behaved client, answer the handshake, and collect every
-frame the game sends for SECONDS. SAY is sent once the scene has started."
+frame the game sends for SECONDS. SAY is sent once the scene has started.
+
+DRAWING is what a browser says when it has actually put a frame on screen, and a
+harness pretending to be one has to say it too. BROADCAST waits for it, because
+hello only means the two images agree and is sent before a program is compiled or
+a mesh uploaded. Passing NIL is how the check below proves the gate is a gate."
   (let ((got (d:box '()))
         (client (wsd:make-client (format nil "ws://localhost:~a/" +port+))))
     (wsd:on :message client
@@ -43,7 +48,10 @@ frame the game sends for SECONDS. SAY is sent once the scene has started."
                    (when (string= "welcome" type)
                      (wsd:send client
                                (jzon:stringify
-                                (frame:build "hello" :schema (frame:schema-hash)))))
+                                (frame:build "hello" :schema (frame:schema-hash))))
+                     (when drawing
+                       (wsd:send client
+                                 (jzon:stringify (frame:build "ready" :frames 1)))))
                    (when (and say (string= "scene" type))
                      (let ((once say))
                        (setf say nil)
@@ -150,6 +158,12 @@ void main() { frag = vec4(v_color.bgr, 1.0); }
               (span (- (frame:read-of "scene" "time" (car (last scenes)))
                        (frame:read-of "scene" "time" (first scenes)))))
          (and (> (length scenes) 30) (< 0.5 span 1.5))))
+
+(check "a client that has not drawn is greeted in full and ticked at not at all"
+       (let ((quiet (all-of-type (play :seconds 1.0 :drawing nil) "scene"))
+             (busy (all-of-type (play :seconds 1.0) "scene")))
+         (and (= 1 (length quiet))
+              (> (length busy) 30))))
 
        nil)
   (lge2/game/serve:stop))
