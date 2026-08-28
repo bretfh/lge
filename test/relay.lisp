@@ -62,7 +62,7 @@
             (not (relay::loopback-p '(:remote-addr "192.168.1.9")))))
 
 (check "the relay took the /slynk route and left the rest alone"
-       (and (member #'relay:route sock:*extra-routes*)
+       (and (member #'relay:route (sock:routes))
             (null (relay:route '(:remote-addr "127.0.0.1") "/"))
             (null (relay:route '(:remote-addr "127.0.0.1") "/client.js"))))
 

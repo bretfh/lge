@@ -1,6 +1,7 @@
 (defpackage #:lge2/serve/socket
   (:use #:cl)
   (:local-nicknames (#:d #:lge2/data)
+                    (#:meter #:lge2/serve/meter)
                     (#:fault #:lge2/run/fault)
                     (#:frame #:lge2/wire/frame)
                     (#:shake #:lge2/wire/handshake)
@@ -16,13 +17,34 @@ understands is reading a table rather than reading a branch.")
   (:export #:start #:stop #:on #:forget #:handlers #:*server*
            #:server #:clients #:client #:client-socket #:send #:send-to
            #:broadcast #:client-id #:*port* #:*extra-routes*
+           #:route #:unroute #:routes #:serve-file #:client-session
            #:*on-join* #:*on-leave* #:socket-of #:ids))
 (in-package #:lge2/serve/socket)
 
 (defvar *server* nil)
 (defvar *port* 8080)
 (defvar *handlers* (d:table))
-(defvar *extra-routes* '())
+(defvar *extra-routes* (d:table)
+  "Routes tried before anything else, by name.
+
+A TABLE AND NOT A LIST OF FUNCTIONS. It was a list, added to with PUSHNEW on
+#'ROUTE and removed with REMOVE, which works only because SBCL answers an EQ
+object for a global DEFUN -- so redefining an installed route at a REPL left the
+old one in the list, still answering, with the new one never reached. Named, a
+second registration replaces.")
+
+(defun route (name function)
+  "Have FUNCTION answer requests, under NAME. It is called with the request
+environment and the path, and answers NIL to decline."
+  (d:keep! *extra-routes* name function)
+  name)
+
+(defun unroute (name)
+  (d:drop! *extra-routes* name)
+  nil)
+
+(defun routes ()
+  (d:vals (d:all *extra-routes*)))
 (defvar *on-join* nil
   "Called with a session id once that client has answered the handshake and
 agreed about the schema. Where a game sends whatever it wants a new arrival to
@@ -31,8 +53,9 @@ about to be dropped, and sending it a world first is work thrown away.")
 (defvar *on-leave* nil
   "Called with a session id when that client goes.")
 
-(defstruct (client (:constructor make-client (socket)))
+(defstruct (client (:constructor make-client (socket session)))
   socket
+  (session "" :type string)
   (lock (bordeaux-threads:make-lock "lge2 socket"))
   (ready (bordeaux-threads:make-condition-variable))
   (queue '())
@@ -102,6 +125,7 @@ sending. A lock around the write is not enough, because the frame a caller hands
 to websocket-driver is not written by the time the call returns. A tick
 broadcasting while a join handler greets the same client is enough to do it, and
 that is the ordinary case rather than a rare one."
+  (meter:record (client-session client) text)
   (bordeaux-threads:with-lock-held ((client-lock client))
     (push text (client-queue client))
     (bordeaux-threads:condition-notify (client-ready client))))
@@ -173,7 +197,7 @@ it is hit on nearly every connection rather than rarely."
                  (format t "~&; nothing handles a frame of type ~a~%" type)))))))
 
 (defun %open (server socket id)
-  (let ((client (make-client socket)))
+  (let ((client (make-client socket id)))
     (%writer client id)
     (d:keep! (clients server) id client)
     (send client (shake:welcome :id id :schema (frame:schema-hash))))
@@ -185,7 +209,9 @@ it is hit on nearly every connection rather than rarely."
   (d:drop! (clients server) id)
   (when *on-leave*
     (fault:attempt (lambda () (funcall *on-leave* id)) "letting a client go"))
-  (format t "~&; ~a gone~%" id))
+  (format t "~&; ~a gone~%" id)
+  (meter:report id)
+  (meter:forget id))
 
 (defun handle-socket (env server)
   (let ((socket (wsd:make-server env))
@@ -221,8 +247,8 @@ game handler instead, was sent a welcome frame, and tried to READ-FROM-STRING a
 piece of JSON."
   (lambda (env)
     (let* ((path (getf env :path-info))
-           (claimed (loop :for route :in *extra-routes*
-                          :for answer := (funcall route env path)
+           (claimed (loop :for answering :in (routes)
+                          :for answer := (funcall answering env path)
                           :when answer :return answer)))
       (cond (claimed)
             ((and (wsd:websocket-p env) (string= path "/"))

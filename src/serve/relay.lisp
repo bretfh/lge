@@ -199,7 +199,7 @@ asked for. This is the one call that asks: everything else is already running."
   (when (running-p)
     (format t "~&; slynk: already running~%")
     (return-from start nil))
-  (pushnew #'route sock:*extra-routes*)
+  (sock:route :slynk #'route)
   (let ((listener (usocket:socket-listen "127.0.0.1" port
                                          :reuse-address t
                                          :element-type '(unsigned-byte 8))))
@@ -218,7 +218,7 @@ asked for. This is the one call that asks: everything else is already running."
   t)
 
 (defun stop ()
-  (setf sock:*extra-routes* (remove #'route sock:*extra-routes*))
+  (sock:unroute :slynk)
   (let ((listener (d:held *server*)))
     (when listener
       (fault:attempt (lambda () (usocket:socket-close listener))

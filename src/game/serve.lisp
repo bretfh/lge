@@ -88,7 +88,9 @@ together."
     (:texture (let ((frame (fault:attempt (lambda () (picture:frame name))
                                           "a texture")))
                 (when frame (sock:broadcast frame))))
-    (t nil)))
+    (t (format t "~&; nothing resends a ~(~a~), so ~a changed and no client ~
+                  heard. Add an arm to %RESEND~%"
+               kind name))))
 
 (defun %listen ()
   "Resend whatever changed, and say what went.
