@@ -18,7 +18,7 @@ BY FRAME TYPE, because the total is the least useful number. A connect that is
 ninety per cent one texture and a connect that is ninety per cent draw lists have
 the same total and want opposite fixes.")
   (:export #:record #:since #:forget #:report #:totals #:*on* #:bytes-of
-           #:frames-of #:elapsed-of))
+           #:frames-of #:elapsed-of #:kinds-of))
 (in-package #:lge2/serve/meter)
 
 (defvar *on* t
@@ -80,6 +80,16 @@ was a texture frame."
     (and tally
          (/ (float (- (get-internal-real-time) (tally-start tally)) 1.0)
             internal-time-units-per-second))))
+
+(defun kinds-of (what)
+  "Traffic as (type bytes frames), largest first, for a client id or a tally.
+
+Either, because %CLOSE forgets a client the moment it reports and anything
+wanting the numbers afterwards has to have kept the tally rather than the name.
+Exported because the per-type breakdown is the useful half, and a caller reaching
+for it through a double colon is a caller telling you an export is missing."
+  (let ((tally (if (tally-p what) what (since what))))
+    (and tally (sort (copy-list (tally-kinds tally)) #'> :key #'second))))
 
 (defun totals ()
   "Every client's tally, newest last, for reading at a REPL."

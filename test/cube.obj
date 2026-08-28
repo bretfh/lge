@@ -1,0 +1,44 @@
+# a cube with hard edges, two metres on a side, standing on the ground plane.
+# eight positions, six normals, four texture coordinates, six quad faces.
+#
+# the numbers this fixture exists to pin down: eight positions become TWENTY
+# FOUR vertices, because every corner is used by three faces under three
+# different normals and dedup is by the whole v/vt/vn triple. six quads
+# fan-triangulate to TWELVE triangles and THIRTY SIX indices. the box is
+# -1 0 -1 to 1 2 1: it sits on y=0 rather than straddling it, so a bounding box
+# read the wrong way round cannot come out looking right by symmetry.
+#
+# the mtllib, usemtl, o, g and s lines below are here to be ignored.
+mtllib nothing.mtl
+o cube
+g hull
+s off
+usemtl none
+
+v -1.0 0.0 -1.0
+v 1.0 0.0 -1.0
+v 1.0 0.0 1.0
+v -1.0 0.0 1.0
+v -1.0 2.0 -1.0
+v 1.0 2.0 -1.0
+v 1.0 2.0 1.0
+v -1.0 2.0 1.0
+
+vn 0.0 0.0 -1.0
+vn 1.0 0.0 0.0
+vn 0.0 0.0 1.0
+vn -1.0 0.0 0.0
+vn 0.0 -1.0 0.0
+vn 0.0 1.0 0.0
+
+vt 0.0 0.0
+vt 1.0 0.0
+vt 1.0 1.0
+vt 0.0 1.0
+
+f 2/1/1 1/2/1 5/3/1 6/4/1
+f 3/1/2 2/2/2 6/3/2 7/4/2
+f 4/1/3 3/2/3 7/3/3 8/4/3
+f 1/1/4 4/2/4 8/3/4 5/4/4
+f 1/1/5 2/2/5 3/3/5 4/4/5
+f 8/1/6 7/2/6 6/3/6 5/4/6

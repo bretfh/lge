@@ -48,7 +48,8 @@
                              (:file "uniform")
                              (:file "shader") (:file "mesh")
                              (:file "target") (:file "texture")
-                             (:file "pass") (:file "sample") (:file "skin")))
+                             (:file "pass") (:file "sample") (:file "skin")
+                             (:file "obj")))
                (:module "build"
                 :serial t
                 :components ((:file "client") (:file "jscl")))
