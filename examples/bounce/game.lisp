@@ -190,7 +190,8 @@ world's own size."
 
 CONFIG belongs to the sprite path and carries the canvas size, which is the one
 thing in it a game still has to say."
-  (append (call-next-method) (list (config-frame))))
+  (append (call-next-method)
+          (list (cons scene:+config-key+ (config-frame)))))
 
 (defmethod game:greet ((g bounce) id)
   (call-next-method)

@@ -21,7 +21,9 @@
                     (#:wire-texture #:lge2/wire/texture)
                     (#:wire-sound #:lge2/wire/sound)
                     (#:wire-keymap #:lge2/wire/keymap)
-                    (#:wire-uniforms #:lge2/wire/uniforms))
+                    (#:wire-uniforms #:lge2/wire/uniforms)
+                    (#:wire-view #:lge2/wire/view)
+                    (#:frame #:lge2/wire/frame))
   (:documentation "Starting, stopping, greeting and resending: everything that is
 the same in every game.
 
@@ -83,19 +85,33 @@ a pass, a mesh and a layout, so every one of the four things above it has to be
 held already; and unlike everything else here it is state rather than shape,
 which is why a game's own first view and draw list go out after this and not
 inside it. A game with no screens declared answers nothing, so this costs a game
-that has no widgets exactly one NIL."
+that has no widgets exactly one NIL.
+
+EVERY ONE IS PAIRED WITH THE KEY OF THE SLOT IT LANDS IN, and a method that adds
+to this list answers pairs too. A greeting is the one send a client cannot do
+without, so nothing here is ever skipped for a new arrival -- there is nothing
+remembered about a client that has just connected. What the keys buy is
+everything after: the tick immediately behind a greeting finds its own frames
+already held and sends none of them, and the first redefinition of a declaration
+this list already delivered is compared rather than sent. Unkeyed, an author
+saving a buffer paid for every texture in it once per connected client no matter
+how long that client had been holding it."
   (declare (ignore game))
-  (append (keymap:frames)
-          (list (sound:frame))
-          (list (program:frame))
-          (picture:frames)
-          (list (pass:frame))
-          (geometry:frames)
-          (widgets:frames)))
+  (append (mapcar (lambda (f) (cons wire-keymap:+keymap-key+ f)) (keymap:frames))
+          (list (cons wire-sound:+sounds-key+ (sound:frame)))
+          (list (cons wire-shaders:+shaders-key+ (program:frame)))
+          (mapcar (lambda (it) (cons (wire-texture:texture-key (picture:name it))
+                                     (picture:payload it)))
+                  (picture:textures))
+          (list (cons wire-graph:+graph-key+ (pass:frame)))
+          (mapcar (lambda (it) (cons (wire-mesh:mesh-key (geometry:name it))
+                                     (geometry:payload it)))
+                  (geometry:meshes))
+          (mapcar #'%screen-pair (widgets:frames))))
 
 (defmethod greet ((game game) id)
-  (dolist (frame (declared game))
-    (sock:send-to id frame)))
+  (dolist (pair (declared game))
+    (sock:send-to id (cdr pair) :key (car pair))))
 
 (defun resend (&optional (game *game*))
   "Send every declaration to everyone, in order.
@@ -104,16 +120,33 @@ The blunt instrument, and the one to reach for from a REPL after changing severa
 things at once. A single redefinition does not need it: the registry listener
 sends the one frame that moved.
 
-UNKEYED, WHICH IS WHAT MAKES IT BLUNT. Everything else the engine sends names the
-slot it lands in and is dropped when the client is already holding those bytes.
-This is the call an author reaches for when they doubt that -- when a page has
-been left open through a restart, or a frame was written to a socket and never
-handled -- and a blunt instrument that quietly sent nothing would be no
-instrument. So it sends the world, every time, as it always did."
+FORCED, WHICH IS WHAT MAKES IT BLUNT. Everything else the engine sends is dropped
+when the client is already holding those bytes. This is the call an author
+reaches for when they doubt exactly that -- when a page has been left open
+through a restart, or a frame was written to a socket and never handled -- and a
+blunt instrument that quietly sent nothing would be no instrument. Forced rather
+than unkeyed, because a forced send is still remembered: the world goes out
+whole, and the tick behind it is compared against what actually landed rather
+than against what the client held before."
   (when (and game sock:*server*)
-    (dolist (frame (declared game))
-      (sock:broadcast frame))
+    (dolist (pair (declared game))
+      (sock:broadcast (cdr pair) :key (car pair) :force t))
     t))
+
+(defun %screen-pair (frame)
+  "A screen's draw list under the key its client files it by.
+
+READ OFF THE FRAME, WHICH IS WHAT MAKES IT SAFE. Everything else in DECLARED is
+paired with a key from the name it was registered under, but a screen is not one
+declaration -- LGE2/UI/SCREEN:FRAMES packs every screen together and answers one
+frame a pass, plus an empty one for a pass that had rows last time and has none
+now. What names those is the pass and the mesh they carry, which is exactly
+LGE2/WIRE/VIEW:DRAWS-KEY's two arguments and exactly what the client files them
+under. Nothing is being invented here: the wire already says this is a draw
+list's identity, and this reads the two fields it is made of."
+  (cons (wire-view:draws-key (frame:field-of frame "pass")
+                             (frame:field-of frame "mesh"))
+        frame))
 
 (defun %moved (present key what frame-of gone-of)
   "Broadcast what a client should hold for a declaration that just changed:

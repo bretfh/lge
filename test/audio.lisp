@@ -221,7 +221,7 @@
             (null (serve::%resend :nothing-of-that-kind "check-again"))))
 
 (check "a sound table is in what a game declares, exactly once"
-       (let ((types (mapcar #'frame:frame-type
+       (let ((types (mapcar (lambda (pair) (frame:frame-type (cdr pair)))
                             (game:declared (make-instance 'game:game)))))
          (= 1 (count "sounds" types :test #'string=))))
 

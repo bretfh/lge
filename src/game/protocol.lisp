@@ -126,9 +126,18 @@ them itself defines no method here and calls SOCK:BROADCAST.")
     nil))
 
 (defgeneric declared (game)
-  (:documentation "Every declaration frame this game has made, in the order a
-client must receive them.
+  (:documentation "Every declaration this game has made, in the order a client
+must receive them, as a list of (key . frame).
 
 Separate from GREET so that a resend after a redefinition can use the same order
 without pretending a connected client has just arrived. The default lives in
-lge2/game/serve for the same reason GREET's does."))
+lge2/game/serve for the same reason GREET's does.
+
+THE KEY IS THE SLOT THE FRAME LANDS IN ON THE CLIENT, and a pair rather than a
+frame because those two things travel together everywhere else in this engine
+already: SHADING answers pairs, and every example's own per-tick list is pairs.
+It is what lets a frame be offered rather than sent -- LGE2/SERVE/ECHO compares
+what a client is holding under a key against what is about to go under it, so a
+declaration a client already has costs a string comparison instead of a frame.
+A method adding to this list adds pairs; the wire spells the keys, beside the
+frames they name, so that neither image invents one."))

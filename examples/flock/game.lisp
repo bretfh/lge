@@ -324,7 +324,8 @@ CONFIG is the sprite path's frame and this game means every field of it: the
 canvas size, the clear colour, the program to draw with and the shape to draw.
 A game with a render graph declares those four things four other ways and sends
 no CONFIG at all."
-  (append (call-next-method) (list (config-frame))))
+  (append (call-next-method)
+          (list (cons scene:+config-key+ (config-frame)))))
 
 (defmethod game:greet ((g flock) id)
   (call-next-method)

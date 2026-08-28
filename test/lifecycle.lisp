@@ -110,8 +110,10 @@
                       (incf lge2/test/lifecycle::*ticks*))))))
 
   (check "the default declared order puts programs and textures before the graph"
-         (let* ((frames (game:declared g))
-                (types (mapcar #'lge2/wire/frame:frame-type frames))
+         (let* ((pairs (game:declared g))
+                (types (mapcar (lambda (pair)
+                                 (lge2/wire/frame:frame-type (cdr pair)))
+                               pairs))
                 (shaders (position "shaders" types :test #'string=))
                 (render (position "render" types :test #'string=)))
            (and shaders render (< shaders render))))

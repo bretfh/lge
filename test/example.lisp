@@ -195,13 +195,13 @@ collecting frames is connected while it happens."
              :indices #(0 1 0)
              :bounds #(0.0 0.0 0.0 1.0 1.0 1.0)))
 
-(check "a declaration re-evaluated unchanged reaches a client once"
+(check "a declaration re-evaluated unchanged costs a greeted client nothing"
        (progn
          (probe-texture 200)
          (let ((frames (watching (lambda () (dotimes (i 3)
                                               (probe-texture 200)
                                               (sleep 0.08))))))
-           (= 2 (length (all-of-type frames "texture"))))))
+           (= 1 (length (all-of-type frames "texture"))))))
 
 (check "a declaration that did change reaches the client every time it did"
        (let ((frames (watching (lambda () (loop :for fill :in '(1 2 3)
