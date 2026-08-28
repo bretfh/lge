@@ -1,6 +1,7 @@
 (defpackage #:lge2/serve/socket
   (:use #:cl)
   (:local-nicknames (#:d #:lge2/data)
+                    (#:route #:lge2/serve/route)
                     (#:meter #:lge2/serve/meter)
                     (#:echo #:lge2/serve/echo)
                     (#:fault #:lge2/run/fault)
@@ -15,6 +16,9 @@
 Dispatch is a registry and not a COND. ON names a frame type and what to do with
 it, so a game adds a verb without editing the engine, and asking what the server
 understands is reading a table rather than reading a branch.")
+  (:import-from #:lge2/serve/route
+                #:*extra-routes* #:route #:unroute #:routes
+                #:serve-file #:serve-bytes)
   (:export #:start #:stop #:on #:forget #:handlers #:*server*
            #:server #:clients #:client #:client-socket #:send #:send-to
            #:broadcast #:client-id #:*port* #:*extra-routes*
@@ -26,27 +30,6 @@ understands is reading a table rather than reading a branch.")
 (defvar *server* nil)
 (defvar *port* 8080)
 (defvar *handlers* (d:table))
-(defvar *extra-routes* (d:table)
-  "Routes tried before anything else, by name.
-
-A TABLE AND NOT A LIST OF FUNCTIONS. It was a list, added to with PUSHNEW on
-#'ROUTE and removed with REMOVE, which works only because SBCL answers an EQ
-object for a global DEFUN -- so redefining an installed route at a REPL left the
-old one in the list, still answering, with the new one never reached. Named, a
-second registration replaces.")
-
-(defun route (name function)
-  "Have FUNCTION answer requests, under NAME. It is called with the request
-environment and the path, and answers NIL to decline."
-  (d:keep! *extra-routes* name function)
-  name)
-
-(defun unroute (name)
-  (d:drop! *extra-routes* name)
-  nil)
-
-(defun routes ()
-  (d:vals (d:all *extra-routes*)))
 (defvar *on-join* nil
   "Called with a session id once that client has answered the handshake and
 agreed about the schema. Where a game sends whatever it wants a new arrival to
@@ -273,38 +256,6 @@ so it goes to a client that cannot yet draw by definition. A tick does not."
       (declare (ignore responder))
       (wsd:start-connection socket))))
 
-(defun serve-file (name type)
-  (let ((path (page:static-path name)))
-    (if (probe-file path)
-        (list 200 (list :content-type type :cache-control "no-cache") path)
-        (list 404 '(:content-type "text/plain") (list "not here")))))
-
-(defun serve-bytes (octets type &key (cache-control "no-cache"))
-  "OCTETS as the whole of a 200, under content type TYPE.
-
-CLACK TAKES AN OCTET VECTOR AS A BODY, AND IT HAS TO BE A SPECIALISED ONE. This
-was looked up rather than guessed: clack.handler.hunchentoot's HANDLE-RESPONSE
-dispatches the body with an ETYPECASE over NULL, PATHNAME, LIST and
-(VECTOR (UNSIGNED-BYTE 8)), and the last arm writes the vector straight to the
-socket. Nothing else is a body. A general vector holding numbers -- which is
-what COERCE to VECTOR or a MAKE-ARRAY without an element type gives you --
-misses every arm, and the ETYPECASE error is caught by the handler's own
-HANDLER-CASE and PRINCed to *ERROR-OUTPUT*, so the caller sees a 200 with an
-empty body and a line in a log nobody was reading. Hence the coercion here,
-where it can be done once and be right.
-
-THE LENGTH IS SENT BECAUSE THE HANDLER WILL NOT SEND IT. Its own source says as
-much, in a commented-out SETF of CONTENT-LENGTH* and a note about not being
-convinced; without one hunchentoot chunks the response, which works and costs a
-browser the progress bar and this engine the one number a meter would want."
-  (let ((body (if (typep octets '(simple-array (unsigned-byte 8) (*)))
-                  octets
-                  (coerce octets '(simple-array (unsigned-byte 8) (*))))))
-    (list 200 (list :content-type type
-                    :content-length (length body)
-                    :cache-control cache-control)
-          body)))
-
 (defun app (server)
   "Every request, in the order they are tried.
 
@@ -361,6 +312,22 @@ moment afterwards."
               (sleep 0.01))
     t))
 
+(defun %refuse-a-taken-port (port)
+  "Refuse to start on a port something else is already listening on.
+
+BECAUSE %AWAIT CANNOT TELL WHOSE ACCEPTOR IT FOUND. It probes the port and stops
+when something answers, and an image left running from an hour ago answers just
+as well as the acceptor that was meant to come up -- so START printed the URL,
+said which schema it was serving, and the browser was talking to the old image
+the whole time. Every edit appeared to do nothing. Hunchentoot's own failure to
+bind arrives on its thread, after the probe has already succeeded on somebody
+else's socket, which is why this is a question worth asking before starting
+rather than a condition to catch afterwards."
+  (when (%accepting-p port)
+    (error "something is already listening on ~a, so this image would print a ~
+            url it is not serving. Stop whatever holds the port first"
+           port)))
+
 (defun start (&key (port *port*) (check-client t))
   "Serve the page and the socket.
 
@@ -368,9 +335,13 @@ CHECK-CLIENT refuses to start against a bundle older than its sources, because
 that failure is silent on both sides and looks exactly like a broken renderer.
 It is the one thing worth being unable to start over.
 
+Refuses a port that is already answering, for the reason %REFUSE-A-TAKEN-PORT
+gives: the alternative is a second image printing the first one's URL.
+
 Answers only once the port is accepting, so that whatever the caller does next
 is dealing with a server that exists."
   (when check-client (build:assert-current))
+  (%refuse-a-taken-port port)
   (setf hunchentoot:*catch-errors-p* t)
   (let ((srv (make-instance 'server)))
     (setf (handler srv) (clack:clackup (app srv)

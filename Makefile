@@ -1,4 +1,4 @@
-.PHONY: check fixes math gl obj registry asset texture font keymap audio uniforms skin pose render widget widget-live lifecycle bang serve echo game showcase relay agrees live shots bench verify client example stage flock orrery repl clean
+.PHONY: check fixes math gl obj registry asset texture font keymap audio uniforms skin pose render widget widget-live lifecycle bang serve echo game showcase relay agrees live shots bench verify client example stage flock orrery arcade repl clean
 
 SBCL := ./lge2-sbcl --eval "(require :asdf)"
 
@@ -93,6 +93,9 @@ flock: static/client.js
 
 orrery: static/client.js
 	$(SBCL) --load examples/orrery/run.lisp
+
+arcade: static/client.js
+	$(SBCL) --load examples/arcade/run.lisp
 
 # repl is not in verify: it reads printed forms back with JSCL's own reader,
 # which is the right test and costs a cross-compiler bootstrap to set up. Run it

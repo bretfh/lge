@@ -75,6 +75,16 @@ to send nothing."
 (unwind-protect
      (progn
 
+(check "a second image will not start on a port that is already answering"
+       (handler-case (progn (sock:start :port +port+ :check-client nil) nil)
+         (error (e) (search "already listening" (princ-to-string e)))))
+
+(check "and the one that was already there is still the one serving"
+       (let ((text (uiop:run-program (list "curl" "-sf"
+                                           (format nil "http://localhost:~a/" +port+))
+                                     :output :string :ignore-error-status t)))
+         (search "<canvas" text)))
+
 (check "the page is served"
        (let ((text (uiop:run-program (list "curl" "-sf"
                                            (format nil "http://localhost:~a/" +port+))
