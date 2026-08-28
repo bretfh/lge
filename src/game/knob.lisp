@@ -60,14 +60,29 @@ what a game bakes."
         #'string< :key (lambda (row) (string (first row)))))
 
 (defun knob (name value)
-  "Turn the knob called NAME to VALUE.
+  "Turn the knob called NAME to VALUE, as the kind it is already holding.
 
-Floated, because every knob so far is one and a game reading a rational out of a
-special it declared as a float is a type error a long way from here. A knob that
-wants to be an integer can be turned with SETF on its own variable, which is all
-this ever was."
-  (let ((place (knob-of name))
-        (after (knob-after name)))
-    (setf (symbol-value place) (float value 1.0))
+A FLOAT KNOB IS FLOATED AND AN INTEGER KNOB IS ROUNDED, and it used to float
+everything. The reason for floating was real -- a game reading a rational out of
+a special it declared as a float is a type error a long way from here -- and the
+answer offered to a knob that wanted to be an integer was to SETF its variable
+instead, which is to say to not use this at all.
+
+WHAT THAT COST WAS A WORLD WITH ONE THING IN IT. examples/orrery has a knob for
+how many bodies there are, its menu turns it, and its POPULATE counts to it with
+DOTIMES. Turned, the count became 32.0, DOTIMES refused a float, and POPULATE
+threw after spawning the sun and before spawning anything else -- inside a socket
+handler, where FAULT:ATTEMPT wrote it down and the page went on drawing one body
+for ever. Every press after that did the same thing again. Nothing about the
+picture said which of the two of them was wrong.
+
+The kind is read off the value the knob is holding rather than declared, because
+a knob names a symbol and the symbol already answers the question. A game that
+wants a float knob gives it a float to start with, which it did anyway."
+  (let* ((place (knob-of name))
+         (was (symbol-value place))
+         (after (knob-after name)))
+    (setf (symbol-value place)
+          (if (integerp was) (round value) (float value 1.0)))
     (when after (funcall after))
     (symbol-value place)))

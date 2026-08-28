@@ -132,6 +132,11 @@ still picture of rings says which way.")
 (defun populate (&optional (n *bodies*))
   "Fill a fresh world with N bodies in +RINGS+ rings, and the sun at the middle.
 
+ROUNDED HERE AS WELL AS BY THE KNOB, because this takes an argument and a REPL
+is welcome to hand it anything. DOTIMES over a float is not an error this file
+should be able to make: it threw after the sun and before the bodies, and what
+you saw was one body and no complaint anywhere near it.
+
 A FRESH WORLD AND NOT A RESET, because the count is a knob and the honest way to
 change it at a REPL is to build the thing the new count describes. The sun is
 the first entity and has the same three components as everything else -- what
@@ -144,7 +149,7 @@ makes it the sun is a radius of zero and a size the menu can turn."
     (add-orbit sun :radius 0.0 :speed 0.0 :phase 0.0 :lean 0.0)
     (add-place sun :x 0.0 :y 0.0 :z 0.0 :size *sun*)
     (add-look sun :r 1.0 :g 0.86 :b 0.42 :warm 1.0))
-  (dotimes (i (max 0 n))
+  (dotimes (i (max 0 (round n)))
     (let* ((ring (mod i +rings+))
            (radius (+ (%ring-radius ring) (random 0.5)))
            (e (world:spawn)))

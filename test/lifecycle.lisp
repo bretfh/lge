@@ -13,6 +13,7 @@
                     (#:pass #:lge2/gl/pass)
                     (#:program #:lge2/gl/program)
                     (#:game #:lge2/game/protocol)
+                    (#:knob #:lge2/game/knob)
                     (#:serve #:lge2/game/serve)))
 (in-package #:lge2/test/lifecycle)
 
@@ -63,6 +64,44 @@
 
 (defun settle (&optional (seconds 0.4))
   (sleep seconds))
+
+;;; Knobs. Nothing checked one until a menu turned an integer knob and the game
+;;; it belonged to spent an afternoon drawing a world with one thing in it.
+
+(defvar *float-knob* 1.5)
+(defvar *count-knob* 64)
+(defvar *turned* 0)
+
+(knob:defknob :probe-float *float-knob*)
+(knob:defknob :probe-count *count-knob*)
+(knob:defknob :probe-after *float-knob* :after (lambda () (incf *turned*)))
+
+(check "a float knob is floated, whatever it is turned with"
+       (progn (knob:knob :probe-float 3)
+              (and (typep *float-knob* 'single-float)
+                   (= 3.0 *float-knob*))))
+
+(check "an integer knob stays an integer, which is what DOTIMES needs"
+       (progn (knob:knob :probe-count 32)
+              (and (integerp *count-knob*)
+                   (= 32 *count-knob*)
+                   (progn (knob:knob :probe-count 15.6)
+                          (and (integerp *count-knob*) (= 16 *count-knob*))))))
+
+(check "a knob counted to is a knob that can be counted to"
+       (progn (knob:knob :probe-count 5)
+              (let ((n 0))
+                (dotimes (i *count-knob*) (incf n))
+                (= 5 n))))
+
+(check "the after hook runs once the value is set and not before"
+       (let ((before *turned*))
+         (knob:knob :probe-after 9)
+         (and (= (1+ before) *turned*) (= 9.0 *float-knob*))))
+
+(check "a knob nobody declared says which ones there are"
+       (handler-case (progn (knob:knob :probe-nothing 1) nil)
+         (error (e) (search "PROBE-FLOAT" (princ-to-string e)))))
 
 (check "a game that declares nothing refuses to start"
        (prog1 (null (ignore-errors (serve:start 'silent)))
