@@ -1,6 +1,7 @@
 (defpackage #:lge2/client/render
   (:use #:cl #:jscl/ffi)
   (:import-from #:lge2/client/js #:complain #:say #:aget #:alen)
+  (:import-from #:lge2/client/asset #:fetching-p)
   (:import-from #:lge2/client/gl #:context #:constant #:constant-named #:use
                 #:program-named #:clear #:set-1f #:set-1i #:set-2f #:set-3f
                 #:set-4f #:set-mat4)
@@ -10,16 +11,16 @@
                 #:depth-mask #:cull #:winding)
   (:import-from #:lge2/client/target #:add-target #:drop-target #:target-named
                 #:bind #:bind-colour #:width-of #:height-of)
-  (:import-from #:lge2/client/mesh #:add-mesh #:drop-mesh #:mesh-named
-                #:draw-mesh #:add-instances #:drop-instances #:draw-instanced
-                #:bind-nothing)
+  (:import-from #:lge2/client/mesh #:add-mesh #:add-mesh-url #:drop-mesh
+                #:mesh-named #:draw-mesh #:add-instances #:drop-instances
+                #:draw-instanced #:bind-nothing)
   (:import-from #:lge2/client/texture #:add-texture #:drop-texture
                 #:bind-texture #:texture-named)
   (:import-from #:lge2/wire/frame #:absent-p)
   (:import-from #:lge2/wire/render #:render-layouts #:render-targets
                 #:render-passes)
   (:import-from #:lge2/wire/mesh #:mesh-name #:mesh-layout #:mesh-verts
-                #:mesh-indices #:unmesh-name)
+                #:mesh-indices #:mesh-tris #:mesh-url #:unmesh-name)
   (:import-from #:lge2/wire/view #:view-projection #:view-camera #:view-eye
                 #:draws-pass #:draws-mesh #:draws-instances #:draws-layout
                 #:draws-data)
@@ -103,10 +104,15 @@ if state.lisp took the name, and then this would not exist.")
   "Say TEXT the first time KEY goes wrong and never again.
 
 A draw is wrong once and then wrong on every frame after it, and sixty identical
-complaints a second buries the one line that mattered under the same line."
-  (unless (member key *said* :test #'string=)
-    (setf *said* (cons key *said*))
-    (complain text)))
+complaints a second buries the one line that mattered under the same line.
+
+LATE IS NOT WRONG, AND NOTHING WAS LATE BEFORE THERE WAS A FETCH. A picture
+whose bytes ride HTTP goes up when the fetch lands, so a pass binds one that is
+not here YET; while a fetch is outstanding that is a note and KEY is unrecorded."
+  (cond ((fetching-p) (say text))
+        ((not (member key *said* :test #'string=))
+         (setf *said* (cons key *said*))
+         (complain text))))
 
 (defun layout-named (name)
   (cdr (assoc name *layouts* :test #'string=)))
@@ -169,6 +175,11 @@ framebuffer is the wrong size and there is nothing to say which ones moved."
                                   "render frame carries every layout and has to "
                                   "arrive first; the mesh was dropped rather "
                                   "than uploaded against a guess")))
+          ((not (absent-p (mesh-url parsed)))
+           (add-mesh-url name layout (mesh-url parsed) (mesh-tris parsed)))
+          ((absent-p (mesh-verts parsed))
+           (complain (concatenate 'string "mesh " name " arrived with neither "
+                                  "vertices nor a url to fetch them from")))
           (t (add-mesh name layout (mesh-verts parsed) (mesh-indices parsed))
              (say (concatenate 'string "mesh ok: " name))))))
 

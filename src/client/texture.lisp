@@ -1,13 +1,14 @@
 (defpackage #:lge2/client/texture
   (:use #:cl #:jscl/ffi)
-  (:import-from #:lge2/client/js #:aget #:alen)
+  (:import-from #:lge2/client/js #:aget #:alen #:complain)
+  (:import-from #:lge2/client/asset #:fetch-bytes)
   (:import-from #:lge2/client/gl #:context #:constant #:constant-named #:set-1i)
-  (:import-from #:lge2/wire/frame #:decode)
+  (:import-from #:lge2/wire/frame #:decode #:absent-p)
   (:import-from #:lge2/wire/texture #:texture-name #:texture-kind #:texture-width
                 #:texture-height #:texture-layers #:texture-levels
                 #:texture-internal #:texture-channels #:texture-element
                 #:texture-min-filter #:texture-mag-filter #:texture-wrap-s
-                #:texture-wrap-t)
+                #:texture-wrap-t #:texture-url)
   (:documentation "Textures on the card, held by name, and nothing that knows
 what a texture is of.
 
@@ -27,6 +28,15 @@ BYTES COME OUT OF THE FFI AND NEVER OUT OF MAKE-ARRAY. Each level is a base64
 string decoded to a Uint8Array by the wire's own decoder, which is native
 JavaScript for a reason: half a megabyte through a cross-compiled per-byte loop
 is most of a second, and the same loop as JS is tens of milliseconds.
+
+A PICTURE ARRIVES ONE OF TWO WAYS AND LEVELS IS ONE ENTRY PER LEVEL IN BOTH. A
+small one carries the base64 of each level and goes up here and now; a large one
+carries a URL and a level's OCTET COUNT where its base64 was, and goes up when
+the fetch lands. Splitting one body by counts the frame carried is what keeps
+this file from having to know how many bytes a texel is -- the server knows,
+because the server wrote them. A frame with neither is a complaint that names
+the texture, because a texture that quietly never uploaded is a black surface
+and a black surface says nothing about its cause.
 
 A NAME OWNS ITS TEXTURE AND FREES IT WHEN IT IS REPLACED. horror-lge deleted no
 GL object of any kind, and its own note about the leak only ever counts the
@@ -52,7 +62,7 @@ horror-lge never made anywhere."
       name)))
 
 (defun %levels (gl target arrayp internal channels element width height layers
-                levels)
+                levels body)
   "Upload every level, halving the dimensions as it goes.
 
 The level index is the mip level and the dimensions are the ones that level has,
@@ -60,12 +70,25 @@ not the base's. A texture whose levels disagree with their dimensions is
 incomplete and samples black, which is why the server checks every one of them
 before it sends any.
 
+BODY IS THE FETCHED OCTETS OR NIL, AND THAT IS THE ONLY DIFFERENCE BETWEEN THE
+TWO WAYS IN. With NIL, an entry of LEVELS is that level's base64 and is decoded;
+with a Uint8Array, an entry is that level's octet count and the level is a view
+into the body at the offset the counts before it add up to. A view and not a
+copy: texImage reads a view exactly as it reads an array, and copying half a
+megabyte to hand the same bytes to the same call is the cost this transport
+exists to avoid.
+
 texImage3D for an array and texImage2D for a plain one, and no unpack alignment
 is set because RGBA8 rows are a multiple of four however wide they are."
   (let ((w width)
-        (h height))
+        (h height)
+        (at 0))
     (dotimes (i (alen levels))
-      (let ((bytes (decode :u8-blob (aget levels i))))
+      (let ((bytes (if (eq body nil)
+                       (decode :u8-blob (aget levels i))
+                       (let ((n (aget levels i)))
+                         (setf at (+ at n))
+                         ((oget body "subarray") (- at n) at)))))
         (if arrayp
             ((oget gl "texImage3D") target i internal w h layers 0
              channels element bytes)
@@ -86,8 +109,8 @@ The registry is one place and this is the way into it."
                          (remove name *textures* :key #'car :test #'string=)))
   name)
 
-(defun add-texture (frame)
-  "Upload the texture FRAME describes, replacing whatever held that name.
+(defun %upload (frame body)
+  "The card's half: one texture object, every level of it, and four parameters.
 
 Takes the frame rather than a dozen arguments, so a socket handler is one line
 and no caller has to keep thirteen positions in the right order.
@@ -120,7 +143,7 @@ difference."
              (constant-named (texture-channels frame))
              (constant-named (texture-element frame))
              (texture-width frame) (texture-height frame)
-             (texture-layers frame) (texture-levels frame))
+             (texture-layers frame) (texture-levels frame) body)
     ((oget gl "texParameteri") target (constant :texture-min-filter)
      (constant-named (texture-min-filter frame)))
     ((oget gl "texParameteri") target (constant :texture-mag-filter)
@@ -137,6 +160,25 @@ difference."
             (oget held "layers") (texture-layers frame))
       (hold-texture name held))
     name))
+
+(defun add-texture (frame)
+  "Upload the texture FRAME describes, however its octets arrived.
+
+Inline levels go up here and now. A URL is fetched and goes up when it lands,
+which is a few frames in which BIND-TEXTURE finds nothing under the name and the
+pass that binds it says so once. A frame carrying neither is a complaint naming
+the texture: uploading a guess would be a black surface, and a black surface says
+nothing about its cause."
+  (let ((url (texture-url frame))
+        (levels (texture-levels frame)))
+    (cond ((not (absent-p url))
+           (fetch-bytes url (lambda (body) (%upload frame body))))
+          ((absent-p levels)
+           (complain (concatenate 'string "texture " (texture-name frame)
+                                  " arrived with neither levels nor a url to "
+                                  "fetch them from, so there was nothing to "
+                                  "upload")))
+          (t (%upload frame nil)))))
 
 (defun bind-texture (name program uniform unit)
   "Bind the texture called NAME to texture UNIT and tell PROGRAM's UNIFORM which

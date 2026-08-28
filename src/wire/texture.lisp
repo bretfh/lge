@@ -18,7 +18,19 @@ and no backpressure, so that frame is a single send that occupies the handler
 thread for as long as it takes and a single message the browser holds entire
 before any of it is parsed. It works at that size. It is not a mechanism that
 grows: a 2048 pixel atlas is a thousand times the pixels, and the answer when
-one is wanted is chunking on this wire and not a bigger frame through it.
+one is wanted is not a bigger frame through this wire.
+
+SO THERE IS A URL, AND WHEN IT IS FILLED IN THE LEVELS ARE COUNTS RATHER THAN
+BYTES. Over LGE2/GL/BULK:*LIMIT* octets the whole chain is registered as one
+asset and fetched over HTTP, which is the one thing that makes a browser cache
+useful: a websocket message is paid for again on every connect and every
+reconnect, and a content-addressed URL is fetched once and reused across
+reloads, reconnects and a second tab. LEVELS goes on being one entry per level,
+coarsest last, in both cases -- the base64 of that level while the chain rides
+the socket, and that level's octet count once it rides HTTP -- so the client
+splits one body with the loop it already uploads a chain with, and nothing about
+where a level begins has to be worked out from dimensions and a texel format
+written down twice. A frame with neither is a complaint and not a crash.
 
 THE FORMAT TRAVELS AS THREE ENUM NAMES. Internal format, pixel format and pixel
 type are GL's own table -- RGBA8 is fed by RGBA and UNSIGNED_BYTE and by nothing
@@ -35,7 +47,7 @@ and configuring a sampler out of NaN.")
            #:texture-height #:texture-layers #:texture-levels
            #:texture-internal #:texture-channels #:texture-element
            #:texture-min-filter #:texture-mag-filter
-           #:texture-wrap-s #:texture-wrap-t
+           #:texture-wrap-s #:texture-wrap-t #:texture-url
            #:untexture #:untexture-name))
 (in-package #:lge2/wire/texture)
 
@@ -52,7 +64,8 @@ and configuring a sampler out of NaN.")
   (min-filter :string)
   (mag-filter :string)
   (wrap-s :string)
-  (wrap-t :string))
+  (wrap-t :string)
+  (url :string))
 
 (defframe untexture ()
   (name :string))

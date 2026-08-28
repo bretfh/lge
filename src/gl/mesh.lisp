@@ -1,6 +1,7 @@
 (defpackage #:lge2/gl/mesh
   (:use #:cl)
   (:local-nicknames (#:d #:lge2/data)
+                    (#:bulk #:lge2/gl/bulk)
                     (#:layout #:lge2/gl/layout)
                     (#:registry #:lge2/gl/registry)
                     (#:wire #:lge2/wire/mesh))
@@ -26,7 +27,20 @@ that is not a whole number of rows draws its last row out of whatever follows
 it, an index past the end reads a vertex that is not there, and an index count
 that is not a multiple of three leaves a triangle short. None of the three
 fails at the draw call; all three come back as geometry that looks nearly
-right.")
+right.
+
+GEOMETRY THAT IS TOO BIG FOR A FRAME GOES OVER HTTP INSTEAD OF GETTING A BIGGER
+FRAME. Over LGE2/GL/BULK:*LIMIT* octets the two buffers are registered as one
+asset and the frame carries a URL where the blobs were, which is one fetch a
+browser caches rather than a megabyte on every connect and every reconnect.
+
+THE INDICES COME FIRST IN THAT BODY, and that is alignment and not taste. The
+client makes a Uint32Array view onto the octets it fetched; a typed array view
+needs a byte offset that is a multiple of four, and a vertex row's stride is
+whatever the layout derived it to be, which for a row of octets is not. First in
+the body is offset zero, and offset zero is aligned to everything. Where they
+end is TRIS times three times four, which the frame already carries and nothing
+has to be told twice.")
   (:export #:mesh #:defmesh #:meshes #:named #:forget
            #:name #:layout-name #:verts #:indices #:bounds #:vertices #:tris
            #:payload #:frame #:frames #:unmesh-frame))
@@ -78,8 +92,14 @@ and every crossing leaked the world.
 Notified with the same kind and name a declaration is, because a client holding
 geometry the server has dropped is exactly as wrong as one holding stale
 geometry. What tells the listener which of the two happened is that NAMED
-answers nothing."
+answers nothing.
+
+THE ASSET GOES WITH IT. Geometry whose buffers went over HTTP leaves its old
+body behind when it is redeclared, so that a client which was mid-fetch is not
+handed a 404 by the redefinition; a forget is the moment there is nothing left
+for that body to be the body of."
   (d:drop! *meshes* name)
+  (bulk:unship :mesh name)
   (registry:changed :mesh name))
 
 (defun %vertices (name layout-name verts)
@@ -123,6 +143,31 @@ answers nothing."
                  (float x 1.0))
        bounds))
 
+(defun %index-octets (indices)
+  "INDICES as little-endian thirty-two bit octets.
+
+The wire's own U32-BLOB answers base64, which is the wrong end of this: what
+goes over HTTP is bytes and turning them into text first only to have the
+browser turn them back is the whole cost the other transport exists to avoid."
+  (let ((out (make-array (* 4 (length indices))
+                         :element-type '(unsigned-byte 8))))
+    (dotimes (i (length indices) out)
+      (let ((x (aref indices i)))
+        (dotimes (k 4)
+          (setf (aref out (+ (* i 4) k)) (ldb (byte 8 (* k 8)) x)))))))
+
+(defun %payload (name layout verts indices box tris)
+  "The frame for one mesh, with its buffers in it or a URL where they were.
+
+INDICES THEN VERTS, for the alignment reason this file's own documentation
+gives. Both blobs go absent together: a frame with a URL and half its bytes
+would be a frame the client has to decide about, and there is nothing to decide."
+  (let ((url (bulk:ship :mesh name (list (%index-octets indices) verts))))
+    (wire:mesh :name name :layout layout
+               :verts (and (null url) verts)
+               :indices (and (null url) indices)
+               :bounds box :tris tris :url url)))
+
 (defun mesh (name &key layout verts indices bounds &allow-other-keys)
   "Declare NAME as geometry: VERTS under the layout called LAYOUT, indexed by
 INDICES, inside the box BOUNDS.
@@ -142,9 +187,8 @@ client holds is the last version that was whole."
                             :name name :layout-name layout :verts verts
                             :indices indices :bounds box :vertices vertices
                             :tris tris
-                            :payload (wire:mesh :name name :layout layout
-                                                :verts verts :indices indices
-                                                :bounds box :tris tris))))
+                            :payload (%payload name layout verts indices
+                                               box tris))))
   (registry:changed :mesh name)
   name)
 

@@ -2,21 +2,25 @@
   (:use #:cl)
   (:local-nicknames (#:d #:lge2/data)
                     (#:blob #:lge2/wire/blob)
+                    (#:bulk #:lge2/gl/bulk)
                     (#:registry #:lge2/gl/registry)
                     (#:wire #:lge2/wire/texture))
+  (:import-from #:lge2/gl/png #:png-octets)
   (:documentation "Pictures, declared in the image and sent as a frame.
+
+A PICTURE THAT IS TOO BIG FOR A FRAME DOES NOT GET A BIGGER FRAME. src/wire's
+own note about this file's payload said so and this is the answer to it: over
+LGE2/GL/BULK:*LIMIT* octets the levels are registered as one asset and the frame
+carries a URL where they were, which a browser caches across reloads,
+reconnects and a second tab. Below it nothing changed. What decides is one
+number in one file and it is not this one.
 
 A texture is a name, a kind, a size, a texel format, four sampler settings and a
 list of levels. It holds no GL object: the image that declares it has no card.
 
-THERE IS NO generateMipmap IN THIS ENGINE AND THERE WILL NOT BE ONE. Every level
-is built here and sent. horror-lge wrote down what the other way costs:
-box-filtering a cut surface's alpha averages its holes away, so a railing turns
-solid at distance and splits back into bars as you walk up to it, and none of it
-is an error -- the fence is simply a different substance a hundred metres out.
-generateMipmap is that box filter with no way to say otherwise, so the chain is
-built by MIPS, which rescales each level's alpha to hold the coverage the base
-had. It costs bytes on the wire; a cutout stays a cutout.
+THERE IS NO generateMipmap IN THIS ENGINE AND THERE WILL NOT BE ONE. A chain
+arrives here already built, level by level, from lge2/gl/mip, which says why.
+This file only checks that what arrived is a chain and sends it.
 
 EVERY TEXTURE IS CHECKED AT DECLARATION AND ONE THAT FAILS DOES NOT REGISTER.
 The checks are the ways a texture is quietly wrong rather than loudly: a level
@@ -37,8 +41,7 @@ TEXEL and not FORMAT because FORMAT is CL's.")
            #:+kinds+ #:+filters+ #:+wraps+ #:+texels+
            #:kind-gl #:filter-gl #:wrap-gl #:mip-filter-p
            #:texel-bytes #:texel-gl #:texel-channels #:texel-element
-           #:full-chain #:level-dimensions #:level-bytes
-           #:mips #:halve #:coverage #:*cutout* #:png-octets))
+           #:full-chain #:level-dimensions #:level-bytes #:png-octets))
 (in-package #:lge2/gl/texture)
 
 (defvar *textures* (d:table))
@@ -136,8 +139,14 @@ horror-lge deleted no GL object at all and its own note about the leak counts
 only the meshes. An atlas is half a megabyte on the card and a retexture is a
 resend, so the same omission here is a leak per keystroke. Notified as a
 declaration is, since a client holding a dropped picture is as wrong as one
-holding a stale picture, and NAMED answering nothing is what says which."
+holding a stale picture, and NAMED answering nothing is what says which.
+
+THE ASSET GOES WITH IT. A picture whose levels went over HTTP leaves its old
+body behind when it is redeclared -- deliberately, so that a client which was
+mid-fetch is not handed a 404 by the redefinition -- and a forget is the moment
+there is nothing left for that body to be the body of."
   (d:drop! *textures* name)
+  (bulk:unship :texture name)
   (registry:changed :texture name))
 
 (defun level-dimensions (width height level)
@@ -213,13 +222,23 @@ texture, which samples black with nothing raised anywhere."
 
 (defun %payload (name kind width height layers levels texel
                  min-filter mag-filter wrap-s wrap-t)
-  (wire:texture :name name :kind (kind-gl kind) :width width :height height
-                :layers layers :internal (texel-gl texel)
-                :levels (coerce (mapcar #'blob:u8-blob levels) 'vector)
-                :channels (texel-channels texel) :element (texel-element texel)
-                :min-filter (filter-gl min-filter)
-                :mag-filter (filter-gl mag-filter)
-                :wrap-s (wrap-gl wrap-s) :wrap-t (wrap-gl wrap-t)))
+  "The frame for one picture, with its levels in it or a URL where they were.
+
+WHICH OF THE TWO IS BULK:SHIP'S TO SAY AND NOT THIS FILE'S. What comes back is
+the URL or NIL, and one entry per level either way: the base64 of that level
+while the chain rides the socket, and that level's octet count once the chain
+rides HTTP. LEVELS is a slot per level in both cases, coarsest last, so the
+client splits one body with the same loop it already uploads a chain with and
+nothing about a level's size has to be derived from its dimensions."
+  (multiple-value-bind (url entries)
+      (bulk:shipped :texture name levels #'blob:u8-blob)
+    (wire:texture :name name :kind (kind-gl kind) :width width :height height
+                  :layers layers :internal (texel-gl texel) :url url
+                  :levels entries
+                  :channels (texel-channels texel) :element (texel-element texel)
+                  :min-filter (filter-gl min-filter)
+                  :mag-filter (filter-gl mag-filter)
+                  :wrap-s (wrap-gl wrap-s) :wrap-t (wrap-gl wrap-t))))
 
 (defun texture (name &key (kind :2d) width height (layers 1) levels
                        (texel :rgba8) (min-filter :nearest-mipmap-linear)
@@ -263,137 +282,3 @@ same object every time."
 
 (defun untexture-frame (name)
   (wire:untexture :name name))
-
-(defparameter *cutout* 0.22
-  "Alpha below which a texel is a hole rather than a colour. Here rather than in
-a game's config because MIPS preserves coverage against this exact number: a
-shader that discards at a different one gets a chain held to the wrong one.")
-
-(defun coverage (bytes at n &optional (cutout *cutout*))
-  "The fraction of N RGBA texels from octet AT whose alpha passes CUTOUT."
-  (let ((hit 0)
-        (cut (* 255.0 cutout)))
-    (dotimes (k n (/ (float hit 1.0) n))
-      (when (>= (aref bytes (+ at (* k 4) 3)) cut) (incf hit)))))
-
-(defun halve (src width height layers)
-  "One level down: a plain box filter over each 2x2 of RGBA, every channel alike.
-Answers the octets, the new width and the new height. This is what
-generateMipmap does and what MIPS exists to correct; an odd dimension clamps
-rather than reading past its row."
-  (let* ((w (max 1 (floor width 2)))
-         (h (max 1 (floor height 2)))
-         (out (make-array (* layers w h 4) :element-type '(unsigned-byte 8))))
-    (dotimes (l layers (values out w h))
-      (let ((sbase (* l width height 4))
-            (dbase (* l w h 4)))
-        (dotimes (y h)
-          (dotimes (x w)
-            (dotimes (c 4)
-              (let ((sum 0))
-                (dotimes (dy 2)
-                  (dotimes (dx 2)
-                    (let ((sy (min (1- height) (+ (* 2 y) dy)))
-                          (sx (min (1- width) (+ (* 2 x) dx))))
-                      (incf sum (aref src (+ sbase (* sy width 4)
-                                             (* sx 4) c))))))
-                (setf (aref out (+ dbase (* y w 4) (* x 4) c))
-                      (floor sum 4))))))))))
-
-(defun %scaled (alpha k)
-  "ALPHA times K as the octet it will be stored as."
-  (min 255 (round (* k alpha))))
-
-(defun %passing (bytes at n k cut)
-  "The fraction of N alphas from AT that would pass CUT once scaled by K."
-  (let ((hit 0))
-    (dotimes (p n (/ (float hit 1.0) n))
-      (when (>= (%scaled (aref bytes (+ at (* p 4) 3)) k) cut) (incf hit)))))
-
-(defun %rescale (bytes width height layers targets cutout)
-  "Scale each layer's alpha until the fraction passing CUTOUT is TARGETS again.
-
-WITHOUT THIS A CUT SURFACE CHANGES SUBSTANCE WITH DISTANCE. Box-filtering alpha
-averages a railing's bars and gaps toward one half, and against a cutout of 0.22
-one half passes everywhere: the fence is a solid panel a hundred metres out.
-
-A bisection on the multiplier and not a formula: what is solved for is the count
-of texels over a threshold after a clamp to 255, a step function with no inverse
-to write down. A layer whose base was entirely solid or entirely cut is left
-alone, because no multiplier moves a coverage of one or of zero.
-
-THE SEARCH ASKS ABOUT THE OCTET THAT WILL BE WRITTEN AND NOT ABOUT THE PRODUCT,
-and answers with whichever end of the bracket lands nearer the target rather
-than the midpoint between them. Both are the same bug: bisection converges ON
-the boundary, where an alpha times the multiplier is the cutout to within a
-rounding, so rounding the wrong way there takes the whole layer across at once.
-On a 64 pixel diagonal cutout that turned a level holding 0.333 into 0.000."
-  (let ((n (* width height))
-        (cut (* 255.0 cutout)))
-    (dotimes (l layers bytes)
-      (let ((at (* l n 4))
-            (target (nth l targets))
-            (lo 0.05)
-            (hi 12.0))
-        (when (and target (< 0.001 target 0.999))
-          (dotimes (step 24)
-            (let ((k (/ (+ lo hi) 2.0)))
-              (if (> (%passing bytes at n k cut) target)
-                  (setf hi k)
-                  (setf lo k))))
-          (let ((k (if (< (abs (- (%passing bytes at n lo cut) target))
-                          (abs (- (%passing bytes at n hi cut) target)))
-                       lo
-                       hi)))
-            (dotimes (p n)
-              (setf (aref bytes (+ at (* p 4) 3))
-                    (%scaled (aref bytes (+ at (* p 4) 3)) k)))))))))
-
-(defun mips (base width height &key (layers 1) (cutout *cutout*))
-  "BASE and every level below it down to 1x1, coarsest last, ready for LEVELS.
-
-RGBA8 only, because alpha is the whole point of it. Each level is halved with a
-box filter and its alpha then rescaled to hold the coverage the base had, which
-is the one thing generateMipmap cannot be asked to do.
-
-The target is measured once, off the base, and every level held to it: level by
-level would compound, each preserving the coverage of the one above."
-  (let* ((n (* width height))
-         (targets (loop :for l :below layers
-                        :collect (coverage base (* l n 4) n cutout)))
-         (current base)
-         (w width)
-         (h height)
-         (out (list base)))
-    (loop :until (and (= 1 w) (= 1 h))
-          :do (multiple-value-setq (current w h) (halve current w h layers))
-              (%rescale current w h layers targets cutout)
-              (push current out))
-    (nreverse out)))
-
-(defun png-octets (path)
-  "The PNG at PATH as RGBA8 octets, and its width and height.
-
-Octets and not an image: what a texture holds is bytes. Grey and RGB widen to
-RGBA with an opaque alpha, since a source with no alpha channel is an opaque
-source and not an error. Sixteen bits a channel is refused, never narrowed."
-  (let* ((image (opticl:read-png-file path))
-         (dims (array-dimensions image))
-         (height (first dims))
-         (width (second dims))
-         (channels (if (cddr dims) (third dims) 1))
-         (out (make-array (* width height 4)
-                          :element-type '(unsigned-byte 8))))
-    (unless (subtypep (array-element-type image) '(unsigned-byte 8))
-      (error "~a is ~s a channel; a texture is eight bit octets"
-             path (array-element-type image)))
-    (dotimes (y height (values out width height))
-      (dotimes (x width)
-        (let ((at (* 4 (+ (* y width) x))))
-          (flet ((channel (c) (if (cddr dims) (aref image y x c) (aref image y x))))
-            (setf (aref out at) (channel 0)
-                  (aref out (+ at 1)) (if (< channels 3) (channel 0) (channel 1))
-                  (aref out (+ at 2)) (if (< channels 3) (channel 0) (channel 2))
-                  (aref out (+ at 3)) (cond ((= channels 2) (channel 1))
-                                            ((= channels 4) (channel 3))
-                                            (t 255)))))))))

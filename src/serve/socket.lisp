@@ -17,8 +17,8 @@ understands is reading a table rather than reading a branch.")
   (:export #:start #:stop #:on #:forget #:handlers #:*server*
            #:server #:clients #:client #:client-socket #:send #:send-to
            #:broadcast #:client-id #:*port* #:*extra-routes*
-           #:route #:unroute #:routes #:serve-file #:client-session
-           #:client-drawing #:drawing-p
+           #:route #:unroute #:routes #:serve-file #:serve-bytes
+           #:client-session #:client-drawing #:drawing-p
            #:*on-join* #:*on-leave* #:socket-of #:ids))
 (in-package #:lge2/serve/socket)
 
@@ -252,6 +252,32 @@ so it goes to a client that cannot yet draw by definition. A tick does not."
     (if (probe-file path)
         (list 200 (list :content-type type :cache-control "no-cache") path)
         (list 404 '(:content-type "text/plain") (list "not here")))))
+
+(defun serve-bytes (octets type &key (cache-control "no-cache"))
+  "OCTETS as the whole of a 200, under content type TYPE.
+
+CLACK TAKES AN OCTET VECTOR AS A BODY, AND IT HAS TO BE A SPECIALISED ONE. This
+was looked up rather than guessed: clack.handler.hunchentoot's HANDLE-RESPONSE
+dispatches the body with an ETYPECASE over NULL, PATHNAME, LIST and
+(VECTOR (UNSIGNED-BYTE 8)), and the last arm writes the vector straight to the
+socket. Nothing else is a body. A general vector holding numbers -- which is
+what COERCE to VECTOR or a MAKE-ARRAY without an element type gives you --
+misses every arm, and the ETYPECASE error is caught by the handler's own
+HANDLER-CASE and PRINCed to *ERROR-OUTPUT*, so the caller sees a 200 with an
+empty body and a line in a log nobody was reading. Hence the coercion here,
+where it can be done once and be right.
+
+THE LENGTH IS SENT BECAUSE THE HANDLER WILL NOT SEND IT. Its own source says as
+much, in a commented-out SETF of CONTENT-LENGTH* and a note about not being
+convinced; without one hunchentoot chunks the response, which works and costs a
+browser the progress bar and this engine the one number a meter would want."
+  (let ((body (if (typep octets '(simple-array (unsigned-byte 8) (*)))
+                  octets
+                  (coerce octets '(simple-array (unsigned-byte 8) (*))))))
+    (list 200 (list :content-type type
+                    :content-length (length body)
+                    :cache-control cache-control)
+          body)))
 
 (defun app (server)
   "Every request, in the order they are tried.

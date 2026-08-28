@@ -5,12 +5,14 @@
                     (#:fault #:lge2/run/fault)
                     (#:actors #:lge2/run/actors)
                     (#:sock #:lge2/serve/socket)
+                    (#:asset #:lge2/serve/asset)
                     (#:registry #:lge2/gl/registry)
                     (#:program #:lge2/gl/program)
                     (#:picture #:lge2/gl/texture)
                     (#:geometry #:lge2/gl/mesh)
                     (#:pass #:lge2/gl/pass)
-                    (#:shader #:lge2/gl/shader))
+                    (#:shader #:lge2/gl/shader)
+                    (#:sound #:lge2/audio/sound))
   (:documentation "Starting, stopping, greeting and resending: everything that is
 the same in every game.
 
@@ -49,9 +51,18 @@ binds a texture, so both must already be held when the graph lands; a mesh and a
 draw list name a layout, and the graph is what carries layouts. The draw loop
 starts when the page does and runs on every frame the browser offers, so a graph
 landing one frame ahead of a texture it binds is a real pass drawing with an
-unbound sampler, which reads unit zero and shows whatever the last pass left."
+unbound sampler, which reads unit zero and shows whatever the last pass left.
+
+SOUNDS GO FIRST AND NOT LAST. Nothing in the graph depends on them, so their
+place in the order is decided from the other end: a play frame names a sound the
+client must already hold, and a game's SETUP or its first tick may ask for one
+before a single mesh has arrived. Sending the table ahead of everything costs a
+few hundred bytes and means there is no window in which a play is dropped. The
+clips themselves are not in this list at all -- they are URLs the browser fetches
+over HTTP, and no audio byte has ever been on this socket."
   (declare (ignore game))
-  (append (list (program:frame))
+  (append (list (sound:frame))
+          (list (program:frame))
           (picture:frames)
           (list (pass:frame))
           (geometry:frames)))
@@ -78,19 +89,43 @@ LAYOUT, TARGET AND PASS ALL SEND THE SAME FRAME, because the graph is declared a
 one thing and a client holding a new pass against an old layout holds two
 descriptions of one world. A program change sends the shaders frame and the graph
 with it, for the same reason: a pass names a program and the two must move
-together."
+together.
+
+A FONT SENDS NOTHING AND THAT IS NOT AN OVERSIGHT. A font is metrics, and metrics
+are what the server measures and wraps with before it packs a single row: the
+browser is handed quads and an atlas and never learns what a glyph is. Its sheet
+is a texture and travels as one, under its own arm.
+
+A SOUND SENDS THE WHOLE SOUND TABLE, because the table is declared as one frame.
+It is names, buses, gains, intervals and URLs and it is smaller than a single mip
+level, so there is nothing to save by sending one entry, and the client rebuilds
+its table from it without disturbing a bus the player has already turned.
+
+AN ASSET SENDS NOTHING BY ITSELF, and answering NIL is how it says so. It is
+octets behind a URL and no client is told about it directly: the declaration
+that owns those octets registers a moment later and its frame carries the URL,
+so a send here would be a frame about bytes ahead of the frame that says what
+they are for.
+
+Answers whether anything went, because the line %LISTEN prints says a
+declaration was resent and it should only say that when one was."
   (case kind
-    ((:layout :target :pass) (sock:broadcast (pass:frame)))
+    ((:layout :target :pass) (sock:broadcast (pass:frame)) t)
     (:program (sock:broadcast (program:frame))
-              (sock:broadcast (pass:frame)))
+              (sock:broadcast (pass:frame))
+              t)
     (:mesh (let ((frame (fault:attempt (lambda () (geometry:frame name)) "a mesh")))
-             (when frame (sock:broadcast frame))))
+             (when frame (sock:broadcast frame) t)))
     (:texture (let ((frame (fault:attempt (lambda () (picture:frame name))
                                           "a texture")))
-                (when frame (sock:broadcast frame))))
+                (when frame (sock:broadcast frame) t)))
+    (:font nil)
+    (:sound (sock:broadcast (sound:frame)) t)
+    (:asset nil)
     (t (format t "~&; nothing resends a ~(~a~), so ~a changed and no client ~
                   heard. Add an arm to %RESEND~%"
-               kind name))))
+               kind name)
+       nil)))
 
 (defun %listen ()
   "Resend whatever changed, and say what went.
@@ -104,8 +139,8 @@ which ones are too expensive to be live."
    +listener+
    (lambda (kind name)
      (when (and *game* sock:*server*)
-       (%resend kind name)
-       (format t "~&; resent ~(~a~) ~a~%" kind name)))))
+       (when (%resend kind name)
+         (format t "~&; resent ~(~a~) ~a~%" kind name))))))
 
 (defparameter +inbound+ '("look" "act")
   "The frames a client builds that the engine knows about.
@@ -118,7 +153,13 @@ its own still calls SOCK:ON directly; this is the floor and not a ceiling.")
   "Hang the greet and the inbound frames off the socket, then open it.
 
 Both go through the generic and not through a closure over a method, so
-redefining GREET or ACT at the REPL reaches the next client and the next frame."
+redefining GREET or ACT at the REPL reaches the next client and the next frame.
+
+THE ASSET ROUTE IS TAKEN HERE AND NOT LEFT TO THE GAME. A declaration over
+LGE2/GL/BULK:*LIMIT* octets sends a URL instead of its bytes whatever the game
+did, so a game that had to remember to serve them would be a game whose big
+textures 404 until it did."
+  (asset:serve)
   (setf sock:*on-join*
         (lambda (id) (fault:attempt (lambda () (greet game id)) "greeting")))
   (dolist (type +inbound+)
@@ -194,6 +235,7 @@ beside them rather than instead of them."
     (fault:attempt (lambda () (teardown game)) "tearing the game down"))
   (fault:attempt (lambda () (actors:cancel :lge2-game)) "cancelling the tick")
   (fault:attempt (lambda () (registry:unwatch +listener+)) "unwatching")
+  (fault:attempt (lambda () (asset:unserve)) "giving back the asset route")
   (fault:attempt (lambda () (sock:stop)) "stopping the socket")
   (fault:attempt (lambda () (actors:leave)) "leaving the actor system")
   (when game (setf (startedp game) nil))

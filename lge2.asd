@@ -34,6 +34,7 @@
                              (:file "shaders") (:file "scene") (:file "mesh")
                              (:file "render") (:file "view")
                              (:file "texture") (:file "pose")
+                             (:file "sound")
                              (:file "uniforms") (:file "repl")))
                (:module "ecs"
                 :serial t
@@ -44,18 +45,25 @@
                (:module "gl"
                 :serial t
                 :components ((:file "registry")
+                             (:file "bulk") (:file "png")
                              (:file "layout") (:file "program")
                              (:file "uniform")
                              (:file "shader") (:file "mesh")
                              (:file "target") (:file "texture")
+                             (:file "mip") (:file "glyphs")
+                             (:file "font") (:file "text")
                              (:file "pass") (:file "sample") (:file "skin")
                              (:file "obj")))
+               (:module "audio"
+                :serial t
+                :components ((:file "throttle") (:file "sound")))
                (:module "build"
                 :serial t
                 :components ((:file "client") (:file "jscl")))
                (:module "serve"
                 :serial t
                 :components ((:file "page") (:file "meter") (:file "socket")
+                             (:file "asset")
                              (:file "relay")))
                (:module "game"
                 :serial t

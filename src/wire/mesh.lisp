@@ -22,9 +22,23 @@ against a Uint16 ceiling of sixty-five thousand, so one storey fits and two do
 not; past the limit the indices wrap and the mesh draws garbage rather than
 failing. WebGL2 takes UNSIGNED_INT indices unconditionally and there is nothing
 to query, so an engine that offered the choice would only be offering the
-ceiling.")
+ceiling.
+
+URL IS THE OTHER WAY THE BYTES ARRIVE AND EXACTLY ONE OF THE TWO IS FILLED IN. A
+small mesh carries VERTS and INDICES and no URL, which is what it always did; a
+large one carries a URL and neither blob, and behind it is one body holding the
+index octets and then the vertex octets. Indices first, because a Uint32Array
+view wants a byte offset that is a multiple of four and a vertex stride need not
+be one; where they end is TRIS times twelve, which this frame already carries.
+
+The point of the URL is not that it is smaller -- it is the same octets and a
+third fewer of them without base64. It is that a websocket is the one transport
+no browser cache can help with, so the same tileset is paid for again on every
+connect and every reconnect, while a content-addressed URL is fetched once and
+reused across reloads and tabs. A frame with neither is a complaint and not a
+crash: the client says which mesh arrived empty and draws the rest.")
   (:export #:mesh #:mesh-name #:mesh-layout #:mesh-verts #:mesh-indices
-           #:mesh-bounds #:mesh-tris
+           #:mesh-bounds #:mesh-tris #:mesh-url
            #:unmesh #:unmesh-name))
 (in-package #:lge2/wire/mesh)
 
@@ -34,7 +48,8 @@ ceiling.")
   (verts :u8-blob)
   (indices :u32-blob)
   (bounds :f32-blob)
-  (tris :int))
+  (tris :int)
+  (url :string))
 
 (defframe unmesh ()
   (name :string))

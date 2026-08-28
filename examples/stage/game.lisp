@@ -10,6 +10,9 @@
                     (#:geometry #:lge2/gl/mesh)
                     (#:program #:lge2/gl/program)
                     (#:picture #:lge2/gl/texture)
+                    (#:mip #:lge2/gl/mip)
+                    (#:font #:lge2/gl/font)
+                    (#:text #:lge2/gl/text)
                     (#:shader #:lge2/gl/shader)
                     (#:skin #:lge2/gl/skin)
                     (#:pose #:lge2/wire/pose)
@@ -70,6 +73,21 @@ matrix per joint, and an identity palette IS the bind pose -- 255 reads back as
 exactly 1.0 through texelFetch -- so the arm stands straight until the first
 pose lands instead of collapsing while it waits.
 
+STEP FOUR IS THE LETTERING AND IT IS DRAWN, NOT OVERLAID. Two more passes read
+one R8 glyph sheet: a HUD line in the offscreen target's own pixels and a label
+standing at a point in the world, billboarded off the camera matrix. Both are
+the same instance rows out of LGE2/GL/TEXT and the same unit quad -- what
+differs is the shader that decides where text space IS. Nothing about either is
+a DOM element: they are inside the low-resolution target, so they are magnified
+by the present pass exactly as the cubes are, and if the letters are crisp then
+the whole-texel rectangles and the NEAREST magnification are both doing their
+job. A blurry caption is a failure and looks like one.
+
+THE HUD LINE IS BROKEN BY THE ENGINE AND NOT BY WHOEVER TYPED IT. FONT:WRAP is
+handed a column in offscreen pixels and answers the lines, and FONT:MEASURE
+centres the world label over its cube. ~/git/cl/lge picks widths like :w (px 20)
+by eye because a server cannot measure DOM text; this one measured it.
+
 Turn it while it runs:
 
   (stage:knob :distance 8.0)     stand further back
@@ -80,7 +98,8 @@ Turn it while it runs:
            #:cube-bytes #:rows-bytes #:view-frame #:draws-frame
            #:arm-bytes #:arm-draws-frame #:pose-frame #:rig-frame
            #:identity-palette #:declare-rig
-           #:lit #:cube #:present #:skinned #:arm))
+           #:hud-text #:hud-draws-frame #:label-draws-frame
+           #:lit #:cube #:present #:skinned #:arm #:caption #:hud #:label))
 (in-package #:stage)
 
 (defparameter *rate* 30)
@@ -253,6 +272,58 @@ argument of the file it lives in.")
   "  frag = vec4(lit(tone(clamp(v_bone, 0.0, 2.0)), v_normal), 1.0);"
   "}")
 
+
+(shader:define-shader-entity caption () ())
+
+(shader:define-class-shader (caption :fragment 100)
+  "uniform sampler2D u_font;"
+  "in vec2 v_uv;"
+  "in vec4 v_tint;"
+  "out vec4 frag;"
+  "void main() {"
+  "  float ink = texture(u_font, v_uv).r;"
+  "  if (ink < 0.35) discard;"
+  "  frag = vec4(v_tint.rgb, v_tint.a * ink);"
+  "}")
+
+(shader:define-shader-entity hud (caption) ())
+
+(shader:define-class-shader (hud :vertex 100)
+  "layout(location = 0) in vec2 a_corner;"
+  "layout(location = 1) in vec4 i_rect;"
+  "layout(location = 2) in vec4 i_uv;"
+  "layout(location = 3) in vec4 i_tint;"
+  "uniform vec2 u_resolution;"
+  "out vec2 v_uv;"
+  "out vec4 v_tint;"
+  "void main() {"
+  "  vec2 p = i_rect.xy + a_corner * i_rect.zw;"
+  "  v_uv = mix(i_uv.xy, i_uv.zw, a_corner);"
+  "  v_tint = i_tint;"
+  "  vec2 ndc = (p / u_resolution) * vec2(2.0, -2.0) + vec2(-1.0, 1.0);"
+  "  gl_Position = vec4(ndc, 0.0, 1.0);"
+  "}")
+
+(shader:define-shader-entity label (caption) ())
+
+(shader:define-class-shader (label :vertex 100)
+  "layout(location = 0) in vec2 a_corner;"
+  "layout(location = 1) in vec4 i_rect;"
+  "layout(location = 2) in vec4 i_uv;"
+  "layout(location = 3) in vec4 i_tint;"
+  "uniform mat4 u_projection;"
+  "uniform mat4 u_camera;"
+  "out vec2 v_uv;"
+  "out vec4 v_tint;"
+  "void main() {"
+  "  vec2 p = i_rect.xy + a_corner * i_rect.zw;"
+  "  vec3 right = vec3(u_camera[0][0], u_camera[1][0], u_camera[2][0]);"
+  "  vec3 up = vec3(u_camera[0][1], u_camera[1][1], u_camera[2][1]);"
+  "  vec3 at = vec3(1.90, 1.35, 0.00) + right * p.x - up * p.y;"
+  "  v_uv = mix(i_uv.xy, i_uv.zw, a_corner);"
+  "  v_tint = i_tint;"
+  "  gl_Position = u_projection * u_camera * vec4(at, 1.0);"
+  "}")
 
 (defparameter +faces+
   '(((1.0 0.0 0.0) (0.0 0.0 -1.0) (0.0 1.0 0.0) (232 226 220) 9)
@@ -542,7 +613,10 @@ side face and draws an arm you can see the inside of."
                          :uniforms (list "u_projection" "u_camera" "u_tiles"))
   (shader:entity-program 'arm
                          :uniforms (list "u_projection" "u_camera" "u_palette"))
-  (shader:entity-program 'present :uniforms (list "u_offscreen")))
+  (shader:entity-program 'present :uniforms (list "u_offscreen"))
+  (shader:entity-program 'hud :uniforms (list "u_resolution" "u_font"))
+  (shader:entity-program 'label
+                         :uniforms (list "u_projection" "u_camera" "u_font")))
 
 (defun declare-graph ()
   "The layouts, the target and the passes.
@@ -560,6 +634,7 @@ happened anywhere. A weight is the opposite case: it is an octet standing for a
 fraction, and read as an integer it is 255 rather than 1.0 and the vertex flies
 off two hundred and fifty five times as far as it should."
   (declare-palette)
+  (text:declare-text)
   (layout:deflayout "cube"
     (pos 3 :f32)
     (normal 3 :f32)
@@ -590,6 +665,15 @@ off two hundred and fifty five times as far as it should."
     :depth-test t :depth-func :lequal :depth-write t
     :cull :back :winding :ccw :blend nil
     :textures (list (cons (pose:palette-texture "arm") "u_palette")))
+  (pass:defpass "label"
+    :program "label" :target "offscreen" :priority 16 :kind :draws
+    :depth-test t :depth-func :lequal :depth-write nil
+    :cull nil :blend :alpha
+    :textures (list (cons font:+built-in-texture+ "u_font")))
+  (pass:defpass "hud"
+    :program "hud" :target "offscreen" :priority 18 :kind :draws
+    :depth-test nil :depth-write nil :cull nil :blend :alpha
+    :textures (list (cons font:+built-in-texture+ "u_font")))
   (pass:defpass "present"
     :program "present" :target "screen" :priority 20 :kind :fullscreen
     :clear (list 0.0 0.0 0.0 1.0) :clear-mask (list :colour)
@@ -627,10 +711,94 @@ railing turns solid at distance."
                                   :start2 from)))))
       (picture:deftexture "tiles"
         :kind :2d-array :width +tile+ :height +tile+ :layers layers
-        :levels (picture:mips base +tile+ +tile+ :layers layers)
+        :levels (mip:mips base +tile+ +tile+ :layers layers)
         :min-filter :nearest-mipmap-linear :mag-filter :nearest
         :wrap-s :clamp-to-edge :wrap-t :clamp-to-edge)
       layers)))
+
+(defparameter *caption*
+  (concatenate 'string
+               "The engine measured this line and broke it itself, to a "
+               "column in the target's own pixels, which is the one thing "
+               "a DOM overlay can never be asked to do.")
+  "A sentence long enough to need wrapping and mixed enough to prove the
+alphabet. Lowercase, capitals and punctuation in one line, because a font that
+only ever draws EXIT and three digits is what horror-lge already had.")
+
+(defparameter *label* "cube one")
+
+(defparameter *hud-column* 300
+  "How wide the HUD may run, in the offscreen target's pixels. Three hundred of
+the target's three hundred and twenty, so a wrapped line stops short of the edge
+and a line that did not wrap would visibly run off it.")
+
+(defparameter *hud-at* '(8 24)
+  "Where the top left of the HUD goes, in the offscreen target's pixels. Down
+from the top edge rather than against it, because the screenshot harness centres
+a 720 tall canvas in a viewport about seventy pixels shorter and crops both
+ends: text hard against y=0 is text the picture does not contain.")
+
+(defparameter *label-size* 0.60
+  "What one line of the world label is, in metres.
+
+CHOSEN SO THE GLYPH IS MAGNIFIED AND NOT MINIFIED, which is the whole difference
+between a caption and a smudge. The cell is eight tenths of a line, so this is
+0.48 metres tall; at seven metres through a 52 degree lens onto 180 rows that is
+about thirteen rows for eight texels, so every texel is a pixel and a half and
+the chain under the atlas is never reached. Halve it and the letters go soft,
+which is minification doing exactly what minification does.")
+
+(defun declare-font ()
+  "The alphabet this engine ships with, rasterised into an R8 sheet.
+
+GENERATED, LIKE THE TILESET IS NOT. The tiles beside this file are a PNG and the
+letters are not: FONT:BUILT-IN draws ninety six glyphs out of a table of texels
+and builds the chain under them, so a game gets an alphabet without a font file,
+a rasteriser or a dependency. PICTURE:PNG-OCTETS is still there for a sheet
+somebody drew, and it lands in the same DEFFONT."
+  (font:built-in))
+
+(defun hud-text ()
+  "The HUD, wrapped by the engine that is about to draw it.
+
+The column is in the target's pixels and the wrap is done here, before a byte is
+packed, which is what having metrics on the server is for. The clock is on the
+first line so that a still picture says whether the thing is running."
+  (format nil "LGE2 TEXT PASS  t=~,1f~%~{~a~^~%~}"
+          *clock*
+          (font:wrap (font:named font:+built-in+) *caption* *hud-column*)))
+
+(defun hud-draws-frame ()
+  "The HUD line as instance rows: one quad a glyph, in the offscreen target's
+own pixels, at one unit to the texel.
+
+AT ONE TO ONE AND AT WHOLE PIXELS, which is the whole legibility argument. The
+present pass magnifies this target by exactly four, NEAREST, so a glyph drawn on
+its own texels comes out four screen pixels a texel and every edge lands on a
+pixel boundary. Drawn at 1.5 or at a fractional offset it would be the same
+glyph resampled, and resampled at five texels tall is horror-lge's red smear."
+  (multiple-value-bind (data count which)
+      (text:text-rows (font:named font:+built-in+) (hud-text)
+                      :at *hud-at* :colour (list 0.98 0.95 0.80 1.0))
+    (view:draws :pass "hud" :mesh text:+quad-mesh+ :instances count
+                :layout which :data data)))
+
+(defun label-draws-frame ()
+  "The world label, centred over its cube by measuring it.
+
+FONT:MEASURE IS WHY THE CENTRING IS EXACT. Half the measured width to the left
+of the anchor puts the string's midpoint on it, whatever the string says. There
+is nothing to tune and nothing to re-tune when the words change, which is the
+difference between metrics and a number picked by eye."
+  (let ((f (font:named font:+built-in+)))
+    (multiple-value-bind (wide high) (font:measure f *label* :size *label-size*)
+      (declare (ignore high))
+      (multiple-value-bind (data count which)
+          (text:text-rows f *label* :size *label-size*
+                          :at (list (* -0.5 wide) 0.0)
+                          :colour (list 1.0 0.85 0.35 1.0))
+        (view:draws :pass "label" :mesh text:+quad-mesh+ :instances count
+                    :layout which :data data)))))
 
 (defun declare-mesh ()
   (multiple-value-bind (verts indices) (cube-bytes)
@@ -701,6 +869,7 @@ none of it is lifecycle."))
   (declare-rig)
   (declare-programs)
   (declare-texture)
+  (declare-font)
   (declare-graph)
   (declare-mesh)
   (setf *clock* 0.0 *spin* 0.0 *palette* nil))
@@ -721,13 +890,17 @@ run of floats whose length is the only clue to its shape."
   (sock:send-to id (pose-frame))
   (sock:send-to id (view-frame))
   (sock:send-to id (draws-frame))
-  (sock:send-to id (arm-draws-frame)))
+  (sock:send-to id (arm-draws-frame))
+  (sock:send-to id (label-draws-frame))
+  (sock:send-to id (hud-draws-frame)))
 
 (defmethod game:tick ((g stage) seconds)
   (incf *clock* seconds)
   (sock:broadcast (view-frame))
   (sock:broadcast (draws-frame))
   (sock:broadcast (arm-draws-frame))
+  (sock:broadcast (label-draws-frame))
+  (sock:broadcast (hud-draws-frame))
   (sock:broadcast (pose-frame)))
 
 (defmethod game:act ((g stage) id what)

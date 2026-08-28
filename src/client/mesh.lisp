@@ -1,6 +1,7 @@
 (defpackage #:lge2/client/mesh
   (:use #:cl #:jscl/ffi)
-  (:import-from #:lge2/client/js #:+true+ #:+false+ #:+null+ #:aget #:alen)
+  (:import-from #:lge2/client/js #:+true+ #:+false+ #:+null+ #:aget #:alen #:say)
+  (:import-from #:lge2/client/asset #:fetch-bytes)
   (:import-from #:lge2/client/gl #:context #:constant #:constant-named)
   (:documentation "Meshes on the card, held by name, and nothing that knows what
 a mesh is of.
@@ -20,7 +21,7 @@ A NAME OWNS ITS BUFFERS AND FREES THEM WHEN IT IS REPLACED. horror-lge shipped
 with no deletion anywhere in its client and leaked a VAO and two buffers on every
 drop and every resend; the same mistake here would leak a mesh per edit, and
 editing is how this engine is meant to be used.")
-  (:export #:add-mesh #:drop-mesh #:draw-mesh #:mesh-named
+  (:export #:add-mesh #:add-mesh-url #:drop-mesh #:draw-mesh #:mesh-named
            #:add-instances #:drop-instances #:draw-instanced #:instances-named
            #:bind-nothing))
 (in-package #:lge2/client/mesh)
@@ -130,6 +131,38 @@ index buffer anybody uploaded."
     (setf *meshes* (cons (cons name mesh)
                          (remove name *meshes* :key #'car :test #'string=)))
     name))
+
+(defun %split (bytes tris)
+  "One fetched body as its two buffers: the indices, then the vertices.
+
+INDICES FIRST IN THE BODY, AND THAT IS ALIGNMENT AND NOT TASTE. A Uint32Array
+laid over an ArrayBuffer wants a byte offset that is a multiple of four, and a
+vertex row's stride is whatever the layout derived, which for a row of octets is
+not. At offset zero there is nothing to be misaligned about. How many indices
+there are is three per triangle and the frame already carried the triangles, so
+nothing about the split is written down on both sides of the wire.
+
+A VIEW AND NOT A COPY. Both halves look straight into the ArrayBuffer that
+arrived; bufferData reads a view exactly as it reads an array, and copying
+twenty megabytes to hand the same bytes to the same call is the cost the whole
+transport was changed to avoid."
+  (let ((count (* 3 tris)))
+    (list (new #j:Uint32Array (oget bytes "buffer") (oget bytes "byteOffset")
+               count)
+          ((oget bytes "subarray") (* 4 count)))))
+
+(defun add-mesh-url (name layout url tris)
+  "Fetch URL and upload what comes back as the mesh called NAME.
+
+The upload happens when the bytes land and not when this returns, which is the
+one difference from ADD-MESH and is why the frame loop drops a draw naming a
+mesh it does not hold with a complaint rather than a crash: for a fetch's worth
+of frames, it does not hold it yet."
+  (fetch-bytes url
+               (lambda (bytes)
+                 (let ((parts (%split bytes tris)))
+                   (add-mesh name layout (second parts) (first parts))
+                   (say (concatenate 'string "mesh ok: " name))))))
 
 (defun draw-mesh (name)
   "Draw the whole of the mesh called NAME as triangles.

@@ -7,13 +7,14 @@
                     (#:frame #:lge2/wire/frame)
                     (#:fault #:lge2/run/fault)
                     (#:sock #:lge2/serve/socket)
+                    (#:asset #:lge2/serve/asset)
                     (#:jzon #:com.inuoe.jzon)
                     (#:wsd #:websocket-driver)))
 (in-package #:lge2/test/serve)
 
 (defvar *checks* 0)
 (defvar *failures* 0)
-(defparameter +port+ (+ 8300 (random 900))
+(defparameter +port+ (+ 8600 (random 90))
   "A fresh port each run. Two of these racing on a fixed port is a failure that
 looks like a broken handshake and is not one.")
 (defparameter +patience+ 3.0
@@ -94,6 +95,34 @@ to send nothing."
 
 (check "a path nobody claimed is a 404"
        (string= "404" (status-of "/nothing/here")))
+
+(defun file-octets (path)
+  (with-open-file (in path :element-type '(unsigned-byte 8))
+    (let ((out (make-array (file-length in) :element-type '(unsigned-byte 8))))
+      (read-sequence out in)
+      out)))
+
+(check "an asset comes back over http as the octets it went in as"
+       (let ((bytes (make-array 4096 :element-type '(unsigned-byte 8)))
+             (path (merge-pathnames "test/scratch-asset.bin"
+                                    (asdf:system-source-directory :lge2))))
+         (dotimes (i 4096) (setf (aref bytes i) (mod (* 7 i) 256)))
+         (asset:serve)
+         (unwind-protect
+              (let* ((url (asset:asset "serve-probe" bytes))
+                     (code (uiop:run-program
+                            (list "curl" "-s" "-o" (namestring path)
+                                  "-w" "%{http_code}"
+                                  (format nil "http://localhost:~a~a" +port+ url))
+                            :output :string :ignore-error-status t)))
+                (and (string= "200" code)
+                     (equalp bytes (file-octets path))
+                     (string= "404"
+                              (status-of "/asset/serve-probe/0000000000000000"))
+                     (string= "404" (status-of "/asset/nobody/0"))))
+           (asset:forget "serve-probe")
+           (asset:unserve)
+           (when (probe-file path) (delete-file path)))))
 
 (check "a socket is welcomed, and told what this image is built from"
        (let* ((frames (converse (lambda (w) (declare (ignore w)) nil)))

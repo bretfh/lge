@@ -9,6 +9,7 @@
   (:import-from #:lge2/client/render #:accept-graph #:accept-mesh
                 #:accept-unmesh #:accept-view #:accept-draws #:frame #:graph-p
                 #:accept-texture #:accept-untexture #:accept-uniforms)
+  (:import-from #:lge2/client/audio #:accept-sounds #:accept-play #:accept-eye)
   (:import-from #:lge2/client/skin #:accept-skeleton #:accept-pose)
   (:import-from #:lge2/client/sprite #:draw-quads)
   (:import-from #:lge2/client/target #:screen-size)
@@ -166,8 +167,10 @@ else to put it. There is now: the screen target is the canvas."
   (accept-pose parsed))
 
 (defun %view (parsed)
+  "Where it is seen from and where the ears are: the eye is already on this one."
   (%flush)
-  (accept-view parsed))
+  (accept-view parsed)
+  (accept-eye parsed))
 
 (defun %uniforms-frame (parsed)
   (%flush)
@@ -322,6 +325,8 @@ early would restore exactly the thing this removes."
         (on "view" #'%view)
         (on "uniforms" #'%uniforms-frame)
         (on "draws" #'%draws)
+        (on "sounds" #'accept-sounds)
+        (on "play" #'accept-play)
         (connect)
         (watch-input *canvas*)
         (#j:requestAnimationFrame #'%tick)

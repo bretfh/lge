@@ -2,6 +2,7 @@
   (:use #:cl #:jscl/ffi)
   (:import-from #:lge2/client/js #:+true+ #:say)
   (:import-from #:lge2/client/net #:send)
+  (:import-from #:lge2/client/audio #:unlock-audio)
   (:import-from #:lge2/wire/view #:look)
   (:import-from #:lge2/wire/scene #:act)
   (:documentation "Keys, the pointer, and the lock that makes a mouse a mouse.
@@ -14,6 +15,12 @@ mousemove events between two frames, and one LOOK frame per event is a socket
 carrying a hundred messages a second to say what one could. UNADJUSTEDMOVEMENT
 asks for the raw delta: pointer acceleration is a setting about a cursor and
 there is no cursor here.
+
+AND IT IS THE ONE PLACE AUDIO IS ALLOWED TO START. An AudioContext is made
+suspended and only a user gesture may run it, so a sound started off an arriving
+frame silently never plays -- which is what lge does, with nothing in it saying
+so. UNLOCK-AUDIO is called on every press rather than the first, because it is a
+no-op once the context is running.
 
 EVERY HELD KEY IS RELEASED WHEN THE LOCK GOES. The browser sends no keyup for
 anything that was down when focus left, so a key held at that moment stays held
@@ -90,6 +97,7 @@ saying what one could."
    (lambda (event) (setf *buttons* (oget event "buttons"))))
   ((oget *canvas* "addEventListener") "pointerdown"
    (lambda (event)
+     (unlock-audio)
      (let ((box ((oget *canvas* "getBoundingClientRect"))))
        (send (act :name "pointer" :down t
                   :x (- (oget event "clientX") (oget box "left"))

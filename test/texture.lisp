@@ -6,7 +6,8 @@
   (:local-nicknames (#:frame #:lge2/wire/frame)
                     (#:blob #:lge2/wire/blob)
                     (#:build #:lge2/build/client)
-                    (#:tex #:lge2/gl/texture)))
+                    (#:tex #:lge2/gl/texture)
+                    (#:mip #:lge2/gl/mip)))
 (in-package #:lge2/test/texture)
 
 (defvar *checks* 0)
@@ -186,7 +187,7 @@ every run gets."
         (w size)
         (h size))
     (loop :until (and (= 1 w) (= 1 h))
-          :do (multiple-value-setq (current w h) (tex:halve current w h 1))
+          :do (multiple-value-setq (current w h) (mip:halve current w h 1))
               (push current out))
     (nreverse out)))
 
@@ -194,14 +195,14 @@ every run gets."
   (loop :for bytes :in levels
         :for level :from 0
         :collect (multiple-value-bind (w h) (tex:level-dimensions size size level)
-                   (tex:coverage bytes 0 (* w h)))))
+                   (mip:coverage bytes 0 (* w h)))))
 
 (defun drift (covers target)
   (reduce #'+ (mapcar (lambda (c) (abs (- c target))) covers)))
 
 (let* ((base (stripes +cut+))
-       (target (tex:coverage base 0 (* +cut+ +cut+)))
-       (kept (coverages (tex:mips base +cut+ +cut+) +cut+))
+       (target (mip:coverage base 0 (* +cut+ +cut+)))
+       (kept (coverages (mip:mips base +cut+ +cut+) +cut+))
        (boxed (coverages (box-chain base +cut+) +cut+)))
   (format t "~&coverage target ~,4f~%  mips ~{~,4f~^ ~}~%  box  ~{~,4f~^ ~}~%"
           target kept boxed)
@@ -209,7 +210,7 @@ every run gets."
           (drift kept target) (drift boxed target))
 
   (check "the base of the chain is the base"
-         (equalp base (first (tex:mips base +cut+ +cut+))))
+         (equalp base (first (mip:mips base +cut+ +cut+))))
 
   (check "the chain is a full chain, coarsest last"
          (= (tex:full-chain +cut+ +cut+) (length kept)))
@@ -226,12 +227,12 @@ every run gets."
   (check "a chain that holds its coverage is a texture that registers"
          (progn (tex:forget "check-cut")
                 (tex:deftexture "check-cut"
-                  :width +cut+ :height +cut+ :levels (tex:mips base +cut+ +cut+))
+                  :width +cut+ :height +cut+ :levels (mip:mips base +cut+ +cut+))
                 (and (tex:named "check-cut") t))))
 
 (check "a layer that is entirely solid is left alone"
        (let* ((base (rgba 8 8))
-              (levels (tex:mips base 8 8)))
+              (levels (mip:mips base 8 8)))
          (every (lambda (bytes)
                   (loop :for i :from 3 :below (length bytes) :by 4
                         :always (= 255 (aref bytes i))))
@@ -246,10 +247,10 @@ every run gets."
                  (if (< i n)
                      255
                      (if (zerop (mod i 3)) 255 0))))
-         (let ((levels (tex:mips base size size :layers 2)))
-           (and (= 1.0 (tex:coverage (second levels) 0 (* 16 16)))
-                (< (abs (- (tex:coverage (second levels) (* 16 16 4) (* 16 16))
-                           (tex:coverage base (* n 4) n)))
+         (let ((levels (mip:mips base size size :layers 2)))
+           (and (= 1.0 (mip:coverage (second levels) 0 (* 16 16)))
+                (< (abs (- (mip:coverage (second levels) (* 16 16 4) (* 16 16))
+                           (mip:coverage base (* n 4) n)))
                    0.02)))))
 
 (defun scratch-png (path width height)
@@ -288,7 +289,7 @@ every run gets."
                 (multiple-value-bind (bytes width height) (tex:png-octets path)
                   (tex:deftexture "check-png"
                     :width width :height height
-                    :levels (tex:mips bytes width height))
+                    :levels (mip:mips bytes width height))
                   (= 3 (length (tex:levels (tex:named "check-png"))))))
            (when (probe-file path) (delete-file path)))))
 
@@ -299,7 +300,7 @@ every run gets."
 (check "the frame carries the fields the client reads"
        (equal '("name" "kind" "width" "height" "layers" "levels" "internal"
                 "channels" "element" "min-filter" "mag-filter" "wrap-s"
-                "wrap-t")
+                "wrap-t" "url")
               (mapcar #'car (frame:frame-fields "texture"))))
 
 (tex:forget "check-wire")
