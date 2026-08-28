@@ -846,8 +846,13 @@ source."
 
 A draw with no instances is a plain drawElements, which is what one of a thing
 is. It goes out once when a client arrives and never again: what moves is the
-palette, and re-sending an unchanged draw list every tick is exactly the cost
-the wire was shaped to avoid."
+palette, and re-sending an unchanged draw list every tick is exactly the cost the
+wire was shaped to avoid.
+
+THAT SENTENCE WAS FALSE FOR AS LONG AS IT HAD BEEN WRITTEN. The tick broadcast
+this every tick beside everything else, and the docstring said otherwise because
+nothing counted. src/serve/meter.lisp counted, and now the key this frame goes out
+under is what makes the sentence true rather than intended."
   (view:draws :pass "arm" :mesh "arm"))
 
 (defun view-frame ()
@@ -915,6 +920,31 @@ declared -- which is what an unbound key resolves to and is not an error."
     (:higher (incf *eye-height* *step*))
     (:lower (decf *eye-height* *step*)))
   action)
+(defun frames ()
+  "Everything this game draws, each under the key that names it on the client.
+
+ONE LIST FOR THE GREETING AND FOR THE TICK. A client that has just arrived and a
+client that has been here a minute are then holding the same frames under the same
+keys, so the tick immediately after a greeting finds nothing changed and sends
+nothing, which is the send a new client used to pay for twice.
+
+THE KEY IS THE SLOT THE FRAME LANDS IN AND NOT A NAME MADE UP HERE.
+VIEW:DRAWS-KEY is what lge2/client/render files a draw list under and
+POSE:PALETTE-TEXTURE is what a palette goes up as; both are in the wire because
+both images need them. The view is keyed by its own type, because a client holds
+one projection and one camera and there is no second slot for it to land in.
+
+THE FOUR DRAWS FRAMES DIFFER BY PASS AND THAT IS THE WHOLE OF WHY THIS IS A LIST
+OF KEYS RATHER THAN A LIST OF FRAMES. The label and the HUD draw the same quad
+mesh, and keyed by mesh or by type they would cancel each other: one of them would
+be sent, the other seen as a repeat of it, and the picture would lose a pass in a
+way that looks exactly like a tick that stopped."
+  (list (cons (view:draws-key "world" "cube") (draws-frame))
+        (cons (view:draws-key "arm" "arm") (arm-draws-frame))
+        (cons (view:draws-key "label" text:+quad-mesh+) (label-draws-frame))
+        (cons (view:draws-key "hud" text:+quad-mesh+) (hud-draws-frame))
+        (cons "view" (view-frame))
+        (cons (pose:palette-texture "arm") (pose-frame))))
 
 (defclass stage (game:game) ()
   (:default-initargs :name "stage" :rate 30)
@@ -941,24 +971,27 @@ it is seen from and what it is drawing.
 
 SKELETON BEFORE POSE, and that one is still ours: a pose whose skeleton the
 client has not heard of is refused outright, because a palette on its own is a
-run of floats whose length is the only clue to its shape."
+run of floats whose length is the only clue to its shape.
+
+THE RIG IS SENT UNKEYED AND EVERYTHING AFTER IT IS KEYED. A skeleton frame is
+declaration and goes once to each client by construction; the rest is state, and
+saying so here is what lets the tick behind it stop repeating itself."
   (call-next-method)
   (sock:send-to id (rig-frame))
-  (sock:send-to id (pose-frame))
-  (sock:send-to id (view-frame))
-  (sock:send-to id (draws-frame))
-  (sock:send-to id (arm-draws-frame))
-  (sock:send-to id (label-draws-frame))
-  (sock:send-to id (hud-draws-frame)))
+  (dolist (pair (frames))
+    (sock:send-to id (cdr pair) :key (car pair))))
 
 (defmethod game:tick ((g stage) seconds)
+  "Advance the clock and offer everything this game draws.
+
+OFFER AND NOT SEND. Each frame is built every tick, because building one is how
+the game finds out whether it changed, and each carries the key of the slot it
+lands in; a frame whose bytes are what that client is already holding is not
+written. The arm's draw list and the world label never change at all, and the HUD
+changes when its text does and not thirty times a second."
   (incf *clock* seconds)
-  (sock:broadcast (view-frame))
-  (sock:broadcast (draws-frame))
-  (sock:broadcast (arm-draws-frame))
-  (sock:broadcast (label-draws-frame))
-  (sock:broadcast (hud-draws-frame))
-  (sock:broadcast (pose-frame)))
+  (dolist (pair (frames))
+    (sock:broadcast (cdr pair) :key (car pair))))
 
 (defmethod game:act ((g stage) id what)
   "The pointer turns the camera and a key does whatever it was bound to.

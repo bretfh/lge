@@ -23,7 +23,7 @@
                 #:mesh-indices #:mesh-tris #:mesh-url #:unmesh-name)
   (:import-from #:lge2/wire/view #:view-projection #:view-camera #:view-eye
                 #:draws-pass #:draws-mesh #:draws-instances #:draws-layout
-                #:draws-data)
+                #:draws-data #:draws-key)
   (:documentation "The frame: the declared graph, the tick's draws, and the walk
 that turns one into the other.
 
@@ -46,9 +46,10 @@ a log nobody reads.
 
 DRAWS ARE KEYED BY PASS AND MESH AND REPLACED, NOT ACCUMULATED. The wire has no
 mark for where a tick begins, so a list that only grew would draw the same mesh
-once per tick since the page opened. A game re-sends a draw whose instance rows
-moved and the previous one is replaced; a draw goes away when its mesh does,
-which is what UNMESH is for.
+once per tick since the page opened. The name of that slot is
+LGE2/WIRE/VIEW:DRAWS-KEY and not a concatenation here: lge2/serve/echo names the
+same slot to ask whether a client already holds a draw list, and a name spelled
+twice can be spelled two ways. A draw goes when its mesh does, hence UNMESH.
 
 ONE TEXTURE UNIT COUNTER IS THREADED THROUGH THREE THINGS AND STARTED ONCE. A
 pass hands units out in this order and no other: the game's own sampler-typed
@@ -221,7 +222,7 @@ avoid."
          (count (draws-instances parsed))
          (which (draws-layout parsed))
          (data (draws-data parsed))
-         (key (concatenate 'string pass "/" name)))
+         (key (draws-key pass name)))
     (cond ((null (mesh-named name))
            (%once key (concatenate 'string "pass " pass " draws mesh " name
                                    ", which this client does not hold. The "

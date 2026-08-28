@@ -2,6 +2,7 @@
   (:use #:cl)
   (:local-nicknames (#:d #:lge2/data)
                     (#:meter #:lge2/serve/meter)
+                    (#:echo #:lge2/serve/echo)
                     (#:fault #:lge2/run/fault)
                     (#:frame #:lge2/wire/frame)
                     (#:shake #:lge2/wire/handshake)
@@ -137,19 +138,44 @@ that is the ordinary case rather than a rare one."
     (setf (client-open client) nil)
     (bordeaux-threads:condition-notify (client-ready client))))
 
-(defun send-to (id table &optional (server *server*))
+(defun send-to (id table &key (server *server*) key force)
+  "One frame to one client, whether or not it can draw yet.
+
+SERVER IS A KEYWORD AND USED TO BE AN OPTIONAL, because a lambda list with both
+is a trap that compiles: (SEND-TO id frame :key \"x\") against (id table
+&optional server &key ...) binds SERVER to :KEY and leaves a keyword with no
+value. SBCL says so as a style warning and another lisp need not. Nothing passed
+the server positionally, so nothing moved but the arity.
+
+KEY is what this frame is on the client, and naming one lets the send be skipped
+when that client is already holding exactly these bytes. Not naming one sends
+every time. LGE2/SERVE/ECHO says why that is the default and what a key may be;
+the short of it is that a key finer than the receiver's own slot is a lie.
+
+THE GREETING GOES THROUGH HERE AND IS WHAT MAKES THE FIRST TICK FREE. A game that
+greets and ticks with the same keys has the tick immediately after a greeting find
+nothing changed, which is the case a new client used to pay for twice."
   (let ((client (client-of id server)))
     (when client
-      (fault:attempt (lambda () (%write client (jzon:stringify table)))
+      (fault:attempt (lambda ()
+                       (let ((text (jzon:stringify table)))
+                         (when (echo:sendp id key text force)
+                           (%write client text))))
                      "sending a frame"))))
 
 (defun send (client table)
   (%write client (jzon:stringify table)))
 
-(defun broadcast (table &optional (server *server*))
+(defun broadcast (table &key (server *server*) key force)
   "One frame to everyone who has drawn. Stringified once: the JSON is the same for
 every socket, and building it per client is the commonest way a broadcast becomes
 the expensive part of a tick.
+
+STRINGIFIED ONCE AND COMPARED PER CLIENT, because what has already arrived is a
+question about one client and not about the game. Two browsers that joined a
+minute apart are holding different frames, and a broadcast that skipped for both
+on the strength of one of them would leave the other drawing a stale picture.
+KEY names what this frame is; without one it goes to everyone as it always did.
 
 A CLIENT THAT CANNOT DRAW IS NOT EVERYONE, and this used to wait for the wrong
 signal. It waited for GREETED, which is set when HELLO comes back and the schemas
@@ -171,8 +197,7 @@ so it goes to a client that cannot yet draw by definition. A tick does not."
   (when server
     (let ((text (jzon:stringify table)))
       (d:do-map (id client (d:all (clients server)))
-        (declare (ignore id))
-        (when (client-drawing client)
+        (when (and (client-drawing client) (echo:sendp id key text force))
           (fault:attempt (lambda () (%write client text)) "sending a frame"))))))
 
 (defun drawing-p (id &optional (server *server*))
@@ -230,7 +255,8 @@ so it goes to a client that cannot yet draw by definition. A tick does not."
     (fault:attempt (lambda () (funcall *on-leave* id)) "letting a client go"))
   (format t "~&; ~a gone~%" id)
   (meter:report id)
-  (meter:forget id))
+  (meter:forget id)
+  (echo:forget id))
 
 (defun handle-socket (env server)
   (let ((socket (wsd:make-server env))
@@ -365,6 +391,7 @@ is dealing with a server that exists."
       (declare (ignore id))
       (%shut client))
     (d:clear! (clients *server*))
+    (echo:clear)
     (when (handler *server*) (clack:stop (handler *server*)))
     (setf *server* nil)
     (format t "~&; lge2 stopped~%"))

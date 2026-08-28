@@ -28,9 +28,24 @@ declaration of a row, and both the side writing the bytes and the side telling
 the card how to read them work from it.")
   (:export #:view #:view-projection #:view-camera #:view-eye
            #:draws #:draws-pass #:draws-mesh #:draws-instances
-           #:draws-layout #:draws-data
+           #:draws-layout #:draws-data #:draws-key
            #:look #:look-dx #:look-dy #:look-buttons))
 (in-package #:lge2/wire/view)
+
+(defun draws-key (pass mesh)
+  "The one draw list a client holds for PASS drawing MESH.
+
+DERIVED AND NOT DECLARED, BECAUSE BOTH SIDES NEED IT AND NEITHER MAY INVENT IT.
+lge2/client/render files a draw under this name and replaces what was there, and
+lge2/serve/echo has to name the same thing to know whether a client is already
+holding these bytes. Spelled twice it could be spelled two ways, and the two ways
+would not disagree loudly: a server key finer than the client's slot suppresses a
+frame the client needed and looks like a tick that stopped.
+
+Pass and mesh and nothing else, for the same reason. A game drawing one mesh in
+two passes is drawing two things and a client holds two lists; a game re-sending
+one pass's rows for one mesh is replacing one."
+  (concatenate 'string pass "/" mesh))
 
 (defframe view ()
   (projection :f32-blob)

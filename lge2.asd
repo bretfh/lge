@@ -62,7 +62,8 @@
                 :components ((:file "client") (:file "jscl")))
                (:module "serve"
                 :serial t
-                :components ((:file "page") (:file "meter") (:file "socket")
+                :components ((:file "page") (:file "meter") (:file "echo")
+                             (:file "socket")
                              (:file "asset")
                              (:file "relay")))
                (:module "game"
