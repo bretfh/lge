@@ -25,7 +25,7 @@ these same jobs on one thread.
 
 Packing would also be deterministic and would not have that property, so there
 would be nothing to diff against.")
-  (:export #:waves #:schedule #:run-phase #:run-tick #:splits #:*splits*
+  (:export #:waves #:schedule #:run-phase #:run-tick #:*splits*
            #:conflictp #:forget-schedules))
 (in-package #:lge2/ecs/schedule)
 

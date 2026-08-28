@@ -74,6 +74,11 @@ screen."
   (children '())
   (lines '()))
 
+(defun placedp (x)
+  "Whether X is a laid-out node. DEFSTRUCT calls this PLACED-P and the package
+promised PLACEDP, which is the spelling the rest of this tree uses."
+  (placed-p x))
+
 (defun %one-of (value choices node what)
   (unless (or (null value) (member value choices))
     (error "widget ~a is ~s and ~a is one of ~{~s~^ ~}"

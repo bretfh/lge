@@ -53,8 +53,14 @@ browser may want it higher, and a game on a slow link lower, and the number is
 the sort of thing that is argued about with a meter rather than settled here.")
 
 (defvar *ship* nil
-  "Called with an asset name and one octet vector, answering the URL to send in
-place of those octets. NIL until something installs one, and NIL is the socket.")
+  "Called with an asset name, one octet vector and a :TYPE, answering the URL to
+send in place of those octets. NIL until something installs one, and NIL is the
+socket.
+
+THE TYPE IS PASSED BECAUSE THE BROWSER IS NOT THE ONLY READER. A mip chain is
+octets to everything and its content type is a formality; a sound is a thing a
+person may open in another tab, and a WAV served as application/octet-stream
+downloads instead of playing. It costs one keyword to be right.")
 
 (defvar *drop* nil
   "Called with an asset name when the declaration that owned those octets is
@@ -77,16 +83,25 @@ being fetchable, and a body nobody drops is a body the image holds forever.")
       (replace out part :start1 at)
       (incf at (length part)))))
 
-(defun ship (kind name parts)
+(defun ship (kind name parts &key type always)
   "PARTS as one asset, if there are enough octets in them to be worth it, and
 the URL it answers. NIL means the caller puts them on the wire itself.
 
 MEASURED BEFORE IT IS JOINED. A small declaration is the common case and the
 concatenation is the only allocation on this path, so the sum is taken over the
-parts and the copy is made only once the answer is already yes."
+parts and the copy is made only once the answer is already yes.
+
+ALWAYS IS FOR A DECLARATION WITH NOWHERE ELSE TO PUT ITS BYTES. The limit
+answers whether a frame or a second request is cheaper, and that is a real
+question for a mesh or a picture, both of which have a field to ride in. A
+sound has none: LGE2/WIRE/SOUND carries clip URLs and there is no arm of it
+that could carry octets, so a small clip is not a cheap frame, it is a clip
+that does not arrive. Such a caller says so here rather than lowering a
+threshold everything else reads."
   (let ((total (reduce #'+ parts :key #'length)))
-    (when (and *ship* (largep total))
-      (funcall *ship* (asset-name kind name) (joined parts total)))))
+    (when (and *ship* (or always (largep total)))
+      (funcall *ship* (asset-name kind name) (joined parts total)
+               :type (or type "application/octet-stream")))))
 
 (defun unship (kind name)
   "Let go of whatever KIND's NAME was shipping. No error when it shipped

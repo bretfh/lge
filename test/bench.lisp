@@ -2,6 +2,7 @@
 (asdf:load-system :bounce)
 (asdf:load-system :flock)
 (asdf:load-system :stage)
+(asdf:load-system :orrery)
 (load (merge-pathnames "live-harness.lisp" *load-truename*))
 
 (defpackage #:lge2/test/bench
@@ -78,7 +79,8 @@ so it needs something to dispatch on.")
 (defparameter +examples+
   (list (list "bounce" 'bounce:bounce 8901 8951)
         (list "flock" 'flock:flock 8902 8952)
-        (list "stage" 'stage:stage 8903 8953))
+        (list "stage" 'stage:stage 8903 8953)
+        (list "orrery" 'orrery:orrery 8904 8954))
   "Each example as its name, its game class, the port it is served on and the
 port chrome is driven through.")
 
@@ -128,7 +130,7 @@ second snapshot is NIL and would overwrite a good reading with nothing."
              (dolist (line (page:said))
                (format *error-output* ";   ~a~%" line)))
            caught)
-      (progn (page:close-page)
+      (progn (page:close-page debug)
              (setf sock:*on-leave* nil)
              (serve:stop)))))
 
@@ -185,7 +187,7 @@ second snapshot is NIL and would overwrite a good reading with nothing."
 ;;; which is the server's own number and the same whoever is reading it, and a
 ;;; headless chrome per row would buy nothing but forty seconds.
 
-(defparameter +redefine-port+ 8904)
+(defparameter +redefine-port+ 8905)
 (defparameter +redefinitions+ 5)
 
 (defun watcher (port)

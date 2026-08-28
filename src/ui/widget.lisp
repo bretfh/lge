@@ -88,6 +88,17 @@ what a laid-out tree is dispatched on and what a registry is keyed by."
   (props '() :type list)
   (children '() :type list))
 
+(defun nodep (x)
+  "Whether X is a widget node.
+
+DEFSTRUCT NAMES THIS NODE-P AND THE PACKAGE PROMISED NODEP, which is the spelling
+every other predicate in this tree uses -- LARGEP, HASP, EMPTYP, MAPP. The export
+was written and the function was not, so a caller reaching for it got an
+undefined function out of a package that says it has one. Spelled here rather
+than by renaming the export, because the name in the export list is the right
+name and the generated one is an accident of DEFSTRUCT."
+  (node-p x))
+
 (defun prop (node name)
   (getf (node-props node) name))
 

@@ -2,6 +2,7 @@
   (:use #:cl)
   (:local-nicknames (#:d #:lge2/data)
                     (#:registry #:lge2/gl/registry)
+                    (#:bulk #:lge2/gl/bulk)
                     (#:wire #:lge2/wire/sound))
   (:documentation "Every sound the game can make, declared in the image and sent
 as one frame.
@@ -95,45 +96,36 @@ it ever loaded."))
 
 (defun sounds () (sort (d:vals (d:all *sounds*)) #'string< :key #'name))
 
-(defvar *stubbed* (d:table)
-  "Asset name to (octets . content type), for as long as CLIP-ASSET is a stub.
-
-This table and the two functions under it are the whole of what merging
-src/serve/asset.lisp deletes.")
-
-(defun %stub-keep (name octets type)
-  (d:keep! *stubbed* name (cons octets type))
-  (concatenate 'string "/asset/" name))
-
-(defun %stub-drop (name)
-  (d:drop! *stubbed* name)
-  nil)
-
 (defun clip-asset (verb name &optional octets (type "audio/ogg"))
   "Put a clip's octets where a browser can GET them, or take them back down.
 
 VERB is :KEEP, which answers the URL the octets are now reachable at, or :DROP,
 which answers nothing. THIS IS THE ONLY FUNCTION IN THIS FILE THAT KNOWS HOW A
-CLIP BECOMES FETCHABLE, and it is deliberately the only one: the asset path is
-being written in another worktree and arrives as
+CLIP BECOMES FETCHABLE, and it is deliberately the only one.
 
-    (asset name octets &key type)   answering a URL string
-    (forget name)
+THIS WAS A STUB FOR A WHILE AND THE STUB SHIPPED. It answered a URL of its own
+invention while the asset path was being written beside it, the two tracks were
+merged, and these two lines were never written -- so every sound this engine has
+ever declared handed the browser a URL that answered 404, and the page said
+\"could not be decoded\" about a body reading no such asset. Nothing caught it
+because nothing had ever fetched a clip: the checks read the URL and agreed it
+was a string. There is a check now that asks the server for one.
 
-in the package LGE2/SERVE/ASSET. At the merge the :KEEP arm becomes
-(asset:asset name octets :type type) and the :DROP arm becomes
-(asset:forget name). Two lines, and nothing above or below this function moves,
-because everything else here deals in the URL string that comes back."
+ALWAYS, AND NOT WHEN IT IS BIG. LGE2/GL/BULK's limit is the answer to whether a
+frame or a second request is cheaper, and a sound is not asking that question --
+the sounds frame has no field an octet could ride in at any size."
   (if (eq verb :keep)
-      (%stub-keep name octets type)
-      (%stub-drop name)))
+      (bulk:ship :sound name (list octets) :type type :always t)
+      (bulk:unship :sound name)))
 
 (defun %clip-name (name index)
   "The asset name of clip INDEX of the sound called NAME.
 
 The sound's name and the index, so that redeclaring a sound with fewer clips
-leaves no orphan behind: the names it keeps are the names it had."
-  (format nil "sound/~a/~d" name index))
+leaves no orphan behind: the names it keeps are the names it had. The kind goes
+in front of it by LGE2/GL/BULK:ASSET-NAME and not here, which is what keeps a
+sound called floor from taking a texture called floor's octets down with it."
+  (format nil "~a/~d" name index))
 
 (defun file-octets (path)
   "The file at PATH as octets.

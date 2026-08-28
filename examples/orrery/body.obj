@@ -1,0 +1,33 @@
+# An octahedron, six vertices and eight faces, written by hand.
+#
+# A file and not a generator, which is the whole reason it is here: every other
+# mesh in this tree is built out of octets by the Lisp that draws it, and a
+# renderer that can only draw what this image generated is not a renderer. The
+# eight normals are one per face, so the shape is faceted rather than smoothed,
+# and every face is wound counter-clockwise seen from outside -- get one the
+# other way round and that face alone is culled, which reads as a hole.
+
+v 1.0 0.0 0.0
+v -1.0 0.0 0.0
+v 0.0 1.0 0.0
+v 0.0 -1.0 0.0
+v 0.0 0.0 1.0
+v 0.0 0.0 -1.0
+
+vn 0.5774 0.5774 0.5774
+vn 0.5774 0.5774 -0.5774
+vn 0.5774 -0.5774 0.5774
+vn 0.5774 -0.5774 -0.5774
+vn -0.5774 0.5774 0.5774
+vn -0.5774 0.5774 -0.5774
+vn -0.5774 -0.5774 0.5774
+vn -0.5774 -0.5774 -0.5774
+
+f 1//1 3//1 5//1
+f 1//2 6//2 3//2
+f 1//3 5//3 4//3
+f 1//4 4//4 6//4
+f 2//5 5//5 3//5
+f 2//6 3//6 6//6
+f 2//7 4//7 5//7
+f 2//8 6//8 4//8

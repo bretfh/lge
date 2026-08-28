@@ -13,7 +13,7 @@ later.")
   (:export #:world #:make-world #:*world* #:with-world #:*materialise*
            #:store-of #:ensure-store #:store-count-of
            #:spawn #:kill #:alive-p #:live-count #:high #:reset
-           #:ref #:ref-of #:index-of #:generation-of))
+           #:ref-of #:index-of #:generation-of))
 (in-package #:lge2/ecs/world)
 
 (defstruct (world (:constructor %world))

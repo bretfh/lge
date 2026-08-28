@@ -79,6 +79,11 @@ one is wanted without the other."
   "Everything being drawn this frame, grouped by the pass that draws it."
   (entries '()))
 
+(defun batchp (x)
+  "Whether X is a draw batch. DEFSTRUCT calls this BATCH-P and the package
+promised BATCHP."
+  (batch-p x))
+
 (defun %buffer ()
   (make-array 0 :element-type '(unsigned-byte 8) :adjustable t :fill-pointer 0))
 

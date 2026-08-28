@@ -94,6 +94,11 @@
                 (and (typep (snd:interval found) 'single-float)
                      (typep (snd:gain found) 'single-float)))))
 
+(check "a clip becomes a URL under the asset path and not one made up here"
+       (let ((found (snd:named "check-swing")))
+         (every (lambda (u) (eql 0 (search "/asset/sound/check-swing/" u)))
+                (snd:urls found))))
+
 (check "a clip becomes a URL and the octets stay behind"
        (let ((found (snd:named "check-swing")))
          (and (= 3 (length (snd:urls found)))
@@ -189,15 +194,18 @@
 (registry:watch :check-audio
                 (lambda (kind name) (push (cons kind name) *heard*)))
 
-(check "declaring a sound notifies the registry"
+(check "declaring a sound notifies the registry, after the clips it registered"
        (progn (setf *heard* '())
               (snd:defsound "check-heard" :clips (clips 8))
-              (equal '((:sound . "check-heard")) *heard*)))
+              (and (equal '(:sound . "check-heard") (first *heard*))
+                   (plusp (length (rest *heard*)))
+                   (every (lambda (e) (eq :asset (car e))) (rest *heard*)))))
 
 (check "forgetting a sound notifies the registry the same way"
        (progn (setf *heard* '())
               (snd:forget "check-heard")
-              (and (equal '((:sound . "check-heard")) *heard*)
+              (and (equal '(:sound . "check-heard") (first *heard*))
+                   (every (lambda (e) (eq :asset (car e))) (rest *heard*))
                    (null (snd:named "check-heard")))))
 
 (check "a sound that fails a check notifies nothing"
@@ -211,7 +219,7 @@
        (progn (snd:defsound "check-again" :clips (clips 8))
               (setf *heard* '())
               (snd:defsound "check-again" :clips (clips 8 8))
-              (and (equal '((:sound . "check-again")) *heard*)
+              (and (equal '(:sound . "check-again") (first *heard*))
                    (= 2 (length (snd:clips (snd:named "check-again")))))))
 
 (registry:unwatch :check-audio)

@@ -12,6 +12,7 @@
                     (#:layout #:lge2/gl/layout)
                     (#:geometry #:lge2/gl/mesh)
                     (#:tex #:lge2/gl/texture)
+                    (#:snd #:lge2/audio/sound)
                     (#:asset #:lge2/serve/asset)))
 (in-package #:lge2/test/asset)
 
@@ -289,6 +290,32 @@
          (geometry:forget "asset-big-mesh")
          (and (null (asset:url-of "mesh/asset-big-mesh"))
               (eql 404 (status-of (asset:route '() was))))))
+
+(check "a declared sound's clip answers over the asset route"
+       (progn
+         (snd:forget "asset-chime")
+         (snd:defsound "asset-chime" :clips (list (octets 40 3) (octets 40 9))
+                       :mime "audio/wav")
+         (let* ((urls (snd:urls (snd:named "asset-chime")))
+                (answers (mapcar (lambda (u) (asset:route '() u)) urls)))
+           (and (= 2 (length urls))
+                (every (lambda (a) (eql 200 (status-of a))) answers)
+                (equalp (octets 40 3) (body-of (first answers)))
+                (string= "audio/wav" (header-of (first answers) :content-type))))))
+
+(check "a clip is served whatever its size, because a sound has no other way"
+       (progn
+         (snd:forget "asset-blip")
+         (snd:defsound "asset-blip" :clips (list (octets 4 1)))
+         (let ((url (first (snd:urls (snd:named "asset-blip")))))
+           (and (stringp url)
+                (not (bulk:largep 4))
+                (eql 200 (status-of (asset:route '() url)))))))
+
+(check "forgetting a sound takes its clips off the route"
+       (let ((urls (snd:urls (snd:named "asset-chime"))))
+         (snd:forget "asset-chime")
+         (every (lambda (u) (eql 404 (status-of (asset:route '() u)))) urls)))
 
 (check "a mesh and a texture of one name do not take each other's octets"
        (progn (asset:asset "mesh/twin" (octets 4))

@@ -165,6 +165,51 @@ that exists so nothing calls (SIN X) is itself reported for containing (SIN X)."
   (let ((text (client-code file)))
     (some (lambda (bad) (search bad text :test #'char-equal)) needles)))
 
+(defun exported-symbols ()
+  "Every symbol every package under src/ says it exports, with its package."
+  (loop :for package :in (list-all-packages)
+        :for name := (package-name package)
+        :when (and (>= (length name) 5) (string= "LGE2/" name :end2 5))
+          :append (loop :for s :being :the :external-symbols :of package
+                        :collect (cons package s))))
+
+(defun promised-p (symbol)
+  "Whether a symbol the package exports is anything at all.
+
+A function, a macro, a variable, a class or a type. Anything else is a name a
+package offers and does not have, which a caller finds out by calling it and
+getting an undefined function out of a package that says it has one."
+  (or (fboundp symbol)
+      (macro-function symbol)
+      (boundp symbol)
+      (find-class symbol nil)
+      (handler-case (progn (typep 0 symbol) t) (error () nil))))
+
+(defun dual-image-p (package)
+  "Whether this package is cross-compiled for the browser as well as read here.
+
+EXEMPT, AND THE EXEMPTION IS THE POINT OF THE RULE RATHER THAN A HOLE IN IT. A
+DEFFRAME gives the sending image a constructor and the receiving image a reader
+per field, and both images register the declaration -- so LGE2/WIRE/VIEW exports
+DRAWS-MESH, which exists in the browser and does not exist here, on purpose. A
+rule that could not say so would be answered by deleting the exports that make
+the wire one vocabulary."
+  (let ((name (string-downcase (package-name package))))
+    (and (> (length name) 5)
+         (member (concatenate 'string "src/" (subseq name 5))
+                 build:*client-files* :test #'string=)
+         t)))
+
+(check "every symbol a package exports is something"
+       (let ((missing (loop :for (package . symbol) :in (exported-symbols)
+                            :unless (or (dual-image-p package)
+                                        (promised-p symbol))
+                              :collect (format nil "~a:~a"
+                                               (package-name package)
+                                               (symbol-name symbol)))))
+         (when missing (fail "exported and undefined: ~{~a~^ ~}" missing))
+         (null missing)))
+
 (check "no comments under src/"
        (let ((bad (remove nil (mapcar (lambda (f)
                                         (let ((c (commented-lines f)))

@@ -53,6 +53,30 @@ and a pooled one be compared."
     (unless c (error "no component called ~s is declared" name))
     (values (component:id-of c) (component:fields-of c))))
 
+(defun %id-form (name)
+  "The form that answers NAME's component id, evaluated where the code runs.
+
+READ AT RUN TIME AND NEVER BAKED IN, AND THAT IS NOT A STYLE PREFERENCE. Ids are
+handed out by a counter in declaration order, so which number a component gets
+depends on what else was loaded first -- and a macro that expanded to the number
+put an answer to that question inside a fasl. Compile a game alone and its
+components are 0, 1, 2; load that same fasl into an image where another system
+declared two components before it and every column read belongs to somebody
+else. It is not a crash, either: it is a store with the wrong number of columns,
+which is an AREF past the end if you are lucky and another component's numbers
+if you are not.
+
+That is what happened. examples/orrery compiled alone, examples/flock declared
+POSITION and VELOCITY ahead of it in the bench image, and orrery's ORBIT read
+flock's POSITION -- two columns where it wanted five. The lookup is one hash and
+a reader, once per call and never inside a loop, which is nothing next to the
+iteration it introduces.
+
+The FIELDS stay at compile time. A component's shape is its own declaration and
+changing it already means recompiling whoever reads it; its id is not, and only
+the id travels between images."
+  `(component:id-of (component:named ',name)))
+
 (defun rows-of (name)
   "How many dense rows a component has, which is how many entities have it."
   (multiple-value-bind (id fields) (%fields name)
@@ -74,19 +98,20 @@ one replaces it."
         (decls '()))
     (dolist (b bindings)
       (destructuring-bind (local name field) b
-        (multiple-value-bind (id fields) (%fields name)
-          (let* ((wanted (string-upcase (string field)))
-                 (index (position wanted fields
-                                  :key (lambda (f) (string-upcase (car f)))
-                                  :test #'string=)))
-            (unless index
-              (error "component ~s has no field ~s; it has ~{~a~^ ~}"
-                     name field (map 'list #'car fields)))
-            (let ((kind (cdr (aref fields index))))
-              (push `(,local (store:column (world:store-of ,id) ,index ,kind))
-                    binds)
-              (push `(type (simple-array ,(store:kind-type kind) (*)) ,local)
-                    decls))))))
+        (let* ((fields (nth-value 1 (%fields name)))
+               (wanted (string-upcase (string field)))
+               (index (position wanted fields
+                                :key (lambda (f) (string-upcase (car f)))
+                                :test #'string=)))
+          (unless index
+            (error "component ~s has no field ~s; it has ~{~a~^ ~}"
+                   name field (map 'list #'car fields)))
+          (let ((kind (cdr (aref fields index))))
+            (push `(,local (store:column (world:store-of ,(%id-form name))
+                                         ,index ,kind))
+                  binds)
+            (push `(type (simple-array ,(store:kind-type kind) (*)) ,local)
+                  decls)))))
     `(let ,(nreverse binds)
        (declare ,@(nreverse decls) (optimize (speed 3) (safety 1)))
        ,@body)))
@@ -106,8 +131,8 @@ one replaces it."
           :for s :in stores
           :for r :in rows
           :for first := (eq s drive)
-          :do (multiple-value-bind (id fields) (%fields name)
-                (push `(,s (world:store-of ,id)) binds)
+          :do (let ((fields (nth-value 1 (%fields name))))
+                (push `(,s (world:store-of ,(%id-form name))) binds)
                 (loop :for f :across fields
                       :for i :from 0
                       :for kind := (cdr f)

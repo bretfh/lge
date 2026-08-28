@@ -103,6 +103,31 @@ somewhere unrelated."
 (check "a writer and a reader of the same component conflict"
        (schedule:conflictp (sys:named 'move) (sys:named 'bounce)))
 
+(defun mentions (form thing)
+  "Whether THING appears anywhere in FORM, as a tree and not as printed text."
+  (cond ((equal form thing) t)
+        ((consp form) (or (mentions (car form) thing)
+                          (mentions (cdr form) thing)))
+        (t nil)))
+
+(defparameter +looked-up+
+  '(lge2/ecs/component:id-of (lge2/ecs/component:named 'pos))
+  "The form a component id has to be read through where the code runs.
+
+AN ID IS A COUNTER IN DECLARATION ORDER, so which number a component gets
+depends on what else was loaded before it, and a macro that expanded to the
+number wrote that answer into a fasl. Load that fasl into an image where another
+system declared two components first and every column read belongs to somebody
+else -- not a crash, a store with the wrong number of columns. examples/orrery
+compiled alone and read examples/flock's POSITION where it wanted its own ORBIT,
+and what said so was an AREF past the end of a two-element vector.")
+
+(check "a component id is looked up where the code runs and not baked into it"
+       (mentions (macroexpand-1 '(with-columns ((x pos x)) x)) +looked-up+))
+
+(check "the same is true of do-entities"
+       (mentions (macroexpand-1 '(do-entities (e pos vel) e)) +looked-up+))
+
 (check "the waves do not care what order the systems were declared in"
        (let ((before (mapcar (lambda (w) (mapcar #'sys:sys-name w))
                              (schedule:schedule :simulate))))
