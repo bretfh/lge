@@ -12,6 +12,7 @@
                     (#:geometry #:lge2/gl/mesh)
                     (#:pass #:lge2/gl/pass)
                     (#:shader #:lge2/gl/shader)
+                    (#:widgets #:lge2/ui/screen)
                     (#:sound #:lge2/audio/sound)
                     (#:keymap #:lge2/game/keymap))
   (:documentation "Starting, stopping, greeting and resending: everything that is
@@ -68,14 +69,22 @@ while the first mesh is still arriving should have that key mean something. It
 is a few hundred bytes and there is then no window in which a press resolves to
 nothing. There is always exactly one, even for a game that declared no map,
 because a client holding no table and a client holding an empty one are the same
-client and only one of the two can be said out loud."
+client and only one of the two can be said out loud.
+
+WIDGETS GO LAST, BECAUSE A SCREEN IS A DRAW LIST AND NOT A DECLARATION. It names
+a pass, a mesh and a layout, so every one of the four things above it has to be
+held already; and unlike everything else here it is state rather than shape,
+which is why a game's own first view and draw list go out after this and not
+inside it. A game with no screens declared answers nothing, so this costs a game
+that has no widgets exactly one NIL."
   (declare (ignore game))
   (append (keymap:frames)
           (list (sound:frame))
           (list (program:frame))
           (picture:frames)
           (list (pass:frame))
-          (geometry:frames)))
+          (geometry:frames)
+          (widgets:frames)))
 
 (defmethod greet ((game game) id)
   (dolist (frame (declared game))
@@ -125,6 +134,14 @@ that owns those octets registers a moment later and its frame carries the URL,
 so a send here would be a frame about bytes ahead of the frame that says what
 they are for.
 
+A WIDGET SENDS EVERY SCREEN AND NOT THE ONE THAT MOVED. A draw list is keyed on
+the client by its pass and its mesh and replaces what was there, and every
+widget primitive is drawn against one quad, so one screen's frames would erase
+another's. LGE2/UI/SCREEN:FRAMES packs them together for that reason and is
+already the cheapest thing that is correct: what a menu costs is its own rows.
+This arm covers a widget being declared as well as a screen being declared,
+which is right -- a new prop on a widget changes what its trees draw as.
+
 Answers whether anything went, because the line %LISTEN prints says a
 declaration was resent and it should only say that when one was."
   (case kind
@@ -141,6 +158,10 @@ declaration was resent and it should only say that when one was."
     (:keymap (sock:broadcast (keymap:frame)) t)
     (:sound (sock:broadcast (sound:frame)) t)
     (:asset nil)
+    (:widget (let ((frames (widgets:frames)))
+               (when frames
+                 (dolist (frame frames) (sock:broadcast frame))
+                 t)))
     (t (format t "~&; nothing resends a ~(~a~), so ~a changed and no client ~
                   heard. Add an arm to %RESEND~%"
                kind name)

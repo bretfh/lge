@@ -19,6 +19,9 @@
                     (#:pose #:lge2/wire/pose)
                     (#:view #:lge2/wire/view)
                     (#:scene #:lge2/wire/scene)
+                    (#:wid #:lge2/ui/widget)
+                    (#:uidraw #:lge2/ui/draw)
+                    (#:ui #:lge2/ui/screen)
                     (#:m #:lge2/shared/math)
                     (#:s #:lge2/shared/scalar)
                     (#:actors #:lge2/run/actors)
@@ -110,7 +113,9 @@ Turn it while it runs:
            #:arm-bytes #:arm-draws-frame #:pose-frame #:rig-frame
            #:identity-palette #:declare-rig #:declare-keys #:fly-by #:fly
            #:hud-text #:hud-draws-frame #:label-draws-frame
-           #:lit #:cube #:present #:skinned #:arm #:caption #:hud #:label))
+           #:menu-tree #:declare-menu #:pressed-at #:*last-press*
+           #:lit #:cube #:present #:skinned #:arm #:caption #:hud #:label
+           #:panel))
 (in-package #:stage)
 
 (defparameter *rate* 30)
@@ -334,6 +339,28 @@ argument of the file it lives in.")
   "  v_uv = mix(i_uv.xy, i_uv.zw, a_corner);"
   "  v_tint = i_tint;"
   "  gl_Position = u_projection * u_camera * vec4(at, 1.0);"
+  "}")
+
+(shader:define-shader-entity panel () ())
+
+(shader:define-class-shader (panel :vertex 100)
+  "layout(location = 0) in vec2 a_corner;"
+  "layout(location = 1) in vec4 i_rect;"
+  "layout(location = 2) in vec4 i_tint;"
+  "uniform vec2 u_resolution;"
+  "out vec4 v_tint;"
+  "void main() {"
+  "  vec2 p = i_rect.xy + a_corner * i_rect.zw;"
+  "  v_tint = i_tint;"
+  "  vec2 ndc = (p / u_resolution) * vec2(2.0, -2.0) + vec2(-1.0, 1.0);"
+  "  gl_Position = vec4(ndc, 0.0, 1.0);"
+  "}")
+
+(shader:define-class-shader (panel :fragment 100)
+  "in vec4 v_tint;"
+  "out vec4 frag;"
+  "void main() {"
+  "  frag = v_tint;"
   "}")
 
 (defparameter +faces+
@@ -625,6 +652,7 @@ side face and draws an arm you can see the inside of."
   (shader:entity-program 'arm
                          :uniforms (list "u_projection" "u_camera" "u_palette"))
   (shader:entity-program 'present :uniforms (list "u_offscreen"))
+  (shader:entity-program 'panel :uniforms (list "u_resolution"))
   (shader:entity-program 'hud :uniforms (list "u_resolution" "u_font"))
   (shader:entity-program 'label
                          :uniforms (list "u_projection" "u_camera" "u_font")))
@@ -645,7 +673,7 @@ happened anywhere. A weight is the opposite case: it is an octet standing for a
 fraction, and read as an integer it is 255 rather than 1.0 and the vertex flies
 off two hundred and fifty five times as far as it should."
   (declare-palette)
-  (text:declare-text)
+  (uidraw:declare-ui)
   (layout:deflayout "cube"
     (pos 3 :f32)
     (normal 3 :f32)
@@ -683,6 +711,13 @@ off two hundred and fifty five times as far as it should."
     :textures (list (cons font:+built-in-texture+ "u_font")))
   (pass:defpass "hud"
     :program "hud" :target "offscreen" :priority 18 :kind :draws
+    :depth-test nil :depth-write nil :cull nil :blend :alpha
+    :textures (list (cons font:+built-in-texture+ "u_font")))
+  (pass:defpass "ui-panel"
+    :program "panel" :target "offscreen" :priority 17 :kind :draws
+    :depth-test nil :depth-write nil :cull nil :blend :alpha)
+  (pass:defpass "ui-text"
+    :program "hud" :target "offscreen" :priority 19 :kind :draws
     :depth-test nil :depth-write nil :cull nil :blend :alpha
     :textures (list (cons font:+built-in-texture+ "u_font")))
   (pass:defpass "present"
@@ -810,6 +845,110 @@ difference between metrics and a number picked by eye."
                           :colour (list 1.0 0.85 0.35 1.0))
         (view:draws :pass "label" :mesh text:+quad-mesh+ :instances count
                     :layout which :data data)))))
+
+(defparameter *menu-wide* 156
+  "How wide the menu panel is, in the offscreen target's pixels. The wrapping
+line inside it is broken to 144 -- this less its padding -- and nothing here
+knows that number, which is the whole difference between measuring and guessing.")
+
+(defvar *last-press*
+  '()
+  "What the last press found, as (message argument id), or an empty list.
+
+Here so a harness can assert that a real click in a real browser reached this
+image, rather than that a synthetic event was dispatched somewhere.")
+
+(defun %button (arg text)
+  "A box that named a message, with a caption inside it.
+
+There is no button widget. A button is a box with ON and ARG on it and a label
+in the middle, and the label is inert -- a press on the caption finds the box
+under it, which is what makes the two one thing."
+  (wid:box :id arg :on "menu" :arg arg :pad 3
+           :align :center :justify :center
+           :bg (list 0.16 0.21 0.34 0.95)
+           :children (list (wid:label :text text
+                                      :fg (list 0.93 0.96 1.0 1.0)))))
+
+(defun hud-depth ()
+  "How far down the target the HUD reaches, measured rather than guessed.
+
+The menu sits under it, and what is under it is a question about how many lines
+FONT:WRAP decided the caption was -- which this image knows, because it did the
+wrapping. Written as a number it would be a number that went stale the first
+time somebody edited *CAPTION*."
+  (multiple-value-bind (wide high)
+      (font:measure (font:named font:+built-in+) (hud-text))
+    (declare (ignore wide))
+    (+ (second *hud-at*) (ceiling high) 4)))
+
+(defun menu-tree ()
+  "The menu, as data.
+
+THE OUTER BOX DECLINES THE MOUSE AND STILL NAMES A MESSAGE. It grows to the
+whole target so that JUSTIFY can place the panel down the side of it, which
+makes it a widget covering the screen; :POINTER :NONE is what keeps it from
+being a button covering the screen. Take the :NONE away and every press in the
+picture answers \"layer\" instead of the button under the pointer, which is the
+failure a full-screen layer causes in every UI that has no way to say this.
+
+DOWN THE LEFT AND UNDER THE HUD, AND NEITHER OF THOSE IS A NUMBER TYPED HERE.
+The empty box above the panel is as tall as the HUD measured out to be, so the
+menu moves when the caption's wrap does; and the whole thing is up the picture
+rather than against the bottom because the screenshot harness centres a 720 tall
+canvas in a viewport about a hundred and forty pixels shorter and crops both
+ends, which is the same reason *HUD-AT* is 24 down from the top."
+  (wid:box :id "layer" :w :grow :h :grow :dir :column
+           :justify :start :align :start :pad 8
+           :pointer :none :on "menu" :arg "layer"
+           :children
+           (list
+            (wid:box :id "under-the-hud" :w :grow :h (hud-depth))
+            (wid:box :id "menu" :dir :column :gap 4 :pad 6 :w *menu-wide*
+                     :bg (list 0.05 0.06 0.11 1.0)
+                     :children
+                     (list (wid:label :id "title" :text "MENU"
+                                      :fg (list 1.0 0.85 0.35 1.0))
+                           (wid:label :id "note" :wrap t
+                                      :fg (list 0.72 0.78 0.90 1.0)
+                                      :text "the engine measured and broke this line itself")
+                           (wid:box :id "buttons" :dir :row :gap 4
+                                    :children
+                                    (list (%button "orbit"
+                                                   (if (plusp *orbit*)
+                                                       "ORBIT ON" "ORBIT OFF"))
+                                          (%button "swing"
+                                                   (if (plusp *swing*)
+                                                       "ARM ON" "ARM OFF")))))))))
+
+(defun declare-menu ()
+  "Declare the menu against the offscreen target's pixels.
+
+Redeclaring is how the menu changes: a pressed button turns a knob and calls
+this, the registry says a widget moved, and lge2/game/serve broadcasts the new
+draw lists. Nothing here touches a socket."
+  (ui:screen "menu"
+             :tree (menu-tree)
+             :font (font:named font:+built-in+)
+             :width *wide* :height *high*))
+
+(defun pressed-at (x y)
+  "What the menu found under a press given in CANVAS pixels.
+
+The conversion is here because it is this game that declared both the offscreen
+target and the pass that magnifies it onto the canvas, and the ratio between
+them is not something lge2/ui/screen can see."
+  (ui:pressed (* x (/ (float *wide* 1.0) *canvas-wide*))
+              (* y (/ (float *high* 1.0) *canvas-high*))))
+
+(defun %turn (arg)
+  "What a button does. Two knobs, both visible in a still picture: the camera
+stops, and the arm straightens."
+  (cond ((string= arg "orbit")
+         (knob:knob :orbit (if (plusp *orbit*) 0.0 0.55)))
+        ((string= arg "swing")
+         (knob:knob :swing (if (plusp *swing*) 0.0 0.9))))
+  (declare-menu))
 
 (defun declare-mesh ()
   (multiple-value-bind (verts indices) (cube-bytes)
@@ -959,7 +1098,8 @@ none of it is lifecycle."))
   (declare-font)
   (declare-graph)
   (declare-mesh)
-  (setf *clock* 0.0 *spin* 0.0 *palette* nil))
+  (declare-menu)
+  (setf *clock* 0.0 *spin* 0.0 *palette* nil *last-press* '()))
 
 (defmethod game:greet ((g stage) id)
   "The engine's declarations, then this game's first frame of state.
@@ -975,8 +1115,16 @@ run of floats whose length is the only clue to its shape.
 
 THE RIG IS SENT UNKEYED AND EVERYTHING AFTER IT IS KEYED. A skeleton frame is
 declaration and goes once to each client by construction; the rest is state, and
-saying so here is what lets the tick behind it stop repeating itself."
+saying so here is what lets the tick behind it stop repeating itself.
+
+AND THE MOUSE BELONGS TO THE MENU. CALL-NEXT-METHOD has just sent a screen with
+buttons on it, so this page must not grab the pointer the moment somebody
+presses one. It costs this example its mouse-look, which is the honest trade: a
+game with a menu that comes and goes sends GRAB both ways as it does. The keys
+are untouched by it: a keymap is resolved on the page and never asked the
+pointer's permission, so flying with WASD works whether the menu is up or not."
   (call-next-method)
+  (sock:send-to id (view:grab :lock nil))
   (sock:send-to id (rig-frame))
   (dolist (pair (frames))
     (sock:send-to id (cdr pair) :key (car pair))))
@@ -994,17 +1142,36 @@ changes when its text does and not thirty times a second."
     (sock:broadcast (cdr pair) :key (car pair))))
 
 (defmethod game:act ((g stage) id what)
-  "The pointer turns the camera and a key does whatever it was bound to.
+  "A look turns the camera, a press is offered to the menu, and a key does
+whatever it was bound to.
+
+THE TWO KINDS OF ACT ARE TOLD APART BY NAME AND NOT BY ARITY. A press arrives as
+the name \"pointer\" and two numbers; a key arrives as its code and the action the
+page resolved it to. Both are ACT frames because both are a thing the player did,
+and a game that wanted a third kind would add a third arm here rather than a verb
+to the engine.
+
+The hit test is here and not in the browser, which is why a press arrives as two
+numbers and nothing else. What it costs is a round trip before the button's
+caption changes; what it buys is a client that still does not know what a widget
+is.
 
 KEYMAP:ACTION AND NOT SCENE:ACT-NAME. What arrives is a code and the action the
 client resolved it to, and this game reads only the second: it is why there is
 no key code in this file outside DECLARE-KEYS, and why rebinding it costs a form
 at a REPL rather than an edit here and a client build."
   (declare (ignore id))
-  (cond ((string= "look" (frame:frame-type what))
-         (incf *spin* (* 0.004 (view:look-dx what))))
-        ((and (string= "act" (frame:frame-type what)) (scene:act-down what))
-         (fly (keymap:action (scene:act-action what))))))
+  (let ((type (frame:frame-type what)))
+    (cond ((string= "look" type)
+           (incf *spin* (* 0.004 (view:look-dx what))))
+          ((not (string= "act" type)) nil)
+          ((not (scene:act-down what)) nil)
+          ((string= "pointer" (scene:act-name what))
+           (multiple-value-bind (on arg which)
+               (pressed-at (scene:act-x what) (scene:act-y what))
+             (setf *last-press* (list on arg which))
+             (when (equal "menu" on) (%turn arg))))
+          (t (fly (keymap:action (scene:act-action what)))))))
 
 (defun reshade ()
   "Re-declare the programs.

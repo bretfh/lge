@@ -54,6 +54,10 @@
                              (:file "font") (:file "text")
                              (:file "pass") (:file "sample") (:file "skin")
                              (:file "obj")))
+               (:module "ui"
+                :serial t
+                :components ((:file "widget") (:file "layout")
+                             (:file "draw") (:file "screen")))
                (:module "audio"
                 :serial t
                 :components ((:file "throttle") (:file "sound")))

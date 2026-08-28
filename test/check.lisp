@@ -18,7 +18,9 @@
                     (#:layout #:lge2/gl/layout)
                     (#:target #:lge2/gl/target)
                     (#:pass #:lge2/gl/pass)
-                    (#:program #:lge2/gl/program)))
+                    (#:program #:lge2/gl/program)
+                    (#:scene #:lge2/wire/scene)
+                    (#:jzon #:com.inuoe.jzon)))
 (in-package #:lge2/test)
 
 (defvar *checks* 0)
@@ -283,6 +285,13 @@ that exists so nothing calls (SIN X) is itself reported for containing (SIN X)."
               (string= "x" (gethash "name" f))
               (eq t (gethash "lit" f))
               (string= "AACAPw==" (gethash "verts" f)))))
+
+(check "a field the browser left unset reads as nothing and not as NULL"
+       (let ((parsed (jzon:parse "{\"type\":\"act\",\"name\":\"pointer\",\
+\"action\":null,\"down\":true,\"x\":1,\"y\":2}")))
+         (and (frame:absent-p (frame:field-of parsed "action"))
+              (null (scene:act-action parsed))
+              (string= "pointer" (scene:act-name parsed)))))
 
 (check "an undeclared field is not a keyword the constructor takes"
        (handler-case (progn (apply #'probe '(:nope 1)) nil)

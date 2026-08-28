@@ -91,9 +91,16 @@ Three cases on the client, each of which cost somebody an afternoon. CLBOOL
 throws a type error on a real JS object, so a plain WHEN on a value that turned
 out to be an object takes the branch and then reads a property off nothing.
 Undefined is not null. And jzon writes CL NIL as JSON false, so an absent value
-arrives as false rather than as null."
+arrives as false rather than as null.
+
+And one on the server, which is jzon's half of the same disagreement: it reads
+JSON null as the symbol NULL, which is not NIL and is a perfectly good string
+designator. A field the browser did not set therefore reads back as the four
+letters N-U-L-L, and a game comparing it against its own names is comparing
+against a name it never chose rather than finding nothing. SET-FIELD writes JS
+null for a field nobody set, so this is the arriving end of that."
   #+jscl-target (or (eq x nil) (eq x #j:null) (eq x #j:undefined) (eq x #j:false))
-  #-jscl-target (null x))
+  #-jscl-target (or (null x) (eq x 'null)))
 
 #-jscl-target
 (progn
@@ -156,10 +163,25 @@ A :STRING goes out through JSSTRING. A CL string is a JS array of one-character
 strings here, and JSON.stringify writes an array: the server then reads a type
 of #(\"h\" \"e\" \"l\" \"l\" \"o\") and says it is not a string designator, which
 is true and says nothing about where it came from. The mirror of what DECODE
-does on the way in."
+does on the way in.
+
+A FIELD THE CALLER DID NOT SET IS JS NULL, AND NOTHING MAY LEAVE CL NIL IN A
+FRAME. The JSCL NIL is an object holding its package, which holds its symbol
+table, which holds NIL: JSON.stringify walks that and throws Converting circular
+structure to JSON. It throws inside whatever built the frame, which is an event
+listener, so the frame is not sent, nothing is logged, and the page goes on
+drawing. It cost an afternoon here: an ACT frame gained an ACTION field for
+keymaps and the pointer path, which sets a name and two numbers and no action,
+stopped sending anything at all. Every press, silently, with the picture still
+moving.
+
+A constructor takes every field as a keyword and defaults them all to NIL, so
+this is the ordinary case and not the odd one -- any frame with a field its
+caller had no value for goes through here."
     (setf (oget frame name)
           (cond ((eq kind :bool) (if value #j:true #j:false))
-                ((eq kind :string) (and value (jsstring value)))
+                ((null value) #j:null)
+                ((eq kind :string) (jsstring value))
                 (t value)))
     frame)
 

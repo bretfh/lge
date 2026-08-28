@@ -25,10 +25,21 @@ is an error at the call.
 DRAWS names a pass and a mesh and carries the instance rows for them. The
 layout is a name into what RENDER carried, the same way a mesh's is: one
 declaration of a row, and both the side writing the bytes and the side telling
-the card how to read them work from it.")
+the card how to read them work from it.
+
+GRAB IS WHO OWNS THE MOUSE, AND IT EXISTS BECAUSE THERE WAS NO SUCH THING AS A
+CONSUMED CLICK. A click on the canvas both asked for pointer lock and sent an
+ACT, so pressing a button in a widget tree grabbed the pointer every single
+time. The client cannot decide between the two on its own -- what is under the
+pointer is known on the server, a round trip away, and a lock may only be asked
+for inside the gesture that is already over by then. So the server says it in
+advance, once, when the answer changes: a menu going up is a message, not a
+per-click negotiation. One bit and no tree, so the client still does not know
+what it is drawing.")
   (:export #:view #:view-projection #:view-camera #:view-eye
            #:draws #:draws-pass #:draws-mesh #:draws-instances
            #:draws-layout #:draws-data #:draws-key
+           #:grab #:grab-lock
            #:look #:look-dx #:look-dy #:look-buttons))
 (in-package #:lge2/wire/view)
 
@@ -58,6 +69,9 @@ one pass's rows for one mesh is replacing one."
   (instances :int)
   (layout :string)
   (data :u8-blob))
+
+(defframe grab ()
+  (lock :bool))
 
 (defframe look (:from :client)
   (dx :float)

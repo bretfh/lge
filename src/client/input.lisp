@@ -4,7 +4,7 @@
   (:import-from #:lge2/client/net #:send #:on)
   (:import-from #:lge2/client/audio #:unlock-audio)
   (:import-from #:lge2/wire/frame #:absent-p)
-  (:import-from #:lge2/wire/view #:look)
+  (:import-from #:lge2/wire/view #:look #:grab-lock)
   (:import-from #:lge2/wire/scene #:act)
   (:import-from #:lge2/wire/keymap #:keymap-name #:keymap-keys)
   (:documentation "Keys, the pointer, and the lock that makes a mouse a mouse.
@@ -45,9 +45,25 @@ no-op once the context is running.
 
 EVERY HELD KEY IS RELEASED WHEN THE LOCK GOES. The browser sends no keyup for
 anything that was down when focus left, so a key held at that moment stays held
-forever and the player walks into a wall until they press it again.")
+forever and the player walks into a wall until they press it again.
+
+A PRESS IS REPORTED IN CANVAS PIXELS AND NOT IN CSS PIXELS. getBoundingClientRect
+answers where the element is on the page, at whatever size the page is drawing
+it; the coordinates a server hit-tests with are the framebuffer's. They are the
+same number only while the canvas has no CSS size at all, which is true of
+lge2/serve/page today and is one stylesheet rule away from not being -- and the
+failure is silent and uniform: every press lands somewhere else by a constant
+factor, so a menu answers for the wrong button rather than for none. Dividing by
+the rectangle costs two divisions and takes the question away.
+
+AND ONLY ONE OF THE TWO THINGS A CLICK USED TO DO. A click asked for pointer
+lock and sent a press, so a button in a widget tree grabbed the mouse every time
+it was pressed. Which of the two a click is cannot be decided here: what is
+under the pointer is known on the server. The GRAB frame is the server saying in
+advance, and it is a bit rather than a tree because the rule this client lives
+by is that it does not know what it is drawing.")
   (:export #:watch-input #:send-look #:release-held #:locked-p #:held
-           #:pointer-dx #:pointer-dy #:buttons
+           #:pointer-dx #:pointer-dy #:buttons #:accept-grab #:may-lock-p
            #:accept-keymap #:action-of #:held-p #:keymap-of))
 (in-package #:lge2/client/input)
 
@@ -56,6 +72,9 @@ forever and the player walks into a wall until they press it again.")
 (defvar *dy* 0.0)
 (defvar *buttons* 0)
 (defvar *locked* nil)
+(defvar *may-lock* t
+  "Whether a click on the canvas may ask for pointer lock. True until a GRAB
+frame says otherwise, so a game that never sends one behaves as it always did.")
 (defvar *canvas* nil
   "The element the pointer is locked to. Handed in rather than reached for,
 because RUN.LISP owns the canvas and a file that asked it for one would make
@@ -185,6 +204,18 @@ saying what one could."
 (defun locked-p ()
   (eq (oget #j:document "pointerLockElement") *canvas*))
 
+(defun may-lock-p () *may-lock*)
+
+(defun accept-grab (parsed)
+  "Who owns the mouse, as the server has just decided.
+
+Leaving the lock and not merely refusing the next one: the menu that made the
+server say this is a menu the player has to be able to point at, and a page that
+kept the lock it already had would show them a drawn pointer that never moves."
+  (setf *may-lock* (and (grab-lock parsed) t))
+  (unless *may-lock*
+    (when (locked-p) ((oget #j:document "exitPointerLock")))))
+
 (defun %watch-lock ()
   ((oget #j:document "addEventListener") "pointerlockchange"
    (lambda (event)
@@ -196,7 +227,7 @@ saying what one could."
   ((oget *canvas* "addEventListener") "click"
    (lambda (event)
      (declare (ignore event))
-     (unless (locked-p) (%ask-for-lock)))))
+     (when (and *may-lock* (not (locked-p))) (%ask-for-lock)))))
 
 (defun %watch-pointer ()
   ((oget #j:window "addEventListener") "mousemove"
@@ -211,10 +242,14 @@ saying what one could."
   ((oget *canvas* "addEventListener") "pointerdown"
    (lambda (event)
      (unlock-audio)
-     (let ((box ((oget *canvas* "getBoundingClientRect"))))
+     (let* ((box ((oget *canvas* "getBoundingClientRect")))
+            (shown-w (oget box "width"))
+            (shown-h (oget box "height"))
+            (across (if (> shown-w 0) (/ (oget *canvas* "width") shown-w) 1))
+            (down (if (> shown-h 0) (/ (oget *canvas* "height") shown-h) 1)))
        (send (act :name "pointer" :down t
-                  :x (- (oget event "clientX") (oget box "left"))
-                  :y (- (oget event "clientY") (oget box "top"))))))))
+                  :x (* across (- (oget event "clientX") (oget box "left")))
+                  :y (* down (- (oget event "clientY") (oget box "top")))))))))
 
 (defun %watch-keys ()
   ((oget #j:window "addEventListener") "keydown"

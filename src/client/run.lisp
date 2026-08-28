@@ -16,7 +16,7 @@
   (:import-from #:lge2/wire/shaders #:shaders-programs)
   (:import-from #:lge2/wire/render #:render-targets)
   (:import-from #:lge2/wire/handshake #:ready)
-  (:import-from #:lge2/client/input #:send-look #:watch-input)
+  (:import-from #:lge2/client/input #:send-look #:watch-input #:accept-grab)
   (:import-from #:lge2/wire/view #:look)
   (:import-from #:lge2/wire/scene #:config-width #:config-height #:config-clear
                 #:config-program #:config-shape #:scene-packed #:scene-tint
@@ -325,6 +325,7 @@ early would restore exactly the thing this removes."
         (on "view" #'%view)
         (on "uniforms" #'%uniforms-frame)
         (on "draws" #'%draws)
+        (on "grab" #'accept-grab)
         (on "sounds" #'accept-sounds)
         (on "play" #'accept-play)
         (connect)

@@ -18,7 +18,7 @@ one letter helper L for evaluating Lisp. A question that throws answers a string
 beginning ERR rather than killing the run, because a check that cannot read the
 page has failed and should say what it could not read.")
   (:export #:open-page #:close-page #:page-js #:page-until #:page-steady
-           #:said #:fault-text #:shoot #:erred-p))
+           #:said #:fault-text #:shoot #:erred-p #:click))
 (in-package #:lge2/test/live-harness)
 
 (defvar *chrome* nil)
@@ -154,6 +154,28 @@ be done for an absence: the only honest way to say a frame did not come is to
 wait longer than one would have taken and then look."
   (sleep seconds)
   (page-js body))
+
+(defun %mouse (kind x y)
+  (let ((params (make-hash-table :test 'equal)))
+    (setf (gethash "type" params) kind
+          (gethash "x" params) x
+          (gethash "y" params) y
+          (gethash "button" params) "left"
+          (gethash "buttons" params) (if (string= kind "mouseReleased") 0 1)
+          (gethash "clickCount" params) 1)
+    (ask "Input.dispatchMouseEvent" params)))
+
+(defun click (x y)
+  "A real press and release at X Y in the viewport, through the browser.
+
+Input.dispatchMouseEvent AND NOT A SYNTHETIC EVENT. A dispatchEvent built in the
+page carries isTrusted false, does not go through hit testing, and cannot ask
+for pointer lock -- so a check built on one proves that a listener was called
+and nothing at all about whether a click would have reached it. This goes in
+where the operating system's would."
+  (%mouse "mousePressed" x y)
+  (%mouse "mouseReleased" x y)
+  t)
 
 (defun said ()
   (reverse (d:held *said*)))
