@@ -216,7 +216,30 @@ or an internal format is."
 The rows go up here and not in the frame loop, because they change once a tick
 and a frame may be drawn more often or less often than a tick arrives.
 Re-uploading unchanged rows every frame is the cost the wire was shaped to
-avoid."
+avoid.
+
+NOT INSTANCED AND INSTANCED-WITH-NOTHING ARE TWO DIFFERENT DRAWS AND THEY USED
+TO BE ONE NUMBER. Both were kept as a count of zero, and %DRAWS-FOR read a zero
+as \"draw this mesh once, without instancing\" -- which is exactly right for a
+draw list that named no layout at all, the way a world chunk baked in world
+space does, and exactly wrong for a draw list that named a layout and then
+carried no rows.
+
+WHAT THAT COST WAS LGE2/UI/DRAW:EMPTY-FRAME, whose entire job it defeats. That
+function exists because \"the wire has no mark for a pass going away: a client
+keyed by pass and mesh goes on drawing the last rows it was given forever. A
+menu that was dismissed would stay on the screen.\" It sends instances 0 -- and
+zero meant draw once, so dismissing a menu drew the shared unit quad a single
+time against whatever instance attributes were last bound. On screen that is one
+stray coloured rectangle where the first widget used to be, which survives every
+assertion anybody thought to write, because the rows are all correct and there
+is simply one draw call too many.
+
+THE LAYOUT IS WHAT TELLS THEM APART, and it is already on the wire. A draw list
+that names no instance layout is not instanced; one that names a layout is, and
+then the count means what it says. NIL is kept for the first and 0 for the
+second, so the two arms of %DRAWS-FOR are reading a distinction the frame
+actually carries rather than inferring one from a number that cannot hold it."
   (let* ((pass (draws-pass parsed))
          (name (draws-mesh parsed))
          (count (draws-instances parsed))
@@ -228,6 +251,14 @@ avoid."
                                    ", which this client does not hold. The "
                                    "draw was dropped rather than drawn as "
                                    "nothing")))
+          ;; No layout named: a plain drawElements of the mesh itself. NIL, and
+          ;; the count is not consulted -- there are no rows for it to count.
+          ((or (absent-p which) (null which))
+           (%keep-draw key pass name nil))
+          ;; A layout was named, so this is instanced and the count is real.
+          ;; Zero rows is a draw list saying draw NOTHING, and it has to be
+          ;; kept rather than dropped: the client is holding rows from last
+          ;; time and this is the frame that takes them off the screen.
           ((or (null count) (not (plusp count)) (absent-p data))
            (%keep-draw key pass name 0))
           ((null (layout-named which))
@@ -362,6 +393,15 @@ enabled over a buffer this shader never asked for."
   ((oget (context) "drawArrays") (constant :triangles) 0 3))
 
 (defun %draws-for (pass)
+  "Every draw list filed under PASS, drawn.
+
+THREE CASES AND NOT TWO. NIL is a draw list that named no instance layout, which
+is a plain mesh drawn once; a positive count is that many instances; and zero is
+a draw list that named a layout and carried no rows, which draws NOTHING. See
+ACCEPT-DRAWS: the last two used to share the value 0 and the zero arm fell
+through to DRAW-MESH, so an empty draw list drew one stray quad instead of
+clearing the pass -- which is LGE2/UI/DRAW:EMPTY-FRAME doing the opposite of what
+it exists for."
   (dolist (entry (reverse *draws*))
     (when (string= pass (third entry))
       (let ((name (second entry))
@@ -370,8 +410,9 @@ enabled over a buffer this shader never asked for."
                (%once (car entry)
                       (concatenate 'string "pass " pass " draws mesh " name
                                    ", which this client no longer holds")))
+              ((null count) (draw-mesh name))
               ((plusp count) (draw-instanced name (car entry) count))
-              (t (draw-mesh name)))))))
+              (t nil))))))
 
 (defun %pass (p canvas-width canvas-height)
   (let ((name (clstring (oget p "name")))

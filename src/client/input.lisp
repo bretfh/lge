@@ -223,7 +223,27 @@ kept the lock it already had would show them a drawn pointer that never moves."
      (setf *locked* (locked-p))
      (unless *locked*
        (setf *dx* 0.0 *dy* 0.0 *buttons* 0)
-       (release-held))))
+       (release-held)
+       ;; AND THE SERVER IS TOLD THE MOUSE CAME BACK. It is the only thing that
+       ;; happens to this page which the other image cannot work out for itself:
+       ;; the server knows when IT took the lock away, because it sent the GRAB
+       ;; that did it, and has no way at all of hearing about the two cases where
+       ;; the browser took it -- Escape, and the window losing focus.
+       ;;
+       ;; ESCAPE IS THE REASON THIS EXISTS. A game that binds a pause key to
+       ;; Escape is fighting the browser for it: the browser reserves it to
+       ;; leave pointer lock and may or may not deliver the keydown, so the
+       ;; player presses Escape, loses the mouse, and gets no menu. Sent as an
+       ;; unlock instead, the two stop competing -- leaving the lock IS the
+       ;; event, whichever key did it, and a game opens its menu on that rather
+       ;; than on a key it has to win a fight for.
+       ;;
+       ;; AN ACT AND NOT A FRAME OF ITS OWN, under a name no keyboard has. An
+       ;; ACT already carries a name, a state and no action, and LGE2/WIRE/SCENE
+       ;; already says a key nobody bound arrives with its code and no action
+       ;; rather than being swallowed. A new frame type would move the schema
+       ;; hash and make every built client older than this one refuse to talk.
+       (send (act :name "unlock" :down nil :x 0.0 :y 0.0)))))
   ((oget *canvas* "addEventListener") "click"
    (lambda (event)
      (declare (ignore event))
