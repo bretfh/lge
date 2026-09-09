@@ -2,11 +2,13 @@
   (:use #:cl)
   (:local-nicknames (#:d #:lge2/data)
                     (#:route #:lge2/serve/route)
+                    (#:port #:lge2/serve/port)
                     (#:meter #:lge2/serve/meter)
                     (#:echo #:lge2/serve/echo)
                     (#:fault #:lge2/run/fault)
                     (#:frame #:lge2/wire/frame)
                     (#:shake #:lge2/wire/handshake)
+                    (#:probe #:lge2/wire/probe)
                     (#:page #:lge2/serve/page)
                     (#:build #:lge2/build/client)
                     (#:jzon #:com.inuoe.jzon)
@@ -18,17 +20,20 @@ it, so a game adds a verb without editing the engine, and asking what the server
 understands is reading a table rather than reading a branch.")
   (:import-from #:lge2/serve/route
                 #:*extra-routes* #:route #:unroute #:routes
-                #:serve-file #:serve-bytes)
+                #:serve-bundle #:serve-bytes)
   (:export #:start #:stop #:on #:forget #:handlers #:*server*
            #:server #:clients #:client #:client-socket #:send #:send-to
-           #:broadcast #:client-id #:*port* #:*extra-routes*
-           #:route #:unroute #:routes #:serve-file #:serve-bytes
+           #:send-text-to #:broadcast #:client-id #:*port* #:*extra-routes*
+           #:route #:unroute #:routes #:serve-bundle #:serve-bytes
            #:client-session #:client-drawing #:drawing-p
-           #:*on-join* #:*on-leave* #:socket-of #:ids))
+           #:*on-join* #:*on-leave* #:socket-of #:ids
+           #:*max-clients* #:*idle-seconds* #:sweep-idle))
 (in-package #:lge2/serve/socket)
 
 (defvar *server* nil)
 (defvar *port* 8080)
+(defvar *max-clients* nil)
+(defvar *idle-seconds* nil)
 (defvar *handlers* (d:table))
 (defvar *on-join* nil
   "Called with a session id once that client has answered the handshake and
@@ -46,6 +51,7 @@ about to be dropped, and sending it a world first is work thrown away.")
   (queue '())
   (open t)
   (greeted nil)
+  (seen 0)
   (drawing nil)
   (thread nil))
 
@@ -138,12 +144,17 @@ the short of it is that a key finer than the receiver's own slot is a lie.
 THE GREETING GOES THROUGH HERE AND IS WHAT MAKES THE FIRST TICK FREE. A game that
 greets and ticks with the same keys has the tick immediately after a greeting find
 nothing changed, which is the case a new client used to pay for twice."
+  (send-text-to id (jzon:stringify table) :server server :key key :force force))
+
+(defun send-text-to (id text &key (server *server*) key force)
+  "SEND-TO, handed the JSON already. What a per-client tick wants: a frame that
+is the same for several clients is stringified once and compared per client,
+which is the arrangement BROADCAST has always had and SEND-TO could not offer."
   (let ((client (client-of id server)))
     (when client
       (fault:attempt (lambda ()
-                       (let ((text (jzon:stringify table)))
-                         (when (echo:sendp id key text force)
-                           (%write client text))))
+                       (when (echo:sendp id key text force)
+                         (%write client text)))
                      "sending a frame"))))
 
 (defun send (client table)
@@ -209,6 +220,11 @@ so it goes to a client that cannot yet draw by definition. A tick does not."
           ((string= type "ready")
            (let ((client (client-of id server)))
              (when client (setf (client-drawing client) t))))
+          ((string= type "ping")
+           (let ((client (client-of id server)))
+             (when client
+               (send client (probe:pong :stamp (probe:ping-stamp parsed)
+                                        :seq (probe:ping-seq parsed))))))
           ((string= type "hello")
            (if (%check-schema (client-of id server) (shake:hello-schema parsed))
                (let ((client (client-of id server)))
@@ -224,11 +240,29 @@ so it goes to a client that cannot yet draw by definition. A tick does not."
                  (format t "~&; nothing handles a frame of type ~a~%" type)))))))
 
 (defun %open (server socket id)
-  (let ((client (make-client socket id)))
-    (%writer client id)
-    (d:keep! (clients server) id client)
-    (send client (shake:welcome :id id :schema (frame:schema-hash))))
-  (format t "~&; ~a connected~%" id))
+  (cond
+    ((and *max-clients*
+          (>= (length (d:keys (d:all (clients server)))) *max-clients*))
+     (wsd:send socket (jzon:stringify
+                       (shake:fault :about "full" :detail "at the player limit")))
+     (wsd:close-connection socket)
+     (format t "~&; ~a refused: full~%" id))
+    (t
+     (let ((client (make-client socket id)))
+       (setf (client-seen client) (get-universal-time))
+       (%writer client id)
+       (d:keep! (clients server) id client)
+       (send client (shake:welcome :id id :schema (frame:schema-hash))))
+     (format t "~&; ~a connected~%" id))))
+
+(defun sweep-idle (&optional (server *server*))
+  (when (and server *idle-seconds*)
+    (let ((now (get-universal-time)))
+      (d:do-map (id client (d:all (clients server)))
+        (when (> (- now (client-seen client)) *idle-seconds*)
+          (format t "~&; ~a idle~%" id)
+          (ignore-errors (wsd:close-connection (client-socket client)))
+          (%close server id))))))
 
 (defun %close (server id)
   (let ((client (client-of id server)))
@@ -241,12 +275,38 @@ so it goes to a client that cannot yet draw by definition. A tick does not."
   (meter:forget id)
   (echo:forget id))
 
+(defun %no-delay (env)
+  "TCP_NODELAY on the connection this websocket rides.
+
+NOTHING BELOW THIS ENGINE SETS IT -- not hunchentoot, not clack, not
+websocket-driver -- so an accepted socket runs with Nagle on, and Nagle holds a
+small write back while an earlier one is unacknowledged. What this engine
+writes is small and continuous: a view frame of two hundred bytes on every
+tick, which under Nagle waits for the client's acknowledgement of the last one
+before it leaves, up to a round trip. The look a player sends and the view that
+comes back are the whole of what a mouse feels, and a round trip added to
+every one of them is the lag that was reported. Failing to set it is a fault,
+printed, because the default is silent and looks like a slow network."
+  (fault:attempt
+   (lambda ()
+     (let* ((io (getf env :clack.io))
+            (sock (and io (clack.handler.hunchentoot::client-socket io)))
+            (raw (and sock (usocket:socket sock))))
+       (when raw
+         (setf (sb-bsd-sockets:sockopt-tcp-nodelay raw) t)
+         (unless (sb-bsd-sockets:sockopt-tcp-nodelay raw)
+           (error "TCP_NODELAY did not take on the accepted socket")))))
+   "setting TCP_NODELAY"))
+
 (defun handle-socket (env server)
+  (%no-delay env)
   (let ((socket (wsd:make-server env))
         (id (client-id)))
     (wsd:on :open socket (lambda () (%open server socket id)))
     (wsd:on :message socket
             (lambda (text)
+              (let ((client (client-of id server)))
+                (when client (setf (client-seen client) (get-universal-time))))
               (fault:attempt (lambda () (%dispatch server id text))
                              "handling an inbound frame")))
     (wsd:on :close socket (lambda (&key code reason)
@@ -276,60 +336,21 @@ piece of JSON."
             ((and (wsd:websocket-p env) (string= path "/"))
              (handle-socket env server))
             ((string= path "/")
-             (list 200 '(:content-type "text/html; charset=utf-8")
+             (list 200 '(:content-type "text/html; charset=utf-8"
+                         :cache-control "no-cache")
                    (list (page:render))))
-            ((string= path "/client.js") (serve-file "client.js" "application/javascript"))
-            ((string= path "/jscl.js") (serve-file "jscl.js" "application/javascript"))
+            ((string= path "/client.js") (serve-bundle "client.js" "application/javascript"))
+            ((string= path "/jscl.js") (serve-bundle "jscl.js" "application/javascript"))
             ((string= path "/favicon.ico") (list 404 '() '("")))
             (t (list 404 '(:content-type "text/plain") (list "not here")))))))
 
-(defparameter *patience* 5.0
-  "Seconds to wait for the acceptor to come up before giving up on it.")
-
-(defun %accepting-p (port)
-  (handler-case
-      (let ((probe (usocket:socket-connect "127.0.0.1" port :timeout 0.2)))
-        (usocket:socket-close probe)
-        t)
-    (error () nil)))
-
-(defun %await (port)
-  "Block until PORT accepts a connection, or give up saying so.
-
-CLACKUP ANSWERS BEFORE THE ACCEPTOR HAS BOUND. It starts a thread and returns,
-so a STOP that follows closely enough reaches into a taskmaster whose process
-slot is still unbound -- and that error is signalled in hunchentoot's own thread,
-where no handler of ours can see it, which under --disable-debugger takes the
-whole image down. A restart is exactly that sequence and that is how this was
-found. Waiting here costs a few milliseconds once and makes stopping safe at any
-moment afterwards."
-  (let ((until (+ (get-internal-real-time)
-                  (* *patience* internal-time-units-per-second))))
-    (loop :until (%accepting-p port)
-          :do (when (> (get-internal-real-time) until)
-                (error "the socket on ~a did not come up within ~a seconds"
-                       port *patience*))
-              (sleep 0.01))
-    t))
-
-(defun %refuse-a-taken-port (port)
-  "Refuse to start on a port something else is already listening on.
-
-BECAUSE %AWAIT CANNOT TELL WHOSE ACCEPTOR IT FOUND. It probes the port and stops
-when something answers, and an image left running from an hour ago answers just
-as well as the acceptor that was meant to come up -- so START printed the URL,
-said which schema it was serving, and the browser was talking to the old image
-the whole time. Every edit appeared to do nothing. Hunchentoot's own failure to
-bind arrives on its thread, after the probe has already succeeded on somebody
-else's socket, which is why this is a question worth asking before starting
-rather than a condition to catch afterwards."
-  (when (%accepting-p port)
-    (error "something is already listening on ~a, so this image would print a ~
-            url it is not serving. Stop whatever holds the port first"
-           port)))
-
-(defun start (&key (port *port*) (check-client t))
+(defun start (&key (port *port*) (address "127.0.0.1") (check-client t))
   "Serve the page and the socket.
+
+ADDRESS is where to listen, and loopback is what it has always been: clack's own
+default, so a game that never said is reachable from this machine and nowhere
+else. \"0.0.0.0\" is every interface, for pointing a phone on the LAN at a
+checkout. NIL is not a value: hunchentoot takes it and the socket never answers.
 
 CHECK-CLIENT refuses to start against a bundle older than its sources, because
 that failure is silent on both sides and looks exactly like a broken renderer.
@@ -341,17 +362,18 @@ gives: the alternative is a second image printing the first one's URL.
 Answers only once the port is accepting, so that whatever the caller does next
 is dealing with a server that exists."
   (when check-client (build:assert-current))
-  (%refuse-a-taken-port port)
+  (port:refuse-a-taken-port port)
   (setf hunchentoot:*catch-errors-p* t)
   (let ((srv (make-instance 'server)))
     (setf (handler srv) (clack:clackup (app srv)
                                        :server :hunchentoot
                                        :port port
+                                       :address address
                                        :use-thread t
                                        :debug nil
                                        :use-default-middlewares nil)
           *server* srv)
-    (%await port)
+    (port:await port)
     (format t "~&; lge2 on http://localhost:~a  schema ~a~%"
             port (frame:schema-hash))
     srv))

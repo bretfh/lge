@@ -126,9 +126,11 @@ throwing does not lose it."
 (defun cancel (name)
   (let ((had (d:at (d:all *ticks*) name))
         (runner (d:at (d:all *runners*) name)))
-    (when (and had *wheel*)
-      (handler-case (sento.wheel-timer:cancel *wheel* had)
-        (error () nil))
+    (when had
+      (d:put! (cdr had) nil)
+      (when *wheel*
+        (handler-case (sento.wheel-timer:cancel *wheel* (car had))
+          (error () nil)))
       (d:drop! *ticks* name))
     (when runner
       (handler-case (sento.actor-cell:stop runner) (error () nil))
@@ -162,9 +164,17 @@ double instead promotes a game's arithmetic one multiply at a time until it
 writes one into an array that cannot hold it, which is a type error a very long
 way from here.
 
-The elapsed number is the point. The wheel re-arms after the body returns, so
-the period is always at least SECONDS and usually more, and a body assuming it
-ran on time drifts against real time by however long it has been taking.
+The elapsed number is the point. A body assuming it ran on time drifts against
+real time by however long the wheel was late, and the wheel is always late.
+
+RE-ARMED AGAINST A DEADLINE AND NOT RE-ARMED BY THE WHEEL. Sento's recurring
+timer schedules the next firing after the last one returns, for DELAY, and the
+wheel counts that delay in sleeps of a millisecond that each take about 1.2 --
+so sixty a second was measured at forty-seven, and a game's whole simulation
+ran a fifth slow while the page drew at sixty and found no new frame every
+fifth draw. Here each firing computes the next absolute deadline and asks the
+wheel for the time left to it, so a late firing asks for less and the mean
+period is SECONDS to the wheel's resolution, whatever a wheel tick costs.
 
 A firing whose predecessor has not finished is DROPPED rather than queued. A
 game that has fallen behind wants the next tick, not all the ones it missed, and
@@ -185,7 +195,10 @@ not is something else."
   (progn
     (cancel as)
     (let* ((signature (gensym "LGE2-REPEAT-"))
-           (seconds (quantised seconds))
+           (period (max 1 (round (* seconds internal-time-units-per-second))))
+           (least (round (* *soonest* internal-time-units-per-second)))
+           (deadline (d:box (+ (get-internal-real-time) period)))
+           (live (d:box t))
            (last (d:box (get-internal-real-time)))
            (busy (d:box nil))
            (runner (%runner as
@@ -194,17 +207,28 @@ not is something else."
                                 (d:put! busy nil)))
                             what)))
       (d:keep! *runners* as runner)
-      (flet ((fire ()
-               (unless (d:held busy)
-                 (d:put! busy t)
-                 (let ((now (get-internal-real-time))
-                       (then (d:held last)))
-                   (d:put! last now)
-                   (sento.actor:tell
-                    runner
-                    (float (/ (- now then) internal-time-units-per-second) 1.0))))))
-        (sento.wheel-timer:schedule-recurring *wheel* seconds seconds #'fire signature))
-      (d:keep! *ticks* as signature)
+      (labels ((arm ()
+                 (let ((wait (max least (- (d:held deadline)
+                                           (get-internal-real-time)))))
+                   (sento.wheel-timer:schedule-once
+                    *wheel* (/ wait internal-time-units-per-second) #'fire
+                    :sig signature :reuse-sig t)))
+               (fire ()
+                 (when (d:held live)
+                   (let ((now (get-internal-real-time)))
+                     (loop :do (d:put! deadline (+ (d:held deadline) period))
+                           :while (<= (d:held deadline) now))
+                     (unless (d:held busy)
+                       (d:put! busy t)
+                       (let ((then (d:held last)))
+                         (d:put! last now)
+                         (sento.actor:tell
+                          runner
+                          (float (/ (- now then) internal-time-units-per-second)
+                                 1.0)))))
+                   (arm))))
+        (arm))
+      (d:keep! *ticks* as (cons signature live))
       as)))
 
 (defun after (seconds thunk &key (what "a delay"))

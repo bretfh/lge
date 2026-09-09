@@ -16,7 +16,7 @@ A ROUTE IS TRIED BEFORE ANYTHING ELSE, so that a route may claim a websocket:
 the relay's /slynk is one, and a game socket handler that ran first would answer
 it before anything else got a look.")
   (:export #:*extra-routes* #:route #:unroute #:routes
-           #:serve-file #:serve-bytes))
+           #:serve-bundle #:serve-bytes))
 (in-package #:lge2/serve/route)
 
 (defvar *extra-routes* (d:table)
@@ -40,10 +40,16 @@ environment and the path, and answers NIL to decline."
 
 (defun routes ()
   (d:vals (d:all *extra-routes*)))
-(defun serve-file (name type)
-  (let ((path (page:static-path name)))
-    (if (probe-file path)
-        (list 200 (list :content-type type :cache-control "no-cache") path)
+(defun serve-bundle (name type)
+  "The static file NAME, from memory, under a URL that names its content.
+
+IMMUTABLE, BECAUSE THE URL CHANGES WHEN THE BYTES DO. See LGE2/SERVE/PAGE:BUNDLE.
+Served as octets and not as a pathname, so nothing downstream answers a
+conditional request out of the file's date, which in a store is 1970 forever."
+  (let ((held (page:bundle name)))
+    (if held
+        (serve-bytes (cdr held) type
+                     :cache-control "public, max-age=31536000, immutable")
         (list 404 '(:content-type "text/plain") (list "not here")))))
 
 (defun serve-bytes (octets type &key (cache-control "no-cache"))
