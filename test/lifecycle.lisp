@@ -130,6 +130,15 @@
   (check "the tick is registered under the engine's name"
          (member :lge2-game (actors:ticks)))
 
+  (check "a look's sequence is remembered for its client as it is handed on"
+         (progn
+           (funcall (d:at (sock:handlers) "look") "someone"
+                    (lge2/wire/frame:build "look" :dx 1.0 :dy 0.0 :buttons 0 :seq 9))
+           (eql 9 (serve:acked "someone"))))
+
+  (check "and forgotten once that client is gone"
+         (progn (settle) (eql 0 (serve:acked "someone"))))
+
   (setf *ticks* 0)
   (settle)
   (check "the tick actually fires" (plusp *ticks*))

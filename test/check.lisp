@@ -420,6 +420,21 @@ the wire one vocabulary."
                   (< (abs (- ms (round ms))) 1e-3)))
               '(15 20 24 30 50 60 72 100 144)))
 
+(check "a page folding its pending looks reaches the pose the server reports"
+       (let* ((k (lge2/shared/scalar:deg 0.13))
+              (looks '((1 4.0 -2.0) (2 -7.5 1.0) (3 300.0 40.0) (4 -2.0 -90.0)))
+              (yaw 0.3) (pitch 0.1))
+         (dolist (l looks)
+           (setf yaw (lge2/shared/scalar:wrap-angle (- yaw (* (second l) k)))
+                 pitch (lge2/shared/scalar:clamp (- pitch (* (third l) k))
+                                                 -1.55 1.55)))
+         (let ((mine (lge2/shared/look:settle 0.3 0.1 (reverse looks)
+                                              (- k) (- k) -1.55 1.55)))
+           (and (< (abs (- (car mine) yaw)) 1e-5)
+                (< (abs (- (cdr mine) pitch)) 1e-5)
+                (equal (lge2/shared/look:unacked (reverse looks) 2)
+                       '((4 -2.0 -90.0) (3 300.0 40.0)))))))
+
 (check "a rate nobody would think twice about is expressible"
        (plusp (actors:quantised (/ 1.0 60))))
 
@@ -455,6 +470,31 @@ the wire one vocabulary."
          (sleep 0.4)
          (actors:cancel :probe-survive)
          (> (d:held n) 5)))
+
+(check "sixty a second is sixty a second and not what the wheel's millisecond makes it"
+       (let ((stamps (d:box '())))
+         (actors:repeat (/ 1.0 60)
+                        (lambda (s)
+                          (declare (ignore s))
+                          (d:swap! stamps (lambda (all) (cons (get-internal-real-time) all))))
+                        :as :probe-rate :what "a probe tick")
+         (sleep 2.0)
+         (actors:cancel :probe-rate)
+         (let* ((all (reverse (d:held stamps)))
+                (span (/ (- (car (last all)) (first all))
+                         (float internal-time-units-per-second 1.0)))
+                (hz (/ (1- (length all)) span)))
+           (< 58.0 hz 62.0))))
+
+(check "a cancelled tick stops rather than arming itself again"
+       (let ((n (d:box 0)))
+         (actors:repeat 0.01 (lambda (s) (declare (ignore s)) (d:swap! n #'1+))
+                        :as :probe-stop :what "a probe tick")
+         (sleep 0.2)
+         (actors:cancel :probe-stop)
+         (let ((was (d:held n)))
+           (sleep 0.2)
+           (= was (d:held n)))))
 
 (actors:leave)
 (fault:forget-faults)

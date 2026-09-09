@@ -14,16 +14,18 @@ the file that defines it, and JSCL will not tell you which one you got wrong.")
            #:stale-sources #:assert-current))
 (in-package #:lge2/build/client)
 
-(defvar *root* nil
-  "The tree the client is built from. Defaults to the system's own directory;
-a game sets it to its own.")
+(defvar *root* (asdf:system-source-directory :lge2)
+  "The tree the client is built from: the system's own directory, taken when this
+file loads so a saved image keeps it. A game sets it to its own.")
 
 (defvar *client-files*
   '("src/shared/scalar"
     "src/shared/rnd"
     "src/shared/math"
+    "src/shared/look"
     "src/wire/frame"
     "src/wire/handshake"
+    "src/wire/probe"
     "src/wire/shaders"
     "src/wire/scene"
     "src/wire/mesh"
@@ -31,8 +33,10 @@ a game sets it to its own.")
     "src/wire/view"
     "src/wire/pose"
     "src/client/js"
+    "src/client/loading"
     "src/client/asset"
     "src/client/net"
+    "src/client/probe"
     "src/client/gl"
     "src/client/sprite"
     "src/client/state"
@@ -44,18 +48,25 @@ a game sets it to its own.")
     "src/wire/uniforms"
     "src/client/uniforms"
     "src/wire/sound"
+    "src/wire/space"
     "src/audio/throttle"
     "src/client/audio"
+    "src/client/ear"
+    "src/client/play"
+    "src/client/emitter"
+    "src/client/space"
     "src/wire/keymap"
+    "src/client/view"
     "src/client/input"
+    "src/client/bind"
     "src/client/render"
+    "src/client/readback"
     "src/client/run"
     "src/wire/repl"
     "src/client/slynk")
   "In load order, relative to *ROOT*, without the type.")
 
-(defun root ()
-  (or *root* (asdf:system-source-directory :lge2)))
+(defun root () *root*)
 
 (defun client-file (name)
   (merge-pathnames (concatenate 'string name ".lisp") (root)))

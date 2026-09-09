@@ -103,6 +103,33 @@ to send nothing."
              (built (probe-file (lge2/serve/page:static-path "client.js"))))
          (if built (string= "200" code) (string= "404" code))))
 
+(check "the page names its bundle by the hash of the bytes and not by the clock"
+       (let ((held (lge2/serve/page:bundle "client.js")))
+         (or (null held)
+             (let ((url (lge2/serve/page:asset-url "/client.js")))
+               (and (search (car held) url)
+                    (string= (car held) (lge2/serve/digest:hash-of (cdr held)))
+                    (not (search (princ-to-string
+                                  (file-write-date
+                                   (lge2/serve/page:static-path "client.js")))
+                                 url)))))))
+
+(check "the bundle is immutable under its hash and never answers 304 out of a 1970 date"
+       (or (null (lge2/serve/page:bundle "client.js"))
+           (let ((headers (uiop:run-program
+                           (list "curl" "-s" "-I" "-H" "If-Modified-Since: Thu, 01 Jan 1970 00:00:01 GMT"
+                                 (format nil "http://localhost:~a/client.js?v=x" +port+))
+                           :output :string :ignore-error-status t)))
+             (and (search "200" (subseq headers 0 (min 20 (length headers))))
+                  (search "immutable" headers)
+                  (not (search "304" (subseq headers 0 (min 20 (length headers)))))))))
+
+(check "the page itself is no-cache, so a browser always asks for the current one"
+       (let ((headers (uiop:run-program
+                       (list "curl" "-s" "-I" (format nil "http://localhost:~a/" +port+))
+                       :output :string :ignore-error-status t)))
+         (and (search "no-cache" headers) t)))
+
 (check "a path nobody claimed is a 404"
        (string= "404" (status-of "/nothing/here")))
 
@@ -173,10 +200,19 @@ to send nothing."
 
 (check "a registered handler is what runs"
        (let ((heard (d:box nil)))
-         (sock:on "ping" (lambda (id f) (declare (ignore id f)) (d:put! heard t)))
-         (converse (lambda (w) (declare (ignore w)) "{\"type\":\"ping\"}"))
-         (sock:forget "ping")
+         (sock:on "custom" (lambda (id f) (declare (ignore id f)) (d:put! heard t)))
+         (converse (lambda (w) (declare (ignore w)) "{\"type\":\"custom\"}"))
+         (sock:forget "custom")
          (d:held heard)))
+(check "a ping is answered from the socket layer with what it carried"
+       (let* ((frames (converse
+                       (lambda (w)
+                         (declare (ignore w))
+                         (jzon:stringify (frame:build "ping" :stamp 4242 :seq 7)))))
+              (pong (of-type frames "pong")))
+         (and pong
+              (eql 4242 (frame:read-of "pong" "stamp" pong))
+              (eql 7 (frame:read-of "pong" "seq" pong)))))
 
        nil)
   (sock:stop))

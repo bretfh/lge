@@ -448,6 +448,48 @@ are a race, and a fixed wait is either slow or short."
                   (eql deaf 18)
                   (eql heard 42))))))
 
+(defparameter +sin-yaw+
+  "var c=L('lge2/client/view:*camera*');return c?c[2]:'none'")
+
+(check "a view with a pose is finished on the page, a look turns it before any answer, and the answer settles it"
+       (progn
+         (sock:broadcast (view:steer :yaw-per-count -0.1 :pitch-per-count -0.1
+                                     :pitch-min -1.5 :pitch-max 1.5)
+                         :key view:+steer-key+)
+         (sock:broadcast (view:view :eye (vector 0.0 0.0 0.0) :yaw 0.5 :pitch 0.0
+                                    :seq 0)
+                         :key view:+view-key+)
+         (let ((held (page:page-until +sin-yaw+ (lambda (v) (near v 0.479)))))
+           (page:page-js "L('(lge2/client/view:turn 10 0)');L('(lge2/client/view:compose)');return 1")
+           (let ((guessed (page:page-js +sin-yaw+)))
+             (sock:broadcast (view:view :eye (vector 0.0 0.0 0.0) :yaw -0.5
+                                        :pitch 0.0 :seq 1)
+                             :key view:+view-key+)
+             (sleep 0.4)
+             (let ((agreed (page:page-js +sin-yaw+)))
+               (sock:broadcast (view:view :eye (vector 0.0 0.0 0.0) :yaw 0.5
+                                          :pitch 0.0 :seq 1)
+                               :key view:+view-key+)
+               (let ((snapped (page:page-until +sin-yaw+
+                                               (lambda (v) (near v 0.479)))))
+                 (and (near held 0.479)
+                      (near guessed -0.479)
+                      (near agreed -0.479)
+                      (near snapped 0.479))))))))
+
+(check "a page whose socket the server drops reloads itself and is back"
+       (progn
+         (page:page-js "window.__mark=1;return 1")
+         (let ((was sock:*idle-seconds*))
+           (setf sock:*idle-seconds* -1)
+           (unwind-protect
+                (page:page-until "return window.__mark?0:1"
+                                 (lambda (v) (eql v 1)) :seconds 20)
+             (setf sock:*idle-seconds* was)))
+         (eql 1 (page:page-until
+                 "return L('(lge2/client/render:graph-p)')===L('nil')?0:1"
+                 (lambda (v) (eql v 1)) :seconds 30))))
+
        nil)
   (progn (ignore-errors
           (format *error-output* "~&      fault  ~s~%" (page:fault-text)))

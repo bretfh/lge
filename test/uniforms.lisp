@@ -91,8 +91,34 @@
          (and (every (lambda (n) (member n names :test #'string=))
                      (program:array-uniforms "u_kernel" 9))
               (equal (program:array-uniforms "u_bones" 2)
-                     (list "u_bones[0]" "u_bones[1]"))
-              (null (member "u_kernel" names :test #'string=)))))
+                     (list "u_bones[0]" "u_bones[1]")))))
+
+;;; AND THE ARRAY'S OWN NAME IS DECLARED TOO, which is the whole of why no array
+;;; uniform ever reached a shader. This check asserted the opposite -- that
+;;; u_kernel was NOT among the names -- and that assertion was the bug written
+;;; down as a requirement.
+
+(check "an array also declares its own name, which is what a row carries"
+       (let ((names (shader:uniform-names 'world)))
+         (and (member "u_kernel" names :test #'string=)
+              (member "u_bones" names :test #'string=))))
+
+;;; THE INVARIANT NOTHING WAS CHECKING, and the one that would have caught it:
+;;; a client caches a location for every DECLARED name and then looks one up by
+;;; the name it finds on a ROW. If a row can name something the declaration did
+;;; not, LGE2/CLIENT/GL:%WHERE answers NIL and %WRITE drops the write in
+;;; silence -- no error, no console line, the uniform simply never arrives.
+
+(check "every name a uniforms row carries has a location declared for it"
+       (let* ((names (shader:uniform-names 'world))
+              (frame (shader:uniforms-frame "world" (make-instance 'world)))
+              (rows (frame:read-of "uniforms" "names" frame))
+              (missing '()))
+         (dotimes (i (length rows))
+           (let ((n (gethash "name" (aref rows i))))
+             (unless (member n names :test #'string=) (push n missing))))
+         (when missing (fail "rows with no declared location: ~{~a~^ ~}" missing))
+         (null missing)))
 
 (check "a type outside the table does not compile"
        (null (ignore-errors

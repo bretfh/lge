@@ -27,14 +27,16 @@
                 :components ((:file "fault") (:file "actors") (:file "pool")))
                (:module "shared"
                 :serial t
-                :components ((:file "scalar") (:file "rnd") (:file "math")))
+                :components ((:file "scalar") (:file "rnd") (:file "math")
+                             (:file "look")))
                (:module "wire"
                 :serial t
                 :components ((:file "blob") (:file "frame") (:file "handshake")
+                             (:file "probe")
                              (:file "shaders") (:file "scene") (:file "mesh")
                              (:file "render") (:file "view")
                              (:file "texture") (:file "pose")
-                             (:file "sound") (:file "keymap")
+                             (:file "sound") (:file "space") (:file "keymap")
                              (:file "uniforms") (:file "repl")))
                (:module "ecs"
                 :serial t
@@ -60,17 +62,27 @@
                              (:file "draw") (:file "screen")))
                (:module "audio"
                 :serial t
-                :components ((:file "throttle") (:file "sound")))
+                :components ((:file "throttle") (:file "sound")
+                             ;; EMITTER AFTER SOUND, because an emitter is an
+                             ;; instance of a declared sound and refuses one
+                             ;; that is not declared -- by name, at the call.
+                             (:file "emitter")
+                             ;; SPACE NEXT TO THEM AND DEPENDING ON NEITHER. A
+                             ;; room is not a sound and holds none: it is an
+                             ;; impulse response and a wet level, and the
+                             ;; convolution it asks for is over the whole mix
+                             ;; rather than over anything declared here.
+                             (:file "space") (:file "mix")))
                (:module "build"
                 :serial t
                 :components ((:file "client") (:file "jscl")))
                (:module "serve"
                 :serial t
-                :components ((:file "page") (:file "meter") (:file "echo")
-                             (:file "route") (:file "socket")
+                :components ((:file "digest") (:file "page") (:file "meter") (:file "echo")
+                             (:file "route") (:file "port") (:file "socket")
                              (:file "asset")
                              (:file "relay")))
                (:module "game"
                 :serial t
                 :components ((:file "protocol") (:file "knob") (:file "keymap")
-                             (:file "serve") (:file "repl")))))
+                             (:file "looks") (:file "declare") (:file "serve") (:file "repl")))))
