@@ -37,8 +37,14 @@ walk reached last, so it is an error at declaration naming both.
 THE CURRENT MAP IS ONE AND THE ENGINE SHIPS IT. A game declares as many maps as
 it likes -- WASD and ESDF, or one per control scheme it offers -- and says which
 one is live. Switching is USE, which notifies, so the browser of a player who
-just picked another scheme is rebound without reconnecting.")
-  (:export #:keymap #:defkeymap #:keymaps #:named #:forget
+just picked another scheme is rebound without reconnecting.
+
+AND A PLAYER MAY HAVE THEIR OWN. Which keys walk is a fact about the hands on
+the keyboard and not about the game, so USE takes an owner: a map used for one
+client is that client's over the current one, and every other client goes on
+holding the game's. CURRENT and FRAME take the same owner and answer for that
+viewer.")
+  (:export #:keymap #:defkeymap #:keymaps #:named #:forget #:forget-owner
            #:name #:bindings #:payload
            #:action-of #:keys-of #:actions
            #:current #:use #:frame #:frames
@@ -52,6 +58,9 @@ just picked another scheme is rebound without reconnecting.")
 
 A box and not a plain variable, because the tick thread declares and the socket
 thread sends, and a name half written is a name nothing answers to.")
+
+(defvar *owned* (d:table)
+  "Owner to the name of the map that owner is given instead of the current one.")
 
 (defparameter +none+ ""
   "The name the frame carries when no map is current.
@@ -202,16 +211,21 @@ An array and not an object, for the reason horror-lge gives at
 src/server.lisp:33-34: the client walks it by index and never needs Object.keys."
   (wire:keymap :name name :keys (mapcar #'%entry pairs)))
 
-(defun current ()
-  "The name of the map being shipped, or NIL when there is none."
-  (d:held *current*))
+(defun current (&optional owner)
+  "The name of the map the viewer called OWNER is shipped, or NIL when there is
+none. A viewer with no map of their own is shipped the current one."
+  (or (and owner (d:at (d:all *owned*) owner))
+      (d:held *current*)))
 
-(defun use (name)
+(defun use (name &optional owner)
   "Make the map called NAME the one clients are given, and tell everyone.
 
 NAME may be NIL, which is a game taking the controls away deliberately -- a
 cutscene, a menu that binds its own -- and ships the empty map rather than
 leaving the browser holding the last one.
+
+WITH AN OWNER it is that client's map and nobody else's, and NIL takes the
+client back to the current one rather than to none.
 
 Answers the name. Notified, so a player who picked another scheme is rebound
 without reconnecting and without the game sending anything itself."
@@ -219,9 +233,16 @@ without reconnecting and without the game sending anything itself."
     (error "no keymap named ~a is declared, so there is nothing to use. ~
             Declared: ~{~a~^ ~}"
            name (mapcar #'name (keymaps))))
-  (d:put! *current* name)
+  (cond ((null owner) (d:put! *current* name))
+        (name (d:keep! *owned* owner name))
+        (t (d:drop! *owned* owner)))
   (registry:changed :keymap (or name +none+))
   name)
+
+(defun forget-owner (owner)
+  "Drop whatever map OWNER had of their own. What a client leaving wants."
+  (d:drop! *owned* owner)
+  nil)
 
 (defun forget (name)
   "Drop the keymap called NAME, and mean it.
@@ -232,8 +253,10 @@ this image can no longer print. Notified as a declaration is, and what goes out
 is the empty map, which is a page where no key resolves -- which is what a game
 that forgot its only keymap has."
   (d:drop! *keymaps* name)
-  (when (equal name (current))
+  (when (equal name (d:held *current*))
     (d:put! *current* nil))
+  (d:do-map (owner had (d:all *owned*))
+    (when (equal had name) (d:drop! *owned* owner)))
   (registry:changed :keymap name)
   nil)
 
@@ -265,13 +288,14 @@ that was valid."
 (defmacro defkeymap (name &body bindings)
   `(keymap ,name :bindings ',bindings))
 
-(defun frame ()
-  "The frame for whatever map is current, encoded when that map was declared.
+(defun frame (&optional owner)
+  "The frame for the map the viewer called OWNER is shipped, encoded when that
+map was declared.
 
 The empty map when nothing is current, and never nothing: +NONE+ says why."
-  (let ((found (named (current))))
+  (let ((found (named (current owner))))
     (if found (payload found) (%payload +none+ '()))))
 
-(defun frames ()
+(defun frames (&optional owner)
   "The keymap frames a client is greeted with, which is always exactly one."
-  (list (frame)))
+  (list (frame owner)))

@@ -20,13 +20,15 @@ A game should have to say only what is different about it.
 Nothing here mentions the ECS. A game builds its frames from components, from a
 struct, from a closure or from nothing at all, and no part of this file may
 assume which.")
-  (:export #:game #:name-of #:port-of #:rate-of #:startedp #:check-client-p
-           #:setup #:greet #:tick #:teardown #:act #:declared #:shading))
+  (:export #:game #:name-of #:port-of #:address-of #:rate-of #:startedp #:check-client-p
+           #:setup #:greet #:tick #:teardown #:act #:declared #:shading #:shading-for))
 (in-package #:lge2/game/protocol)
 
 (defclass game ()
   ((name :initarg :name :reader name-of :initform "game")
    (port :initarg :port :reader port-of :initform 8080)
+   (address :initarg :address :reader address-of :initform "127.0.0.1"
+            :documentation "Where the socket listens. \"0.0.0.0\" is every interface.")
    (rate :initarg :rate :reader rate-of :initform 60)
    (check-client :initarg :check-client :reader check-client-p :initform t)
    (started :initform nil :accessor startedp))
@@ -124,6 +126,26 @@ visible on the next frame with no verb to remember. A game that would rather pus
 them itself defines no method here and calls SOCK:BROADCAST.")
   (:method ((game game))
     nil))
+
+(defgeneric shading-for (game id)
+  (:documentation "What supplies each pass's uniforms FOR THE CLIENT CALLED ID,
+as a list of (pass-name . object).
+
+THE CLIENT IS THE ARGUMENT SHADING NEVER HAD, and it is the whole of what a
+game with more than one player needs from this file. Uniforms are sent every
+tick, and until this generic they were sent by broadcast from one object per
+pass -- so a torch, a brightness or a crossfade belonged to everybody at once,
+and a game that sent its own per-client frames fought the broadcast for the
+same key on every tick. Answering a different object per client here is how a
+player has their own light; answering the same object for every client is what
+the default does, and costs nothing over the broadcast: the frame is built once
+per distinct object and compared per client.
+
+The default is SHADING, so a game with one set of uniforms defines no method
+here.")
+  (:method ((game game) id)
+    (declare (ignore id))
+    (shading game)))
 
 (defgeneric declared (game)
   (:documentation "Every declaration this game has made, in the order a client

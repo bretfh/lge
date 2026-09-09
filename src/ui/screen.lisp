@@ -29,28 +29,41 @@ HIT TESTING IS AGAINST THE RECTANGLES THE LAYOUT PASS ALREADY COMPUTED, on this
 side, and PRESSED is the whole interface a game needs to it. What that costs is
 in LGE2/UI/LAYOUT:HIT's docstring: a round trip before anything on screen moves.
 
+A SCREEN MAY BELONG TO ONE CLIENT. It is state and not shape -- lge2/game/serve
+says so in as many words -- and a menu is one player's: two people in one world
+do not open the same options page by one of them pressing Escape. A screen
+declared with an OWNER is packed, sent and hit-tested for that client alone,
+beside the shared screens everybody sees; FRAMES, PRESSED and NAMED take the
+owner as their last argument and answer for a viewer rather than for the
+registry. Nothing about a screen with no owner changed.
+
 THE COORDINATES PRESSED TAKES ARE THE ONES THE TREE WAS LAID OUT IN, AND THE
 CALLER CONVERTS. A press arrives in canvas pixels and a screen is usually laid
 out in some target's, which is a ratio only the game knows -- it declared both
 the target and the pass that magnifies it. Guessing here would be this file
 holding an opinion about a render graph it cannot see.")
-  (:export #:screen #:defscreen #:named #:screens #:forget #:frames #:pressed
-           #:name-of #:tree-of #:font-of #:width-of #:height-of
+  (:export #:screen #:defscreen #:named #:screens #:forget #:forget-owner
+           #:owners #:viewers-of #:frames #:pressed
+           #:name-of #:owner-of #:tree-of #:font-of #:width-of #:height-of
            #:panel-of #:text-of #:placed-of))
 (in-package #:lge2/ui/screen)
 
-(defvar *screens* (d:table))
+(defvar *screens* (d:table)
+  "Every declared screen, under a key that is its name for a shared one and its
+owner and name for an owned one.")
 
 (defvar *order* (d:box 0)
   "A counter, so screens keep the order they were declared in. Later is on top:
 a dialogue declared over a menu takes the press.")
 
-(defvar *emitted* (d:box '())
-  "Every pass and layout the last FRAMES put rows in, so the next one can send
-an empty draw list to whichever of them no longer has any.")
+(defvar *emitted* (d:table)
+  "Per viewer, every pass and layout the last FRAMES put rows in, so the next one
+can send an empty draw list to whichever of them no longer has any. A viewer is
+an owner, or the empty string for whoever sees only the shared screens.")
 
 (defclass screen ()
   ((name :initarg :name :reader name-of)
+   (owner :initarg :owner :reader owner-of :initform nil)
    (tree :initarg :tree :reader tree-of)
    (font :initarg :font :reader font-of)
    (width :initarg :width :reader width-of)
@@ -63,22 +76,60 @@ an empty draw list to whichever of them no longer has any.")
 
 (defmethod print-object ((s screen) stream)
   (print-unreadable-object (s stream :type t)
-    (format stream "~a ~dx~d" (name-of s) (width-of s) (height-of s))))
+    (format stream "~a~@[ of ~a~] ~dx~d"
+            (name-of s) (owner-of s) (width-of s) (height-of s))))
 
-(defun named (name) (d:at (d:all *screens*) name))
+(defun %key (owner name)
+  (if owner (format nil "~a@~a" owner name) name))
 
-(defun screens ()
-  (sort (d:vals (d:all *screens*)) #'< :key #'order-of))
+(defun %viewer (owner) (or owner ""))
 
-(defun forget (name)
+(defun viewers-of (key)
+  "Who a change to the screen under KEY reaches: a list of one owner, or :ALL.
+
+THE KEY IS WHAT THE REGISTRY IS TOLD, and it carries the owner for exactly this:
+a resend that repacked every viewer's screens whenever any one viewer's menu
+moved was quadratic in the players, and sixteen visitors watching sixteen boot
+screens blink put a tick at a hundred milliseconds."
+  (let ((at (position #\@ key)))
+    (if at (list (subseq key 0 at)) :all)))
+
+(defun named (name &optional owner)
+  (d:at (d:all *screens*) (%key owner name)))
+
+(defun %seen-by (owner)
+  (remove-if-not (lambda (s) (or (null (owner-of s)) (equal owner (owner-of s))))
+                 (d:vals (d:all *screens*))))
+
+(defun screens (&optional owner)
+  "Every screen a viewer called OWNER sees -- the shared ones and its own -- in
+the order they were declared."
+  (sort (%seen-by owner) #'< :key #'order-of))
+
+(defun owners ()
+  "Every owner that has a screen declared."
+  (remove-duplicates (remove nil (mapcar #'owner-of (d:vals (d:all *screens*))))
+                     :test #'equal))
+
+(defun forget (name &optional owner)
   "Drop the screen called NAME, and say so, so the next resend takes its rows
 off the browser instead of leaving them drawn."
-  (d:drop! *screens* name)
-  (registry:changed :widget name)
+  (d:drop! *screens* (%key owner name))
+  (registry:changed :widget (%key owner name))
+  nil)
+
+(defun forget-owner (owner)
+  "Drop every screen OWNER declared and what it was last sent. What a client
+leaving wants, so that a registry keyed by client does not grow with every
+visitor who ever opened a menu."
+  (dolist (s (d:vals (d:all *screens*)))
+    (when (equal owner (owner-of s))
+      (d:drop! *screens* (%key owner (name-of s)))))
+  (d:drop! *emitted* (%viewer owner))
   nil)
 
 (defun screen (name &key tree font width height (panel "ui-panel")
-                      (text "ui-text"))
+                      (text "ui-text") owner)
   "Declare NAME as the widget tree TREE, laid out in a WIDTH by HEIGHT box.
 
 WIDTH and HEIGHT are in whatever pixels the passes draw in -- an offscreen
@@ -89,6 +140,9 @@ PANEL and TEXT name the passes boxes and labels are drawn in. They are the
 game's, because a pass is where blending, depth and target live and none of
 those are a widget's business.
 
+OWNER is the client this screen is for, or NIL for everyone. Two owners may
+declare one name and neither sees the other's.
+
 Answers the name, as every registering function in this tree does. Redeclaring
 replaces and lays out again, which is what a REPL and a pressed button both
 want. The notification follows the KEEP!, so a tree that fails to lay out
@@ -96,37 +150,40 @@ notifies nothing and what is on screen is the last one that was whole."
   (unless tree
     (error "screen ~a declares no tree; there is nothing to lay out" name))
   (let ((laid (place:arrange tree :font font :width width :height height)))
-    (d:keep! *screens* name
-             (make-instance 'screen :name name :tree tree :font font
+    (d:keep! *screens* (%key owner name)
+             (make-instance 'screen :name name :owner owner :tree tree :font font
                                     :width width :height height
                                     :panel panel :text text
                                     :order (d:swap! *order* #'1+)
                                     :placed laid)))
-  (registry:changed :widget name)
+  (registry:changed :widget (%key owner name))
   name)
 
 (defmacro defscreen (name &body options)
   `(screen ,name ,@options))
 
-(defun frames ()
-  "Every declared screen as draw lists, one frame a pass.
+(defun frames (&optional owner)
+  "Every screen the viewer called OWNER sees, as draw lists, one frame a pass.
 
 Answers NIL when nothing is declared, which is what makes this safe to put in
 every game's DECLARED: a game with no widgets sends no widget frames."
   (let ((b (draw:batch)))
-    (dolist (s (screens))
+    (dolist (s (screens owner))
       (draw:pack b (placed-of s) (font-of s)
                  :panel-pass (panel-of s) :text-pass (text-of s)))
     (let* ((live (loop :for e :in (draw:batch-entries b)
                        :collect (cons (draw:entry-pass e) (draw:entry-layout e))))
-           (stale (set-difference (d:held *emitted*) live :test #'equal)))
-      (d:put! *emitted* live)
+           (viewer (%viewer owner))
+           (stale (set-difference (d:at (d:all *emitted*) viewer) live
+                                  :test #'equal)))
+      (d:keep! *emitted* viewer live)
       (append (draw:frames-of b)
               (loop :for key :in stale
                     :collect (draw:empty-frame (car key) (cdr key)))))))
 
-(defun pressed (x y)
-  "What was pressed at X Y: its message, its argument and its id, or nothing.
+(defun pressed (x y &optional owner)
+  "What was pressed at X Y by the viewer called OWNER: its message, its
+argument and its id, or nothing.
 
 Three values so a game reads what it needs and no more, and so the commonest
 shape is a WHEN on the first one. Later screens are asked last and win, which is
@@ -135,7 +192,7 @@ the order they are drawn in.
 X and Y are in the pixels the screen was declared with. See this package's note
 on why the caller converts."
   (let ((found nil))
-    (dolist (s (screens))
+    (dolist (s (screens owner))
       (let ((p (place:hit (placed-of s) x y)))
         (when p (setf found p))))
     (when found
