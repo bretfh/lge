@@ -1,8 +1,11 @@
 (defpackage #:lge2/serve/asset
   (:use #:cl)
+  (:import-from #:lge2/serve/digest #:hash-of)
   (:local-nicknames (#:d #:lge2/data)
                     (#:bulk #:lge2/gl/bulk)
+                    (#:fault #:lge2/run/fault)
                     (#:registry #:lge2/gl/registry)
+                    (#:shake #:lge2/wire/handshake)
                     (#:sock #:lge2/serve/socket))
   (:documentation "Generated octets, named, and reachable over HTTP.
 
@@ -37,6 +40,28 @@ URL rather than by the hash. Two assets under different names holding identical
 octets hash the same, and a single hash key would have one name's FORGET take
 the other's body away with it.
 
+AND IT IS THEREFORE THE ONLY PLACE THAT KNOWS HOW MUCH A CONNECTION COSTS. Every
+declaration with bulk in it ends up registered here, so the table below IS the
+set a joining client is about to fetch -- there is no second list to keep and
+nothing for a game to declare twice. Measured on horror-v2 at the spawn: 111
+assets and 40,414,130 octets, of which 37 MB is fourteen chunk meshes. That is
+thirteen seconds on a twenty-five megabit line and a hundred and eight on three,
+which is why a title screen that waited a fixed number of seconds for it was
+wrong on nearly every real link.
+
+SO THE SERVER STATES THE SET AND THE CLIENT SAYS WHERE IT HAS GOT TO. The count
+goes out in a LOADING frame with the rest of the greeting; PROGRESS comes back
+whenever the browser's tally moves, and %REPORT below is what receives it. The
+comparison is arithmetic and lives here rather than in a game, because a game
+asking whether the player has the world yet should be asking one function, not
+reconstructing it out of two numbers and a rule about lost fetches.
+
+THE SET IS THE IMAGE'S AND NOT ONE CLIENT'S, and that is a decision rather than
+an omission. Every client of one image is greeted with every declaration that
+image holds -- LGE2/GAME/SERVE:DECLARED is one list for everyone -- so a
+per-client expected set would be the same number written down once per socket.
+What is per client is the progress, because that is the only half that differs.
+
 THERE ARE TWO SWITCHES AND THEY ARE THROWN AT DIFFERENT MOMENTS, ON PURPOSE.
 Loading this file installs it as LGE2/GL/BULK's *SHIP* and *DROP*, so a large
 declaration registers an asset whether or not anything is listening on a port;
@@ -49,7 +74,10 @@ objects, so that redefining either at a REPL is in effect on the next
 declaration rather than on the next image.")
   (:export #:asset #:defasset #:url-of #:octets-of #:forget #:serve #:unserve
            #:named #:assets #:route #:hash-of #:+route+
-           #:name #:hash #:octets #:content-type #:url))
+           #:name #:hash #:octets #:content-type #:url
+           #:expected #:expected-octets #:frame
+           #:progress-of #:loaded-p #:elapsed #:forget-client
+           #:said-loaded #:*announce*))
 (in-package #:lge2/serve/asset)
 
 (defvar *assets* (d:table)
@@ -79,31 +107,6 @@ afterwards, which is what CONTENT-ADDRESSED means here."))
 (defmethod print-object ((a asset) stream)
   (print-unreadable-object (a stream :type t)
     (format stream "~a ~:d octets ~a" (name a) (length (octets a)) (hash a))))
-
-(defun hash-of (octets)
-  "OCTETS as sixteen hex digits, for putting in a URL.
-
-TWO THIRTY-TWO BIT LANES IN ONE PASS AND NOT ONE SIXTY-FOUR BIT HASH. A fixnum
-on this implementation is sixty-two bits, so a 64-bit FNV multiplies into a
-bignum on every one of seven hundred thousand octets and allocates all the way
-down a tileset. FNV-1a and djb2 side by side stay inside a fixnum -- the widest
-intermediate is a 32-bit accumulator times 16777619, which is under 2^56 -- and
-answer sixty-four bits between them for one walk of the bytes.
-
-Not a cryptographic hash and it does not have to be. What it stands against is
-two assets in one image colliding by accident, and it is not asked to stand
-against anyone choosing octets on purpose: nothing here serves what it was not
-handed by the image itself."
-  (declare (type (simple-array (unsigned-byte 8) (*)) octets)
-           (optimize (speed 3) (safety 1)))
-  (let ((a 2166136261)
-        (b 5381))
-    (declare (type (unsigned-byte 32) a b))
-    (dotimes (i (length octets))
-      (let ((x (aref octets i)))
-        (setf a (ldb (byte 32 0) (* (logxor a x) 16777619))
-              b (ldb (byte 32 0) (+ (* b 33) x)))))
-    (format nil "~(~8,'0x~8,'0x~)" a b)))
 
 (defun named (name)
   (d:at (d:all *assets*) name))
@@ -178,6 +181,154 @@ registry -- there was no change to announce."
       (registry:changed :asset name)
       name)))
 
+(defvar *progress* (d:table)
+  "Session id to (held octets waiting lost first-heard last-heard took page-ms),
+the last PROGRESS that client sent and what the arithmetic over it came to.
+
+TOOK IS FROZEN AT THE MOMENT THE CLIENT FIRST HELD EVERYTHING and is NIL until
+then. It has to be kept rather than derived, because a player who walks into new
+geometry registers new assets and falls behind again -- so the live figure goes
+on growing for the rest of the session and the one anybody wanted is the one from
+the connect.
+
+INTERNAL TIME AND NOT UNIVERSAL, because what is wanted is a duration and
+GET-UNIVERSAL-TIME has a resolution of one second -- which is the whole of a fast
+load and half of an ordinary one.")
+
+(defun said-loaded (id seconds)
+  "Say what it cost that client to get the world.
+
+The number all of this is for: how long a player waits between opening the page
+and holding the game. Both clocks, because they answer slightly different
+questions -- this image measures from the greeting that named the set, and the
+page from the first thing it went and asked for."
+  (let ((p (progress-of id)))
+    (format t "~&; ~a has the world: ~d assets, ~,1f MB, ~,1f s ~
+               (~,1f s on the page, ~,1f MB/s)~%"
+            id (expected) (/ (expected-octets) 1048576.0) seconds
+            (getf p :page-seconds)
+            (if (plusp (getf p :page-seconds))
+                (/ (getf p :octets) 1048576.0 (getf p :page-seconds))
+                0.0))))
+
+(defvar *announce* 'said-loaded
+  "Called with the session id and the seconds it took, once, when a client
+finishes fetching everything the image had registered. NIL says nothing.
+
+A SYMBOL AND NOT A FUNCTION OBJECT, so redefining the default at a REPL is in
+effect on the next client rather than on the next image -- and so a game that
+wants the number somewhere other than the log replaces one variable.")
+
+(defun expected ()
+  "How many assets a client joining now is going to fetch."
+  (d:size (d:all *assets*)))
+
+(defun expected-octets ()
+  (let ((n 0))
+    (d:do-map (at body (d:all *assets*))
+      (declare (ignore at))
+      (incf n (length (octets body))))
+    n))
+
+(defun frame ()
+  "The LOADING frame that states the set, for the greeting to carry."
+  (shake:loading :assets (expected) :octets (expected-octets)))
+
+(defun elapsed (id)
+  "How long that client took to get the world, in seconds, or NIL for one that
+has said nothing.
+
+The frozen figure once there is one, and the live one until then -- which is
+what makes it readable while a loading screen is still up as well as after."
+  (let ((row (d:at (d:all *progress*) id)))
+    (when row
+      (or (seventh row)
+          (/ (float (- (sixth row) (fifth row)) 1.0)
+             internal-time-units-per-second)))))
+
+(defun progress-of (id)
+  "What the client called ID last said it was holding, as a plist, or NIL.
+
+:HELD and :LOST are counts of assets, :OCTETS is how many bytes those were,
+:WAITING is fetches in flight, :SECONDS is how long it has taken so far by this
+image's clock and :PAGE-SECONDS by the browser's own, and
+:ASSETS and :BYTES are what this image expects -- so a caller drawing a loading
+bar has both ends of the fraction without asking twice.
+
+AND A BAR SHOULD BE DRAWN OUT OF THE BYTES AND NOT THE COUNT. Measured on
+horror-v2: 94 of 111 assets are footstep clips totalling 2.3 MB, and 14 chunk
+meshes are the other 37 MB. Counting assets, the bar reaches 85 per cent in the
+first second and a half and then crawls for twenty; counting octets, it fills at
+the rate the line is actually delivering."
+  (let ((row (d:at (d:all *progress*) id)))
+    (when row
+      (list :held (first row) :octets (second row) :waiting (third row)
+            :lost (fourth row) :seconds (elapsed id)
+            :page-seconds (/ (eighth row) 1000.0)
+            :assets (expected) :bytes (expected-octets)))))
+
+(defun loaded-p (id)
+  "Whether the client called ID is holding everything this image registered.
+
+HELD PLUS LOST AND NOT HELD ALONE. A fetch that failed is never going to arrive,
+and the page already said so by name; a caller waiting on HELD by itself would
+wait for it for the rest of the session, which is a loading screen that never
+ends.
+
+AT LEAST ONE REPORT IS REQUIRED EVEN WHEN THE IMAGE HAS NOTHING TO SHIP. A game
+with no assets would otherwise be loaded before its client had connected, which
+is true and useless: what a caller means by this question is that the browser has
+answered, and a browser that has not answered has answered nothing."
+  (let ((row (d:at (d:all *progress*) id)))
+    (and row (>= (+ (first row) (fourth row)) (expected)))))
+
+(defun forget-client (id)
+  (d:drop! *progress* id)
+  nil)
+
+(defun %sweep ()
+  "Drop what is remembered about clients that have gone.
+
+HERE AND NOT ON A CLOSE HOOK. Nothing in the engine holds a hook for a client
+leaving -- SOCK:*ON-LEAVE* belongs to whoever is running the game -- and taking
+one for this would be a public variable claimed for a table of six fixnums.
+Sweeping on the way past bounds it by the clients that exist, which is what the
+close hook would have bought."
+  (let ((live (sock:ids)))
+    (d:do-map (at row (d:all *progress*))
+      (declare (ignore row))
+      (unless (member at live :test #'string=)
+        (d:drop! *progress* at)))))
+
+(defun %report (id parsed)
+  "One PROGRESS frame from a client.
+
+ONCE PER CLIENT AND NOT ONCE PER EDGE. Holding everything is not a state a client
+stays in: a player who walks into new geometry has more assets registered under
+them, falls behind, and catches up again, so a hook that fired on every crossing
+would report a load a dozen times a walk. TOOK is what remembers, and it is also
+the number -- the seconds this took, taken at the crossing rather than read off a
+clock that goes on running."
+  (let* ((now (get-internal-real-time))
+         (was (d:at (d:all *progress*) id))
+         (took (and was (seventh was)))
+         (held (shake:progress-held parsed))
+         (lost (shake:progress-lost parsed))
+         (first-heard (if was (fifth was) now))
+         (donep (>= (+ held lost) (expected)))
+         (seconds (/ (float (- now first-heard) 1.0)
+                     internal-time-units-per-second)))
+    (d:keep! *progress* id
+             (list held (shake:progress-octets parsed)
+                   (shake:progress-waiting parsed) lost
+                   first-heard now
+                   (or took (and donep seconds))
+                   (shake:progress-millis parsed)))
+    (%sweep)
+    (when (and *announce* donep (null took))
+      (fault:attempt (lambda () (funcall *announce* id seconds))
+                     "announcing a loaded client"))))
+
 (defun route (env path)
   "SOCK:*EXTRA-ROUTES* entry. Declines anything that is not under /asset/.
 
@@ -197,12 +348,14 @@ old bookmark of a live-edited texture is."
           (list 404 '(:content-type "text/plain") (list "no such asset"))))))
 
 (defun serve ()
-  "Answer /asset/ on the socket the game is already serving, and answer the
-route's name. Nothing to restart and nothing to configure, the way the relay's
-own route is taken."
+  "Answer /asset/ on the socket the game is already serving, take the PROGRESS
+frame, and answer the route's name. Nothing to restart and nothing to configure,
+the way the relay's own route is taken."
+  (sock:on "progress" '%report)
   (sock:route +route+ #'route))
 
 (defun unserve ()
+  (sock:forget "progress")
   (sock:unroute +route+))
 
 (setf bulk:*ship* 'asset

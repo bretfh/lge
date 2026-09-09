@@ -1,5 +1,7 @@
 (defpackage #:lge2/game/serve
   (:use #:cl #:lge2/game/protocol)
+  (:import-from #:lge2/game/declare #:screen-pair #:moved)
+  (:import-from #:lge2/game/looks #:acked #:note-look #:forget-acked)
   (:shadow #:restart)
   (:local-nicknames (#:d #:lge2/data)
                     (#:fault #:lge2/run/fault)
@@ -14,16 +16,22 @@
                     (#:shader #:lge2/gl/shader)
                     (#:widgets #:lge2/ui/screen)
                     (#:sound #:lge2/audio/sound)
+                    (#:emitter #:lge2/audio/emitter)
+                    (#:space #:lge2/audio/space)
+                    (#:mix #:lge2/audio/mix)
                     (#:keymap #:lge2/game/keymap)
                     (#:wire-graph #:lge2/wire/render)
                     (#:wire-shaders #:lge2/wire/shaders)
                     (#:wire-mesh #:lge2/wire/mesh)
                     (#:wire-texture #:lge2/wire/texture)
                     (#:wire-sound #:lge2/wire/sound)
+                    (#:wire-space #:lge2/wire/space)
                     (#:wire-keymap #:lge2/wire/keymap)
                     (#:wire-uniforms #:lge2/wire/uniforms)
                     (#:wire-view #:lge2/wire/view)
-                    (#:frame #:lge2/wire/frame))
+                    (#:shake #:lge2/wire/handshake)
+                    (#:frame #:lge2/wire/frame)
+                    (#:jzon #:com.inuoe.jzon))
   (:documentation "Starting, stopping, greeting and resending: everything that is
 the same in every game.
 
@@ -41,7 +49,7 @@ listens once, for the whole engine, so a game writes no callback and keeps no
 list of its own class names. The listener sends the declaration that changed and
 not the whole world, except where the frame is already whole: the graph frame
 carries layouts, targets and passes together, so any of the three resends it.")
-  (:export #:start #:stop #:restart #:current #:resend #:*game*))
+  (:export #:start #:stop #:restart #:current #:resend #:*game* #:acked))
 (in-package #:lge2/game/serve)
 
 (defvar *game* nil
@@ -54,64 +62,32 @@ unwatch it deliberately, and so registering twice replaces rather than doubles."
 
 (defun current () *game*)
 
-(defmethod declared ((game game))
-  "Every declaration, in the order a client can take them.
+(defun %offer (id frame key &optional force)
+  "One frame to one client that can draw, under KEY. What a tick's per-client
+send is, on the terms BROADCAST has always had: a client that cannot draw yet is
+not sent to."
+  (when (sock:drawing-p id)
+    (sock:send-to id frame :key key :force force)))
 
-PROGRAMS, THEN TEXTURES, THEN THE GRAPH, THEN MESHES. A pass names a program and
-binds a texture, so both must already be held when the graph lands; a mesh and a
-draw list name a layout, and the graph is what carries layouts. The draw loop
-starts when the page does and runs on every frame the browser offers, so a graph
-landing one frame ahead of a texture it binds is a real pass drawing with an
-unbound sampler, which reads unit zero and shows whatever the last pass left.
+(defun %send-owned (id &optional force)
+  "What the client called ID alone holds: its own keymap, its own emitters, and
+its screens packed with the shared ones.
 
-SOUNDS GO FIRST AND NOT LAST. Nothing in the graph depends on them, so their
-place in the order is decided from the other end: a play frame names a sound the
-client must already hold, and a game's SETUP or its first tick may ask for one
-before a single mesh has arrived. Sending the table ahead of everything costs a
-few hundred bytes and means there is no window in which a play is dropped. The
-clips themselves are not in this list at all -- they are URLs the browser fetches
-over HTTP, and no audio byte has ever been on this socket.
-
-THE KEYMAP GOES AHEAD OF EVEN THAT, and for the same kind of reason read from
-the same end: nothing in the graph depends on it, and a player leaning on a key
-while the first mesh is still arriving should have that key mean something. It
-is a few hundred bytes and there is then no window in which a press resolves to
-nothing. There is always exactly one, even for a game that declared no map,
-because a client holding no table and a client holding an empty one are the same
-client and only one of the two can be said out loud.
-
-WIDGETS GO LAST, BECAUSE A SCREEN IS A DRAW LIST AND NOT A DECLARATION. It names
-a pass, a mesh and a layout, so every one of the four things above it has to be
-held already; and unlike everything else here it is state rather than shape,
-which is why a game's own first view and draw list go out after this and not
-inside it. A game with no screens declared answers nothing, so this costs a game
-that has no widgets exactly one NIL.
-
-EVERY ONE IS PAIRED WITH THE KEY OF THE SLOT IT LANDS IN, and a method that adds
-to this list answers pairs too. A greeting is the one send a client cannot do
-without, so nothing here is ever skipped for a new arrival -- there is nothing
-remembered about a client that has just connected. What the keys buy is
-everything after: the tick immediately behind a greeting finds its own frames
-already held and sends none of them, and the first redefinition of a declaration
-this list already delivered is compared rather than sent. Unkeyed, an author
-saving a buffer paid for every texture in it once per connected client no matter
-how long that client had been holding it."
-  (declare (ignore game))
-  (append (mapcar (lambda (f) (cons wire-keymap:+keymap-key+ f)) (keymap:frames))
-          (list (cons wire-sound:+sounds-key+ (sound:frame)))
-          (list (cons wire-shaders:+shaders-key+ (program:frame)))
-          (mapcar (lambda (it) (cons (wire-texture:texture-key (picture:name it))
-                                     (picture:payload it)))
-                  (picture:textures))
-          (list (cons wire-graph:+graph-key+ (pass:frame)))
-          (mapcar (lambda (it) (cons (wire-mesh:mesh-key (geometry:name it))
-                                     (geometry:payload it)))
-                  (geometry:meshes))
-          (mapcar #'%screen-pair (widgets:frames))))
+AFTER DECLARED, which sent everybody's. The keymap frame lands in the one slot a
+client has for one, so a client with no map of their own is offered the bytes
+the greeting just sent and the echo drops them; the same goes for a screen pack
+with nothing owned in it."
+  (sock:send-to id (keymap:frame id) :key wire-keymap:+keymap-key+ :force force)
+  (dolist (pair (emitter:frames id))
+    (sock:send-to id (cdr pair) :key (car pair) :force force))
+  (dolist (frame (widgets:frames id))
+    (let ((pair (screen-pair frame)))
+      (sock:send-to id (cdr pair) :key (car pair) :force force))))
 
 (defmethod greet ((game game) id)
   (dolist (pair (declared game))
-    (sock:send-to id (cdr pair) :key (car pair))))
+    (sock:send-to id (cdr pair) :key (car pair)))
+  (%send-owned id))
 
 (defun resend (&optional (game *game*))
   "Send every declaration to everyone, in order.
@@ -131,48 +107,33 @@ than against what the client held before."
   (when (and game sock:*server*)
     (dolist (pair (declared game))
       (sock:broadcast (cdr pair) :key (car pair) :force t))
+    (dolist (id (sock:ids))
+      (when (sock:drawing-p id) (%send-owned id t)))
     t))
-
-(defun %screen-pair (frame)
-  "A screen's draw list under the key its client files it by.
-
-READ OFF THE FRAME, WHICH IS WHAT MAKES IT SAFE. Everything else in DECLARED is
-paired with a key from the name it was registered under, but a screen is not one
-declaration -- LGE2/UI/SCREEN:FRAMES packs every screen together and answers one
-frame a pass, plus an empty one for a pass that had rows last time and has none
-now. What names those is the pass and the mesh they carry, which is exactly
-LGE2/WIRE/VIEW:DRAWS-KEY's two arguments and exactly what the client files them
-under. Nothing is being invented here: the wire already says this is a draw
-list's identity, and this reads the two fields it is made of."
-  (cons (wire-view:draws-key (frame:field-of frame "pass")
-                             (frame:field-of frame "mesh"))
-        frame))
-
-(defun %moved (present key what frame-of gone-of)
-  "Broadcast what a client should hold for a declaration that just changed:
-FRAME-OF when PRESENT, and GONE-OF when it is not.
-
-A FORGET IS A CHANGE AND NOBODY WAS SENDING IT. The registry says so in as many
-words -- a forget notifies with the same kind and name a declaration does, and
-the listener tells the two apart by looking the name up and finding nothing --
-and this file did not look. It asked for the frame of a name that was no longer
-there, the lookup raised, FAULT:ATTEMPT wrote it down, and nothing went. So
-LGE2/GL/MESH:UNMESH-FRAME and LGE2/GL/TEXTURE:UNTEXTURE-FRAME were built, tested,
-exported, and sent by nothing: dropping a mesh at a REPL deleted it here, left it
-on the card, and recorded a fault where the resend should have been.
-
-Both frames go under one key because they land in one slot. The client fills that
-slot from one and empties it from the other, so a drop and a redeclaration are
-two payloads under one name, and each differs from the last."
-  (let ((frame (fault:attempt (lambda ()
-                                (funcall (if present frame-of gone-of)))
-                              what)))
-    (when frame
-      (sock:broadcast frame :key key)
-      t)))
 
 (defun %resend (kind name)
   "One registry's change, as the frame that carries it.
+
+KEYMAPS GO PER CLIENT, because a map may be one client's: see LGE2/GAME/KEYMAP:USE.
+A client with no map of their own is offered the current one and the echo
+decides, which is what the broadcast did one comparison at a time.
+
+A SPACE SENDS ITSELF AND NOT THE TABLE OF THEM, unlike a sound, because a space
+is declared one at a time and carries an impulse response that is tens of
+kilobytes behind its own URL. Only a NEW RESPONSE arrives here: a wet level
+moving is a state a game sends on its tick and not a redefinition, which is why
+LGE2/AUDIO/SPACE notifies for one and not the other -- otherwise walking through
+a doorway would resend every room in the building sixty times a second and say
+so in the log each time.
+
+WIDGETS GO PER CLIENT AND KEYED, and both are new. A screen may be one client's
+-- see LGE2/UI/SCREEN -- so the pack is built for each viewer; and a draw list
+has a key the client files it under, so a screen that did not change is a string
+comparison and not a resend. Unkeyed, every forget of anything put every screen
+on every socket. AND ONLY TO WHOEVER SEES IT: NAME is the registry key, which
+carries the owner of an owned screen; a shared screen goes to everyone and one
+player's menu goes to that player. Repacking every viewer for every change was
+quadratic in the players.
 
 LAYOUT, TARGET AND PASS ALL SEND THE SAME FRAME, because the graph is declared as
 one thing and a client holding a new pass against an old layout holds two
@@ -238,21 +199,29 @@ declaration was resent and it should only say that when one was."
     (:program (sock:broadcast (program:frame) :key wire-shaders:+shaders-key+)
               (sock:broadcast (pass:frame) :key wire-graph:+graph-key+)
               t)
-    (:mesh (%moved (geometry:named name) (wire-mesh:mesh-key name) "a mesh"
+    (:mesh (moved (geometry:named name) (wire-mesh:mesh-key name) "a mesh"
                    (lambda () (geometry:frame name))
                    (lambda () (geometry:unmesh-frame name))))
-    (:texture (%moved (picture:named name) (wire-texture:texture-key name)
+    (:texture (moved (picture:named name) (wire-texture:texture-key name)
                       "a texture"
                       (lambda () (picture:frame name))
                       (lambda () (picture:untexture-frame name))))
     (:font nil)
-    (:keymap (sock:broadcast (keymap:frame) :key wire-keymap:+keymap-key+) t)
+    (:keymap (dolist (id (sock:ids) t)
+               (%offer id (keymap:frame id) wire-keymap:+keymap-key+)))
     (:sound (sock:broadcast (sound:frame) :key wire-sound:+sounds-key+) t)
-    (:asset nil)
-    (:widget (let ((frames (widgets:frames)))
-               (when frames
-                 (dolist (frame frames) (sock:broadcast frame))
-                 t)))
+    (:space (moved (space:named name) (wire-space:space-key name) "a space"
+                    (lambda () (space:frame-of (space:named name)))
+                    (lambda () (wire-space:space :name name :stop t))))
+    (:asset (sock:broadcast (asset:frame) :key shake:+loading-key+) nil)
+    (:widget (let ((any nil)
+                   (viewers (widgets:viewers-of name)))
+               (dolist (id (if (eq viewers :all) (sock:ids) viewers) any)
+                 (when (member id (sock:ids) :test #'equal)
+                   (dolist (frame (widgets:frames id))
+                     (let ((pair (screen-pair frame)))
+                       (setf any t)
+                       (%offer id (cdr pair) (car pair))))))))
     (t (format t "~&; nothing resends a ~(~a~), so ~a changed and no client ~
                   heard. Add an arm to %RESEND~%"
                kind name)
@@ -297,11 +266,17 @@ textures 404 until it did."
   (dolist (type +inbound+)
     (sock:on type
              (lambda (id frame)
+               (when (string= type "look") (note-look id frame))
                (fault:attempt (lambda () (act game id frame)) "a client frame"))))
-  (sock:start :port (port-of game) :check-client (check-client-p game)))
+  (sock:start :port (port-of game) :address (address-of game) :check-client (check-client-p game)))
 
 (defun %shading (game)
   "Every pass's uniform values, as the game says where to find them.
+
+ONE STRING PER DISTINCT OBJECT PER TICK. Every client is asked where its uniforms
+come from, and most of them answer the same object for most passes; the frame is
+built and stringified once for each answer and compared per client, which is
+what BROADCAST did for the one answer it allowed.
 
 Silent when a game declares none, which is most of them: the engine's own five
 uniforms cover a game that only needs a camera and a clock.
@@ -312,18 +287,34 @@ entity's slot from a REPL is visible on the next frame with no verb to remember
 -- and a game whose fog colour was set once and left otherwise pays for that
 convenience sixty times a second forever. Built every tick either way, because
 building the frame is how the engine finds out whether the slot moved."
-  (dolist (pair (shading game))
-    (let ((frame (fault:attempt
-                  (lambda () (shader:uniforms-frame (car pair) (cdr pair)))
-                  "a pass's uniforms")))
-      (when frame
-        (sock:broadcast frame :key (wire-uniforms:uniforms-key (car pair)))))))
+  (let ((built '()))
+    (dolist (id (sock:ids))
+      (when (sock:drawing-p id)
+        (dolist (pair (shading-for game id))
+          (let* ((had (assoc pair built :test (lambda (a b)
+                                                (and (equal (car a) (car b))
+                                                     (eq (cdr a) (cdr b))))))
+                 (text (if had
+                           (cdr had)
+                           (let* ((frame (fault:attempt
+                                          (lambda ()
+                                            (shader:uniforms-frame (car pair)
+                                                                   (cdr pair)))
+                                          "a pass's uniforms"))
+                                  (text (and frame (jzon:stringify frame))))
+                             (push (cons pair text) built)
+                             text))))
+            (when text
+              (sock:send-text-to id text
+                                 :key (wire-uniforms:uniforms-key (car pair))))))))))
 
 (defun %step (game seconds)
   "The game's tick, and then whatever its shaders are holding.
 
 After and not before: a tick that moves a fog colour should have the frame carry
 where it moved to, not where it was."
+  (sock:sweep-idle)
+  (forget-acked)
   (tick game seconds)
   (%shading game))
 
