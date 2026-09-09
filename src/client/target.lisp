@@ -32,7 +32,8 @@ and a fixed one does not. A screen target re-reads the canvas on every bind,
 because the canvas is what it is and nothing here owns that number.")
   (:export #:add-target #:drop-target #:target-named #:targets #:names
            #:bind #:bind-screen #:bind-colour #:readback
-           #:width-of #:height-of #:screenp #:screen-size))
+           #:width-of #:height-of #:screenp #:screen-size
+           #:fit-box #:fit-frame #:css-px))
 (in-package #:lge2/client/target)
 
 (defvar *targets* '())
@@ -192,6 +193,63 @@ means the page decides, which is what a game that does not care should say."
                  (plusp (oget tg "width"))
                  (plusp (oget tg "height")))
         (return (cons (oget tg "width") (oget tg "height")))))))
+
+(defun %dpr ()
+  (let ((r (oget #j:window "devicePixelRatio"))) (if (> r 0) r 1)))
+
+(defun css-px (n)
+  "N as a CSS length, as a string the browser will take.
+
+JSSTRING AND NOT A CL STRING, WHICH IS THE WHOLE OF THIS FUNCTION. A CL string
+handed to a DOM property arrives as a JSCL object rather than text, so the
+browser drops the declaration in silence: style.width read back empty and the
+canvas stayed at its attribute size, which is the framebuffer and is larger than
+the window by design. A body that hides its overflow then shows the middle of it
+-- at two device pixels to the CSS pixel, twice the intended size and cropped,
+which reads as a camera zoomed in on nothing. Every other DOM string here is
+already wrapped; this was the one that was not."
+  (jsstring (concatenate 'string (princ-to-string n) "px")))
+
+(defun fit-box (size)
+  "The largest box with SIZE's aspect that fits the window, in CSS pixels.
+
+WHAT THE PLAYER SEES, AND IT IS NOT A WHOLE MULTIPLE OF ANYTHING. It used to be
+the framebuffer too, floored to a multiple, and the cost was a picture whose
+size stepped: 320 by 180 fits a 1920 by 955 window five times and not six, so a
+fifth of the width was black, while the same page on a machine that landed near
+a step filled it. Worse, the floor was at one, so a window smaller than the
+declared size got a canvas bigger than itself, and a body that hides its
+overflow showed the middle of it magnified with nothing to say so.
+
+WHOLE CSS PIXELS, AND THAT IS NOT TIDINESS. This is written into style.width as
+a string with px after it, and a browser drops a declaration it cannot parse
+without a word to anyone -- so a fractional number that printed in any notation
+but plain decimal left the canvas at its attribute size, which is the
+framebuffer, which is LARGER than the window and cropped by the body that hides
+its overflow. Measured: a 1920 by 955 window kept a 1920 by 1080 canvas and the
+bottom eighth of the picture was simply not on screen.
+
+Never zero: a tab being restored reports nothing, and zero here divides by it."
+  (let* ((wide (oget #j:window "innerWidth"))
+         (high (oget #j:window "innerHeight"))
+         (k (min (/ (max 1 wide) (car size)) (/ (max 1 high) (cdr size)))))
+    (cons (max 1 (floor (* k (car size)))) (max 1 (floor (* k (cdr size)))))))
+
+(defun fit-frame (size)
+  "The framebuffer for a declared screen SIZE: the smallest whole multiple of it
+that covers FIT-BOX, in device pixels.
+
+A WHOLE MULTIPLE, BECAUSE THE PICTURE IS MADE OF HARD PIXELS. A game drawing at
+320 by 180 is magnified by NEAREST, and a magnification of four and a half is a
+picture in which every other pixel is a different width. That magnification is
+still exact. What is left over is the step from this framebuffer to the box it
+is shown in, and rounding UP makes that step a reduction -- always more pixels
+into fewer, never fewer into more, so the fractional part is a downscale of an
+already-sharp image rather than the uneven widths this rule exists to prevent.
+It costs the fragments between one multiple and the next, on a textured quad."
+  (let* ((box (fit-box size))
+         (k (max 1 (ceiling (/ (* (%dpr) (car box)) (car size))))))
+    (cons (* k (car size)) (* k (cdr size)))))
 
 (defun bind (name canvas-width canvas-height)
   "Bind the target called NAME and set the viewport to its size. Answers the

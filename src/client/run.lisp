@@ -3,20 +3,32 @@
   (:import-from #:lge2/client/js #:element #:say #:complain #:aget #:alen
                 #:+true+ #:+null+)
   (:import-from #:lge2/client/net #:connect #:on #:send)
+  (:import-from #:lge2/client/readback #:give-back)
   (:import-from #:lge2/client/gl #:init #:context #:add-program #:clear
                 #:viewport #:set-1f)
-  (:import-from #:lge2/client/target #:add-target #:readback)
+  (:import-from #:lge2/client/target #:add-target #:readback #:fit-box
+                #:fit-frame #:css-px)
+  (:import-from #:lge2/client/view #:accept-view #:accept-steer)
   (:import-from #:lge2/client/render #:accept-graph #:accept-mesh
-                #:accept-unmesh #:accept-view #:accept-draws #:frame #:graph-p
+                #:accept-unmesh #:accept-draws #:frame #:graph-p
                 #:accept-texture #:accept-untexture #:accept-uniforms)
-  (:import-from #:lge2/client/audio #:accept-sounds #:accept-play #:accept-eye)
+  (:import-from #:lge2/client/audio #:accept-sounds)
+  (:import-from #:lge2/client/ear #:accept-eye)
+  (:import-from #:lge2/client/play #:accept-play #:accept-mix)
+  (:import-from #:lge2/client/emitter #:accept-emit)
+  (:import-from #:lge2/client/space #:accept-space)
   (:import-from #:lge2/client/skin #:accept-skeleton #:accept-pose)
   (:import-from #:lge2/client/sprite #:draw-quads)
   (:import-from #:lge2/client/target #:screen-size)
   (:import-from #:lge2/wire/shaders #:shaders-programs)
   (:import-from #:lge2/wire/render #:render-targets)
-  (:import-from #:lge2/wire/handshake #:ready)
-  (:import-from #:lge2/client/input #:send-look #:watch-input #:accept-grab)
+  (:import-from #:lge2/wire/handshake #:ready #:progress)
+  (:import-from #:lge2/client/loading #:moved #:held #:octets #:waiting #:lost
+                #:expect #:millis)
+  (:import-from #:lge2/wire/handshake #:loading-assets #:loading-octets)
+  (:import-from #:lge2/client/probe #:accept-pong #:note-view #:note-frame)
+  (:import-from #:lge2/client/input #:send-look #:watch-input #:accept-grab
+                #:report-in)
   (:import-from #:lge2/wire/view #:look)
   (:import-from #:lge2/wire/scene #:config-width #:config-height #:config-clear
                 #:config-program #:config-shape #:scene-packed #:scene-tint
@@ -72,7 +84,15 @@ and nothing else.")
 (defvar *shape* nil)
 (defvar *width* 960)
 (defvar *height* 540)
-(defvar *clear* '(0.05 0.05 0.07))
+(defvar *clear* '(0.0 0.0 0.0)
+  "What the sprite path clears to before a game says otherwise.
+
+BLACK, BECAUSE A GAME WITH A RENDER GRAPH REACHES THIS AND SHOULD NOT SEE IT.
+DRAW falls through to the sprite path until a graph arrives, so every 3D game
+here cleared to a dark blue-grey for the frames between the socket opening and
+the render frame landing -- a flash of the wrong colour at the one moment a page
+is trying to look as if it has not started. The page behind the canvas is black
+and so is this; a sprite game sends its own in CONFIG.")
 (defvar *ready* nil)
 (defvar *drawn* 0)
 (defvar *parked-shaders* nil)
@@ -94,8 +114,7 @@ nothing left to do.")
 
 The graph, the shaders, the meshes and the first draw list arrive as separate
 frames and the loop runs between them, so the first frame after the socket
-opened is a frame drawn out of whatever had arrived by then. Four is a few
-sixtieths of a second and is not a wait anybody notices.")
+opened is drawn out of whatever had arrived by then.")
 
 (defun %apply-shaders (parsed)
   (let ((programs (shaders-programs parsed)))
@@ -107,19 +126,42 @@ sixtieths of a second and is not a wait anybody notices.")
         (say (concatenate 'string "program ok: " name))))
     (setf *ready* t)))
 
-(defun %resize (size)
-  "Size the canvas to what the graph declared, if it declared one.
+(defvar *declared* nil
+  "The screen size the graph declared, as (width . height), or NIL before one
+has. What the canvas is a whole multiple of, and what a press is reported in.")
 
-A 3D game used to have to send the sprite path's CONFIG frame, with its program
-and shape fields filled in with empty strings it did not mean, because the canvas
-size was the one thing in it a render graph still needed and there was nowhere
-else to put it. There is now: the screen target is the canvas."
+(defvar *graph* nil
+  "The last render frame accepted, kept so a window that changes size can have
+its canvas-sized targets remade against the new canvas.")
+
+(defun %resize (size)
+  "Size the canvas for what the graph declared, if it declared one.
+
+THE DECLARED SIZE IS THE SMALLEST THE PICTURE IS DRAWN AT. The framebuffer is a
+whole multiple of it -- FIT-FRAME -- and the CSS size is the largest box of that
+shape the window will take -- FIT-BOX -- and the two are not the same number. A
+press is reported in the declared pixels whichever they are, which is what
+LGE2/CLIENT/INPUT:REPORT-IN is told here."
   (when size
-    (setf *width* (car size)
-          *height* (cdr size)
-          (oget *canvas* "width") (car size)
-          (oget *canvas* "height") (cdr size))
-    (viewport (car size) (cdr size))))
+    (setf *declared* size)
+    (let* ((fit (fit-frame size))
+           (box (fit-box size))
+           (style (oget *canvas* "style")))
+      (setf *width* (car fit)
+            *height* (cdr fit)
+            (oget *canvas* "width") (car fit)
+            (oget *canvas* "height") (cdr fit)
+            (oget style "width") (css-px (car box))
+            (oget style "height") (css-px (cdr box)))
+      (report-in (car size) (cdr size))
+      (viewport (car fit) (cdr fit)))))
+
+(defun %refit ()
+  "The window changed size: fit the canvas again and remake the targets that
+follow it. Nothing to do before a graph has arrived."
+  (when (and *declared* *graph* (context))
+    (%resize *declared*)
+    (accept-graph *graph* (oget *canvas* "width") (oget *canvas* "height"))))
 
 (defun %flush ()
   "Apply whatever is parked, if there is a context to apply it to."
@@ -130,7 +172,8 @@ else to put it. There is now: the screen target is the canvas."
         (%apply-shaders waiting)))
     (let ((waiting *parked-render*))
       (when waiting
-        (setf *parked-render* nil)
+        (setf *parked-render* nil
+              *graph* waiting)
         (%resize (screen-size (render-targets waiting)))
         (accept-graph waiting (oget *canvas* "width") (oget *canvas* "height"))))))
 
@@ -169,6 +212,7 @@ else to put it. There is now: the screen target is the canvas."
 (defun %view (parsed)
   "Where it is seen from and where the ears are: the eye is already on this one."
   (%flush)
+  (note-view)
   (accept-view parsed)
   (accept-eye parsed))
 
@@ -210,57 +254,6 @@ else to put it. There is now: the screen target is the canvas."
       (%sprites))
   (setf *drawn* (+ *drawn* 1)))
 
-(defun %sample (pixels count step)
-  "How many of every STEP-th pixel of COUNT are not black, and how bright the
-brightest channel among them was, as a two element list.
-
-A grid and not every pixel. A full-screen readback is two million bytes and a
-per-byte loop in cross-compiled Lisp over that is seconds; every sixteenth pixel
-is a few thousand reads and answers the only question a harness has, which is
-whether anything was drawn at all."
-  (let ((lit 0) (seen 0) (top 0))
-    (loop :for i :from 0 :below count :by step
-          :do (let* ((at (* i 4))
-                     (r (aget pixels at))
-                     (g (aget pixels (+ at 1)))
-                     (b (aget pixels (+ at 2)))
-                     (high (max r (max g b))))
-                (setf seen (+ seen 1))
-                (when (> high 8) (setf lit (+ lit 1)))
-                (when (> high top) (setf top high))))
-    (list lit seen top)))
-
-(defun %number (x)
-  (clstring (#j:String x)))
-
-(defun give-back ()
-  "What is actually on the canvas, read off the framebuffer, in the DOM, and the
-socket shut.
-
-readPixels and not toDataURL. A compositor screenshot of a headless browser is
-unreliable and has told this project a black frame was fine more than once; the
-framebuffer itself is the only thing that knows."
-  (setf *given-back* t)
-  (let* ((w (oget *canvas* "width"))
-         (h (oget *canvas* "height"))
-         (pixels (readback "screen" w h)))
-    (if (eq pixels nil)
-        (complain "there is no screen target to read back")
-        (let* ((found (%sample pixels (* w h) 16))
-               (text (concatenate 'string (%number w) "x" (%number h)
-                                  " lit " (%number (first found))
-                                  "/" (%number (second found))
-                                  " max " (%number (third found)))))
-          (say (concatenate 'string "readback " text))
-          (let ((box (element "readback")))
-            (unless (or (eq box nil) (eq box +null+))
-              (setf (oget box "textContent") (jsstring text))))
-          (setf (oget #j:document "title")
-                (jsstring (concatenate 'string "READBACK-" text))))))
-  (let ((socket (lge2/client/net:socket)))
-    (unless (or (eq socket nil) (eq socket +null+))
-      ((oget socket "close")))))
-
 (defun %seconds (stamp)
   (let ((was *last*))
     (setf *last* stamp)
@@ -268,6 +261,26 @@ framebuffer itself is the only thing that knows."
 
 (defun %drew-something ()
   (and *ready* (>= *drawn* +settle+) (or (plusp *count*) (graph-p))))
+
+(defun %loading (parsed)
+  (expect (loading-assets parsed) (loading-octets parsed)))
+
+(defvar *told-progress* -1)
+
+(defun %say-progress ()
+  "Tell the server how much of what it named has arrived, when that changed.
+
+ON A CHANGE AND NOT A TIMER, and once a frame rather than once an asset:
+LGE2/CLIENT/LOADING bumps one counter from every recorder, so a frame where
+nothing landed costs a comparison and a greeting whose hundred fetches answer in
+bursts sends one report for all of them. Sent before anything has drawn, unlike
+%SAY-READY: the seconds the page cannot draw in are what it is for."
+  (let ((now (moved)))
+    (unless (= now *told-progress*)
+      (setf *told-progress* now)
+      (send (progress :held (held) :octets (octets)
+                      :waiting (waiting) :lost (lost)
+                      :millis (millis))))))
 
 (defvar *told-ready* nil)
 
@@ -290,11 +303,12 @@ early would restore exactly the thing this removes."
       (send (ready :frames *drawn*)))))
 
 (defun %tick (stamp)
-  (handler-case (progn (%flush) (draw (%seconds stamp)) (send-look) (%say-ready))
+  (handler-case (progn (%flush) (draw (%seconds stamp)) (note-frame stamp)
+                       (send-look) (%say-ready) (%say-progress))
     (error (e) (complain (concatenate 'string "the frame threw: "
                                       (princ-to-string e)))))
   (if (and *readback* (not *given-back*) (%drew-something))
-      (handler-case (give-back)
+      (handler-case (progn (setf *given-back* t) (give-back *canvas*))
         (error (e) (complain (concatenate 'string "readback: "
                                           (princ-to-string e)))))
       (#j:requestAnimationFrame #'%tick)))
@@ -312,6 +326,9 @@ early would restore exactly the thing this removes."
         (init *canvas* *readback* t)
         (add-target "screen" 0 0 "RGBA8" t t
                     (oget *canvas* "width") (oget *canvas* "height"))
+        ((oget #j:window "addEventListener") "resize"
+         (lambda (event) (declare (ignore event)) (%refit)))
+        (on "loading" #'%loading)
         (on "shaders" #'%shaders)
         (on "config" #'%config)
         (on "scene" #'%scene)
@@ -323,11 +340,16 @@ early would restore exactly the thing this removes."
         (on "skeleton" #'%skeleton)
         (on "pose" #'%pose)
         (on "view" #'%view)
+        (on "steer" #'accept-steer)
         (on "uniforms" #'%uniforms-frame)
         (on "draws" #'%draws)
         (on "grab" #'accept-grab)
+        (on "pong" #'accept-pong)
         (on "sounds" #'accept-sounds)
         (on "play" #'accept-play)
+        (on "emit" #'accept-emit)
+        (on "space" #'accept-space)
+        (on "mix" #'accept-mix)
         (connect)
         (watch-input *canvas*)
         (#j:requestAnimationFrame #'%tick)
