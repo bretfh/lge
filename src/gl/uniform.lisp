@@ -87,10 +87,29 @@ make EFFECTIVE-SOURCE look like it had something to say."
     (format nil "~{~a~^~%~}" (mapcar #'line-of uniforms))))
 
 (defun element-names (u)
-  "Every name the client must cache a location under for U: the name itself when
-it is one element, and u_thing[0] and its siblings when it is an array."
+  "Every name the client must cache a location under for U: the name itself,
+and for an array u_thing[0] and its siblings as well.
+
+THE BARE NAME IS FIRST AND AN ARRAY HAD NOT GOT ONE, WHICH IS WHY NO ARRAY
+UNIFORM HAS EVER REACHED A SHADER. The row %ROW builds carries the uniform's own
+name -- u_glow_at -- because that is what it is called; the client reads that
+name, looks it up in the locations it cached, and every one of them was an
+ELEMENT name, u_glow_at[0]. LGE2/CLIENT/GL:%WHERE answers NIL for a name it has
+no location under and %WRITE drops the call without a word, so the whole array
+was declared, packed, shipped and thrown away in silence.
+
+examples/arcade has had three point lights since it was written and not one of
+them has ever lit.
+
+getUniformLocation TAKES THE ARRAY'S OWN NAME. It is the element locations that
+are the special case: ES 3.0 says name and name[0] resolve alike, and a
+uniform3fv at that location writes as many elements as the array it is handed
+holds -- which is exactly what SET-MANY does with the whole run of floats. The
+element names stay because they cost nothing and because %MISSING can then name
+the element that is absent rather than the array."
   (if (> (uniform-count u) 1)
-      (program:array-uniforms (uniform-name u) (uniform-count u))
+      (cons (uniform-name u)
+            (program:array-uniforms (uniform-name u) (uniform-count u)))
       (list (uniform-name u))))
 
 (defun names (uniforms)

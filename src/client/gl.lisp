@@ -11,8 +11,29 @@
 (defvar *gl* nil)
 (defvar *constants* '())
 (defvar *programs* '())
-(defvar *locations* '())
 (defvar *in-use* nil)
+
+(defvar *locations* (new #j:Object)
+  "Program name to a JS object of uniform name to location.
+
+TWO PROPERTY LOOKUPS AND NOT A LIST WALK. This was one flat alist holding every
+(program . uniform) pair for every program the client had compiled, with a test
+that ran STRING= twice per entry -- and LOCATION is reached from %WRITE, which
+is every uniform setter, which runs for every uniform of every pass of every
+frame. Measured on the compound: about 118 entries against roughly 110 writes a
+frame, and Chrome's sampling profiler over eight seconds on the card put
+LOCATION, its test lambda, ASSOC, STRING= and CHAR= together at about two thirds
+of a 36 millisecond frame. A JSCL string is an array of characters, so STRING=
+walks them one JSCL call at a time; there is nothing cheap about a hundred of
+those per uniform.
+
+THE KEYS ARE THE WIRE'S OWN JS STRINGS AND ARE NEVER CONVERTED. JSCL:OGET on a
+Lisp string calls INTERNALS.XSTRING, which JOINS the character array into a JS
+string on every single lookup -- so keying this with converted names would have
+replaced one per-call cost with another. The shaders frame's uniform list and
+the uniforms frame's row names are both JSON strings, they compare by value in a
+property lookup, and LGE2/CLIENT/UNIFORMS:WRITE-VALUES now carries the row's
+name through as it arrived rather than calling CLSTRING on it.")
 
 (defparameter +constant-names+
   '((:array-buffer . "ARRAY_BUFFER")
@@ -184,6 +205,10 @@ The uniform list is the authority. getUniformLocation takes an array's element
 and never the array, so a name left off resolves to nothing here and every write
 to it later is dropped without a word.
 
+A FRESH TABLE PER LINK, which is what dropping the old locations was: a resent
+shader relinks under the same name and every location it held is stale. Its keys
+are the wire's own JS strings and are never converted -- see *LOCATIONS*.
+
 A NULL LOCATION IS REPORTED AND NOT RAISED. GL is entitled to optimise out a
 uniform no code path reads, so a null is sometimes exactly right and sometimes a
 misspelling, and only a person can tell which. Both this client and horror-lge
@@ -216,17 +241,15 @@ a leak per keystroke."
     (when older ((oget gl "deleteProgram") older))
     (setf *programs* (cons (cons name handle)
                            (remove name *programs* :key #'car :test #'string=))
-          *locations* (remove name *locations*
-                              :key (lambda (row) (car (car row)))
-                              :test #'string=)
           *in-use* nil)
-    (dotimes (i (alen uniforms))
-      (let* ((uniform (aget uniforms i))
-             (text (clstring uniform))
-             (where ((oget gl "getUniformLocation") handle uniform)))
-        (when (eq where #j:null)
-          (setf missing (cons text missing)))
-        (setf *locations* (cons (cons (cons name text) where) *locations*))))
+    (let ((table (new #j:Object)))
+      (setf (oget *locations* name) table)
+      (dotimes (i (alen uniforms))
+        (let* ((uniform (aget uniforms i))
+               (where ((oget gl "getUniformLocation") handle uniform)))
+          (when (eq where #j:null)
+            (setf missing (cons (clstring uniform) missing)))
+          (setf (oget table uniform) where))))
     (when missing (%missing name (reverse missing)))
     handle))
 
@@ -234,9 +257,16 @@ a leak per keystroke."
   (cdr (assoc name *programs* :test #'string=)))
 
 (defun location (name uniform)
-  (cdr (assoc (cons name uniform) *locations*
-              :test (lambda (a b) (and (string= (car a) (car b))
-                                       (string= (cdr a) (cdr b)))))))
+  "Where UNIFORM lives in program NAME, or NIL if neither is held.
+
+UNIFORM may be a JS string or a Lisp one. A Lisp one costs an XSTRING on the way
+in, which is what the engine's own literal names -- u_time, u_camera -- pay and
+what a game's per-frame rows deliberately do not: see *LOCATIONS*."
+  (let ((table (oget *locations* name)))
+    (if (or (null table) (eq table #j:undefined))
+        nil
+        (let ((where (oget table uniform)))
+          (if (eq where #j:undefined) nil where)))))
 
 (defun use (name)
   (unless (equal name *in-use*)

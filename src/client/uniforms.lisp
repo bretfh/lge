@@ -64,7 +64,14 @@ Everything else goes through the vector form of its setter, one call whatever
 the count, because uniform3fv writes a single vec3 exactly as it writes nine. A
 row naming a type this build does not know is skipped rather than guessed at:
 one uniform not written is a value that did not move, and a guess is a call into
-GL with the wrong arity."
+GL with the wrong arity.
+
+THE ROW'S NAME IS PASSED ON AS THE JS STRING IT ARRIVED AS. It was CLSTRING'd
+here and handed to the setters, which hand it to LGE2/CLIENT/GL:LOCATION -- and
+a JSCL string is an array of characters, so every lookup down that path either
+compared it character by character or joined it back into a JS string, once per
+uniform per pass per frame. Nothing between here and that property lookup reads
+it as a Lisp string."
   (let ((held (cdr (assoc pass *held* :test #'string=)))
         (at unit))
     (if (null held)
@@ -74,7 +81,7 @@ GL with the wrong arity."
               (ints (%signed (uniforms-ints held))))
           (dotimes (i (alen rows) at)
             (let* ((row (aget rows i))
-                   (which (clstring (oget row "name")))
+                   (which (oget row "name"))
                    (found (row-of-glsl (clstring (oget row "type"))))
                    (from (oget row "offset"))
                    (n (and found (* (oget row "count") (row-components found)))))

@@ -48,8 +48,7 @@ silently dropped."))
   (format nil "~a~%~a~%~a" *version* *precision* body))
 
 (defun array-uniforms (name n)
-  "The element names of a uniform array: u_thing[0] and so on. getUniformLocation
-takes the element and never the array."
+  "The element names of a uniform array: u_thing[0] and so on."
   (loop :for i :below n :collect (format nil "~a[~d]" name i)))
 
 (defun program (name &key vertex fragment uniforms attributes)
