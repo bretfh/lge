@@ -17,6 +17,16 @@ orientation and the two images then disagreeing about it after a dropped frame.
 A delta is the whole of what a pointer event knows and the client has no state
 to be wrong about.
 
+AND THE PAGE MAY HOLD A GUESS, WHICH IS NOT THE SAME AS OWNING THE ORIENTATION.
+A view that carries YAW, PITCH and the SEQ of the last look the server had seen
+is a view the page composes itself: the server's pose, plus every look it has
+sent since that one, turned by what STEER said a pointer count is worth. The
+picture turns on the frame the mouse moves and the server's answer, applying the
+same arithmetic to the same deltas, agrees with it when it lands -- unless the
+server refused a look, and then the page snaps back by exactly what it guessed.
+The server still receives deltas and still decides. A view with no pose is drawn
+as sent, which is every game that never sends one.
+
 PROJECTION AND CAMERA ARE SIXTEEN FLOATS EACH, COLUMN-MAJOR, which is what
 uniformMatrix4fv reads with its transpose argument false. WebGL2 rejects a
 transpose of true outright, so a row-major matrix here is not a slow path, it
@@ -37,10 +47,13 @@ advance, once, when the answer changes: a menu going up is a message, not a
 per-click negotiation. One bit and no tree, so the client still does not know
 what it is drawing.")
   (:export #:view #:view-projection #:view-camera #:view-eye
+           #:view-yaw #:view-pitch #:view-seq
+           #:steer #:steer-yaw-per-count #:steer-pitch-per-count
+           #:steer-pitch-min #:steer-pitch-max #:+steer-key+
            #:draws #:draws-pass #:draws-mesh #:draws-instances
            #:draws-layout #:draws-data #:draws-key #:+view-key+
            #:grab #:grab-lock
-           #:look #:look-dx #:look-dy #:look-buttons))
+           #:look #:look-dx #:look-dy #:look-buttons #:look-seq))
 (in-package #:lge2/wire/view)
 
 (defun draws-key (pass mesh)
@@ -68,7 +81,19 @@ is its type and nothing else.")
 (defframe view ()
   (projection :f32-blob)
   (camera :f32-blob)
-  (eye :f32-blob))
+  (eye :f32-blob)
+  (yaw :float)
+  (pitch :float)
+  (seq :int))
+
+(defparameter +steer-key+ "steer"
+  "The one slot a client holds what a pointer count is worth in.")
+
+(defframe steer ()
+  (yaw-per-count :float)
+  (pitch-per-count :float)
+  (pitch-min :float)
+  (pitch-max :float))
 
 (defframe draws ()
   (pass :string)
@@ -83,4 +108,5 @@ is its type and nothing else.")
 (defframe look (:from :client)
   (dx :float)
   (dy :float)
-  (buttons :int))
+  (buttons :int)
+  (seq :int))
