@@ -5,6 +5,7 @@
   (:import-from #:lge2/client/audio #:unlock-audio)
   (:import-from #:lge2/wire/frame #:absent-p)
   (:import-from #:lge2/wire/view #:look #:grab-lock)
+  (:import-from #:lge2/client/view #:turn)
   (:import-from #:lge2/wire/scene #:act)
   (:import-from #:lge2/wire/keymap #:keymap-name #:keymap-keys)
   (:documentation "Keys, the pointer, and the lock that makes a mouse a mouse.
@@ -47,14 +48,16 @@ EVERY HELD KEY IS RELEASED WHEN THE LOCK GOES. The browser sends no keyup for
 anything that was down when focus left, so a key held at that moment stays held
 forever and the player walks into a wall until they press it again.
 
-A PRESS IS REPORTED IN CANVAS PIXELS AND NOT IN CSS PIXELS. getBoundingClientRect
-answers where the element is on the page, at whatever size the page is drawing
-it; the coordinates a server hit-tests with are the framebuffer's. They are the
-same number only while the canvas has no CSS size at all, which is true of
-lge2/serve/page today and is one stylesheet rule away from not being -- and the
-failure is silent and uniform: every press lands somewhere else by a constant
-factor, so a menu answers for the wrong button rather than for none. Dividing by
-the rectangle costs two divisions and takes the question away.
+A PRESS IS REPORTED IN THE PIXELS THE SCREEN WAS DECLARED IN, and neither in CSS
+pixels nor in the framebuffer's. getBoundingClientRect answers where the element
+is on the page, at whatever size the page is drawing it; the framebuffer is a
+whole multiple of what the server declared, chosen by LGE2/CLIENT/RUN to fill
+the window; and the server hit-tests in the size it declared, which is the only
+one of the three it knows. So a press is divided by the rectangle and then by
+the multiple, and the server never learns what size the window was -- the
+failure the two divisions take away is silent and uniform: every press lands
+somewhere else by a constant factor, so a menu answers for the wrong button
+rather than for none. REPORT-IN is where RUN says what the declared size is.
 
 AND ONLY ONE OF THE TWO THINGS A CLICK USED TO DO. A click asked for pointer
 lock and sent a press, so a button in a widget tree grabbed the mouse every time
@@ -64,6 +67,7 @@ advance, and it is a bit rather than a tree because the rule this client lives
 by is that it does not know what it is drawing.")
   (:export #:watch-input #:send-look #:release-held #:locked-p #:held
            #:pointer-dx #:pointer-dy #:buttons #:accept-grab #:may-lock-p
+           #:report-in
            #:accept-keymap #:action-of #:held-p #:keymap-of))
 (in-package #:lge2/client/input)
 
@@ -97,6 +101,15 @@ stopped. The count is what makes HELD-P a lookup.")
 
 (defvar *keymap* ""
   "The name of the map now held, so a page can say which one it is holding.")
+
+(defvar *reported* nil
+  "The size a press is reported in, as (width . height), or NIL for the
+framebuffer's own.")
+
+(defun report-in (width height)
+  "Say that presses are to be reported in WIDTH by HEIGHT: the size the screen
+target was declared at, which is the size the server hit-tests in."
+  (setf *reported* (cons width height)))
 
 (defun held () *held*)
 (defun pointer-dx () *dx*)
@@ -182,7 +195,7 @@ Coalesced rather than sent per event: a browser delivers several mousemove
 events between two frames and one frame per event is a hundred messages a second
 saying what one could."
   (when (or (/= *dx* 0.0) (/= *dy* 0.0))
-    (send (look :dx *dx* :dy *dy* :buttons *buttons*))
+    (send (look :dx *dx* :dy *dy* :buttons *buttons* :seq (turn *dx* *dy*)))
     (setf *dx* 0.0 *dy* 0.0)))
 
 (defun release-held ()
@@ -196,10 +209,55 @@ saying what one could."
     (setf (oget options "unadjustedMovement") +true+)
     options))
 
+(defun %settle (asking on-fail)
+  "Give a lock request its rejection arm, and answer whether there was one to
+give.
+
+A REQUEST THAT FAILS DOES SO AS A REJECTED PROMISE AND NOT AS A THROW, which is
+the whole of the bug this replaces. requestPointerLock called WITH an options
+argument answers a promise; a browser that will not honour the options rejects
+it, and a rejected promise is not a CL condition, so the HANDLER-CASE that used
+to guard this saw nothing and the fallback under it never ran once. The symptom
+is a page that quietly never locks: the deltas are thrown away, the real cursor
+stays loose over the canvas, and every drag on it is the browser's own. See
+LGE2/CLIENT/ASSET, which says the same thing at length about fetch.
+
+WHERE IT BITES IS macOS, because unadjustedMovement is the option being asked
+for and Chrome there is where it is not answered. Everywhere else the first
+request succeeds and none of this is reached.
+
+NIL FOR A BROWSER THAT ANSWERED NOTHING AT ALL. The one-argument call and older
+engines return undefined rather than a promise, and a caller has to be able to
+tell that apart from a promise it has just armed."
+  (if (absent-p asking)
+      nil
+      (progn ((oget asking "then")
+              (lambda (ok) (declare (ignore ok)) nil)
+              (lambda (reason)
+                (declare (ignore reason))
+                (funcall on-fail)))
+             t)))
+
+(defun %plain-lock ()
+  "Ask for the lock without asking for anything else with it.
+
+A NOTE AND NOT A FAULT WHEN THIS ONE FAILS TOO. A browser refuses a lock for
+reasons that are nobody's mistake -- a document that is not focused, and the
+seconds Chrome makes a page wait after a player pressed Escape -- and a red
+banner over the picture for either of those would be the page shouting about
+working correctly."
+  (handler-case
+      (%settle ((oget *canvas* "requestPointerLock"))
+               (lambda () (say "the browser would not give up the pointer")))
+    (error () nil)))
+
 (defun %ask-for-lock ()
-  (handler-case ((oget *canvas* "requestPointerLock") (%lock-options))
-    (error () (handler-case ((oget *canvas* "requestPointerLock"))
-                (error () nil)))))
+  "Take the mouse, with raw counts if the browser will and without if it will
+not."
+  (handler-case
+      (%settle ((oget *canvas* "requestPointerLock") (%lock-options))
+               #'%plain-lock)
+    (error () (%plain-lock))))
 
 (defun locked-p ()
   (eq (oget #j:document "pointerLockElement") *canvas*))
@@ -217,6 +275,26 @@ kept the lock it already had would show them a drawn pointer that never moves."
     (when (locked-p) ((oget #j:document "exitPointerLock")))))
 
 (defun %watch-lock ()
+  "Follow the pointer lock, and tell the server when the mouse came back.
+
+THE SERVER IS TOLD THE MOUSE CAME BACK. It is the only thing that happens to this
+page which the other image cannot work out for itself: the server knows when IT
+took the lock away, because it sent the GRAB that did it, and has no way at all
+of hearing about the two cases where the browser took it -- Escape, and the
+window losing focus.
+
+ESCAPE IS THE REASON THIS EXISTS. A game that binds a pause key to Escape is
+fighting the browser for it: the browser reserves it to leave pointer lock and
+may or may not deliver the keydown, so the player presses Escape, loses the
+mouse, and gets no menu. Sent as an unlock instead, the two stop competing --
+leaving the lock IS the event, whichever key did it, and a game opens its menu
+on that rather than on a key it has to win a fight for.
+
+AN ACT AND NOT A FRAME OF ITS OWN, under a name no keyboard has. An ACT already
+carries a name, a state and no action, and LGE2/WIRE/SCENE already says a key
+nobody bound arrives with its code and no action rather than being swallowed. A
+new frame type would move the schema hash and make every built client older
+than this one refuse to talk."
   ((oget #j:document "addEventListener") "pointerlockchange"
    (lambda (event)
      (declare (ignore event))
@@ -224,25 +302,6 @@ kept the lock it already had would show them a drawn pointer that never moves."
      (unless *locked*
        (setf *dx* 0.0 *dy* 0.0 *buttons* 0)
        (release-held)
-       ;; AND THE SERVER IS TOLD THE MOUSE CAME BACK. It is the only thing that
-       ;; happens to this page which the other image cannot work out for itself:
-       ;; the server knows when IT took the lock away, because it sent the GRAB
-       ;; that did it, and has no way at all of hearing about the two cases where
-       ;; the browser took it -- Escape, and the window losing focus.
-       ;;
-       ;; ESCAPE IS THE REASON THIS EXISTS. A game that binds a pause key to
-       ;; Escape is fighting the browser for it: the browser reserves it to
-       ;; leave pointer lock and may or may not deliver the keydown, so the
-       ;; player presses Escape, loses the mouse, and gets no menu. Sent as an
-       ;; unlock instead, the two stop competing -- leaving the lock IS the
-       ;; event, whichever key did it, and a game opens its menu on that rather
-       ;; than on a key it has to win a fight for.
-       ;;
-       ;; AN ACT AND NOT A FRAME OF ITS OWN, under a name no keyboard has. An
-       ;; ACT already carries a name, a state and no action, and LGE2/WIRE/SCENE
-       ;; already says a key nobody bound arrives with its code and no action
-       ;; rather than being swallowed. A new frame type would move the schema
-       ;; hash and make every built client older than this one refuse to talk.
        (send (act :name "unlock" :down nil :x 0.0 :y 0.0)))))
   ((oget *canvas* "addEventListener") "click"
    (lambda (event)
@@ -256,26 +315,58 @@ kept the lock it already had would show them a drawn pointer that never moves."
        (setf *dx* (+ *dx* (oget event "movementX"))
              *dy* (+ *dy* (oget event "movementY"))))))
   ((oget #j:window "addEventListener") "mousedown"
-   (lambda (event) (setf *buttons* (oget event "buttons"))))
+   (lambda (event)
+     ((oget event "preventDefault"))
+     (setf *buttons* (oget event "buttons"))))
   ((oget #j:window "addEventListener") "mouseup"
    (lambda (event) (setf *buttons* (oget event "buttons"))))
+  ((oget #j:window "addEventListener") "selectstart"
+   (lambda (event) ((oget event "preventDefault"))))
+  ((oget #j:window "addEventListener") "dragstart"
+   (lambda (event) ((oget event "preventDefault"))))
   ((oget *canvas* "addEventListener") "pointerdown"
    (lambda (event)
      (unlock-audio)
      (let* ((box ((oget *canvas* "getBoundingClientRect")))
             (shown-w (oget box "width"))
             (shown-h (oget box "height"))
-            (across (if (> shown-w 0) (/ (oget *canvas* "width") shown-w) 1))
-            (down (if (> shown-h 0) (/ (oget *canvas* "height") shown-h) 1)))
+            (in-w (if *reported* (car *reported*) (oget *canvas* "width")))
+            (in-h (if *reported* (cdr *reported*) (oget *canvas* "height")))
+            (across (if (> shown-w 0) (/ in-w shown-w) 1))
+            (down (if (> shown-h 0) (/ in-h shown-h) 1)))
        (send (act :name "pointer" :down t
                   :x (* across (- (oget event "clientX") (oget box "left")))
                   :y (* down (- (oget event "clientY") (oget box "top")))))))))
 
+(defun %ours-p (code event)
+  "Whether this page should stop the browser acting on CODE as well as hearing
+about it.
+
+ONLY A KEY THE MAP CLAIMS. An unbound key is still reported -- that is this
+file's own rule -- but reporting it is not a reason to take it away from the
+browser, and a page that cancelled every keystroke would be a page that has
+decided it owns the machine.
+
+NEVER ESCAPE. It is how a player leaves pointer lock and how they get back to
+the browser, and %WATCH-LOCK is built on their being able to: leaving the lock
+IS the event a game opens its menu on.
+
+AND NEVER WITH COMMAND OR CONTROL DOWN. Cmd-W, Cmd-Q, Ctrl-T and the rest arrive
+here as an ordinary keydown carrying a code the map may well claim -- W, Q and T
+are all somebody's binding -- and swallowing those is a page that cannot be
+closed with the keyboard. The modifier is what tells the two apart; the code
+cannot."
+  (and (action-of code)
+       (not (string= code "Escape"))
+       (not (clbool (oget event "metaKey")))
+       (not (clbool (oget event "ctrlKey")))))
+
 (defun %watch-keys ()
   ((oget #j:window "addEventListener") "keydown"
    (lambda (event)
-     (unless (clbool (oget event "repeat"))
-       (let ((code (clstring (oget event "code"))))
+     (let ((code (clstring (oget event "code"))))
+       (when (%ours-p code event) ((oget event "preventDefault")))
+       (unless (clbool (oget event "repeat"))
          (setf *held* (cons code (remove code *held* :test #'string=)))
          (send (act :name code :action (%hold code)
                     :down t :x 0.0 :y 0.0))))))
