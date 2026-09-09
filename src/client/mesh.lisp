@@ -22,8 +22,8 @@ with no deletion anywhere in its client and leaked a VAO and two buffers on ever
 drop and every resend; the same mistake here would leak a mesh per edit, and
 editing is how this engine is meant to be used.")
   (:export #:add-mesh #:add-mesh-url #:drop-mesh #:draw-mesh #:mesh-named
-           #:add-instances #:drop-instances #:draw-instanced #:instances-named
-           #:bind-nothing))
+           #:mesh-box #:add-instances #:drop-instances #:draw-instanced
+           #:instances-named #:bind-nothing))
 (in-package #:lge2/client/mesh)
 
 (defvar *meshes* '())
@@ -34,6 +34,21 @@ editing is how this engine is meant to be used.")
 
 (defun instances-named (name)
   (cdr (assoc name *instances* :test #'string=)))
+
+(defun mesh-box (mesh)
+  "MESH's axis-aligned bounds as the six floats x0 y0 z0 x1 y1 z1, or NIL.
+
+KEPT BECAUSE SOMETHING FINALLY READS THEM. LGE2/GL/MESH refuses to declare a
+mesh without a box and LGE2/WIRE/MESH has carried one across since the frame was
+written, and this file dropped it on arrival -- so the frame loop had no way to
+ask where a mesh was and drew every draw list it held, whichever way the camera
+was pointing. See LGE2/CLIENT/RENDER:%DRAWS-FOR.
+
+NIL for a mesh uploaded without one, which is not an error here: a caller that
+went round LGE2/GL/MESH is a caller that gets drawn unconditionally, which is
+what it got before."
+  (let ((box (oget mesh "box")))
+    (if (or (null box) (eq box #j:undefined)) nil box)))
 
 (defun %attribs (layout base divisor)
   "Tell the card how to read LAYOUT's rows, one attribute a field, and answer how
@@ -96,7 +111,7 @@ replaces, and that is what ADD-MESH calls this for."
       (setf *meshes* (remove name *meshes* :key #'car :test #'string=))
       name)))
 
-(defun add-mesh (name layout verts indices)
+(defun add-mesh (name layout verts indices &optional box)
   "Upload VERTS and INDICES as the mesh called NAME, to be read under LAYOUT.
 
 VERTS is a Uint8Array and INDICES a Uint32Array. This file does not know or care
@@ -105,7 +120,8 @@ they are for. Both go up STATIC_DRAW, which is the truth about a mesh: the rows
 that change every frame are instances, and they live in ADD-INSTANCES.
 
 The number of vertex fields is recorded on the mesh, because that is where an
-instance layout's locations start.
+instance layout's locations start, and so is BOX -- the six floats the mesh was
+declared with, which is what lets the frame loop cull it. See MESH-BOX.
 
 The vertex array is unbound at the end. The ELEMENT_ARRAY_BUFFER binding is part
 of vertex array state, so a VAO left bound here would quietly capture the next
@@ -123,6 +139,7 @@ index buffer anybody uploaded."
           (oget mesh "vbo") vbo
           (oget mesh "ibo") ibo
           (oget mesh "count") (alen indices)
+          (oget mesh "box") box
           (oget mesh "fields") (%attribs layout 0 0))
     ((oget gl "bindBuffer") (constant :element-array-buffer) ibo)
     ((oget gl "bufferData") (constant :element-array-buffer) indices
@@ -151,7 +168,7 @@ transport was changed to avoid."
                count)
           ((oget bytes "subarray") (* 4 count)))))
 
-(defun add-mesh-url (name layout url tris)
+(defun add-mesh-url (name layout url tris &optional box)
   "Fetch URL and upload what comes back as the mesh called NAME.
 
 The upload happens when the bytes land and not when this returns, which is the
@@ -161,7 +178,7 @@ of frames, it does not hold it yet."
   (fetch-bytes url
                (lambda (bytes)
                  (let ((parts (%split bytes tris)))
-                   (add-mesh name layout (second parts) (first parts))
+                   (add-mesh name layout (second parts) (first parts) box)
                    (say (concatenate 'string "mesh ok: " name))))))
 
 (defun draw-mesh (name)
