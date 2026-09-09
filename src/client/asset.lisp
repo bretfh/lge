@@ -1,6 +1,7 @@
 (defpackage #:lge2/client/asset
   (:use #:cl #:jscl/ffi)
   (:import-from #:lge2/client/js #:say #:complain)
+  (:import-from #:lge2/client/loading #:ask #:land #:drop)
   (:documentation "Octets fetched over HTTP, held by the URL they came from.
 
 WHY THERE IS A SECOND WAY IN AT ALL. Everything else this client holds arrived
@@ -41,7 +42,7 @@ under a fault banner about the picture it was showing. So the count is kept and
 a name that is not here while something is outstanding is a note in the console
 rather than a fault on the page. It goes back to being a fault the moment
 nothing is in flight, because then it is one again.")
-  (:export #:fetch-bytes #:cached #:forget-cached #:cache-size #:fetching-p))
+  (:export #:once #:forget-said #:fetch-bytes #:cached #:forget-cached #:cache-size #:fetching-p))
 (in-package #:lge2/client/asset)
 
 (defvar *cache* '()
@@ -74,8 +75,14 @@ name forever, which is the complaint it exists to make.")
                       (remove url *cache* :key #'car :test #'string=)))
   bytes)
 
-(defun %done ()
-  (setf *outstanding* (max 0 (- *outstanding* 1))))
+(defun %done (bytes)
+  "One fetch has settled, whichever way it went.
+
+BYTES OR NIL, AND NOT TWO FUNCTIONS. Every path out of a fetch comes through
+here, so making the answer an argument is what stops one of them putting the
+outstanding count back and forgetting to say what happened to the tally."
+  (setf *outstanding* (max 0 (- *outstanding* 1)))
+  (if (eq bytes nil) (drop) (land (oget bytes "length"))))
 
 (defun %body (url response then)
   "The second promise: the response's body as a Uint8Array, handed to THEN."
@@ -84,12 +91,12 @@ name forever, which is the complaint it exists to make.")
      (lambda (buffer)
        (let ((bytes (new #j:Uint8Array buffer)))
          (%keep url bytes)
-         (%done)
+         (%done bytes)
          (say (concatenate 'string "fetched " url))
          (funcall then bytes)))
      (lambda (reason)
        (declare (ignore reason))
-       (%done)
+       (%done nil)
        (complain (concatenate 'string "the body of " url
                               " never arrived whole"))))))
 
@@ -98,7 +105,7 @@ name forever, which is the complaint it exists to make.")
     (if (= status 200)
         (%body url response then)
         (progn
-          (%done)
+          (%done nil)
           (complain (concatenate 'string url " answered "
                                  (clstring (#j:String status))
                                  " rather than the octets that were asked for"))))))
@@ -113,18 +120,50 @@ named before, because the URL is the hash of those bytes."
   (let ((held (cached url)))
     (cond (held (funcall then held))
           (t (setf *outstanding* (+ *outstanding* 1))
+             (ask)
              (handler-case
                  (let ((asking (#j:fetch (jsstring url))))
                    ((oget asking "then")
                     (lambda (response) (%answered url response then))
                     (lambda (reason)
                       (declare (ignore reason))
-                      (%done)
+                      (%done nil)
                       (complain (concatenate 'string "could not fetch " url
                                              "; the declaration that named it "
                                              "was dropped rather than drawn "
                                              "as nothing")))))
                (error (e)
-                 (%done)
+                 (%done nil)
                  (complain (concatenate 'string "could not ask for " url ": "
                                         (princ-to-string e)))))))))
+
+(defvar *said* '())
+
+(defun forget-said ()
+  (setf *said* '()))
+
+(defun once (key text)
+  "Say TEXT the first time KEY goes wrong and never again.
+
+A draw is wrong once and then wrong on every frame after it, and sixty identical
+complaints a second buries the one line that mattered under the same line.
+
+LATE IS NOT WRONG, AND NOTHING WAS LATE BEFORE THERE WAS A FETCH. A picture
+whose bytes ride HTTP goes up when the fetch lands, so a pass binds one that is
+not here YET; while a fetch is outstanding that is a note and KEY is unrecorded.
+
+AND THE WINDOW BEFORE THE FIRST FETCH IS THE SAME WINDOW. Asking whether a fetch
+is outstanding was the whole test here and it is not enough: a draw list can
+reach a client before the mesh frame that names the URL has, so at that instant
+nothing is being fetched and nothing is missing either -- the declaration is
+still on the wire. Measured on horror-v2: the opening draw lists land some
+milliseconds ahead of fourteen chunk meshes and thirty-eight megabytes, and
+every one of them painted a red banner that stayed up for the session while the
+geometry arrived behind it and drew perfectly. LGE2/CLIENT/LOADING:DONEP is the
+question that was meant: has everything the server announced settled. Until it
+has, a name that is not here is late."
+  (cond ((or (fetching-p) (not (lge2/client/loading:donep))) (say text))
+        ((not (member key *said* :test #'string=))
+         (setf *said* (cons key *said*))
+         (complain text))))
+
