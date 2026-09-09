@@ -3,13 +3,80 @@
   (:import-from #:lge2/client/js #:say #:complain)
   (:import-from #:lge2/wire/handshake #:hello #:welcome-schema #:fault-about
                 #:fault-detail)
-  (:export #:connect #:on #:send #:socket #:connected-p #:*url* #:url))
+  (:export #:connect #:on #:send #:socket #:connected-p #:*url* #:url #:hang-up))
 (in-package #:lge2/client/net)
 
 (defvar *socket* nil)
 (defvar *handlers* '())
 (defvar *connected* nil)
 (defvar *url* nil)
+(defvar *quiet* nil
+  "Whether this page asked for the close it is about to see.")
+(defvar *refused* nil
+  "The server's schema, once it has refused this bundle.")
+(defvar *wait* 1000)
+
+(defparameter +reloaded-for+ "lge2-reloaded-for"
+  "The sessionStorage key under which a page remembers the schema it already
+reloaded for, so a bundle the server keeps refusing reloads once and then says
+so rather than reloading for ever.")
+
+(defun hang-up ()
+  "Close the socket on purpose: nothing below will try to come back from it."
+  (setf *quiet* t)
+  (unless (or (eq *socket* nil) (eq *socket* #j:null))
+    ((oget *socket* "close"))))
+
+(defun %reload ()
+  ((oget #j:window:location "reload")))
+
+(defun %remembered ()
+  (handler-case
+      (let ((v ((oget #j:window:sessionStorage "getItem") (jsstring +reloaded-for+))))
+        (if (absent-p v) nil (clstring v)))
+    (error () nil)))
+
+(defun %remember (text)
+  (handler-case
+      ((oget #j:window:sessionStorage "setItem") (jsstring +reloaded-for+)
+       (jsstring text))
+    (error () nil)))
+
+(defun %refused-close ()
+  "Reload for a bundle the server would not talk to, once per schema.
+
+A CACHE CAN HAND THIS PAGE A BUNDLE OLDER THAN THE SERVER, and the right answer
+to that is the page fetching itself again, not a person pressing shift and F5.
+Once, because a server whose own bundle is stale refuses the fresh one just as
+firmly, and a page that reloaded for that would be a page reloading for ever."
+  (let ((theirs (clstring (#j:String *refused*))))
+    (if (equal (%remembered) theirs)
+        (complain (concatenate 'string "reloaded once and still refused at schema "
+                               theirs "; the server's bundle is older than its "
+                               "image. Run make client there"))
+        (progn (%remember theirs)
+               (%reload)))))
+
+(defun %retry ()
+  "Knock until the server answers, then fetch the page again.
+
+THE PAGE COMES BACK ON ITS OWN. A deploy drops every socket for the minutes it
+takes the new image to build its world, and an idle sweep drops one that has
+gone quiet; a page that sat there saying socket closed until somebody noticed
+was the dead tab this replaces. A reload rather than a greeting into the page
+that is already up, because the page that is already up may be the old bundle,
+and the reload is what fetches the current one."
+  (let ((probe (new #j:WebSocket (jsstring (url)))))
+    (setf (oget probe "onopen")
+          (lambda (event) (declare (ignore event)) (%reload)))
+    (setf (oget probe "onerror")
+          (lambda (event) (declare (ignore event)) nil))
+    (setf (oget probe "onclose")
+          (lambda (event) (declare (ignore event)) (%retry-later)))))
+
+(defun %retry-later ()
+  (#j:setTimeout (lambda () (%retry)) *wait*)
+  (setf *wait* (min 10000 (* 2 *wait*))))
 
 (defun url ()
   "The socket this page came from. Derived rather than configured: a bundle with
@@ -39,6 +106,9 @@ a host written into it is a bundle that only works on one machine."
   (let ((theirs (welcome-schema parsed))
         (ours (schema-hash)))
     (send (hello :schema ours))
+    (if (eql theirs ours)
+        (%remember "")
+        (setf *refused* theirs))
     (unless (eql theirs ours)
       (complain (concatenate 'string
                              "this bundle is schema " (clstring (#j:String ours))
@@ -73,7 +143,11 @@ a host written into it is a bundle that only works on one machine."
           (lambda (event)
             (declare (ignore event))
             (setf *connected* nil)
-            (say "socket closed")))
+            (say "socket closed")
+            (cond (*quiet* nil)
+                  (*refused* (%refused-close))
+                  (t (say "the server went away; this page reloads when it is back")
+                     (%retry-later)))))
     (setf (oget socket "onmessage")
           (lambda (event)
             (handler-case (%deliver (oget event "data"))
