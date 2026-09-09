@@ -35,10 +35,58 @@ throttle silenced the second of two monsters swinging at once: without knowing
 who asked, a minimum interval can only be global to the name. SOURCE is a
 string, opaque here, and an absent one is its own throttle rather than a
 wildcard. POSITION AND GAIN ARE OPTIONAL, absent meaning respectively that the
-sound is not in the world and that the declared gain stands.")
+sound is not in the world and that the declared gain stands.
+
+AN EMIT IS A THING THAT IS MAKING A NOISE, AND A PLAY IS A NOISE THAT HAPPENED.
+That is the whole difference and it is why there are two frames rather than one
+with a flag. A play is an event: it has no identity, two identical ones are two
+sounds, and it is over. An emit is a STATE -- a ballast buzzing in a corridor, a
+pipe dripping, a generator two rooms away -- which begins, persists, moves, is
+attenuated by distance and by what is in the way, and ends. Everything that
+follows from that distinction is in the fields: an emit is keyed by an ID, so a
+second frame for the same one moves it rather than starting a second copy; it
+carries the distance model it wants; and it can say STOP.
+
+WITHOUT IT A LOOP IS ONE PER BUS AND HAS NO POSITION. That is what this engine
+shipped with and it is only enough for music: LGE2/CLIENT/AUDIO held loops in an
+alist keyed by bus and connected them straight to the bus node, so two buzzing
+lights were impossible to express and a buzzing light was impossible to place. A
+positional loop is not a horror game's special requirement; it is what a 3D
+audio engine is for.
+
+OCCLUSION IS A NUMBER THE GAME SENDS AND THE ENGINE NEVER COMPUTES. Nought is a
+clear line to the ear and one is a wall in the way. It has to be the game's
+because it is a question about geometry, and this engine has none -- the same
+reason LGE2 has no collision and says so. What the engine owes in return is that
+the number does something specific and documented: it takes the top off the
+sound and pulls the level down, which is what a wall does to noise on the other
+side of it. See LGE2/CLIENT/AUDIO:%OCCLUDE for the curve.
+
+REF AND ROLLOFF TRAVEL WITH THE EMITTER AND NOT WITH THE SOUND, unlike GAIN and
+INTERVAL, which are properties of the recording. How far a noise carries is a
+property of the noise's PLACE: the same buzz is audible across a courtyard and
+inaudible through a doorway, and the declaration cannot know which of the two
+this instance is.
+
+AN EMITTER WITH NO POSITION IS A BED, all three coordinates or none, the rule
+PLAY already has. The client's non-positional loops are keyed by bus, so there
+is one at a time; a bed is keyed by id, which is what lets an indoor room tone
+and an outdoor wind crossfade.
+
+DETUNE IS CENTS, so one clip can be many fittings: identical waveforms at
+identical frequencies sum into one loud tone rather than sounding like several.
+
+FADE IS SECONDS AND IT IS BOTH ENDS. A game can ramp by re-emitting every tick,
+which is a frame per tick per ramp and a ramp quantised to the tick rate.")
   (:export #:sounds #:sounds-buses #:sounds-table
            #:play #:play-name #:play-source #:play-gain
-           #:play-x #:play-y #:play-z #:+sounds-key+))
+           #:play-x #:play-y #:play-z #:+sounds-key+
+           #:emit #:emit-id #:emit-name #:emit-stop
+           #:emit-x #:emit-y #:emit-z
+           #:emit-gain #:emit-ref #:emit-rolloff #:emit-occlusion
+           #:emit-detune #:emit-fade
+           #:emit-key
+           #:mix #:mix-bus #:mix-gain #:mix-key))
 (in-package #:lge2/wire/sound)
 
 (defparameter +sounds-key+ "sounds"
@@ -60,3 +108,37 @@ beat.")
   (x :float)
   (y :float)
   (z :float))
+
+(defun emit-key (id)
+  "The slot an emitter's state lands in on the client.
+
+SPELLED HERE, BESIDE THE FRAME, for the reason LGE2/SERVE/ECHO's docstring gives
+about DRAWS-KEY: the key must be exactly the slot the receiver files the frame
+under, and the only way two images agree about that is for one of them to say it
+where both can read it. An emitter is keyed by its id alone -- not by its sound
+-- because changing which clip a buzzing light is playing is a change to the
+same emitter and not a second one."
+  (concatenate 'string "emit:" id))
+
+(defun mix-key (bus)
+  "The slot a bus level lands in on the client. \"master\" is a bus here and
+nowhere else: it is the one every other feeds, and it is turned the same way."
+  (concatenate 'string "mix:" bus))
+
+(defframe mix ()
+  (bus :string)
+  (gain :float))
+
+(defframe emit ()
+  (id :string)
+  (name :string)
+  (stop :bool)
+  (x :float)
+  (y :float)
+  (z :float)
+  (gain :float)
+  (ref :float)
+  (rolloff :float)
+  (occlusion :float)
+  (detune :float)
+  (fade :float))

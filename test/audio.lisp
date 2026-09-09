@@ -8,6 +8,9 @@
                     (#:registry #:lge2/gl/registry)
                     (#:thr #:lge2/audio/throttle)
                     (#:snd #:lge2/audio/sound)
+                    (#:emitter #:lge2/audio/emitter)
+                    (#:space #:lge2/audio/space)
+                    (#:wire-space #:lge2/wire/space)
                     (#:game #:lge2/game/protocol)
                     (#:serve #:lge2/game/serve)))
 (in-package #:lge2/test/audio)
@@ -126,6 +129,162 @@
        (equal '("name" "source" "gain" "x" "y" "z")
               (mapcar #'car (frame:frame-fields "play"))))
 
+;;; --- emitters: a noise that is being made somewhere, or nowhere ---
+
+(snd:forget "check-hum")
+(snd:defsound "check-hum" :clips (clips 48 48) :bus "ambience" :looping t)
+
+(check "the emit frame carries the fields the client reads"
+       (equal '("id" "name" "stop" "x" "y" "z"
+                "gain" "ref" "rolloff" "occlusion" "detune" "fade")
+              (mapcar #'car (frame:frame-fields "emit"))))
+
+(check "an emitter is a state and setting it again is moving it"
+       (progn (emitter:hush)
+              (emitter:emit "check-one" "check-hum" :x 1.0 :y 2.0 :z 3.0)
+              (emitter:emit "check-one" "check-hum" :x 9.0 :y 2.0 :z 3.0)
+              (and (= 1 (length (emitter:emitters)))
+                   (= 9.0 (emitter:x-of (emitter:named "check-one"))))))
+
+;; A BED IS AN EMITTER WITH NO POSITION AT ALL, which is the case the loops
+;; alist could not express: it is keyed by bus, so a game has one and asking for
+;; a second replaces the first. An indoor room tone against an outdoor wind is
+;; two of them at once and it is the ordinary ambience arrangement.
+(check "an emitter with no position at all is a bed"
+       (progn (emitter:hush)
+              (emitter:emit "check-bed" "check-hum" :gain 0.5)
+              (let ((e (emitter:named "check-bed")))
+                (and e
+                     (null (emitter:placedp e))
+                     (null (emitter:x-of e))
+                     (= 0.5 (emitter:gain-of e))))))
+
+(check "two beds sound at once, which one loop per bus could not"
+       (progn (emitter:hush)
+              (emitter:emit "check-inside" "check-hum" :gain 0.8)
+              (emitter:emit "check-outside" "check-hum" :gain 0.2)
+              (= 2 (length (emitter:emitters)))))
+
+;; TWO OF THE THREE IS REFUSED AND NOT COMPLETED. The coordinate that would be
+;; invented is zero and zero is a real place -- PLAY-FRAME's rule, in the same
+;; words, one frame along.
+(check "an emitter given two of three coordinates is refused"
+       (and (refused (lambda () (emitter:emit "check-half" "check-hum"
+                                              :x 1.0 :y 2.0)))
+            (refused (lambda () (emitter:emit "check-half" "check-hum" :z 3.0)))
+            (null (emitter:named "check-half"))))
+
+(check "an emitter carries a detune and a fade onto the wire"
+       (progn (emitter:hush)
+              (emitter:emit "check-tuned" "check-hum" :x 0.0 :y 0.0 :z 0.0
+                            :detune 7.0 :fade 0.4)
+              (let ((f (emitter:frame-of (emitter:named "check-tuned"))))
+                (and (= 7.0 (frame:read-of "emit" "detune" f))
+                     (= 0.4 (frame:read-of "emit" "fade" f))))))
+
+;; A STOP IS THE OTHER HALF OF A START. Silencing carries the fade the emitter
+;; was made with, so a game that gave a fitting a third of a second to come up
+;; does not have to say so a second time to get a third of a second back.
+(check "silencing an emitter carries the fade it was emitted with"
+       (progn (emitter:hush)
+              (emitter:emit "check-going" "check-hum" :x 0.0 :y 0.0 :z 0.0
+                            :fade 0.3)
+              (let ((f (emitter:silence "check-going")))
+                (and f
+                     (eq t (frame:read-of "emit" "stop" f))
+                     (= 0.3 (frame:read-of "emit" "fade" f))))))
+
+(check "an emitter is in the greeting under the key it lands in"
+       (progn (emitter:hush)
+              (emitter:emit "check-greet" "check-hum" :x 0.0 :y 0.0 :z 0.0)
+              (let ((pairs (emitter:frames)))
+                (and (= 1 (length pairs))
+                     (string= "emit:check-greet" (car (first pairs)))))))
+
+(emitter:hush)
+
+;;; --- spaces: the room it is all heard in ---
+
+(check "the space frame carries the fields the client reads"
+       (equal '("name" "url" "wet" "fade" "stop")
+              (mapcar #'car (frame:frame-fields "space"))))
+
+(check "a space declares an impulse response and answers a URL for it"
+       (progn (space:hush)
+              (space:defspace "check-hall" :impulse (octets 512) :wet 0.3)
+              (let ((s (space:named "check-hall")))
+                (and s
+                     (= 0.3 (space:wet s))
+                     (eql 0 (search "/asset/space/check-hall" (space:url s)))))))
+
+;; A WET LEVEL ALONE IS ENOUGH ONCE THE ROOM EXISTS, and that is what makes this
+;; one verb rather than a declaration and an ENTER. The room and how much of it
+;; you are standing in are one state.
+(check "turning a space up does not need its octets again"
+       (progn (space:space "check-hall" :wet 0.75 :fade 0.2)
+              (let ((s (space:named "check-hall")))
+                (and (= 0.75 (space:wet s))
+                     (= 0.2 (space:fade s))
+                     (= 512 (length (space:impulse s)))))))
+
+(check "a space with no response and no prior declaration is refused"
+       (and (refused (lambda () (space:space "check-nowhere" :wet 0.5)))
+            (null (space:named "check-nowhere"))))
+
+(check "an empty or non-octet response is refused"
+       (and (refused (lambda () (space:space "check-bad" :impulse (octets 0))))
+            (refused (lambda () (space:space "check-bad" :impulse "hall.wav")))
+            (null (space:named "check-bad"))))
+
+(check "a negative wet level is refused"
+       (refused (lambda () (space:space "check-hall" :wet -0.2))))
+
+;; SEVERAL AT ONCE, WHICH IS WHAT A THRESHOLD IS. Walking out of a door is one
+;; response falling away as another rises, not a switch between two rooms.
+(check "two spaces are wet at once and each is turned on its own"
+       (progn (space:defspace "check-outside" :impulse (octets 256) :wet 0.1)
+              (and (= 2 (length (space:spaces)))
+                   (= 0.75 (space:wet (space:named "check-hall")))
+                   (= 0.1 (space:wet (space:named "check-outside"))))))
+
+(check "a space reads back off the wire as the room that built it"
+       (let ((f (space:frame-of (space:named "check-hall"))))
+         (and (string= "space" (frame:frame-type f))
+              (string= "check-hall" (frame:read-of "space" "name" f))
+              (= 0.75 (frame:read-of "space" "wet" f))
+              (frame:absent-p (frame:read-of "space" "stop" f)))))
+
+(check "every space is in the greeting under the key it lands in"
+       (let ((pairs (space:frames)))
+         (and (= 2 (length pairs))
+              (equal (mapcar #'car pairs)
+                     (list (wire-space:space-key "check-hall")
+                           (wire-space:space-key "check-outside"))))))
+
+(check "silencing a space answers the frame that says so, and twice is not an error"
+       (let ((f (space:silence "check-outside")))
+         (and f
+              (eq t (frame:read-of "space" "stop" f))
+              (null (space:named "check-outside"))
+              (null (space:silence "check-outside")))))
+
+(check "the engine has an arm that resends a space"
+       (and (serve::%resend :space "check-hall")
+            (serve::%resend :space "check-outside")))
+
+(check "spaces are declared to a client before the noises heard through them"
+       (progn (space:hush)
+              (space:defspace "check-order" :impulse (octets 128) :wet 0.4)
+              (emitter:emit "check-heard-in-it" "check-hum" :x 0.0 :y 0.0 :z 0.0)
+              (let* ((types (mapcar (lambda (p) (frame:frame-type (cdr p)))
+                                    (game:declared (make-instance 'game:game))))
+                     (room (position "space" types :test #'string=))
+                     (noise (position "emit" types :test #'string=)))
+                (and room noise (< room noise)))))
+
+(space:hush)
+(emitter:hush)
+
 (snd:forget "check-wire")
 (snd:defsound "check-wire"
   :clips (clips 32 32) :bus "music" :gain 0.5 :interval 0 :looping t)
@@ -236,9 +395,12 @@
 (check "the client sources include the audio files, in load order"
        (let ((files build:*client-files*))
          (and (member "src/wire/sound" files :test #'string=)
+              (member "src/wire/space" files :test #'string=)
               (member "src/audio/throttle" files :test #'string=)
               (member "src/client/audio" files :test #'string=)
               (< (position "src/wire/sound" files :test #'string=)
+                 (position "src/client/audio" files :test #'string=))
+              (< (position "src/wire/space" files :test #'string=)
                  (position "src/client/audio" files :test #'string=))
               (< (position "src/audio/throttle" files :test #'string=)
                  (position "src/client/audio" files :test #'string=))

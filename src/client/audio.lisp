@@ -4,9 +4,10 @@
   (:import-from #:lge2/wire/frame #:absent-p)
   (:import-from #:lge2/wire/sound #:sounds-buses #:sounds-table
                 #:play-name #:play-source #:play-gain
-                #:play-x #:play-y #:play-z)
-  (:import-from #:lge2/wire/view #:view-eye)
+                #:play-x #:play-y #:play-z
+                #:mix-bus #:mix-gain)
   (:import-from #:lge2/audio/throttle #:allow-play)
+  (:import-from #:lge2/client/loading #:ask #:land #:drop)
   (:documentation "Sound on the page: one AudioContext, a gain node per bus, a
 decoded buffer per clip, and a source node per play.
 
@@ -28,9 +29,18 @@ a GainNode every play is connected through. 3. A THROTTLE GLOBAL TO THE NAME
 THAT STOPS RATHER THAN SKIPS, audio.lisp:36-39 -- src/audio/throttle.lisp, which
 answers a yes or a no, and a no makes no node. 4. A LOOP RESTARTING ON ITSELF,
 because lge compares Audio elements with EQ while APPLY-AUDIO builds a fresh one
-per zone -- %LOOP-SOUND, comparing URLs.")
-  (:export #:accept-sounds #:accept-play #:accept-eye #:unlock-audio
-           #:set-bus #:set-master #:bus-gain #:stop-loops #:audio-context))
+per zone -- %LOOP-SOUND, comparing URLs.
+
+THE MIXER ONLY. A noise standing somewhere is LGE2/CLIENT/EMITTER and the room
+it is heard in is LGE2/CLIENT/SPACE; both are built out of what is exported
+here.")
+  (:export #:accept-sounds #:unlock-audio #:audio-context #:master
+           #:*master* #:*buses*
+           #:context #:clock #:ramp #:pin #:+least-fade+ #:said #:now
+           #:bus-node #:sound-entry #:entry-bus #:entry-gain #:entry-clips
+           #:interval-of #:loops-p
+           #:buffer-of #:want-clip #:place #:panner #:send
+           #:on-decode))
 (in-package #:lge2/client/audio)
 
 (defvar *context* nil)
@@ -49,29 +59,35 @@ not put the mix back to where the player found it.")
 (defvar *pending* '()
   "Clip URLs being fetched or decoded, so nothing asks twice.")
 
-(defvar *loops* '()
-  "Bus name to (bus url node). The URL is what a repeat request is compared
-against; holding the node alone is lge's bug 4.")
+(defvar *send* nil
+  "The one gain node every wet bus feeds and every convolver hangs off. One, so
+a bus is connected once whatever spaces a game later declares.")
 
-(defvar *wanted* '()
-  "Bus name to the sound name a loop was asked for before its clip had decoded.
-Without this the request is lost and the music never starts, which is bug 1's
-symptom and not bug 1.")
+(defvar *on-decode* '()
+  "Name to a function called with a URL as its clip finishes decoding. What
+waits on a clip is an emitter or a room, both in files loaded after this one.")
 
-(defun %entry (name) (assoc name *table* :test #'string=))
-(defun %bus-of (entry) (second entry))
-(defun %gain-of (entry) (third entry))
-(defun %interval-of (entry) (fourth entry))
-(defun %loops-p (entry) (fifth entry))
-(defun %clips-of (entry) (sixth entry))
+(defun on-decode (name fn)
+  (setf *on-decode* (cons (cons name fn)
+                          (remove name *on-decode* :key #'car)))
+  name)
 
-(defun %now () ((oget #j:performance "now")))
+(defun sound-entry (name) (assoc name *table* :test #'string=))
+(defun entry-bus (entry) (second entry))
+(defun entry-gain (entry) (third entry))
+(defun interval-of (entry) (fourth entry))
+(defun loops-p (entry) (fifth entry))
+(defun entry-clips (entry) (sixth entry))
 
-(defun %said (e)
+(defun now () ((oget #j:performance "now")))
+
+(defun said (e)
   (handler-case (princ-to-string e)
     (error () "something that will not print")))
 
 (defun audio-context () *context*)
+
+(defun master () *master*)
 
 (defun %new-context ()
   "An AudioContext, or NIL and a line saying why there is not one. ABSENT-P and
@@ -80,10 +96,10 @@ NEW on undefined is a TypeError, which is not a CL condition and is not caught."
   (if (absent-p #j:AudioContext)
       (progn (say "audio: this browser has no AudioContext") nil)
       (handler-case (new #j:AudioContext)
-        (error (e) (say (concatenate 'string "audio: no context: " (%said e)))
+        (error (e) (say (concatenate 'string "audio: no context: " (said e)))
           nil))))
 
-(defun %context ()
+(defun context ()
   "The one AudioContext, made on first use, with the master gain behind it. It
 is made suspended, before any click, and that is not the autoplay bug: a
 suspended context decodes, holds buffers and connects perfectly well."
@@ -95,9 +111,40 @@ suspended context decodes, holds buffers and connects perfectly well."
         ((oget *master* "connect") (oget made "destination")))))
   *context*)
 
-(defun %resumed (context)
+(defun clock ()
+  "The audio context's own clock, in seconds. Every automation time is measured
+against this and never against performance.now, which is a different origin."
+  (let ((held (context)))
+    (if (null held) 0.0 (oget held "currentTime"))))
+
+(defparameter +least-fade+ 0.005
+  "The shortest ramp there is, in seconds. A ramp ending where it begins is a
+jump, and a jump is a click.")
+
+(defun ramp (param value seconds)
+  "Take PARAM to VALUE over SECONDS, from wherever it is now.
+
+A param with scheduled events ignores a write to .value, so every continuous
+change in this client goes through here. Cancel, pin the current value, ramp."
+  (let ((now (clock)))
+    (handler-case
+        (progn ((oget param "cancelScheduledValues") now)
+               ((oget param "setValueAtTime") (oget param "value") now)
+               ((oget param "linearRampToValueAtTime")
+                value (+ now (max +least-fade+ seconds))))
+      (error () (setf (oget param "value") value)))))
+
+(defun pin (param value)
+  "Put PARAM at VALUE now, cancelling whatever was scheduled. Cancel before the
+write, because a write is ignored while events are scheduled; a write and not a
+setValueAtTime, because RAMP reads .value back to find where to start."
+  (handler-case ((oget param "cancelScheduledValues") (clock))
+    (error () nil))
+  (setf (oget param "value") value))
+
+(defun %resumed (held)
   (handler-case
-      (let ((work ((oget context "resume"))))
+      (let ((work ((oget held "resume"))))
         (if (absent-p work)
             t
             ((oget work "then")
@@ -107,7 +154,7 @@ suspended context decodes, holds buffers and connects perfectly well."
              (lambda (reason)
                (declare (ignore reason))
                (say "audio: the context refused to resume")))))
-    (error (e) (say (concatenate 'string "audio: resume threw: " (%said e))))))
+    (error (e) (say (concatenate 'string "audio: resume threw: " (said e))))))
 
 (defun unlock-audio ()
   "Start the audio context, from inside a user gesture. The fix for lge's bug 1.
@@ -118,10 +165,10 @@ handler in src/client/run.lisp and never from a frame. A no-op once the context
 runs, so every click is as safe as the first. BOTH HALVES OF THE PROMISE: a
 rejection is not a CL condition, so HANDLER-CASE takes the synchronous throw and
 the second argument to THEN takes the rejection, as slynk.lisp:296-298 does."
-  (let ((context (%context)))
-    (unless (null context)
-      (when (string= "suspended" (clstring (oget context "state")))
-        (%resumed context))))
+  (let ((held (context)))
+    (unless (null held)
+      (when (string= "suspended" (clstring (oget held "state")))
+        (%resumed held))))
   nil)
 
 (defun %strings (array)
@@ -131,13 +178,35 @@ the second argument to THEN takes the rejection, as slynk.lisp:296-298 does."
         (setf out (cons (clstring (aget array i)) out))))
     (reverse out)))
 
+(defparameter +dry-buses+ '("music" "ambience")
+  "Buses that do not feed the reverberation send.
+
+MUSIC IS NOT IN THE ROOM: it is mixed, and a corridor's response over a finished
+mix is a fault. AMBIENCE IS NOT IN IT EITHER, which is less obvious and was got
+wrong first: a bed is a continuous drone, so its reverberation tail never decays
+-- all a convolver does to it is smear it and double its energy, which is a wash
+and not a room. What a room's response is FOR is transients. Footsteps and doors
+and a voice ringing down forty metres of corridor are what tell you how big the
+place is, and those are on SFX and VOICE.")
+
+(defun send ()
+  "The one node every wet bus feeds, made on first use. A game that declares no
+space pays for a gain node with no consumers."
+  (when (and (null *send*) (context))
+    (setf *send* ((oget (context) "createGain"))))
+  *send*)
+
 (defun %ensure-buses (buses)
+  "A gain node per declared bus, connected dry to the master and wet to the
+send. Both: a room adds its tail to the direct sound rather than replacing it."
   (unless (absent-p buses)
     (dotimes (i (alen buses))
       (let ((name (clstring (aget buses i))))
         (when (null (assoc name *buses* :test #'string=))
-          (let ((node ((oget (%context) "createGain"))))
+          (let ((node ((oget (context) "createGain"))))
             ((oget node "connect") *master*)
+            (unless (member name +dry-buses+ :test #'string=)
+              ((oget node "connect") (send)))
             (setf *buses* (cons (cons name node) *buses*))))))))
 
 (defun %hold-sound (raw)
@@ -153,26 +222,38 @@ the second argument to THEN takes the rejection, as slynk.lisp:296-298 does."
     name))
 
 (defun %lost (url why)
+  "Say this clip is not coming.
+
+IT SAYS NOTHING TO LGE2/CLIENT/LOADING AND THAT IS DELIBERATE. There are four
+ways to lose a clip and only two of them are the bytes not arriving; the other
+two -- no context, and decodeAudioData refusing what it was handed -- happen with
+the octets in hand and already counted. Counting them here as well would take a
+loading screen past its own total. %FETCH is the one place that knows which of
+the four this is, so %FETCH is the one place that counts."
   (setf *pending* (remove url *pending* :test #'string=))
   (say (concatenate 'string "audio: " url " " why)))
 
 (defun %decoded (url buffer)
+  "Hold the decoded clip, and start whatever was waiting on these bytes.
+
+Anything may have asked before the bytes could arrive: a bus waiting for music
+is *WANTED*, and emitters and spaces wait on *ON-DECODE*. A game declares those
+in SETUP, so not one of them can start on arrival."
   (setf *pending* (remove url *pending* :test #'string=)
         *buffers* (cons (cons url buffer)
                         (remove url *buffers* :key #'car :test #'string=)))
-  (dolist (want *wanted*)
-    (let ((entry (%entry (cdr want))))
-      (unless (null entry)
-        (when (member url (%clips-of entry) :test #'string=)
-          (%loop-sound (cdr want) entry)))))
+  (dolist (hook (copy-list *on-decode*))
+    (handler-case (funcall (cdr hook) url)
+      (error (e) (say (concatenate 'string "audio: waiting on " url ": "
+                                   (said e))))))
   url)
 
 (defun %decode (url bytes)
-  (let ((context (%context)))
-    (if (null context)
+  (let ((held (context)))
+    (if (null held)
         (%lost url "arrived with no audio context to decode it")
         (handler-case
-            (let ((work ((oget context "decodeAudioData") bytes)))
+            (let ((work ((oget held "decodeAudioData") bytes)))
               (if (absent-p work)
                   (%lost url "was not decoded and nothing said why")
                   ((oget work "then")
@@ -180,7 +261,7 @@ the second argument to THEN takes the rejection, as slynk.lisp:296-298 does."
                    (lambda (reason)
                      (declare (ignore reason))
                      (%lost url "could not be decoded")))))
-          (error (e) (%lost url (%said e)))))))
+          (error (e) (%lost url (said e)))))))
 
 (defun %fetch (url)
   "Ask for a clip's octets and decode them once they are here.
@@ -192,18 +273,26 @@ on what is not audio, and any call may throw. All four end in a readable line."
       (let ((asking ((oget (#j:fetch (jsstring url)) "then")
                      (lambda (response) ((oget response "arrayBuffer"))))))
         ((oget asking "then")
-         (lambda (bytes) (%decode url bytes))
+         (lambda (bytes)
+           (land (oget bytes "byteLength"))
+           (%decode url bytes))
          (lambda (reason)
            (declare (ignore reason))
+           (drop)
            (%lost url "could not be fetched"))))
-    (error (e) (%lost url (%said e)))))
+    (error (e) (drop) (%lost url (said e)))))
 
-(defun %want (url)
+(defun want-clip (url)
+  "Fetch URL unless it is held or already on its way."
   (when (and (null (assoc url *buffers* :test #'string=))
              (null (member url *pending* :test #'string=)))
     (setf *pending* (cons url *pending*))
+    (ask)
     (%fetch url))
   url)
+
+(defun buffer-of (url)
+  (cdr (assoc url *buffers* :test #'string=)))
 
 (defun accept-sounds (parsed)
   "Take the whole declared sound table, and start fetching every clip in it.
@@ -211,8 +300,8 @@ on what is not audio, and any call may throw. All four end in a readable line."
 FETCHED HERE AND NOT AT THE FIRST PLAY: a footstep that begins a round trip when
 the foot lands is heard after it landed. Bytes come over HTTP and never off this
 socket -- what arrived here is names, buses, gains, intervals and URLs."
-  (let ((context (%context)))
-    (unless (null context)
+  (let ((held (context)))
+    (unless (null held)
       (%ensure-buses (sounds-buses parsed))))
   (setf *table* '())
   (let ((table (sounds-table parsed)))
@@ -220,15 +309,15 @@ socket -- what arrived here is names, buses, gains, intervals and URLs."
       (dotimes (i (alen table))
         (%hold-sound (aget table i)))))
   (dolist (entry *table*)
-    (dolist (url (%clips-of entry))
-      (%want url)))
+    (dolist (url (entry-clips entry))
+      (want-clip url)))
   (length *table*))
 
-(defun %bus-node (name)
+(defun bus-node (name)
   (let ((held (cdr (assoc name *buses* :test #'string=))))
     (if (null held) *master* held)))
 
-(defun %place (node x y z)
+(defun place (node x y z)
   "Put NODE where the world says it is. positionX is an AudioParam, setPosition
 is the older call, and a PannerNode and the AudioListener take both alike."
   (if (absent-p (oget node "positionX"))
@@ -237,162 +326,13 @@ is the older call, and a PannerNode and the AudioListener take both alike."
             (oget (oget node "positionY") "value") y
             (oget (oget node "positionZ") "value") z)))
 
-(defun %panner (x y z)
-  (let ((panner ((oget (%context) "createPanner"))))
-    (setf (oget panner "panningModel") (jsstring "HRTF")
-          (oget panner "distanceModel") (jsstring "inverse")
-          (oget panner "refDistance") 1
-          (oget panner "maxDistance") 10000
-          (oget panner "rolloffFactor") 1)
-    (%place panner x y z)
-    panner))
-
-(defun accept-eye (parsed)
-  "Move the listener to where the view frame says the eye is. Nothing happens
-before there is a context: making one here is making it far from any gesture."
-  (unless (null *context*)
-    (let ((eye (view-eye parsed)))
-      (unless (absent-p eye)
-        (when (>= (alen eye) 3)
-          (%place (oget *context* "listener")
-                  (aget eye 0) (aget eye 1) (aget eye 2))))))
-  nil)
-
-(defun %pick (urls)
-  "One of URLS at random: the cheap variation lge is right about. MIN and not
-trust, because an index off the end is NTH answering NIL, a silent play."
-  (if (null urls)
-      nil
-      (nth (min (- (length urls) 1)
-                (floor (* (#j:Math:random) (length urls))))
-           urls)))
-
-(defun %held (url)
-  (cdr (assoc url *buffers* :test #'string=)))
-
-(defun %sound-node (entry parsed url)
-  "One play: SOURCE, GAIN, PANNER, BUS, MASTER.
-
-The per-play gain is the declared gain times what the frame asked for, and it is
-a node of its own: the bus is shared and live, which is what makes SET-BUS reach
-a sound already playing, and a per-play level written into it would be one play
-deciding the mix for every other."
-  (let* ((context (%context))
-         (node ((oget context "createBufferSource")))
-         (level ((oget context "createGain")))
-         (asked (play-gain parsed))
-         (x (play-x parsed))
-         (y (play-y parsed))
-         (z (play-z parsed)))
-    (setf (oget node "buffer") (%held url))
-    (setf (oget (oget level "gain") "value")
-          (* (%gain-of entry) (if (null asked) 1.0 asked)))
-    ((oget node "connect") level)
-    (if (or (null x) (null y) (null z))
-        ((oget level "connect") (%bus-node (%bus-of entry)))
-        (let ((panner (%panner x y z)))
-          ((oget level "connect") panner)
-          ((oget panner "connect") (%bus-node (%bus-of entry)))))
-    ((oget node "start") 0)
+(defun panner (x y z)
+  (let ((node ((oget (context) "createPanner"))))
+    (setf (oget node "panningModel") (jsstring "HRTF")
+          (oget node "distanceModel") (jsstring "inverse")
+          (oget node "refDistance") 1
+          (oget node "maxDistance") 10000
+          (oget node "rolloffFactor") 1)
+    (place node x y z)
     node))
 
-(defun %shot (name entry parsed)
-  "One one-shot, if the throttle lets this source have one. THE CLIP IS FOUND
-BEFORE THE THROTTLE IS ASKED: a play that cannot sound must not spend the gap."
-  (let ((url (%pick (%clips-of entry))))
-    (cond ((null url) nil)
-          ((null (%held url)) (%want url) nil)
-          ((allow-play name (play-source parsed) (%now) (%interval-of entry))
-           (%sound-node entry parsed url))
-          (t nil))))
-
-(defun %stop-loop (bus)
-  (let ((held (assoc bus *loops* :test #'string=)))
-    (unless (null held)
-      (handler-case ((oget (third held) "stop"))
-        (error (e) (say (concatenate 'string "audio: stopping a loop: "
-                                     (%said e)))))
-      (setf *loops* (remove bus *loops* :key #'car :test #'string=))))
-  bus)
-
-(defun %start-loop (bus entry url)
-  (let* ((context (%context))
-         (node ((oget context "createBufferSource")))
-         (level ((oget context "createGain"))))
-    (setf (oget node "buffer") (%held url)
-          (oget node "loop") +true+)
-    (setf (oget (oget level "gain") "value") (%gain-of entry))
-    ((oget node "connect") level)
-    ((oget level "connect") (%bus-node bus))
-    ((oget node "start") 0)
-    (setf *loops* (cons (list bus url node)
-                        (remove bus *loops* :key #'car :test #'string=)))
-    node))
-
-(defun %forget-want (bus)
-  (setf *wanted* (remove bus *wanted* :key #'car :test #'string=)))
-
-(defun %loop-sound (name entry)
-  "Have this sound be what is looping on its bus, and do nothing if it already
-is. The fix for lge's bug 4.
-
-COMPARED BY URL AND NOT BY IDENTITY. lge holds the Audio element it started and
-tests the next request against it with EQ, while APPLY-AUDIO builds a fresh
-element for every zone naming a file -- so two zones sharing one piece of music
-are two objects that are never EQ, and it restarts from the top every time a
-player crosses between them. Compared here is the URL sounding against the URLs
-this sound is made of. A loop whose clip has not decoded is remembered."
-  (let* ((bus (%bus-of entry))
-         (held (assoc bus *loops* :test #'string=)))
-    (if (and held (member (second held) (%clips-of entry) :test #'string=))
-        (progn (%forget-want bus) nil)
-        (let ((url (%pick (%clips-of entry))))
-          (cond ((null url) nil)
-                ((null (%held url))
-                 (%want url)
-                 (setf *wanted* (cons (cons bus name) (%forget-want bus)))
-                 nil)
-                (t (%stop-loop bus)
-                   (%start-loop bus entry url)
-                   (%forget-want bus)
-                   t))))))
-
-(defun accept-play (parsed)
-  "Play what the server named, or say nothing is declared under that name. A
-ONE-SHOT ASKS FOR ANOTHER CLIP AND A LOOP ASKS FOR A LOOP TO BE SOUNDING, which
-is satisfied if it is. Which of the two a name is was declared with the sound."
-  (let* ((name (play-name parsed))
-         (entry (%entry name)))
-    (cond ((null entry)
-           (say (concatenate 'string "audio: no sound is declared as " name))
-           nil)
-          ((%loops-p entry) (%loop-sound name entry))
-          (t (%shot name entry parsed)))))
-
-(defun bus-gain (name)
-  (let ((node (cdr (assoc name *buses* :test #'string=))))
-    (if (null node) nil (oget (oget node "gain") "value"))))
-
-(defun set-bus (name share)
-  "Set the bus called NAME to SHARE, a multiplier from zero upwards.
-
-HEARD IMMEDIATELY BY EVERYTHING ALREADY PLAYING, which is lge's bug 2: a bus is
-one GainNode every play is connected through, so there is nothing to reach into
-and retune and nothing that can be missed. lge wrote the volume onto each cloned
-element, and reached into three named channels by hand to half-fix it."
-  (let ((node (cdr (assoc name *buses* :test #'string=))))
-    (cond ((null node) nil)
-          (t (setf (oget (oget node "gain") "value") share)
-             name))))
-
-(defun set-master (share)
-  (cond ((null *master*) nil)
-        (t (setf (oget (oget *master* "gain") "value") share)
-           t)))
-
-(defun stop-loops ()
-  "Stop every looping sound: a game leaving a place with nothing to put on."
-  (dolist (held *loops*)
-    (%stop-loop (first held)))
-  (setf *wanted* '())
-  nil)
