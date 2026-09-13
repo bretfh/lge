@@ -6,7 +6,7 @@
 canvas, a place to say what went wrong, and two script tags. Everything about
 how the page looks that a game could want to change arrives as a frame, so
 there is nothing here to configure.")
-  (:export #:render #:asset-url #:static-path #:bundle #:*title* #:*canvas*))
+  (:export #:render #:loader #:asset-url #:static-path #:bundle #:*title* #:*canvas*))
 (in-package #:lge2/serve/page)
 
 (defvar *title* "lge2")
@@ -67,7 +67,35 @@ one can be held for a year without ever being wrong."
    '("#readback" :display none)
    '("#fault" :position fixed :left 0 :right 0 :top 0
      :font "13px/1.5 monospace" :color "#ffb4a2" :background "#2a0f0f"
-     :padding "10px 14px" :white-space pre-wrap :display none :z-index 10)))
+     :padding "10px 14px" :white-space pre-wrap :display none :z-index 10)
+   '(".msg" :width "30em" :max-width "100%" :padding "2em" :text-align center
+     :color "#d6d9c9"
+     :font "14px/1.7 ui-monospace, Menlo, Consolas, monospace")
+   '(".msg p" :margin 0)
+   '(".msg .dim" :color "#6b7366" :margin-top "0.35em")))
+
+(defun loader ()
+  "The script that decides whether this browser is given the client at all.
+
+IN FRONT OF THE BUNDLES AND NOT INSIDE THEM. GL:INIT raises when the context
+comes back null, which is a fault a visitor can only reach after paying for
+three and a half megabytes of jscl and client -- and what it puts on the page
+is the engine complaining about a webgl2 context. The probe here costs a
+throwaway canvas, and a browser that cannot draw is told so having downloaded
+the page and nothing else.
+
+ASYNC IS FALSE ON BOTH. A script element made this way defaults to async, and
+two async scripts run in whichever order they arrive; jscl defines the runtime
+that client is compiled against."
+  (format nil "(function(){var ok=false;~
+try{ok=!!(window.WebGL2RenderingContext&&~
+document.createElement(\"canvas\").getContext(\"webgl2\"));}~
+catch(e){ok=false;}~
+if(!ok){document.getElementById(\"nogl\").hidden=false;return;}~
+document.getElementById(~s).hidden=false;~
+[~s,~s].forEach(function(src){var s=document.createElement(\"script\");~
+s.src=src;s.async=false;document.head.appendChild(s);});}());"
+          *canvas* (asset-url "/jscl.js") (asset-url "/client.js")))
 
 (defun render ()
   (spinneret:with-html-string
@@ -79,6 +107,13 @@ one can be held for a year without ever being wrong."
            (:body
             (:div :id "fault")
             (:pre :id "readback")
-            (:canvas :id *canvas* :width 960 :height 540)
-            (:script :src (asset-url "/jscl.js"))
-            (:script :src (asset-url "/client.js"))))))
+            (:canvas :id *canvas* :width 960 :height 540 :hidden t)
+            (:div :id "nogl" :class "msg" :hidden t
+                  (:p "This browser does not support WebGL.")
+                  (:p :class "dim"
+                      "Update your browser, or try turning on hardware"
+                      "acceleration in its settings."))
+            (:noscript
+             (:div :class "msg"
+                   (:p "Please enable Javascript for full functionality.")))
+            (:script (:raw (loader)))))))
