@@ -29,11 +29,25 @@ editing is how this engine is meant to be used.")
 (defvar *meshes* '())
 (defvar *instances* '())
 
-(defun mesh-named (name)
-  (cdr (assoc name *meshes* :test #'string=)))
+;; A PROPERTY LOOKUP AND NOT A LIST WALK, for the same reason GL.LISP's
+;; *LOCATIONS* is one: MESH-NAMED is reached once per draw, RENDER:%DRAWS-FOR
+;; calls it for every entry it keeps, and a JSCL string is an array of
+;; characters -- so ASSOC with STRING= walks the alist and then walks the name a
+;; character at a time. Measured on the compound with Chrome's profiler: CHAR=
+;; 7.60 ms, STRING= 6.63 ms and the list walk 5.12 ms of a 30 ms frame.
+;;
+;; THE ALIST STAYS AS THE RECORD. It is what FORGET and the declare path edit
+;; and what nothing reads per frame; these two tables are the index onto it.
+(defvar *mesh-at* (new #j:Object))
+(defvar *instances-at* (new #j:Object))
 
-(defun instances-named (name)
-  (cdr (assoc name *instances* :test #'string=)))
+(defun %at (table name)
+  (let ((found (oget table name)))
+    (if (eq found #j:undefined) nil found)))
+
+(defun mesh-named (name) (%at *mesh-at* name))
+
+(defun instances-named (name) (%at *instances-at* name))
 
 (defun mesh-box (mesh)
   "MESH's axis-aligned bounds as the six floats x0 y0 z0 x1 y1 z1, or NIL.
@@ -109,6 +123,7 @@ replaces, and that is what ADD-MESH calls this for."
         ((oget gl "deleteBuffer") (oget mesh "vbo"))
         ((oget gl "deleteBuffer") (oget mesh "ibo")))
       (setf *meshes* (remove name *meshes* :key #'car :test #'string=))
+      ((oget #j:Reflect "deleteProperty") *mesh-at* name)
       name)))
 
 (defun add-mesh (name layout verts indices &optional box)
@@ -147,6 +162,7 @@ index buffer anybody uploaded."
     ((oget gl "bindVertexArray") +null+)
     (setf *meshes* (cons (cons name mesh)
                          (remove name *meshes* :key #'car :test #'string=)))
+    (setf (oget *mesh-at* name) mesh)
     name))
 
 (defun %split (bytes tris)
@@ -223,6 +239,7 @@ frame, while the vertices they are drawn against do not."
           (oget rows "layout") layout)
     (unless found
       (setf *instances* (cons (cons name rows) *instances*)))
+    (setf (oget *instances-at* name) rows)
     name))
 
 (defun drop-instances (name)
@@ -235,6 +252,7 @@ ADD-INSTANCES replaces the contents and not the buffer."
     (when rows
       ((oget (context) "deleteBuffer") (oget rows "buffer"))
       (setf *instances* (remove name *instances* :key #'car :test #'string=))
+      ((oget #j:Reflect "deleteProperty") *instances-at* name)
       name)))
 
 (defun draw-instanced (name instance-name count)

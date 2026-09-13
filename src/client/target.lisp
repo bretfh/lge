@@ -37,9 +37,14 @@ because the canvas is what it is and nothing here owns that number.")
 (in-package #:lge2/client/target)
 
 (defvar *targets* '())
+;; A PROPERTY LOOKUP AND NOT A LIST WALK, like *LOCATIONS* below and for the same
+;; measurement: read once per pass per frame, and ASSOC with STRING= walks the
+;; alist and then the name a character at a time.
+(defvar *target-at* (new #j:Object))
 
 (defun target-named (name)
-  (cdr (assoc name *targets* :test #'string=)))
+  (let ((found (oget *target-at* name)))
+    (if (eq found #j:undefined) nil found)))
 
 (defun targets () *targets*)
 
@@ -95,6 +100,7 @@ exactly like a world pass that drew nothing."
     rbo))
 
 (defun %keep (name entry)
+  (setf (oget *target-at* name) entry)
   (setf *targets* (cons (cons name entry)
                         (remove name *targets* :key #'car :test #'string=)))
   name)
@@ -174,6 +180,7 @@ deleting the default framebuffer is not a thing, so it is only forgotten."
           (unless (eq (oget entry "depth") +null+)
             ((oget gl "deleteRenderbuffer") (oget entry "depth")))))
       (setf *targets* (remove name *targets* :key #'car :test #'string=))
+      ((oget #j:Reflect "deleteProperty") *target-at* name)
       name)))
 
 (defun bind-screen ()

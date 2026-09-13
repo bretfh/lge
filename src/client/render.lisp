@@ -1,14 +1,17 @@
 (defpackage #:lge2/client/render
   (:use #:cl #:jscl/ffi)
   (:import-from #:lge2/client/js #:complain #:say #:aget #:alen)
-  (:import-from #:lge2/client/asset #:once #:forget-said)
+  (:import-from #:lge2/client/asset #:once #:forget-said #:fetching-p)
+  (:import-from #:lge2/client/loading #:donep)
   (:import-from #:lge2/client/gl #:context #:constant #:constant-named #:use
                 #:program-named #:clear #:set-1f #:set-1i #:set-2f #:set-3f
                 #:set-4f #:set-mat4)
-  (:import-from #:lge2/wire/uniforms #:uniforms-pass)
-  (:import-from #:lge2/client/uniforms #:hold #:forget-uniforms #:write-values)
+  (:import-from #:lge2/wire/uniforms #:uniforms-block)
+  (:import-from #:lge2/client/uniforms #:hold #:forget-uniforms #:write-values
+                #:passes-of)
   (:import-from #:lge2/client/view #:*projection* #:*camera* #:*clock* #:compose)
   (:import-from #:lge2/client/ear #:face-camera)
+  (:import-from #:lge2/client/skin #:advance-poses)
   (:import-from #:lge2/client/bind #:bind-state #:clear-declared #:bind-textures
                 #:bind-uniforms #:draw-fullscreen)
   (:import-from #:lge2/client/target #:add-target #:drop-target #:target-named
@@ -88,7 +91,8 @@ undefined and looks like corruption rather than like a mistake.")
   (dolist (entry *draws*) (drop-instances (car entry)))
   (forget-uniforms)
   (forget-said)
-  (setf *layouts* '() *passes* '() *draws* '()))
+  (setf *layouts* '() *passes* '() *draws* '() *parked* '())
+  (%reindex-draws))
 
 (defun %pass-named (name)
   (dolist (p *passes* nil)
@@ -160,7 +164,10 @@ framebuffer is the wrong size and there is nothing to say which ones moved."
     (dolist (entry *draws*)
       (when (string= name (second entry))
         (drop-instances (car entry))))
-    (setf *draws* (remove name *draws* :key #'second :test #'string=))
+    (setf *draws* (remove name *draws* :key #'second :test #'string=)
+          *parked* (remove name *parked* :test #'string=
+                                         :key (lambda (e) (draws-mesh (cdr e)))))
+    (%reindex-draws)
     (drop-mesh name)))
 
 (defun accept-texture (parsed)
@@ -172,9 +179,63 @@ or an internal format is."
 (defun accept-untexture (parsed)
   (drop-texture (clstring (oget parsed "name"))))
 
+(defvar *parked* '()
+  "Draw lists whose mesh has not landed yet, by key, newest replacing older.
+
+PARKED AND NOT DROPPED. A draw list is sent in the same breath as the mesh it
+names, and the mesh is a URL whose bytes land seconds later; keyed, the list
+never comes again, so a client that dropped it drew nothing for that chunk until
+the game re-forced its whole draw list on a heartbeat, for everyone, forever.
+Held here instead and filed on the frame the mesh is there, it needs no
+heartbeat at all. One that is still parked once everything announced has
+settled names a mesh nobody declared, and is said once and let go.")
+
+(defun %park-draw (key parsed)
+  (setf *parked* (cons (cons key parsed)
+                       (remove key *parked* :key #'car :test #'string=))))
+
+(defun %file-parked ()
+  (when *parked*
+    (let ((waiting *parked*))
+      (setf *parked* '())
+      (dolist (entry waiting)
+        (let ((parsed (cdr entry)))
+          (cond ((mesh-named (draws-mesh parsed)) (accept-draws parsed))
+                ((and (not (fetching-p)) (donep))
+                 (once (car entry)
+                       (concatenate 'string "pass " (draws-pass parsed) " draws mesh "
+                                    (draws-mesh parsed) ", which this client does "
+                                    "not hold and nothing announced is still "
+                                    "arriving. The draw was dropped rather than "
+                                    "drawn as nothing")))
+                (t (setf *parked* (cons entry *parked*)))))))))
+
+(defvar *by-pass* (new #j:Object)
+  "Pass name to its draw entries, in draw order. The index onto *DRAWS*.
+
+%DRAWS-FOR ran (REVERSE *DRAWS*) and then STRING= against every entry, once per
+pass per frame -- two dozen conses of garbage and a hundred and fifty string
+compares a frame to find the same answer as last time. Measured with Chrome's
+profiler on the compound, CHAR= and STRING= and the list walk were 19 ms of a
+30 ms frame between them. This is rebuilt when a draw list changes, which is
+rarely, and read with one property lookup.")
+
+(defun %reindex-draws ()
+  ;; *DRAWS* is newest-first, because %KEEP-DRAW conses onto the front, and the
+  ;; frame wants oldest-first. Walking it as it is and consing onto each bucket
+  ;; reverses it exactly once, which is why there is no REVERSE here.
+  (let ((table (new #j:Object)))
+    (dolist (entry *draws*)
+      (let* ((pass (third entry))
+             (held (oget table pass)))
+        (setf (oget table pass)
+              (if (eq held #j:undefined) (list entry) (cons entry held)))))
+    (setf *by-pass* table)))
+
 (defun %keep-draw (key pass name instances)
   (setf *draws* (cons (list key name pass instances)
-                      (remove key *draws* :key #'car :test #'string=))))
+                      (remove key *draws* :key #'car :test #'string=)))
+  (%reindex-draws))
 
 (defun accept-draws (parsed)
   "One pass's worth of one mesh, with the instance rows to draw it against.
@@ -219,10 +280,7 @@ actually carries rather than inferring one from a number that cannot hold it."
          (data (draws-data parsed))
          (key (draws-key pass name)))
     (cond ((null (mesh-named name))
-           (once key (concatenate 'string "pass " pass " draws mesh " name
-                                   ", which this client does not hold. The "
-                                   "draw was dropped rather than drawn as "
-                                   "nothing")))
+           (%park-draw key parsed))
           ((or (absent-p which) (null which))
            (%keep-draw key pass name nil))
           ((or (null count) (not (plusp count)) (absent-p data))
@@ -235,7 +293,7 @@ actually carries rather than inferring one from a number that cannot hold it."
              (%keep-draw key pass name count)))))
 
 (defun accept-uniforms (parsed)
-  "One pass's worth of a game's own uniform values, held until that pass runs.
+  "One object's worth of a game's own uniform values, held for every pass that reads it.
 
 Held per pass and replaced rather than accumulated, the way a draw list is: the
 wire has no mark for where a tick begins. A game that sends a fog colour once
@@ -247,15 +305,19 @@ COMPILED, IS REPORTED ONCE AND DROPPED. Keeping it would write names into
 whatever program happened to be bound, where every setter silently drops them,
 and the game would watch a value that never moved with nothing anywhere saying
 why."
-  (let* ((pass (uniforms-pass parsed))
-         (p (%pass-named pass)))
-    (if (and p (program-named (clstring (oget p "program"))))
-        (hold pass parsed)
-        (once (concatenate 'string "uniforms/" pass)
-               (concatenate 'string "uniforms arrived for pass " pass
-                            ", which this client does not hold, or whose "
-                            "program it has not compiled. They were dropped "
-                            "rather than written to whatever was bound")))))
+  (let* ((passes (passes-of parsed))
+         (known (remove-if-not
+                 (lambda (pass)
+                   (let ((p (%pass-named pass)))
+                     (and p (program-named (clstring (oget p "program"))) t)))
+                 passes)))
+    (if known
+        (hold parsed *clock*)
+        (once (concatenate 'string "uniforms/" (uniforms-block passes))
+              (concatenate 'string "uniforms arrived for " (uniforms-block passes)
+                           ", which this client does not hold, or whose "
+                           "program it has not compiled. They were dropped "
+                           "rather than written to whatever was bound")))))
 
 (defvar *planes* nil
   "This frame's six clipping planes, or NIL when there is no camera yet.")
@@ -306,18 +368,19 @@ one it got, so there is no way for a server to say NOT THIS FRAME without a mark
 the wire does not have. What it costs here is six planes against one corner for
 each of a dozen boxes, which is three orders of magnitude under the per-frame
 cost this client was measured carrying elsewhere."
-  (dolist (entry (reverse *draws*))
-    (when (string= pass (third entry))
-      (let* ((name (second entry))
-             (count (fourth entry))
-             (mesh (mesh-named name)))
-        (cond ((null mesh)
-               (once (car entry)
-                      (concatenate 'string "pass " pass " draws mesh " name
-                                   ", which this client no longer holds")))
-              ((null count) (when (%visible-p mesh) (draw-mesh name)))
-              ((plusp count) (draw-instanced name (car entry) count))
-              (t nil))))))
+  (let ((held (oget *by-pass* pass)))
+    (unless (eq held #j:undefined)
+      (dolist (entry held)
+        (let* ((name (second entry))
+               (count (fourth entry))
+               (mesh (mesh-named name)))
+          (cond ((null mesh)
+                 (once (car entry)
+                        (concatenate 'string "pass " pass " draws mesh " name
+                                     ", which this client no longer holds")))
+                ((null count) (when (%visible-p mesh) (draw-mesh name)))
+                ((plusp count) (draw-instanced name (car entry) count))
+                (t nil)))))))
 
 (defun %pass (p canvas-width canvas-height)
   (let ((name (clstring (oget p "name")))
@@ -349,7 +412,9 @@ of the cull in %DRAWS-FOR. A game whose passes genuinely see from different
 places writes its own matrices as uniforms, which this cannot know about and
 which is why a mesh with no box is never culled."
   (setf *clock* (+ *clock* seconds))
+  (%file-parked)
   (when (compose) (face-camera *camera*))
+  (advance-poses)
   (setf *planes* (if (or (eq *projection* nil) (eq *camera* nil))
                      nil
                      (frustum-planes (m4mul *projection* *camera*))))

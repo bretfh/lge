@@ -11,6 +11,10 @@
 (defvar *gl* nil)
 (defvar *constants* '())
 (defvar *programs* '())
+;; A PROPERTY LOOKUP AND NOT A LIST WALK, like *LOCATIONS* below and for the same
+;; measurement: read once per pass per frame, and ASSOC with STRING= walks the
+;; alist and then the name a character at a time.
+(defvar *program-at* (new #j:Object))
 (defvar *in-use* nil)
 
 (defvar *locations* (new #j:Object)
@@ -239,6 +243,7 @@ a leak per keystroke."
     (unless (clbool ((oget gl "getProgramParameter") handle (constant :link-status)))
       (error "~a" ((oget gl "getProgramInfoLog") handle)))
     (when older ((oget gl "deleteProgram") older))
+    (setf (oget *program-at* name) handle)
     (setf *programs* (cons (cons name handle)
                            (remove name *programs* :key #'car :test #'string=))
           *in-use* nil)
@@ -253,8 +258,12 @@ a leak per keystroke."
     (when missing (%missing name (reverse missing)))
     handle))
 
+;; A PROPERTY LOOKUP AND NOT A LIST WALK, like GL.LISP's *LOCATIONS* and for the
+;; same measurement: this is read once per pass per frame, and ASSOC with
+;; STRING= walks the alist and then the name a character at a time.
 (defun program-named (name)
-  (cdr (assoc name *programs* :test #'string=)))
+  (let ((found (oget *program-at* name)))
+    (if (eq found #j:undefined) nil found)))
 
 (defun location (name uniform)
   "Where UNIFORM lives in program NAME, or NIL if neither is held.

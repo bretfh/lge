@@ -1,10 +1,13 @@
 (defpackage #:lge2/client/uniforms
   (:use #:cl #:jscl/ffi)
   (:import-from #:lge2/client/js #:aget #:alen)
+  (:import-from #:lge2/wire/frame #:absent-p)
   (:import-from #:lge2/client/gl #:set-1i #:set-many #:set-matrices)
   (:import-from #:lge2/wire/uniforms #:uniforms-names #:uniforms-floats
                 #:uniforms-ints #:row-of-glsl #:row-components #:row-integer-p
-                #:row-call #:row-matrix-p)
+                #:row-call #:row-matrix-p
+                #:uniforms-passes
+                #:uniforms-block)
   (:documentation "A game's own uniform values, held per pass and written.
 
 The registry is an alist of (pass . frame) rebuilt on write, the way *PROGRAMS*
@@ -26,17 +29,82 @@ THEM. SUBARRAY is a view and not a copy, so writing forty uniforms allocates
 forty small headers and moves no numbers at all. Nothing is read element by
 element anywhere in here, which is the difference between a uniform system that
 costs nothing a frame and one that shows up in a profile.")
-  (:export #:hold #:forget-uniforms #:write-values))
+  (:export #:hold #:forget-uniforms #:write-values #:passes-of))
 (in-package #:lge2/client/uniforms)
 
-(defvar *held* '())
+(defvar *held* '()
+  "Block name to the last frame that arrived for it.")
+(defvar *reads* '()
+  "Pass name to the block it reads, as the last frame naming that pass said.")
+
+;; INDEXES ONTO THE TWO ABOVE. Both are read once per pass per frame and both
+;; were ASSOC with STRING=, which in JSCL walks the alist and then the name a
+;; character at a time.
+(defvar *held-at* (new #j:Object))
+(defvar *reads-at* (new #j:Object))
+
+(defun %at (table key)
+  (let ((found (oget table key)))
+    (if (eq found #j:undefined) nil found)))
+
+(defun %row-type (row)
+  "ROW's decoded type, worked out once and kept on the row itself.
+
+THE TYPE OF A ROW NEVER CHANGES. This was (ROW-OF-GLSL (CLSTRING (OGET ROW
+\"type\"))) in the write loop -- a JS-to-Lisp string build and then a walk of
++TYPES+ comparing character by character -- once per uniform per pass per
+frame. The compound sends about a hundred and seventy rows a block, most of them
+the thirty-two light slots, and Chrome's profiler put CHAR= at 7.60 ms and
+STRING= at 6.63 ms of a 30 ms frame.
+
+The rows arrive as JS objects and are held until replaced, so the memo lives and
+dies with the frame that carried it. NULL and not NIL for a type this build does
+not know, because OGET answers UNDEFINED for a property never set and NIL is a
+legitimate answer here."
+  (let ((held (oget row "$rowtype")))
+    (cond ((eq held #j:undefined)
+           (let ((found (row-of-glsl (clstring (oget row "type")))))
+             (setf (oget row "$rowtype") (if found found #j:null))
+             found))
+          ((eq held #j:null) nil)
+          (t held))))
 
 (defun forget-uniforms ()
-  (setf *held* '()))
+  (setf *held* '() *reads* '()
+        *held-at* (new #j:Object) *reads-at* (new #j:Object)))
 
-(defun hold (pass parsed)
-  (setf *held* (cons (cons pass parsed)
-                     (remove pass *held* :key #'car :test #'string=))))
+(defun passes-of (parsed)
+  (let ((v (uniforms-passes parsed)))
+    (if (absent-p v)
+        '()
+        (let ((out '()))
+          (dotimes (i (alen v) (nreverse out))
+            (push (clstring (aget v i)) out))))))
+
+(defun hold (parsed clock)
+  "PARSED is the last frame for its block from now on, and any row in it that
+moves is stamped with CLOCK, the moment it arrived by, so WRITE-VALUES can say
+how long it has been moving."
+  (let* ((passes (passes-of parsed))
+         (block (uniforms-block passes))
+         (rows (uniforms-names parsed)))
+    (dotimes (i (alen rows))
+      (let ((row (aget rows i)))
+        (unless (absent-p (oget row "rate"))
+          (setf (oget row "at") clock))))
+    (setf *held* (cons (cons block parsed)
+                       (remove block *held* :key #'car :test #'string=)))
+    (setf (oget *held-at* block) parsed)
+    (dolist (pass passes block)
+      (setf *reads* (cons (cons pass block)
+                          (remove pass *reads* :key #'car :test #'string=)))
+      (setf (oget *reads-at* pass) block))))
+
+(defun %moved (values rates n seconds)
+  "VALUES carried SECONDS along at RATES, as a fresh Float32Array of N."
+  (let ((out (new #j:Float32Array n)))
+    (dotimes (i n out)
+      (setf (oget out i) (+ (aget values i) (* (aget rates i) seconds))))))
 
 (defun %slice (array from n)
   ((oget array "subarray") from (+ from n)))
@@ -50,9 +118,15 @@ negative numbers back, with nothing converted. uniform1iv wants an Int32Array
 and refuses the unsigned one."
   (new #j:Int32Array (oget ints "buffer")))
 
-(defun write-values (name pass unit)
-  "The game's own uniforms for PASS, written into program NAME, and the next
-free texture unit.
+(defun write-values (name pass unit clock)
+  "The game's own uniforms for PASS, written into program NAME at CLOCK, and the
+next free texture unit.
+
+A ROW WITH A RATE IS WRITTEN WHERE IT HAS GOT TO: its value plus its rate times
+the seconds since HOLD stamped it, so a value the game sent once with a speed
+keeps moving on this page's clock until the next frame for its block lands.
+This is the one place a number is read element by element, for the one row in
+a block that asked for it.
 
 A SAMPLER-TYPED UNIFORM TAKES A UNIT OUT OF THE SHARED COUNTER and is written
 with the unit it was given, never with a number the frame carried. A unit is the
@@ -72,8 +146,9 @@ a JSCL string is an array of characters, so every lookup down that path either
 compared it character by character or joined it back into a JS string, once per
 uniform per pass per frame. Nothing between here and that property lookup reads
 it as a Lisp string."
-  (let ((held (cdr (assoc pass *held* :test #'string=)))
-        (at unit))
+  (let* ((block (%at *reads-at* pass))
+         (held (and block (%at *held-at* block)))
+         (at unit))
     (if (null held)
         at
         (let ((rows (uniforms-names held))
@@ -82,7 +157,7 @@ it as a Lisp string."
           (dotimes (i (alen rows) at)
             (let* ((row (aget rows i))
                    (which (oget row "name"))
-                   (found (row-of-glsl (clstring (oget row "type"))))
+                   (found (%row-type row))
                    (from (oget row "offset"))
                    (n (and found (* (oget row "count") (row-components found)))))
               (cond ((null found) nil)
@@ -92,6 +167,11 @@ it as a Lisp string."
                     ((row-matrix-p found)
                      (set-matrices name which (row-call found)
                                    (%slice floats from n)))
+                    ((absent-p (oget row "rate"))
+                     (set-many name which (row-call found)
+                               (%slice (if (row-integer-p found) ints floats)
+                                       from n)))
                     (t (set-many name which (row-call found)
-                                 (%slice (if (row-integer-p found) ints floats)
-                                         from n))))))))))
+                                 (%moved (%slice floats from n)
+                                         (%slice floats (oget row "rate") n)
+                                         n (- clock (oget row "at"))))))))))))

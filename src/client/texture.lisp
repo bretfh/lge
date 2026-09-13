@@ -48,9 +48,14 @@ texture per edit of the workflow this engine exists for.")
 (in-package #:lge2/client/texture)
 
 (defvar *textures* '())
+;; A PROPERTY LOOKUP AND NOT A LIST WALK, like *LOCATIONS* below and for the same
+;; measurement: read once per pass per frame, and ASSOC with STRING= walks the
+;; alist and then the name a character at a time.
+(defvar *texture-at* (new #j:Object))
 
 (defun texture-named (name)
-  (cdr (assoc name *textures* :test #'string=)))
+  (let ((found (oget *texture-at* name)))
+    (if (eq found #j:undefined) nil found)))
 
 (defun drop-texture (name)
   "Delete the texture called NAME. Actually delete it: this is the call
@@ -59,6 +64,7 @@ horror-lge never made anywhere."
     (when held
       ((oget (context) "deleteTexture") (oget held "handle"))
       (setf *textures* (remove name *textures* :key #'car :test #'string=))
+      ((oget #j:Reflect "deleteProperty") *texture-at* name)
       name)))
 
 (defun %levels (gl target arrayp internal channels element width height layers
@@ -105,6 +111,7 @@ texture built entirely on the client and never declared on the server, so
 SRC/CLIENT/SKIN.LISP makes its own handle -- but BIND-TEXTURE looks here, so an
 uploader keeping its own list would upload something no pass could ever bind.
 The registry is one place and this is the way into it."
+  (setf (oget *texture-at* name) held)
   (setf *textures* (cons (cons name held)
                          (remove name *textures* :key #'car :test #'string=)))
   name)
