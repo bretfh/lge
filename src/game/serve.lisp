@@ -4,6 +4,8 @@
   (:import-from #:lge2/game/looks #:acked #:note-look #:forget-acked)
   (:shadow #:restart)
   (:local-nicknames (#:d #:lge2/data)
+                    (#:phase #:lge2/run/phase)
+                    (#:build #:lge2/build/client)
                     (#:fault #:lge2/run/fault)
                     (#:actors #:lge2/run/actors)
                     (#:sock #:lge2/serve/socket)
@@ -268,15 +270,19 @@ textures 404 until it did."
              (lambda (id frame)
                (when (string= type "look") (note-look id frame))
                (fault:attempt (lambda () (act game id frame)) "a client frame"))))
-  (sock:start :port (port-of game) :address (address-of game) :check-client (check-client-p game)))
+  ;; NOT :CHECK-CLIENT HERE. START has already asked, before it built anything and
+  ;; where the answer could still offer a restart. SOCK:START keeps the parameter
+  ;; for whoever calls it without a game.
+  (sock:start :port (port-of game) :address (address-of game) :check-client nil))
 
 (defun %shading (game)
   "Every pass's uniform values, as the game says where to find them.
 
-ONE STRING PER DISTINCT OBJECT PER TICK. Every client is asked where its uniforms
-come from, and most of them answer the same object for most passes; the frame is
-built and stringified once for each answer and compared per client, which is
-what BROADCAST did for the one answer it allowed.
+ONE FRAME PER OBJECT PER TICK, WHATEVER READS IT. Every client is asked where
+each pass's uniforms come from; the passes that answer the same object share one
+frame under one key named by that set of passes, built and stringified once per
+distinct object per tick and compared per client. Four passes reading the world
+used to be the world's block four times whenever a light moved.
 
 Silent when a game declares none, which is most of them: the engine's own five
 uniforms cover a game that only needs a camera and a clock.
@@ -290,23 +296,38 @@ building the frame is how the engine finds out whether the slot moved."
   (let ((built '()))
     (dolist (id (sock:ids))
       (when (sock:drawing-p id)
-        (dolist (pair (shading-for game id))
-          (let* ((had (assoc pair built :test (lambda (a b)
-                                                (and (equal (car a) (car b))
-                                                     (eq (cdr a) (cdr b))))))
-                 (text (if had
+        (dolist (group (%by-object (shading-for game id)))
+          (let* ((had (assoc group built :test (lambda (a b)
+                                                 (and (eq (car a) (car b))
+                                                      (equal (cdr a) (cdr b))))))
+                 (pair (if had
                            (cdr had)
-                           (let* ((frame (fault:attempt
-                                          (lambda ()
-                                            (shader:uniforms-frame (car pair)
-                                                                   (cdr pair)))
-                                          "a pass's uniforms"))
-                                  (text (and frame (jzon:stringify frame))))
-                             (push (cons pair text) built)
-                             text))))
-            (when text
-              (sock:send-text-to id text
-                                 :key (wire-uniforms:uniforms-key (car pair))))))))))
+                           (let* ((two (fault:attempt
+                                        (lambda ()
+                                          (multiple-value-list
+                                           (shader:uniforms-frame (cdr group)
+                                                                  (car group))))
+                                        "an object's uniforms"))
+                                  (pair (and two
+                                             (cons (jzon:stringify (first two))
+                                                   (jzon:stringify (second two))))))
+                             (push (cons group pair) built)
+                             pair))))
+            (when pair
+              (sock:send-text-to id (cdr pair)
+                                 :key (wire-uniforms:rows-key (cdr group)))
+              (sock:send-text-to id (car pair)
+                                 :key (wire-uniforms:uniforms-key (cdr group))))))))))
+
+(defun %by-object (pairs)
+  "PAIRS of (pass . object) as (object . passes), one entry per object in the
+order it was first named, the passes in the order they named it."
+  (let ((groups '()))
+    (dolist (pair pairs (nreverse groups))
+      (let ((group (assoc (cdr pair) groups)))
+        (if group
+            (setf (cdr group) (append (cdr group) (list (car pair))))
+            (push (cons (cdr pair) (list (car pair))) groups))))))
 
 (defun %step (game seconds)
   "The game's tick, and then whatever its shaders are holding.
@@ -340,7 +361,21 @@ into one socket."
   (declare (ignore port rate))
   (when *game* (stop))
   (let ((game (apply #'make-instance class initargs)))
-    (setup game)
+    ;; THE BUNDLE IS CHECKED FIRST, AND THE TWO REASONS ARE BOTH THE HANDLER-CASE
+    ;; BELOW. It was checked from SOCK:START, which is inside it -- and
+    ;; HANDLER-CASE UNWINDS BEFORE IT HANDLES, so every restart
+    ;; BUILD:ASSERT-CURRENT offers was gone by the time the debugger opened. What
+    ;; you got was a bare SIMPLE-ERROR at toplevel whose only cure was killing
+    ;; the image, and the restart that rebuilds the client could not be reached
+    ;; from it no matter what that function offered.
+    ;;
+    ;; AND IT IS BEFORE SETUP RATHER THAN AFTER IT. The check is three calls to
+    ;; FILE-WRITE-DATE; SETUP is a world. Asking the cheap question second meant
+    ;; horror-v2 built a 644,000 triangle compound, flooded a nav lattice, and
+    ;; then refused to serve any of it because of a timestamp.
+    (when (check-client-p game) (build:assert-current))
+    (phase:with-phase ("~a: setting up" (name-of game))
+      (setup game))
     (actors:boot)
     (%listen)
     (setf *game* game)

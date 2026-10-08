@@ -111,14 +111,71 @@
 
 (check "every name a uniforms row carries has a location declared for it"
        (let* ((names (shader:uniform-names 'world))
-              (frame (shader:uniforms-frame "world" (make-instance 'world)))
-              (rows (frame:read-of "uniforms" "names" frame))
+              (frame (shader:uniform-rows-frame "world" (make-instance 'world)))
+              (rows (frame:read-of "rows" "names" frame))
               (missing '()))
          (dotimes (i (length rows))
            (let ((n (gethash "name" (aref rows i))))
              (unless (member n names :test #'string=) (push n missing))))
          (when missing (fail "rows with no declared location: ~{~a~^ ~}" missing))
          (null missing)))
+
+(shader:define-shader-entity turning ()
+  ((angle :initform 1.5 :uniform :float :uniform-rate speed)
+   (speed :initform 0.25)
+   (drift :initform '(1.0 2.0 3.0) :uniform :vec3 :uniform-rate wind)
+   (wind :initform '(0.1 0.2 0.3))
+   (fixed :initform 7.0 :uniform :float)))
+(shader:define-class-shader (turning :fragment) "void main() {}")
+
+;;; A UNIFORM WITH A RATE GOES OUT WITH ITS SPEED BEHIND IT, and the row says
+;;; where; the page adds speed times seconds on its own clock. What is checked
+;;; is the shape the page reads: the rate's offset is an element index into the
+;;; same floats, right after the value, and a row without one has no field.
+
+(check "a rate rides in the floats right after its value, and the row says where"
+       (let* ((frame (shader:uniforms-frame "world" (make-instance 'turning)))
+              (rows (frame:read-of "rows" "names"
+                                   (shader:uniform-rows-frame
+                                    "world" (make-instance 'turning))))
+              (floats (frame:read-of "uniforms" "floats" frame))
+              (by (lambda (name)
+                    (find name (coerce rows 'list)
+                          :key (lambda (r) (gethash "name" r)) :test #'string=)))
+              (angle (funcall by "u_angle"))
+              (drift (funcall by "u_drift"))
+              (fixed (funcall by "u_fixed")))
+         (and angle drift fixed
+              (= (gethash "offset" angle) 0)
+              (= (gethash "rate" angle) 1)
+              (= (gethash "offset" drift) 2)
+              (= (gethash "rate" drift) 5)
+              (= (gethash "offset" fixed) 8)
+              (null (nth-value 1 (gethash "rate" fixed)))
+              (string= floats
+                       (blob:f32-blob #(1.5 0.25 1.0 2.0 3.0 0.1 0.2 0.3 7.0))))))
+
+(check "a rate declares nothing of its own in the GLSL"
+       (let ((names (shader:uniform-names 'turning)))
+         (and (member "u_angle" names :test #'string=)
+              (not (member "u_speed" names :test #'string=)))))
+
+(check "a rate on an integer or a matrix does not compile"
+       (and (null (ignore-errors
+                   (eval '(shader:define-shader-entity bad-rate-int ()
+                           ((n :initform 1 :uniform :int :uniform-rate dn)
+                            (dn :initform 1))))))
+            (null (ignore-errors
+                   (eval '(shader:define-shader-entity bad-rate-mat ()
+                           ((m :initform nil :uniform :mat3 :uniform-rate dm)
+                            (dm :initform nil))))))))
+
+(check "a rate of the wrong shape is refused when the frame is built"
+       (null (ignore-errors
+              (shader:uniforms-frame
+               "world" (let ((o (make-instance 'turning)))
+                         (setf (slot-value o 'wind) '(0.1 0.2))
+                         o)))))
 
 (check "a type outside the table does not compile"
        (null (ignore-errors
@@ -164,13 +221,29 @@
 (check "the uniforms frame is declared"
        (frame:frame-declared-p "uniforms"))
 
-(check "the frame carries a pass, the names, and two blobs"
+(check "the values frame carries the passes and two blobs, and no names"
        (equal (frame:frame-fields "uniforms")
-              '(("pass" . :string) ("names" . :raw)
+              '(("passes" . :vector)
                 ("floats" . :f32-blob) ("ints" . :u32-blob))))
 
+(check "the row table is a frame of its own, under a key of its own"
+       (and (frame:frame-declared-p "rows")
+            (equal (frame:frame-fields "rows")
+                   '(("passes" . :vector) ("names" . :raw)))
+            (string= "uniform-rows/world,fog" (wire:rows-key '("world" "fog")))))
+
 (defun packed ()
+  (shader:uniform-rows-frame "fog" (make-instance 'world)))
+
+(defun packed-values ()
   (shader:uniforms-frame "fog" (make-instance 'world)))
+
+(check "one object read by several passes is one frame under one joined key"
+       (let ((f (shader:uniforms-frame '("world" "fog") (make-instance 'world))))
+         (and (equal '("world" "fog") (coerce (gethash "passes" f) 'list))
+              (string= "uniforms/world,fog" (wire:uniforms-key '("world" "fog")))
+              (string= "world,fog" (wire:uniforms-block '("world" "fog")))
+              (equal '("fog") (coerce (gethash "passes" (packed)) 'list)))))
 
 (check "floats and ints land in their own blob"
        (let* ((f (packed))
@@ -195,7 +268,7 @@
               (= 4 (gethash "offset" atlas)))))
 
 (check "the float blob is what those floats encode to"
-       (let ((f (packed)))
+       (let ((f (packed-values)))
          (string= (gethash "floats" f)
                   (blob:f32-blob (concatenate 'vector
                                               #(0.4 0.45 0.5 4.0 7.0)
@@ -204,11 +277,11 @@
                                               (make-array 16 :initial-element 1.0))))))
 
 (check "the int blob is what those ints encode to"
-       (string= (gethash "ints" (packed)) (blob:u32-blob #(1 2 3 4 0))))
+       (string= (gethash "ints" (packed-values)) (blob:u32-blob #(1 2 3 4 0))))
 
 (check "the frame round-trips through the registry"
-       (let ((f (packed)))
-         (and (string= "fog" (frame:read-of "uniforms" "pass" f))
+       (let ((f (packed-values)))
+         (and (equal '("fog") (coerce (frame:read-of "uniforms" "passes" f) 'list))
               (equal (gethash "floats" f)
                      (frame:read-of "uniforms" "floats" f)))))
 

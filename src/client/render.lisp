@@ -8,7 +8,7 @@
                 #:set-4f #:set-mat4)
   (:import-from #:lge2/wire/uniforms #:uniforms-block)
   (:import-from #:lge2/client/uniforms #:hold #:forget-uniforms #:write-values
-                #:passes-of)
+                #:passes-of #:accept-rows)
   (:import-from #:lge2/client/view #:*projection* #:*camera* #:*clock* #:compose)
   (:import-from #:lge2/client/ear #:face-camera)
   (:import-from #:lge2/client/skin #:advance-poses)
@@ -74,7 +74,7 @@ being drawn into is skipped, because sampling the framebuffer you are writing is
 undefined and looks like corruption rather than like a mistake.")
   (:export #:accept-texture #:accept-untexture
            #:accept-graph #:accept-mesh #:accept-unmesh
-           #:accept-draws #:accept-uniforms
+           #:accept-draws #:accept-uniforms #:accept-uniform-rows
            #:frame #:graph-p #:layout-named #:forget-all))
 (in-package #:lge2/client/render)
 
@@ -291,6 +291,11 @@ actually carries rather than inferring one from a number that cannot hold it."
                                    ", which this client does not hold")))
           (t (add-instances key (layout-named which) data)
              (%keep-draw key pass name count)))))
+
+(defun accept-uniform-rows (parsed)
+  "The row table for one block. It arrives on its own key, so it is sent once
+and not on every tick; see LGE2/WIRE/UNIFORMS:ROWS-KEY."
+  (accept-rows parsed))
 
 (defun accept-uniforms (parsed)
   "One object's worth of a game's own uniform values, held for every pass that reads it.

@@ -40,7 +40,7 @@ changes and never when a frame is drawn.")
            #:effective-source #:shader-entities #:entity-program #:frame-for
            #:*on-change* #:watch #:unwatch #:recompute
            #:uniform-slot #:effective-uniforms #:compute-effective-uniforms
-           #:uniform-names #:uniforms-frame))
+           #:uniform-names #:uniforms-frame #:uniform-rows-frame))
 (in-package #:lge2/gl/shader)
 
 (defvar *listeners* (d:table)
@@ -115,13 +115,17 @@ held for the same reason."))
    (uniform-name :initarg :uniform-name :initform nil
                  :reader slot-uniform-name)
    (uniform-count :initarg :uniform-count :initform 1
-                  :reader slot-uniform-count))
+                  :reader slot-uniform-count)
+   (uniform-rate :initarg :uniform-rate :initform nil
+                 :reader slot-uniform-rate))
   (:documentation "A slot that also names a uniform.
 
 :UNIFORM carries the TYPE and not a T, which is the whole difference from
 Trial's: knowing the type is what lets the declaration be generated rather than
 typed out again in the GLSL. :UNIFORM-NAME overrides the derived name and
-:UNIFORM-COUNT makes it an array."))
+:UNIFORM-COUNT makes it an array. :UNIFORM-RATE names another slot, of the same
+shape, holding how far the value moves per second: the page integrates it on
+its own clock between frames -- see UNIFORM:VALUES-FRAME."))
 
 (defmethod sb-mop:direct-slot-definition-class ((class shader-class)
                                                 &rest initargs)
@@ -133,7 +137,8 @@ lives in one file and a type nobody listed stops the class being defined instead
 of reaching a shader as the word NIL."
   (let ((type (getf initargs :uniform)))
     (cond ((null type) (call-next-method))
-          (t (uniform:validate type (getf initargs :uniform-count 1))
+          (t (uniform:validate type (getf initargs :uniform-count 1)
+                               (getf initargs :uniform-rate))
              (find-class 'uniform-slot)))))
 
 (defun class-shader (type class)
@@ -183,7 +188,8 @@ insists on."
           :collect (uniform:uniform (sb-mop:slot-definition-name slot)
                                     (slot-uniform-type slot)
                                     :name (slot-uniform-name slot)
-                                    :count (slot-uniform-count slot))))
+                                    :count (slot-uniform-count slot)
+                                    :rate (slot-uniform-rate slot))))
 
 (defun compute-effective-uniforms (class)
   "Every uniform CLASS's slots declare, its mixins' included, once each.
@@ -268,16 +274,20 @@ source, and a file that was only ever declarations would link to nothing."
 their elements, in the shape PROGRAM's uniform list wants."
   (uniform:names (effective-uniforms (%finalised name))))
 
-(defun uniforms-frame (pass object)
+(defun uniforms-frame (passes object)
   "What OBJECT currently holds for every uniform its class declares, as the
-frame for the pass called PASS.
+frame for PASSES: a list of pass names, or one name.
 
 The uniform list is read off the class and never recomputed here. That is the
 whole point of caching it at finalisation: this runs once per pass per tick and
 the walk it would otherwise do runs with it."
-  (uniform:values-frame pass
+  (uniform:values-frame (if (listp passes) passes (list passes))
                         (effective-uniforms (%finalised (class-of object)))
                         object))
+
+(defun uniform-rows-frame (passes object)
+  "The row table alone for the same block; see LGE2/WIRE/UNIFORMS:ROWS-KEY."
+  (nth-value 1 (uniforms-frame passes object)))
 
 (defmacro define-shader-entity (name supers slots &rest options)
   "A class that carries GLSL. Otherwise an ordinary DEFCLASS.

@@ -1,6 +1,6 @@
 (defpackage #:lge2/wire/uniforms
   (:use #:cl #:lge2/wire/frame)
-  (:documentation "A game's own uniform values, for one pass, in one frame.
+  (:documentation "A game's own uniform values, for one object and every pass that reads it, in one frame.
 
 TWO BLOBS AND NOT ONE. uniform1fv reads a Float32Array and uniform1iv reads an
 Int32Array, and a call handed the wrong one is a TypeError inside a draw rather
@@ -22,25 +22,48 @@ number is. TYPE is the GLSL spelling -- vec3, mat4, sampler2D -- because a name
 is something both sides can check and an index into a table is not, and +TYPES+
 below is the one place that name, its element count, its blob and its setter are
 written down.")
-  (:export #:uniforms #:uniforms-pass #:uniforms-names #:uniforms-floats
-           #:uniforms-ints #:uniforms-key
+  (:export #:uniforms #:uniforms-passes #:uniforms-names #:uniforms-floats
+           #:uniforms-ints #:uniforms-key #:uniforms-block
+           #:rows #:rows-passes #:rows-names #:rows-key
            #:+types+ #:type-row #:row-of-glsl
            #:row-glsl #:row-components #:row-integer-p #:row-call
            #:row-matrix-p))
 (in-package #:lge2/wire/uniforms)
 
-(defun uniforms-key (pass)
-  "The one slot a client holds PASS's uniform values in.
+(defun uniforms-block (passes)
+  "PASSES as one name, joined with commas in the order given.
 
-Per pass, because ACCEPT-UNIFORMS holds them per pass and replaces rather than
-accumulates. This is the key most games send most often: a shading list goes out
-every tick whether a slot moved or not, and a game whose fog colour is set once
-and left pays for it thirty times a second without one."
-  (concatenate 'string "uniforms/" pass))
+ONE OBJECT, HOWEVER MANY PASSES READ IT. The frame is built from the object's
+class and not from any pass, so four passes reading one object were four copies
+of one frame under four keys, and a light flickering sent the block four times
+a tick. The passes that share an object name the block, on both sides, from the
+frame's own list; a game that rewires a pass to another object makes a new name
+and the page follows it."
+  (let ((out ""))
+    (dolist (pass passes out)
+      (setf out (if (string= out "") pass (concatenate 'string out "," pass))))))
+
+(defun uniforms-key (passes)
+  "The one slot a client holds the values in for the object PASSES read."
+  (concatenate 'string "uniforms/" (uniforms-block passes)))
+
+(defun rows-key (passes)
+  "The one slot a client holds the row table for the block PASSES read.
+
+ITS OWN KEY, AND THAT IS THE WHOLE MECHANISM. The names, types, counts and
+offsets cannot change while the shader stands, and LGE2/SERVE/ECHO already
+declines to send a client bytes it is holding: given a key of their own the row
+table goes out once, again when the shader is redeclared, and again to a page
+that reconnects, and never on a tick. It was 45 per cent of every uniforms frame
+and the frame goes out fifty times a second."
+  (concatenate 'string "uniform-rows/" (uniforms-block passes)))
+
+(defframe rows ()
+  (passes :vector)
+  (names :raw))
 
 (defframe uniforms ()
-  (pass :string)
-  (names :raw)
+  (passes :vector)
   (floats :f32-blob)
   (ints :u32-blob))
 

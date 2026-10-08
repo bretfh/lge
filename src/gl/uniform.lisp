@@ -26,17 +26,22 @@ u_thing[0] and never u_thing, so a program declaring the array name alone
 resolves to nothing and every write to it is dropped without a word. That is
 what PROGRAM:ARRAY-UNIFORMS was written for and this is what calls it.")
   (:export #:uniform #:uniform-slot #:uniform-name #:uniform-type
-           #:uniform-count #:validate #:derived-name
+           #:uniform-count #:uniform-rate #:validate #:derived-name
            #:line-of #:block-of #:element-names #:names #:values-frame))
 (in-package #:lge2/gl/uniform)
 
-(defstruct (uniform (:constructor %make (slot name type count)))
+(defstruct (uniform (:constructor %make (slot name type count rate)))
   "One declared uniform: which slot holds it, what the client caches it under,
-its type keyword and how many elements of that type it is."
+its type keyword and how many elements of that type it is.
+
+RATE is a second slot of the same shape, or NIL: how far the value moves per
+second. A uniform with one is sent with its speed and the page keeps it moving
+on its own clock until the next frame -- see VALUES-FRAME."
   (slot nil)
   (name "" :type string)
   (type :float)
-  (count 1 :type fixnum))
+  (count 1 :type fixnum)
+  (rate nil))
 
 (defmethod print-object ((u uniform) stream)
   (print-unreadable-object (u stream :type t)
@@ -44,14 +49,20 @@ its type keyword and how many elements of that type it is."
             (wire:row-glsl (wire:type-row (uniform-type u)))
             (and (> (uniform-count u) 1) (uniform-count u)))))
 
-(defun validate (type count)
+(defun validate (type count &optional rate)
   "Refuse a type outside the table or a count that is not a whole number of
-elements, at the point the slot is declared rather than at the first draw."
-  (wire:type-row type)
-  (unless (and (integerp count) (plusp count))
-    (error "a uniform of ~s asks for ~s elements; that is a whole number above ~
-            zero, and one for anything that is not an array"
-           type count))
+elements, at the point the slot is declared rather than at the first draw. A
+rate on anything but floats is refused there too: an integer does not move
+continuously, and a matrix's elements are not a straight line through it."
+  (let ((row (wire:type-row type)))
+    (unless (and (integerp count) (plusp count))
+      (error "a uniform of ~s asks for ~s elements; that is a whole number above ~
+              zero, and one for anything that is not an array"
+             type count))
+    (when (and rate (or (wire:row-integer-p row) (wire:row-matrix-p row)))
+      (error "a uniform of ~s cannot carry a rate; only a float or a vector of ~
+              them moves continuously"
+             type)))
   count)
 
 (defun derived-name (slot)
@@ -64,11 +75,11 @@ engine writes already is and a shader reads better when they all look alike."
   (concatenate 'string "u_"
                (substitute #\_ #\- (string-downcase (string slot)))))
 
-(defun uniform (slot type &key name (count 1))
+(defun uniform (slot type &key name (count 1) rate)
   "Declare that SLOT carries a uniform of TYPE, under NAME or the name derived
-from SLOT, as COUNT elements."
-  (validate type count)
-  (%make slot (or name (derived-name slot)) type count))
+from SLOT, as COUNT elements, moving at what the slot RATE holds per second."
+  (validate type count rate)
+  (%make slot (or name (derived-name slot)) type count rate))
 
 (defun line-of (u)
   "The GLSL line that declares U. The half Trial leaves to the author."
@@ -132,17 +143,18 @@ run of the numbers a uniform call wants."
                    sequence of them"
                   value))))
 
-(defun %row (u glsl offset)
+(defun %row (u glsl offset &optional rate)
   (let ((table (make-hash-table :test 'equal)))
     (setf (gethash "name" table) (uniform-name u)
           (gethash "type" table) glsl
           (gethash "count" table) (uniform-count u)
           (gethash "offset" table) offset)
+    (when rate (setf (gethash "rate" table) rate))
     table))
 
-(defun values-frame (pass uniforms object)
+(defun values-frame (passes uniforms object)
   "The frame carrying what OBJECT currently holds for every one of UNIFORMS, for
-the pass called PASS.
+the passes named in PASSES.
 
 Each value is checked against the element count its type and its count demand,
 here, where the slot can be named. A vec3 given two numbers is otherwise a card
@@ -150,22 +162,42 @@ reading the third out of whatever follows it, which is a colour that is nearly
 right and nothing anywhere saying so.
 
 OFFSET IS AN ELEMENT INDEX AND NOT A BYTE OFFSET, because what the client has is
-a typed array and what it does with it is SUBARRAY."
+a typed array and what it does with it is SUBARRAY.
+
+A UNIFORM WITH A RATE GOES OUT TWICE OVER: its value, and right behind it how
+far that value moves per second, one number per element, with the row saying
+where. The page writes value plus rate times the seconds since the frame
+arrived, on its own clock, so a value that moves at a known speed is sent once
+and keeps moving until the game sends it again. That is what lets a game turn
+the sky without the whole block going out every tick for the one angle in it
+that changed; the game anchors the value whenever the block goes out anyway,
+and the page carries it between."
   (let ((floats '()) (ints '()) (rows '()) (nf 0) (ni 0))
     (dolist (u uniforms)
       (let* ((row (wire:type-row (uniform-type u)))
              (want (* (uniform-count u) (wire:row-components row)))
              (got (nreverse (%numbers (slot-value object (uniform-slot u)) '())))
-             (intp (wire:row-integer-p row)))
+             (intp (wire:row-integer-p row))
+             (rate (and (uniform-rate u)
+                        (nreverse (%numbers (slot-value object (uniform-rate u)) '())))))
         (unless (= want (length got))
           (error "uniform ~a is ~a and holds ~d number~:p; it wants ~d"
                  (uniform-name u) (wire:row-glsl row) (length got) want))
-        (push (%row u (wire:row-glsl row) (if intp ni nf)) rows)
+        (when (and rate (/= want (length rate)))
+          (error "uniform ~a's rate, in slot ~a, holds ~d number~:p; it wants ~d, ~
+                  one per element"
+                 (uniform-name u) (uniform-rate u) (length rate) want))
+        (push (%row u (wire:row-glsl row) (if intp ni nf) (and rate (+ nf want))) rows)
         (cond (intp (dolist (x got) (push (round x) ints))
                     (incf ni want))
               (t (dolist (x got) (push (float x 1.0) floats))
-                 (incf nf want)))))
-    (wire:uniforms :pass pass
-                   :names (coerce (nreverse rows) 'vector)
-                   :floats (coerce (nreverse floats) 'vector)
-                   :ints (coerce (nreverse ints) 'vector))))
+                 (incf nf want)
+                 (when rate
+                   (dolist (x rate) (push (float x 1.0) floats))
+                   (incf nf want))))))
+    (let ((names (coerce (nreverse rows) 'vector))
+          (passes (coerce passes 'vector)))
+      (values (wire:uniforms :passes passes
+                             :floats (coerce (nreverse floats) 'vector)
+                             :ints (coerce (nreverse ints) 'vector))
+              (wire:rows :passes passes :names names)))))

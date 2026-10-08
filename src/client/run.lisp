@@ -11,7 +11,8 @@
   (:import-from #:lge2/client/view #:accept-view #:accept-steer)
   (:import-from #:lge2/client/render #:accept-graph #:accept-mesh
                 #:accept-unmesh #:accept-draws #:frame #:graph-p
-                #:accept-texture #:accept-untexture #:accept-uniforms)
+                #:accept-texture #:accept-untexture #:accept-uniforms
+                #:accept-uniform-rows)
   (:import-from #:lge2/client/audio #:accept-sounds)
   (:import-from #:lge2/client/ear #:accept-eye)
   (:import-from #:lge2/client/play #:accept-play #:accept-mix)
@@ -27,7 +28,7 @@
                 #:expect #:millis)
   (:import-from #:lge2/wire/handshake #:loading-assets #:loading-octets)
   (:import-from #:lge2/client/probe #:accept-pong #:note-view #:note-frame)
-  (:import-from #:lge2/client/input #:send-look #:watch-input #:accept-grab
+  (:import-from #:lge2/client/input #:send-look #:send-hover #:watch-input #:accept-grab
                 #:report-in)
   (:import-from #:lge2/wire/view #:look)
   (:import-from #:lge2/wire/scene #:config-width #:config-height #:config-clear
@@ -220,6 +221,10 @@ follow it. Nothing to do before a graph has arrived."
   (%flush)
   (accept-uniforms parsed))
 
+(defun %rows-frame (parsed)
+  (%flush)
+  (accept-uniform-rows parsed))
+
 (defun %draws (parsed)
   (%flush)
   (accept-draws parsed))
@@ -304,7 +309,7 @@ early would restore exactly the thing this removes."
 
 (defun %tick (stamp)
   (handler-case (progn (%flush) (draw (%seconds stamp)) (note-frame stamp)
-                       (send-look) (%say-ready) (%say-progress))
+                       (send-look) (send-hover) (%say-ready) (%say-progress))
     (error (e) (complain (concatenate 'string "the frame threw: "
                                       (princ-to-string e)))))
   (if (and *readback* (not *given-back*) (%drew-something))
@@ -341,6 +346,7 @@ early would restore exactly the thing this removes."
         (on "pose" #'%pose)
         (on "view" #'%view)
         (on "steer" #'accept-steer)
+        (on "rows" #'%rows-frame)
         (on "uniforms" #'%uniforms-frame)
         (on "draws" #'%draws)
         (on "grab" #'accept-grab)

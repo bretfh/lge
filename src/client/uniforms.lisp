@@ -3,10 +3,10 @@
   (:import-from #:lge2/client/js #:aget #:alen)
   (:import-from #:lge2/wire/frame #:absent-p)
   (:import-from #:lge2/client/gl #:set-1i #:set-many #:set-matrices)
-  (:import-from #:lge2/wire/uniforms #:uniforms-names #:uniforms-floats
+  (:import-from #:lge2/wire/uniforms #:uniforms-floats
                 #:uniforms-ints #:row-of-glsl #:row-components #:row-integer-p
                 #:row-call #:row-matrix-p
-                #:uniforms-passes
+                #:uniforms-passes #:rows-passes #:rows-names
                 #:uniforms-block)
   (:documentation "A game's own uniform values, held per pass and written.
 
@@ -29,7 +29,7 @@ THEM. SUBARRAY is a view and not a copy, so writing forty uniforms allocates
 forty small headers and moves no numbers at all. Nothing is read element by
 element anywhere in here, which is the difference between a uniform system that
 costs nothing a frame and one that shows up in a profile.")
-  (:export #:hold #:forget-uniforms #:write-values #:passes-of))
+  (:export #:hold #:forget-uniforms #:write-values #:passes-of #:accept-rows))
 (in-package #:lge2/client/uniforms)
 
 (defvar *held* '()
@@ -42,6 +42,10 @@ costs nothing a frame and one that shows up in a profile.")
 ;; character at a time.
 (defvar *held-at* (new #j:Object))
 (defvar *reads-at* (new #j:Object))
+
+;; THE ROW TABLE, PER BLOCK, HELD UNTIL THE SHADER IS REDECLARED. It arrives on
+;; its own key and not on every values frame; see LGE2/WIRE/UNIFORMS:ROWS-KEY.
+(defvar *rows-at* (new #j:Object))
 
 (defun %at (table key)
   (let ((found (oget table key)))
@@ -71,7 +75,17 @@ legitimate answer here."
 
 (defun forget-uniforms ()
   (setf *held* '() *reads* '()
-        *held-at* (new #j:Object) *reads-at* (new #j:Object)))
+        *held-at* (new #j:Object) *reads-at* (new #j:Object)
+        *rows-at* (new #j:Object)))
+
+(defun accept-rows (parsed)
+  "The row table for one block, which stands until the shader is redeclared."
+  (let ((block (uniforms-block (passes-of parsed))))
+    (setf (oget *rows-at* block) (rows-names parsed))
+    block))
+
+(defun rows-for (block)
+  (%at *rows-at* block))
 
 (defun passes-of (parsed)
   (let ((v (uniforms-passes parsed)))
@@ -87,8 +101,8 @@ moves is stamped with CLOCK, the moment it arrived by, so WRITE-VALUES can say
 how long it has been moving."
   (let* ((passes (passes-of parsed))
          (block (uniforms-block passes))
-         (rows (uniforms-names parsed)))
-    (dotimes (i (alen rows))
+         (rows (rows-for block)))
+    (dotimes (i (if (null rows) 0 (alen rows)))
       (let ((row (aget rows i)))
         (unless (absent-p (oget row "rate"))
           (setf (oget row "at") clock))))
@@ -151,10 +165,10 @@ it as a Lisp string."
          (at unit))
     (if (null held)
         at
-        (let ((rows (uniforms-names held))
+        (let ((rows (rows-for block))
               (floats (uniforms-floats held))
               (ints (%signed (uniforms-ints held))))
-          (dotimes (i (alen rows) at)
+          (dotimes (i (if (null rows) 0 (alen rows)) at)
             (let* ((row (aget rows i))
                    (which (oget row "name"))
                    (found (%row-type row))
