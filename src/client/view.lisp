@@ -3,7 +3,7 @@
   (:import-from #:lge2/client/js #:aget)
   (:import-from #:lge2/wire/frame #:absent-p)
   (:import-from #:lge2/wire/view #:view-projection #:view-camera #:view-eye
-                #:view-yaw #:view-pitch #:view-seq
+                #:view-drift #:view-yaw #:view-pitch #:view-seq
                 #:steer-yaw-per-count #:steer-pitch-per-count
                 #:steer-pitch-min #:steer-pitch-max)
   (:import-from #:lge2/shared/look #:unacked #:settle)
@@ -37,10 +37,22 @@ walked through evenly.")
 (defvar *pitch-per* nil)
 (defvar *pitch-lo* -1.5)
 (defvar *pitch-hi* 1.5)
-(defvar *eye-was* nil)
 (defvar *eye-now* nil)
+(defvar *eye-drift* nil)
 (defvar *eye-at* nil)
-(defvar *eye-gap* 0.0)
+(defvar *eye-error* (new #j:Float32Array 3))
+(defvar *eye-shown* nil)
+(defvar *eye-last* (new #j:Float32Array 3))
+
+(defparameter +coast+ 0.25
+  "Seconds of dead reckoning a page will do on one arrival before it stops
+moving. Past this the server has gone quiet and guessing further is worse than
+standing still.")
+
+(defparameter +settle-seconds+ 0.12
+  "How long an error between the guess and the arrival takes to fold away. Short
+enough that a wall you walked into stops you promptly, long enough that the
+correction is a drift and not a jump.")
 (defvar *shown-yaw* nil)
 (defvar *shown-pitch* nil)
 (defvar *eye-mix* (new #j:Float32Array 3))
@@ -67,17 +79,28 @@ walked through evenly.")
     (setf *pending* (cons (list *seq* dx dy) *pending*)))
   *seq*)
 
-(defun %eye-arrived (eye)
+(defun %eye-arrived (eye drift)
+  "Take the server's position and the speed it is moving at, and keep whatever
+this page was already showing as an error to fold away.
+
+THE ARRIVAL IS NOT DRAWN. A page that snapped to each one drew the walk in
+sixty-millisecond steps however smooth the stream was, because an arrival is
+always one trip old. What is drawn is the last guess, corrected toward the
+arrival over +SETTLE-SECONDS+, which is the same picture when the guess was
+right and a glide rather than a jolt when it was not."
   (let ((now (%now)))
-    (unless (null *eye-at*) (setf *eye-gap* (- now *eye-at*)))
-    (setf *eye-was* (if (null *eye-now*) eye *eye-now*)
-          *eye-now* eye
+    (dotimes (i 3)
+      (setf (oget *eye-error* i)
+            (if (null *eye-shown*) 0.0 (- (aget *eye-shown* i) (aget eye i)))))
+    (setf *eye-now* eye
+          *eye-drift* drift
           *eye-at* now)))
 
 (defun accept-view (parsed)
   (let ((projection (view-projection parsed))
         (camera (view-camera parsed))
         (eye (view-eye parsed))
+        (drift (view-drift parsed))
         (yaw (view-yaw parsed))
         (pitch (view-pitch parsed))
         (seq (view-seq parsed)))
@@ -85,22 +108,28 @@ walked through evenly.")
     (cond ((and (not (null yaw)) (not (null pitch)))
            (setf *yaw* yaw *pitch* pitch)
            (unless (null seq) (setf *pending* (unacked *pending* seq)))
-           (unless (absent-p eye) (%eye-arrived eye)))
+           (unless (absent-p eye)
+             (%eye-arrived eye (if (absent-p drift) nil drift))))
           (t
            (setf *yaw* nil *pitch* nil
-                 *eye-was* nil *eye-now* nil *eye-at* nil)
+                 *eye-now* nil *eye-drift* nil *eye-at* nil *eye-shown* nil)
            (unless (absent-p camera) (setf *camera* camera))
            (unless (absent-p eye) (setf *eye* eye))))))
 
 (defun %mixed-eye (now)
-  (let* ((amount (if (and (not (null *eye-was*)) (> *eye-gap* 0.0))
-                     (min 1.0 (max 0.0 (/ (- now *eye-at*) *eye-gap*)))
-                     1.0))
-         (was (if (null *eye-was*) *eye-now* *eye-was*)))
-    (dotimes (i 3 *eye-mix*)
+  "Where the eye is this frame: the last arrival, carried forward at the speed
+it was moving, with the error from the last arrival folded away."
+  (let* ((since (max 0.0 (/ (- now *eye-at*) 1000.0)))
+         (coast (min since +coast+))
+         (left (max 0.0 (- 1.0 (/ since +settle-seconds+)))))
+    (dotimes (i 3)
       (setf (oget *eye-mix* i)
-            (+ (* (aget was i) (- 1.0 amount))
-               (* (aget *eye-now* i) amount))))))
+            (+ (aget *eye-now* i)
+               (if (null *eye-drift*) 0.0 (* (aget *eye-drift* i) coast))
+               (* (aget *eye-error* i) left))))
+    (dotimes (i 3) (setf (oget *eye-last* i) (aget *eye-mix* i)))
+    (setf *eye-shown* *eye-last*)
+    *eye-mix*))
 
 (defun compose ()
   "The camera for this frame, from the pose the page holds, and whether the

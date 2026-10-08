@@ -46,7 +46,7 @@ for inside the gesture that is already over by then. So the server says it in
 advance, once, when the answer changes: a menu going up is a message, not a
 per-click negotiation. One bit and no tree, so the client still does not know
 what it is drawing.")
-  (:export #:view #:view-projection #:view-camera #:view-eye
+  (:export #:view #:view-projection #:view-camera #:view-eye #:view-drift
            #:view-yaw #:view-pitch #:view-seq
            #:steer #:steer-yaw-per-count #:steer-pitch-per-count
            #:steer-pitch-min #:steer-pitch-max #:+steer-key+
@@ -82,6 +82,7 @@ is its type and nothing else.")
   (projection :f32-blob)
   (camera :f32-blob)
   (eye :f32-blob)
+  (drift :f32-blob)
   (yaw :float)
   (pitch :float)
   (seq :int))
