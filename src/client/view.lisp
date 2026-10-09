@@ -17,9 +17,10 @@ read them and only a view frame or COMPOSE writes them.
 A VIEW WITH A POSE IS A VIEW THE PAGE FINISHES ITSELF. The server's yaw and
 pitch, plus every look sent since the one the server says it saw, is the pose
 this frame is drawn from; see LGE2/WIRE/VIEW for why that is a guess and not
-ownership. The eye is the server's alone and is drawn one arrival behind,
-between the last two it sent, so a stream of positions that lands in bunches is
-walked through evenly.")
+ownership. The eye is the server's alone, and what is drawn is this page's own
+running position: moved on each frame by the speed the server said the eye was
+going at, and pulled toward the arrivals rather than placed by them, so a stream
+that lands in bunches is still walked through evenly.")
   (:export #:*projection* #:*camera* #:*eye* #:*clock*
            #:accept-view #:accept-steer #:turn #:compose #:pose-p))
 (in-package #:lge2/client/view)
@@ -40,8 +41,8 @@ walked through evenly.")
 (defvar *eye-now* nil)
 (defvar *eye-drift* nil)
 (defvar *eye-at* nil)
-(defvar *eye-error* (new #j:Float32Array 3))
 (defvar *eye-shown* nil)
+(defvar *eye-shown-at* nil)
 (defvar *eye-last* (new #j:Float32Array 3))
 
 (defparameter +coast+ 0.25
@@ -49,10 +50,17 @@ walked through evenly.")
 moving. Past this the server has gone quiet and guessing further is worse than
 standing still.")
 
-(defparameter +settle-seconds+ 0.12
-  "How long an error between the guess and the arrival takes to fold away. Short
-enough that a wall you walked into stops you promptly, long enough that the
-correction is a drift and not a jump.")
+(defparameter +catch-up+ 0.1
+  "Seconds over which the gap between what this page is showing and where the
+server says the eye is folds away.
+
+IT IS A RATE AND NOT A DEADLINE. What is drawn each frame is the last frame's
+position carried forward by the speed the eye was moving, which makes the step
+between two frames the frame's own interval times that speed and nothing else.
+The arrivals only ever pull on it, at this rate, so the socket's delivery jitter
+reaches the correction and never the step. Measured on the compound at a walk
+before this: half the frames moved the eye not at all and the next moved it
+twenty-seven centimetres, at a steady sixty frames a second.")
 (defvar *shown-yaw* nil)
 (defvar *shown-pitch* nil)
 (defvar *eye-mix* (new #j:Float32Array 3))
@@ -80,21 +88,15 @@ correction is a drift and not a jump.")
   *seq*)
 
 (defun %eye-arrived (eye drift)
-  "Take the server's position and the speed it is moving at, and keep whatever
-this page was already showing as an error to fold away.
+  "Take the server's position and the speed it is moving at.
 
 THE ARRIVAL IS NOT DRAWN. A page that snapped to each one drew the walk in
 sixty-millisecond steps however smooth the stream was, because an arrival is
-always one trip old. What is drawn is the last guess, corrected toward the
-arrival over +SETTLE-SECONDS+, which is the same picture when the guess was
-right and a glide rather than a jolt when it was not."
-  (let ((now (%now)))
-    (dotimes (i 3)
-      (setf (oget *eye-error* i)
-            (if (null *eye-shown*) 0.0 (- (aget *eye-shown* i) (aget eye i)))))
-    (setf *eye-now* eye
-          *eye-drift* drift
-          *eye-at* now)))
+always one trip old. What this becomes is something for the drawn eye to be
+pulled toward, in %MIXED-EYE."
+  (setf *eye-now* eye
+        *eye-drift* drift
+        *eye-at* (%now)))
 
 (defun accept-view (parsed)
   (let ((projection (view-projection parsed))
@@ -112,23 +114,36 @@ right and a glide rather than a jolt when it was not."
              (%eye-arrived eye (if (absent-p drift) nil drift))))
           (t
            (setf *yaw* nil *pitch* nil
-                 *eye-now* nil *eye-drift* nil *eye-at* nil *eye-shown* nil)
+                 *eye-now* nil *eye-drift* nil *eye-at* nil
+                 *eye-shown* nil *eye-shown-at* nil)
            (unless (absent-p camera) (setf *camera* camera))
            (unless (absent-p eye) (setf *eye* eye))))))
 
 (defun %mixed-eye (now)
-  "Where the eye is this frame: the last arrival, carried forward at the speed
-it was moving, with the error from the last arrival folded away."
-  (let* ((since (max 0.0 (/ (- now *eye-at*) 1000.0)))
+  "Where the eye is this frame: where it was last frame, moved on by the speed
+it is going at, pulled toward where the server last said it was.
+
+THE STEP IS THIS FRAME'S INTERVAL TIMES THE SPEED, and the arrival only pulls.
+Carrying forward from the arrival instead -- its position plus its speed times
+the time since it landed -- puts the socket's delivery jitter into the picture,
+because the time since it landed is a network measurement and the time between
+two drawn frames is not."
+  (let* ((dt (if (null *eye-shown-at*)
+                 0.0
+                 (max 0.0 (min 0.1 (/ (- now *eye-shown-at*) 1000.0)))))
+         (since (max 0.0 (/ (- now *eye-at*) 1000.0)))
          (coast (min since +coast+))
-         (left (max 0.0 (- 1.0 (/ since +settle-seconds+)))))
+         (pull (if (plusp dt) (min 1.0 (/ dt +catch-up+)) 1.0)))
     (dotimes (i 3)
-      (setf (oget *eye-mix* i)
-            (+ (aget *eye-now* i)
-               (if (null *eye-drift*) 0.0 (* (aget *eye-drift* i) coast))
-               (* (aget *eye-error* i) left))))
+      (let* ((speed (if (null *eye-drift*) 0.0 (aget *eye-drift* i)))
+             (want (+ (aget *eye-now* i) (* speed coast)))
+             (moved (if (null *eye-shown*)
+                        want
+                        (+ (aget *eye-shown* i) (* speed dt)))))
+        (setf (oget *eye-mix* i) (+ moved (* (- want moved) pull)))))
     (dotimes (i 3) (setf (oget *eye-last* i) (aget *eye-mix* i)))
-    (setf *eye-shown* *eye-last*)
+    (setf *eye-shown* *eye-last*
+          *eye-shown-at* now)
     *eye-mix*))
 
 (defun compose ()
