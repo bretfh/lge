@@ -308,11 +308,11 @@ at the frame's fields would be reading a string and calling it a mesh."
 (check "the placeholder palette is the identity matrix per joint, which is the
         bind pose and not a blank"
        (let ((bytes (stage:identity-palette 2)))
-         (and (eql 32 (length bytes))
-              (equal '(255 0 0 0  0 255 0 0  0 0 255 0  0 0 0 255)
-                     (coerce (subseq bytes 0 16) 'list))
-              (equal (coerce (subseq bytes 0 16) 'list)
-                     (coerce (subseq bytes 16) 'list)))))
+         (and (eql 24 (length bytes))
+              (equal '(255 0 0 0  0 255 0 0  0 0 255 0)
+                     (coerce (subseq bytes 0 12) 'list))
+              (equal (coerce (subseq bytes 0 12) 'list)
+                     (coerce (subseq bytes 12) 'list)))))
 
 (check "the arm pass binds the palette under u_palette and clears nothing"
        (let* ((p (named-in *passes* "arm"))

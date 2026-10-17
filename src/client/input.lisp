@@ -65,7 +65,7 @@ it was pressed. Which of the two a click is cannot be decided here: what is
 under the pointer is known on the server. The GRAB frame is the server saying in
 advance, and it is a bit rather than a tree because the rule this client lives
 by is that it does not know what it is drawing.")
-  (:export #:watch-input #:send-look #:release-held #:locked-p #:held
+  (:export #:watch-input #:send-look #:send-hover #:release-held #:locked-p #:held
            #:pointer-dx #:pointer-dy #:buttons #:accept-grab #:may-lock-p
            #:report-in
            #:accept-keymap #:action-of #:held-p #:keymap-of))
@@ -83,6 +83,30 @@ frame says otherwise, so a game that never sends one behaves as it always did.")
   "The element the pointer is locked to. Handed in rather than reached for,
 because RUN.LISP owns the canvas and a file that asked it for one would make
 the two of them circular.")
+
+(defvar *warped* nil
+  "Whether the next MOUSEMOVE is the browser's warp and not the player's hand.
+
+TAKING THE LOCK MOVES THE CURSOR, AND THE MOVE IS REPORTED. The browser puts the
+pointer in the middle of the element it has just locked, and the first MOUSEMOVE
+after that carries a MOVEMENTX measured from wherever the cursor WAS -- so the
+count is the distance from the centre to whatever the player last clicked. A
+menu whose RESUME button sits in a corner therefore hands the game half a screen
+of yaw the instant the mouse comes back, and the view swings by exactly the
+width of the gesture that resumed it.
+
+THE UNLOCK EDGE WAS ALWAYS RESET AND THE LOCK EDGE NEVER WAS. See %WATCH-LOCK,
+which zeroes the accumulator when the lock goes; this is that reset's missing
+other half, and the asymmetry is the whole of the bug.")
+
+(defparameter +bolt+ 400
+  "Counts in one event past which it was not a hand.
+
+BELT AND BRACES BEHIND *WARPED*, and cheap. A mouse reports every few
+milliseconds and no flick a wrist can make covers four hundred counts between
+two of them; a warp, a driver hiccup and a synthetic event all can. The event is
+DROPPED and not clamped, because a number this size is not a movement that
+arrived slightly wrong -- it is not a movement.")
 
 (defvar *bindings* (new #j:Object)
   "Code to action, as a plain object, so that resolving a key is a property read.
@@ -106,10 +130,34 @@ stopped. The count is what makes HELD-P a lookup.")
   "The size a press is reported in, as (width . height), or NIL for the
 framebuffer's own.")
 
+(defvar *at* nil
+  "Where the loose pointer last was on the page, as (client-x . client-y), or
+NIL before it has moved.")
+
+(defvar *moved* nil
+  "Whether *AT* has changed since SEND-HOVER last reported it.")
+
 (defun report-in (width height)
   "Say that presses are to be reported in WIDTH by HEIGHT: the size the screen
 target was declared at, which is the size the server hit-tests in."
   (setf *reported* (cons width height)))
+
+(defun %reported-size ()
+  (if *reported*
+      (values (car *reported*) (cdr *reported*))
+      (values (oget *canvas* "width") (oget *canvas* "height"))))
+
+(defun %reported (client-x client-y)
+  "CLIENT-X CLIENT-Y on the page, as a point in the pixels presses are reported
+in. See the package note on the two divisions."
+  (let ((box ((oget *canvas* "getBoundingClientRect"))))
+    (multiple-value-bind (in-w in-h) (%reported-size)
+      (let* ((shown-w (oget box "width"))
+             (shown-h (oget box "height"))
+             (across (if (> shown-w 0) (/ in-w shown-w) 1))
+             (down (if (> shown-h 0) (/ in-h shown-h) 1)))
+        (values (* across (- client-x (oget box "left")))
+                (* down (- client-y (oget box "top"))))))))
 
 (defun held () *held*)
 (defun pointer-dx () *dx*)
@@ -198,11 +246,36 @@ saying what one could."
     (send (look :dx *dx* :dy *dy* :buttons *buttons* :seq (turn *dx* *dy*)))
     (setf *dx* 0.0 *dy* 0.0)))
 
+(defun send-hover ()
+  "Where the loose pointer is, once a frame and only when it moved, while the
+server has said the pointer is the player's: a menu, or a front. Under the lock
+there is no cursor, and with the lock permitted the server is not drawing one.
+
+AN ACT UNDER A NAME NO KEYBOARD HAS, like the unlock in %WATCH-LOCK, so the
+schema hash stays where it is."
+  (when (and *moved* *at* (not *locked*) (not *may-lock*))
+    (setf *moved* nil)
+    (multiple-value-bind (x y) (%reported (car *at*) (cdr *at*))
+      (send (act :name "hover" :down nil :x x :y y)))))
+
 (defun release-held ()
   (dolist (code *held*)
     (send (act :name code :action (action-of code) :down nil :x 0.0 :y 0.0)))
   (setf *held* '()
         *down* (new #j:Object)))
+
+(defun %release-input ()
+  (setf *dx* 0.0 *dy* 0.0 *buttons* 0 *warped* nil)
+  (release-held)
+  (send (act :name "unlock" :down nil :x 0.0 :y 0.0)))
+
+(defun %watch-focus ()
+  ((oget #j:window "addEventListener") "blur"
+   (lambda (event) (declare (ignore event)) (%release-input)))
+  ((oget #j:document "addEventListener") "visibilitychange"
+   (lambda (event)
+     (declare (ignore event))
+     (when (clbool (oget #j:document "hidden")) (%release-input)))))
 
 (defun %lock-options ()
   (let ((options (new #j:Object)))
@@ -269,10 +342,27 @@ not."
 
 Leaving the lock and not merely refusing the next one: the menu that made the
 server say this is a menu the player has to be able to point at, and a page that
-kept the lock it already had would show them a drawn pointer that never moves."
+kept the lock it already had would show them a drawn pointer that never moves.
+
+AND TAKING IT BACK, WHICH IS THE HALF THAT WAS MISSING. Granting used to set the
+permission bit and stop, leaving the lock itself to the next click on the canvas
+-- and the click that closed the menu is a round trip in the past by the time
+this arrives, so that next click had to be a SECOND one. The player pressed
+RESUME, got no mouse, and had to click again in a window that was still showing
+them an arrow. Asking here costs one refused promise in the worst case: the
+gesture that pressed RESUME is seconds fresh, which is inside the activation
+Chrome wants, and %ASK-FOR-LOCK already answers a refusal with a note and the
+click path below is still there to catch it.
+
+NOT WHEN THE PAGE IS ALREADY LOCKED, because a server that sends GRAB on a tick
+rather than on a change would otherwise ask on every one of them."
   (setf *may-lock* (and (grab-lock parsed) t))
-  (unless *may-lock*
-    (when (locked-p) ((oget #j:document "exitPointerLock")))))
+  (if *may-lock*
+      (unless (locked-p) (%ask-for-lock))
+      (progn
+        ;; And where the cursor already stands is news to whatever just went up.
+        (setf *moved* t)
+        (when (locked-p) ((oget #j:document "exitPointerLock"))))))
 
 (defun %watch-lock ()
   "Follow the pointer lock, and tell the server when the mouse came back.
@@ -299,10 +389,10 @@ than this one refuse to talk."
    (lambda (event)
      (declare (ignore event))
      (setf *locked* (locked-p))
-     (unless *locked*
-       (setf *dx* 0.0 *dy* 0.0 *buttons* 0)
-       (release-held)
-       (send (act :name "unlock" :down nil :x 0.0 :y 0.0)))))
+     (if *locked*
+         ;; The gaining edge, and the reset it never had. See *WARPED*.
+         (setf *warped* t *dx* 0.0 *dy* 0.0)
+         (%release-input))))
   ((oget *canvas* "addEventListener") "click"
    (lambda (event)
      (declare (ignore event))
@@ -311,9 +401,15 @@ than this one refuse to talk."
 (defun %watch-pointer ()
   ((oget #j:window "addEventListener") "mousemove"
    (lambda (event)
-     (when *locked*
-       (setf *dx* (+ *dx* (oget event "movementX"))
-             *dy* (+ *dy* (oget event "movementY"))))))
+     (if *locked*
+         (let ((mx (oget event "movementX"))
+               (my (oget event "movementY")))
+           (cond (*warped* (setf *warped* nil))
+                 ((or (> (abs mx) +bolt+) (> (abs my) +bolt+)) nil)
+                 (t (setf *dx* (+ *dx* mx)
+                          *dy* (+ *dy* my)))))
+         (setf *at* (cons (oget event "clientX") (oget event "clientY"))
+               *moved* t))))
   ((oget #j:window "addEventListener") "mousedown"
    (lambda (event)
      ((oget event "preventDefault"))
@@ -327,16 +423,28 @@ than this one refuse to talk."
   ((oget *canvas* "addEventListener") "pointerdown"
    (lambda (event)
      (unlock-audio)
-     (let* ((box ((oget *canvas* "getBoundingClientRect")))
-            (shown-w (oget box "width"))
-            (shown-h (oget box "height"))
-            (in-w (if *reported* (car *reported*) (oget *canvas* "width")))
-            (in-h (if *reported* (cdr *reported*) (oget *canvas* "height")))
-            (across (if (> shown-w 0) (/ in-w shown-w) 1))
-            (down (if (> shown-h 0) (/ in-h shown-h) 1)))
-       (send (act :name "pointer" :down t
-                  :x (* across (- (oget event "clientX") (oget box "left")))
-                  :y (* down (- (oget event "clientY") (oget box "top")))))))))
+     ;; A LOCKED CLICK IS A CLICK AT THE CENTRE, and not at the last place the
+     ;; cursor happened to be standing.
+     ;;
+     ;; CLIENTX STOPS MOVING UNDER THE LOCK -- that is what the lock IS -- so
+     ;; every press for the rest of the session reported whatever coordinate
+     ;; the player last resumed, paused or alt-tabbed at. It was a corner more
+     ;; often than not, because the button that gives the mouse back is in one.
+     ;; What the player is actually pointing at while locked is the middle of
+     ;; the picture: there is no cursor, and the middle is where a game draws
+     ;; the thing that stands in for one.
+     ;;
+     ;; SAID HERE ONCE RATHER THAN DODGED BY EVERY LAYER. HORROR/UI/KIT's
+     ;; ANCHORED carries a note about declining the pointer because "a click
+     ;; carries whatever coordinates the cursor was last at and means nothing"
+     ;; -- which was one overlay opting out of a fact this file should have
+     ;; stated. It states it.
+     (multiple-value-bind (x y)
+         (if *locked*
+             (multiple-value-bind (in-w in-h) (%reported-size)
+               (values (/ in-w 2) (/ in-h 2)))
+             (%reported (oget event "clientX") (oget event "clientY")))
+       (send (act :name "pointer" :down t :x x :y y))))))
 
 (defun %ours-p (code event)
   "Whether this page should stop the browser acting on CODE as well as hearing
@@ -365,17 +473,26 @@ cannot."
   ((oget #j:window "addEventListener") "keydown"
    (lambda (event)
      (let ((code (clstring (oget event "code"))))
-       (when (%ours-p code event) ((oget event "preventDefault")))
-       (unless (clbool (oget event "repeat"))
-         (setf *held* (cons code (remove code *held* :test #'string=)))
-         (send (act :name code :action (%hold code)
-                    :down t :x 0.0 :y 0.0))))))
+       (cond ((and (or (clbool (oget event "ctrlKey"))
+                       (clbool (oget event "metaKey")))
+                   (not (member code '("ControlLeft" "ControlRight" "MetaLeft" "MetaRight")
+                                :test #'string=)))
+              (%release-input))
+             (t
+              (when (%ours-p code event) ((oget event "preventDefault")))
+              (unless (clbool (oget event "repeat"))
+                (when (member code *held* :test #'string=) (%let-go code))
+                (setf *held* (cons code (remove code *held* :test #'string=)))
+                (send (act :name code :action (%hold code)
+                           :down t :x 0.0 :y 0.0))))))))
   ((oget #j:window "addEventListener") "keyup"
    (lambda (event)
      (let ((code (clstring (oget event "code"))))
-       (setf *held* (remove code *held* :test #'string=))
-       (send (act :name code :action (%let-go code)
-                  :down nil :x 0.0 :y 0.0))))))
+       (let ((action (if (member code *held* :test #'string=)
+                         (%let-go code) (action-of code))))
+         (setf *held* (remove code *held* :test #'string=))
+         (send (act :name code :action action
+                    :down nil :x 0.0 :y 0.0)))))))
 
 (defun watch-input (canvas)
   "Hang the keyboard, the pointer and the lock off CANVAS, and take the map.
@@ -387,4 +504,5 @@ own registers its own handler the same way."
   (on "keymap" #'accept-keymap)
   (%watch-keys)
   (%watch-pointer)
-  (%watch-lock))
+  (%watch-lock)
+  (%watch-focus))

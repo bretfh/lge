@@ -1,31 +1,13 @@
 (defpackage #:lge2/audio/space
-  (:use #:cl)
-  (:shadow #:space)
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:bulk #:lge2/gl/bulk)
-                    (#:registry #:lge2/gl/registry)
-                    (#:wire #:lge2/wire/space))
-  (:documentation "The rooms a game's noises are heard in, and how much of each
-one the ear is standing in.
-
-An impulse response and a wet level on it. The response is a few seconds of PCM
--- the sound a room makes when something claps in it -- and convolving the mix
-with it is the whole of what reverberation is.
-
-WHY THIS IS ENGINE WORK AND OCCLUSION IS NOT. Occlusion is a question about what
-stands between two points, which needs geometry, which this engine does not have
--- see LGE2/AUDIO/EMITTER. A convolution needs none: it is a response and a mix,
-both of which are the engine's.
-
-IDEMPOTENT AND WHOLE, LIKE AN EMITTER. There is no ENTER verb and no LEAVE verb;
-a game sets the level of every space it has, every tick, and LGE2/SERVE/ECHO
-makes the unchanged ones a string comparison each. Several may be wet at once,
-which is what a threshold is.
-
-The octets go out through the asset path, exactly as a clip's do.")
-  (:export #:space #:defspace #:spaces #:named #:forget #:hush
-           #:name #:url #:wet #:fade #:impulse
-           #:frame-of #:frames #:silence))
+            (:use #:cl)
+            (:shadow #:space)
+            (:local-nicknames (#:d #:lge2/data)
+                              (#:bulk #:lge2/gl/bulk)
+                              (#:registry #:lge2/gl/registry)
+                              (#:wire #:lge2/wire/space))
+            (:export #:space #:defspace #:spaces #:named #:forget #:hush
+                     #:name #:url #:wet #:fade #:impulse
+                     #:frame-of #:frames #:silence))
 (in-package #:lge2/audio/space)
 
 (defvar *spaces* (d:table))
@@ -41,8 +23,8 @@ it is being heard. The impulse is kept and not only its URL, so FORGET can take
 the octets back out of the asset path."))
 
 (defmethod print-object ((s space) stream)
-  (print-unreadable-object (s stream :type t)
-    (format stream "~a ~,2f wet" (name s) (wet s))))
+           (print-unreadable-object (s stream :type t)
+                                    (format stream "~a ~,2f wet" (name s) (wet s))))
 
 (defun named (name) (d:at (d:all *spaces*) name))
 
@@ -50,7 +32,7 @@ the octets back out of the asset path."))
   (sort (d:vals (d:all *spaces*)) #'string< :key #'name))
 
 (defparameter +fade+ 0.6
-  "Seconds a wet level takes to reach a new value, unless a caller says. Long,
+              "Seconds a wet level takes to reach a new value, unless a caller says. Long,
 because a tail is already a second or two and one cut in fifty milliseconds is
 heard as a cut. Six tenths is about the time it takes to walk through a door.")
 
@@ -100,20 +82,20 @@ Answers the name, as every registering function in this tree does."
              name))
     (%wet name wet)
     (cond
-      ((null impulse)
-       (setf (wet held) (%wet name wet)
-             (fade held) (float fade 1.0)))
-      (t
-       (%impulse name impulse)
-       (when held (bulk:unship :space name))
-       (d:keep! *spaces* name
-                (make-instance 'space
-                               :name name :impulse impulse
-                               :url (bulk:ship :space name (list impulse)
-                                               :type "audio/wav" :always t)
-                               :wet (%wet name wet)
-                               :fade (float fade 1.0)))
-       (registry:changed :space name))))
+     ((null impulse)
+      (setf (wet held) (%wet name wet)
+            (fade held) (float fade 1.0)))
+     (t
+      (%impulse name impulse)
+      (when held (bulk:unship :space name))
+      (d:keep! *spaces* name
+               (make-instance 'space
+                              :name name :impulse impulse
+                              :url (bulk:ship :space name (list impulse)
+                                              :type "audio/wav" :always t)
+                              :wet (%wet name wet)
+                              :fade (float fade 1.0)))
+      (registry:changed :space name))))
   name)
 
 (defmacro defspace (name &body options)

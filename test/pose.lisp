@@ -126,29 +126,40 @@ each joint's palette entry is its own world matrix and nothing else.")
             (string= "pose-still" (gethash "clip" *frame*))
             (eql 2 (gethash "joints" *frame*))))
 
-(check "a palette of known matrices comes back off the wire unchanged"
-       (same (f32s (gethash "palette" *frame*)) *known*))
+(defun packed-list (floats joints)
+  (coerce (pose:pack-palette (map '(simple-array single-float (*))
+                                  (lambda (x) (float x 1.0)) floats)
+                             joints)
+          'list))
+
+(check "a palette of known matrices comes back off the wire as its three rows a joint"
+       (same (f32s (gethash "palette" *frame*)) (packed-list *known* 2)))
 
 (check "and it is the palette the clip actually computed"
        (same (f32s (gethash "palette" *frame*))
-             (coerce (skin:palette *still* 0.0) 'list)))
+             (packed-list (skin:palette *still* 0.0) 2)))
 
 (check "the palette travels as floats and not as a JSON array of them"
        (and (eq :f32-blob (cdr (assoc "palette" (frame:frame-fields "pose")
                                       :test #'string=)))
             (stringp (gethash "palette" *frame*))
             (string= (gethash "palette" *frame*)
-                     (blob:f32-blob (skin:palette *still* 0.0)))))
+                     (blob:f32-blob (pose:pack-palette (skin:palette *still* 0.0) 2)))))
 
-(check "a palette is four octets a float and sixteen floats a joint"
+(check "a palette is four octets a float and twelve floats a joint"
        (eql (* 4 pose:+palette-floats+ 2)
             (length (unbase64 (gethash "palette" *frame*)))))
 
-(check "the wire and the skinning layer agree about what a matrix is"
-       (eql pose:+palette-floats+ skin:+matrix-floats+))
+(check "the wire carries the three rows of what the skinning layer composes in sixteen"
+       (and (eql 16 skin:+matrix-floats+)
+            (eql 12 pose:+palette-floats+)
+            (equal (packed-list +identity+ 1)
+                   '(1.0 0.0 0.0 0.0  0.0 1.0 0.0 0.0  0.0 0.0 1.0 0.0))
+            (equal (packed-list (%move 2 3 4) 1)
+                   '(1.0 0.0 0.0 2.0  0.0 1.0 0.0 3.0  0.0 0.0 1.0 4.0))))
 
-(check "a mat4 is exactly four RGBA texels, which is what makes the palette a
-        texture of this width at all"
+(check "an affine matrix is exactly three RGBA texels, which is what makes the
+        palette a texture of this width at all"
        (eql pose:+palette-floats+ (* 4 pose:+palette-columns+)))
 
 (defun palette-octets (joints)
@@ -168,10 +179,12 @@ texture layer rather than worked out here."
 (check "a five joint rig's palette is five rows and a two joint rig's is two"
        (let ((five (skin:palette (skin:clip-named "pose-five-still") 0.0))
              (two (skin:palette *still* 0.0)))
-         (and (eql (* pose:+palette-floats+ 5) (length five))
-              (eql (* pose:+palette-floats+ 2) (length two))
-              (eql 5 (floor (length five) pose:+palette-floats+))
-              (eql 2 (floor (length two) pose:+palette-floats+)))))
+         (and (eql (* skin:+matrix-floats+ 5) (length five))
+              (eql (* skin:+matrix-floats+ 2) (length two))
+              (eql (* pose:+palette-floats+ 5) (length (pose:pack-palette five 5)))
+              (eql (* pose:+palette-floats+ 2) (length (pose:pack-palette two 2)))
+              (eql 5 (floor (length (pose:pack-palette five 5)) pose:+palette-floats+))
+              (eql 2 (floor (length (pose:pack-palette two 2)) pose:+palette-floats+)))))
 
 (check "a declared placeholder of that shape is a texture the engine accepts"
        (let ((name (pose:palette-texture "pose-five")))

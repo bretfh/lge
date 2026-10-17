@@ -24,11 +24,12 @@
   :components ((:file "data")
                (:module "run"
                 :serial t
-                :components ((:file "fault") (:file "actors") (:file "pool")))
+                :components ((:file "phase") (:file "fault") (:file "actors")
+                             (:file "pool")))
                (:module "shared"
                 :serial t
                 :components ((:file "scalar") (:file "rnd") (:file "math")
-                             (:file "look")))
+                             (:file "look") (:file "mix")))
                (:module "wire"
                 :serial t
                 :components ((:file "blob") (:file "frame") (:file "handshake")
@@ -81,7 +82,7 @@
                 :components ((:file "digest") (:file "page") (:file "meter") (:file "echo")
                              (:file "route") (:file "port") (:file "socket")
                              (:file "asset")
-                             (:file "relay")))
+                             (:file "relay") (:file "nrepl")))
                (:module "game"
                 :serial t
                 :components ((:file "protocol") (:file "knob") (:file "keymap")

@@ -1,0 +1,28 @@
+(defpackage #:lge2/client/snapshot
+  (:use #:cl #:jscl/ffi)
+  (:import-from #:lge2/client/target #:readback #:target-named #:width-of #:height-of)
+  (:export #:png))
+(in-package #:lge2/client/snapshot)
+
+(defun png (&optional (target "offscreen"))
+  (let ((entry (target-named target)))
+    (if (eq entry nil)
+        "nil"
+        (let* ((w (width-of entry))
+               (h (height-of entry))
+               (row (* w 4))
+               (pixels (readback target w h)))
+          (if (eq pixels nil)
+              "nil"
+              (let* ((shot (#j:document:createElement "canvas")))
+                (setf (oget shot "width") w)
+                (setf (oget shot "height") h)
+                (let* ((ctx ((oget shot "getContext") "2d"))
+                       (image ((oget ctx "createImageData") w h))
+                       (data (oget image "data")))
+                  (dotimes (y h)
+                    (let ((src (* (- h 1 y) row)))
+                      ((oget data "set") ((oget pixels "subarray") src (+ src row))
+                       (* y row))))
+                  ((oget ctx "putImageData") image 0 0)
+                  (clstring ((oget shot "toDataURL") "image/png")))))))))

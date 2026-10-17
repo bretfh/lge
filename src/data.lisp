@@ -1,14 +1,10 @@
 (defpackage #:lge2/data
-  (:use #:cl)
-  (:shadow #:map #:keys)
-  (:documentation "Adapted from pine/src/data.lisp, cut to what the engine
-names. The engine does not depend on pine: pine drags cffi, wayland and
-tree-sitter behind it, none of which a game engine has a use for. This package
-and no other names FSET: and SENTO.ATOMIC:.")
-  (:export #:map #:no-map #:mapp
-           #:at #:with #:without #:size #:emptyp #:keys #:vals #:pairs #:do-map
-           #:box #:held #:swap! #:cas #:put!
-           #:table #:all #:keep! #:drop! #:claim #:clear!))
+            (:use #:cl)
+            (:shadow #:map #:keys)
+            (:export #:map #:no-map #:mapp
+                     #:at #:with #:without #:size #:emptyp #:keys #:vals #:pairs #:do-map
+                     #:box #:held #:swap! #:cas #:put!
+                     #:table #:all #:keep! #:drop! #:claim #:clear!))
 (in-package #:lge2/data)
 
 (defvar +no-map+ (fset:empty-map))
@@ -24,16 +20,16 @@ and no other names FSET: and SENTO.ATOMIC:.")
 (defun mapp (x) (fset:map? x))
 
 (defgeneric at (collection key &optional default)
-  (:method ((c fset:map) key &optional default)
-    (multiple-value-bind (value foundp) (fset:lookup c key)
-      (if foundp value default)))
-  (:method ((c null) key &optional default)
-    (declare (ignore key))
-    default)
-  (:method ((c hash-table) key &optional default)
-    (gethash key c default))
-  (:method ((c cons) key &optional default)
-    (if (integerp key) (or (nth key c) default) (getf c key default))))
+            (:method ((c fset:map) key &optional default)
+                     (multiple-value-bind (value foundp) (fset:lookup c key)
+                                          (if foundp value default)))
+            (:method ((c null) key &optional default)
+                     (declare (ignore key))
+                     default)
+            (:method ((c hash-table) key &optional default)
+                     (gethash key c default))
+            (:method ((c cons) key &optional default)
+                     (if (integerp key) (or (nth key c) default) (getf c key default))))
 
 (defun with (m key value) (fset:with m key value))
 

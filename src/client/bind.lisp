@@ -128,7 +128,7 @@ from what that answers."
   (let ((tg (target-named target-name)))
     (when tg (set-2f name "u_resolution" (width-of tg) (height-of tg))))
   (set-1f name "u_time" *clock*)
-  (%samplers name target-name (write-values name pass 0)))
+  (%samplers name target-name (write-values name pass 0 *clock*)))
 
 (defun draw-fullscreen ()
   "Three vertices out of gl_VertexID with no buffer bound at all.

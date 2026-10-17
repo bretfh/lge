@@ -22,6 +22,12 @@ the trig functions.")
 
 (defconstant +tau+ (* 2 +pi+))
 
+;;; INLINE ON THE SERVER, AND THE READER CONDITIONAL IS NOT CAUTION FOR ITS OWN
+;;; SAKE. Every vector operation in LGE2/SHARED/MATH calls this three times, so
+;;; an out-of-line call here is three calls per V3 -- measured at four and a half
+;;; per cent of horror-v2's whole generator. On the client it is already the
+;;; identity and JSCL 0.8.2 is not asked to have an opinion about DECLAIM INLINE.
+#-jscl-target (declaim (inline flo))
 (defun flo (x)
   "X as a float. JSCL defines FLOATP and does not define FLOAT at all, so
 (float x 1.0) in shared code is an undefined-function error in the browser and

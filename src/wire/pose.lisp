@@ -46,7 +46,8 @@ No :LOCAL-NICKNAMES: the client loads this file.")
   (:export #:pose #:pose-skeleton #:pose-clip #:pose-joints #:pose-palette
            #:skeleton #:skeleton-name #:skeleton-joints #:skeleton-names
            #:palette-texture #:pose-fault
-           #:+palette-floats+ #:+palette-columns+))
+           #:+palette-floats+ #:+palette-columns+
+           #:pack-palette))
 (in-package #:lge2/wire/pose)
 
 (defframe pose ()
@@ -60,20 +61,34 @@ No :LOCAL-NICKNAMES: the client loads this file.")
   (joints :int)
   (names :vector))
 
-(defparameter +palette-floats+ 16
-  "How many floats one joint contributes to a palette. The same number
-lge2/gl/skin calls +MATRIX-FLOATS+, said again on the side of the wire that has
-never heard of a skeleton: the client checks a palette's length against the
-joint count it was told about, and it cannot reach the image that built it.")
+(defparameter +palette-floats+ 12
+  "How many floats one joint contributes to a palette on the wire: the three
+rows of an affine matrix, four floats each. The fourth row is (0 0 0 1) for
+every bone there is and is not sent; lge2/gl/skin still composes in sixteen,
+which it calls +MATRIX-FLOATS+, and PACK-PALETTE is the one place the two meet.
+Said here on the side of the wire that has never heard of a skeleton: the
+client checks a palette's length against the joint count it was told about, and
+it cannot reach the image that built it.")
 
-(defparameter +palette-columns+ 4
-  "How many texels one joint's matrix occupies, a mat4 being four RGBA32F
-texels. A palette of N joints is therefore +PALETTE-COLUMNS+ wide and N high,
-one row a joint, and the vertex shader reads a bone with four texelFetch calls
-down one row. Four and not sixteen across one row: a row per joint means the
+(defparameter +palette-columns+ 3
+  "How many texels one joint occupies: three RGBA32F texels, one a row of its
+affine matrix. A palette of N joints is therefore +PALETTE-COLUMNS+ wide and N
+high, one row a joint, and the vertex shader reads a bone with three texelFetch
+calls down one row and stands the columns back up. A row per joint means the
 row index IS the joint index, so a shader indexes bones with the number it
-already has instead of multiplying it by four and hoping both sides multiplied
-by the same four.")
+already has.")
+
+#-jscl-target
+(defun pack-palette (matrices joints &optional out)
+  "MATRICES, sixteen floats a joint column-major as lge2/gl/skin composes them,
+as the twelve a joint the wire carries: rows 0, 1 and 2 of each, in row order."
+  (let ((out (or out (make-array (* +palette-floats+ joints)
+                                 :element-type 'single-float))))
+    (dotimes (j joints out)
+      (dotimes (r 3)
+        (dotimes (c 4)
+          (setf (aref out (+ (* j +palette-floats+) (* r 4) c))
+                (aref matrices (+ (* j 16) (* c 4) r))))))))
 
 (defun palette-texture (skeleton)
   "The name SKELETON's palette is held under on the card.

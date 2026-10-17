@@ -23,6 +23,7 @@ file loads so a saved image keeps it. A game sets it to its own.")
     "src/shared/rnd"
     "src/shared/math"
     "src/shared/look"
+    "src/shared/mix"
     "src/wire/frame"
     "src/wire/handshake"
     "src/wire/probe"
@@ -45,6 +46,7 @@ file loads so a saved image keeps it. A game sets it to its own.")
     "src/client/texture"
     "src/client/skin"
     "src/client/target"
+    "src/client/snapshot"
     "src/wire/uniforms"
     "src/client/uniforms"
     "src/wire/sound"
@@ -91,9 +93,70 @@ mechanical to notice."
                            (and w (> w built))))
                        (mapcar #'client-file *client-files*)))))
 
+(defun %rebuilder ()
+  "LGE2/BUILD/JSCL:COMPILE-CLIENT, but only if this image could actually run it.
+
+LOOKED UP AND NOT NAMED because this file is loaded before that one, so the
+cross-compiler's package does not exist when this is compiled.
+
+AND THE FUNCTION BEING THERE IS NOT THE QUESTION. It is part of the engine, so
+it is fbound in every image that loaded the engine -- including horror-v2, whose
+manifest.scm deliberately carries no jscl at all: \"NO JSCL. This system declares
+no client files: the renderer is lge2's, built once in that tree.\" Offering a
+restart on the strength of the symbol existing is offering to rebuild the client
+in an image with no cross-compiler on disk, which lands in a second debugger one
+frame down complaining that jscl.lisp does not exist. What has to be true is that
+jscl.lisp is where HOME looks -- and HOME itself signals when there is neither
+JSCL_HOME nor GUIX_ENVIRONMENT, so even asking has to be guarded."
+  (let* ((pkg (find-package "LGE2/BUILD/JSCL"))
+         (fn (and pkg (let ((sym (find-symbol "COMPILE-CLIENT" pkg)))
+                        (and sym (fboundp sym) (fdefinition sym)))))
+         (home (and pkg (let ((sym (find-symbol "HOME" pkg)))
+                          (and sym (fboundp sym) sym)))))
+    (and fn home
+         (ignore-errors (probe-file (merge-pathnames "jscl.lisp" (funcall home))))
+         fn)))
+
 (defun assert-current ()
-  (let ((stale (stale-sources)))
-    (when stale
-      (error "static/client.js was built before ~{~a~^, ~}. The compiled client ~
-              and the server have to come from the same sources."
-             (mapcar #'file-namestring stale)))))
+  "Refuse a bundle older than the sources it was built from, and say what to do.
+
+IT USED TO JUST THROW, and a throw is most of the way to useless here: the only
+thing anybody does about this error is rebuild the bundle. Where that is possible
+it is a restart; where it is not -- a game whose image carries no cross-compiler
+-- the message carries the command instead of leaving it to be remembered.
+
+THE CHECK HAS TO HAPPEN BEFORE ANYTHING IS STARTED, and that is LGE2/GAME/SERVE's
+business rather than this function's, but it is the reason this offers restarts at
+all: START used to reach here through SOCK:START, from inside a HANDLER-CASE, and
+HANDLER-CASE UNWINDS BEFORE IT HANDLES. Every restart offered below was gone
+before the debugger opened, and what arrived was a bare error at toplevel.
+
+AND IT RECHECKS RATHER THAN ASSUMING. A rebuild that fails to move the bundle
+comes back round to the same error instead of starting a server against the stale
+client it was just told not to serve.
+
+SERVE-IT-ANYWAY IS A REAL ANSWER AND IS DELIBERATELY SECOND. A change confined to
+#-JSCL-TARGET cannot alter the emitted bundle, and a timestamp cannot tell that
+from a frame shape that moved. The schema hash still guards the shape; this only
+guards the clock."
+  (loop
+    (let ((stale (stale-sources))
+          (rebuild (%rebuilder)))
+      (unless stale (return t))
+      (restart-case
+          (error "static/client.js was built before ~{~a~^, ~}. The compiled ~
+                  client and the server have to come from the same sources.~@[~%~a~]"
+                 (mapcar #'file-namestring stale)
+                 (unless rebuild
+                   (format nil "There is no cross-compiler in this image -- no ~
+                                jscl.lisp where LGE2/BUILD/JSCL:HOME looks -- so ~
+                                the bundle is built in the engine's own tree:~%~
+                                ~4@Tmake -C ~a client"
+                           (namestring (root)))))
+        (rebuild-client ()
+          :report "Cross-compile the client now, then carry on (minutes, if jscl is cold)."
+          :test (lambda (c) (declare (ignore c)) (and rebuild t))
+          (funcall rebuild))
+        (serve-it-anyway ()
+          :report "Serve the bundle as it stands, and risk a client behind its server."
+          (return t))))))

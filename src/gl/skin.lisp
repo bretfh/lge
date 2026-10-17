@@ -377,4 +377,5 @@ allocates nothing here but the frame itself."
   (let ((s (clip-skeleton clip)))
     (wire:pose :skeleton (name s) :clip (name clip)
                :joints (joint-count s)
-               :palette (palette clip time buffer))))
+               :palette (wire:pack-palette (palette clip time buffer)
+                                           (joint-count s)))))

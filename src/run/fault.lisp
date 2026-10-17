@@ -1,18 +1,9 @@
 (defpackage #:lge2/run/fault
-  (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data))
-  (:documentation "Adapted from pine/src/run/fault.lisp, cut to what the engine
-names: pine's version holds the faulting thread in its frames so a restart can
-be taken from another image, and nothing here needs that. What is kept is the
-rule. A fault is a value that was recorded, never a NIL that was returned.
-
-Two places drop an error on the floor if nothing catches it, and both are why
-ATTEMPT exists. Sento's wheel timer wraps every callback in a bare
-IGNORE-ERRORS, so a throwing tick neither stops nor logs; and an actor's TELL
-discards the handler error its mailbox caught.")
-  (:export #:fault #:attempt #:report #:faults #:forget-faults
-           #:condition-of #:label #:backtrace-of #:at-time
-           #:*kept* #:*on-fault* #:*debugging* #:with-debugger))
+            (:use #:cl)
+            (:local-nicknames (#:d #:lge2/data))
+            (:export #:fault #:attempt #:report #:faults #:forget-faults
+                     #:condition-of #:label #:backtrace-of #:at-time
+                     #:*kept* #:*on-fault* #:*debugging* #:with-debugger))
 (in-package #:lge2/run/fault)
 
 (defvar *kept* 50)
@@ -30,8 +21,8 @@ a thing you can look at afterwards rather than a frame that silently did not
 happen."))
 
 (defmethod print-object ((f fault) stream)
-  (print-unreadable-object (f stream :type t)
-    (format stream "~@[~a: ~]~a" (label f) (condition-of f))))
+           (print-unreadable-object (f stream :type t)
+                                    (format stream "~@[~a: ~]~a" (label f) (condition-of f))))
 
 (defun faults ()
   (d:held *faults*))
@@ -48,7 +39,7 @@ happen."))
   "Keep a fault, with the backtrace of wherever the condition was signalled,
 which is why callers run this under HANDLER-BIND and not HANDLER-CASE."
   (let ((f (make-instance 'fault :condition condition :label label
-                                 :backtrace (%backtrace))))
+                          :backtrace (%backtrace))))
     (d:swap! *faults*
              (lambda (all)
                (let ((next (cons f all)))
@@ -71,11 +62,11 @@ first, so the HANDLER-CASE transfers control before the reporting handler is
 ever reached, and every fault is discarded by the machinery built to keep it."
   (if *debugging*
       (funcall thunk)
-      (block attempting
-        (handler-bind ((error (lambda (c)
-                                (report c label)
-                                (return-from attempting nil))))
-          (funcall thunk)))))
+    (block attempting
+           (handler-bind ((error (lambda (c)
+                                   (report c label)
+                                   (return-from attempting nil))))
+             (funcall thunk)))))
 
 (defmacro with-debugger (&body body)
   "Inside, a fault stops its thread where it happened instead of unwinding."

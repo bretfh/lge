@@ -30,7 +30,7 @@ REGISTERED HERE AND NOT IN THE INBOUND LIST. src/game/serve.lisp names the frame
 every game answers through ACT; SAID is answered by this file and by nobody else,
 so it takes its own SOCK:ON at load time, which is the door that file's docstring
 holds open.")
-  (:export #:! #:ask #:tell #:printed #:*patience*))
+  (:export #:! #:ask #:tell #:printed #:*patience* #:screenshot #:*shot-patience*))
 (in-package #:lge2/game/repl)
 
 (defvar *patience* 0.5
@@ -189,6 +189,48 @@ A symbol only the browser has cannot be written here at all, because SBCL reads
 this form before the macro runs and has no such package. (ASK \"(...)\") is the
 way to reach one."
   `(ask (printed ',(if (rest body) (cons 'progn body) (first body)))))
+
+(defvar *shot-patience* 5.0)
+
+(defparameter +b64-alphabet+
+  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/")
+
+(defun %b64-decode (s)
+  (let ((out (make-array (* 3 (ceiling (length s) 4))
+                         :element-type '(unsigned-byte 8)
+                         :fill-pointer 0)))
+    (loop :for i :from 0 :below (length s) :by 4
+          :for c0 := (position (char s i) +b64-alphabet+)
+          :for c1 := (position (char s (+ i 1)) +b64-alphabet+)
+          :for ch2 := (char s (+ i 2))
+          :for ch3 := (char s (+ i 3))
+          :for c2 := (and (char/= ch2 #\=) (position ch2 +b64-alphabet+))
+          :for c3 := (and (char/= ch3 #\=) (position ch3 +b64-alphabet+))
+          :do (vector-push (logand #xff (logior (ash c0 2) (ash c1 -4))) out)
+              (when c2
+                (vector-push (logand #xff (logior (ash (logand c1 #xf) 4) (ash c2 -2))) out))
+              (when c3
+                (vector-push (logand #xff (logior (ash (logand c2 #x3) 6) c3)) out)))
+    out))
+
+(defun screenshot (&key path (patience *shot-patience*))
+  (let ((reply (ask "(lge2/client/snapshot:png)" :patience patience)))
+    (when (eq reply :silence)
+      (error "screenshot: no client answered within ~,1fs" patience))
+    (let ((url (let ((*read-eval* nil)) (read-from-string reply))))
+      (cond
+        ((or (not (stringp url)) (< (length url) 22)
+             (string/= url "data:image/png;base64," :end1 22))
+         (error "screenshot: not a PNG data URL: ~a"
+                (subseq reply 0 (min 60 (length reply)))))
+        (t
+         (let* ((bytes (%b64-decode (subseq url 22)))
+                (out (or path (format nil "output/shots/~d.png" (get-universal-time)))))
+           (ensure-directories-exist out)
+           (with-open-file (o out :direction :output :element-type '(unsigned-byte 8)
+                                  :if-exists :supersede)
+             (write-sequence bytes o))
+           (namestring (truename out))))))))
 
 (defun %relay-moved (upp)
   "Tell every page that is already open that the relay came up or went.

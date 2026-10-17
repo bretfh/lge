@@ -43,6 +43,12 @@ SIN, COS, TAN or FLOAT: JSCL exports those symbols and defines none of them.")
 
 (in-package #:lge2/shared/math)
 
+;;; INLINED ON THE SERVER, for the reason LGE2/SHARED/SCALAR:FLO is: these are
+;;; the innermost functions in any generator built on this engine, and a call
+;;; that conses a three-element vector should not also cost a call frame.
+#-jscl-target
+(declaim (inline v3 v3+ v3- v3neg v3scale v3dot v3cross v3len v3dist))
+
 (defun v3 (x y z)
   (vector (flo x) (flo y) (flo z)))
 

@@ -435,6 +435,16 @@ the wire one vocabulary."
                 (equal (lge2/shared/look:unacked (reverse looks) 2)
                        '((4 -2.0 -90.0) (3 300.0 40.0)))))))
 
+(check "a frame between two palettes is the straight line between them"
+       (let ((out (make-array 4 :element-type 'single-float))
+             (was (make-array 4 :element-type 'single-float :initial-contents '(0.0 2.0 -1.0 10.0)))
+             (now (make-array 4 :element-type 'single-float :initial-contents '(1.0 4.0 1.0 10.0))))
+         (lge2/shared/mix:mix-floats out was now 0.25 4)
+         (and (< (abs (- (aref out 0) 0.25)) 1e-6)
+              (< (abs (- (aref out 1) 2.5)) 1e-6)
+              (< (abs (- (aref out 2) -0.5)) 1e-6)
+              (< (abs (- (aref out 3) 10.0)) 1e-6))))
+
 (check "a rate nobody would think twice about is expressible"
        (plusp (actors:quantised (/ 1.0 60))))
 

@@ -1,27 +1,10 @@
 (defpackage #:lge2/run/actors
-  (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data) (#:fault #:lge2/run/fault))
-  (:documentation "One actor system for the image. Everything that runs is on
-it: the wheel, the pools, every actor. There is no second clock and no thread
-that sleeps in a loop. Adapted from pine/src/run/actors.lisp.
-
-Three properties of sento 3.4.2 are what this file's shape is about. The wheel
-is one thread for the whole image and runs each callback inline, so a slow
-callback blocks every other timer and the missed ticks are dropped rather than
-caught up: OFF-WHEEL moves the work. SCHEDULE-RECURRING re-arms itself after the
-callback returns, so its period is the delay plus however long the body took and
-the error accumulates: REPEAT hands the body the elapsed seconds instead of
-pretending. And the wheel wraps a callback in a bare IGNORE-ERRORS, so
-everything goes through FAULT:ATTEMPT first.
-
-A room's tick does not use REPEAT. It schedules a thunk that only TELLs the room
-actor, because a TELL is a queue push and allocates nothing, where SENTO.TASKS
-creates an actor per call and ACTOR-OF scans its context linearly for a name
-clash.")
-  (:export #:boot #:leave #:actors #:system #:runningp
-           #:pool #:pools #:dispatcher-for #:*pools* #:*workers* #:*soonest*
-           #:repeat #:after #:cancel #:ticks #:blocking #:off-wheel
-           #:quantised))
+            (:use #:cl)
+            (:local-nicknames (#:d #:lge2/data) (#:fault #:lge2/run/fault))
+            (:export #:boot #:leave #:actors #:system #:runningp
+                     #:pool #:pools #:dispatcher-for #:*pools* #:*workers* #:*soonest*
+                     #:repeat #:after #:cancel #:ticks #:blocking #:off-wheel
+                     #:quantised))
 (in-package #:lge2/run/actors)
 
 (defvar *actors* nil)
@@ -29,13 +12,13 @@ clash.")
 (defvar *ticks* (d:table))
 (defvar *runners* (d:table))
 (defparameter *soonest* 0.001
-  "The wheel's resolution, in seconds, and the finest interval it can be asked
+              "The wheel's resolution, in seconds, and the finest interval it can be asked
 for. One millisecond so that a rate anybody would pick lands on a whole number
 of ticks: at five, sixty hertz is 16.67ms, which is not a multiple of anything.")
 (defvar *workers*
   (max 2 (1- (or (ignore-errors
-                  (parse-integer (uiop:run-program '("nproc")
-                                                   :output '(:string :stripped t))))
+                   (parse-integer (uiop:run-program '("nproc")
+                                                    :output '(:string :stripped t))))
                  4))))
 (defvar *pools* (d:table)
   "The dispatchers this image will have, by name. Sento fixes them when the
@@ -55,7 +38,7 @@ after boot runs on the shared pool until the next start rather than refusing to
 run at all."
   (if (or (member name '(:shared :pinned)) (d:at (pools) name))
       name
-      :shared))
+    :shared))
 
 (defun %config ()
   (list :dispatchers
@@ -118,10 +101,10 @@ throwing does not lose it."
   (lambda ()
     (let ((sys *actors*))
       (flet ((run () (fault:attempt thunk what)))
-        (if sys
-            (sento.tasks:with-context (sys)
-              (sento.tasks:task-start #'run))
-            (run))))))
+            (if sys
+                (sento.tasks:with-context (sys)
+                                          (sento.tasks:task-start #'run))
+              (run))))))
 
 (defun cancel (name)
   (let ((had (d:at (d:all *ticks*) name))
@@ -208,26 +191,26 @@ not is something else."
                             what)))
       (d:keep! *runners* as runner)
       (labels ((arm ()
-                 (let ((wait (max least (- (d:held deadline)
-                                           (get-internal-real-time)))))
-                   (sento.wheel-timer:schedule-once
-                    *wheel* (/ wait internal-time-units-per-second) #'fire
-                    :sig signature :reuse-sig t)))
+                    (let ((wait (max least (- (d:held deadline)
+                                              (get-internal-real-time)))))
+                      (sento.wheel-timer:schedule-once
+                       *wheel* (/ wait internal-time-units-per-second) #'fire
+                       :sig signature :reuse-sig t)))
                (fire ()
-                 (when (d:held live)
-                   (let ((now (get-internal-real-time)))
-                     (loop :do (d:put! deadline (+ (d:held deadline) period))
-                           :while (<= (d:held deadline) now))
-                     (unless (d:held busy)
-                       (d:put! busy t)
-                       (let ((then (d:held last)))
-                         (d:put! last now)
-                         (sento.actor:tell
-                          runner
-                          (float (/ (- now then) internal-time-units-per-second)
-                                 1.0)))))
-                   (arm))))
-        (arm))
+                     (when (d:held live)
+                       (let ((now (get-internal-real-time)))
+                         (loop :do (d:put! deadline (+ (d:held deadline) period))
+                               :while (<= (d:held deadline) now))
+                         (unless (d:held busy)
+                           (d:put! busy t)
+                           (let ((then (d:held last)))
+                             (d:put! last now)
+                             (sento.actor:tell
+                              runner
+                              (float (/ (- now then) internal-time-units-per-second)
+                                     1.0)))))
+                       (arm))))
+              (arm))
       (d:keep! *ticks* as (cons signature live))
       as)))
 

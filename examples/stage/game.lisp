@@ -557,8 +557,8 @@ transform lives; the bind pose is only what the inverse binds undo."
                                       (list* 2.0 (%xturn 0.0)))))))
 
 (defun identity-palette (joints)
-  "A palette of JOINTS identity matrices as RGBA8 octets: four texels a joint,
-one row a joint, the shape LGE2/WIRE/POSE derives.
+  "A palette of JOINTS identity matrices as RGBA8 octets: three texels a joint,
+one row of the matrix each, the shape LGE2/WIRE/POSE derives.
 
 AN IDENTITY MATRIX HOLDS NOTHING BUT ZERO AND ONE, which is why the placeholder
 can be eight bit at all. texelFetch on an RGBA8 texture answers the octet over

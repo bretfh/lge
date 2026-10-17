@@ -1,13 +1,14 @@
 (defpackage #:lge2/client/skin
   (:use #:cl #:jscl/ffi)
-  (:import-from #:lge2/client/js #:complain #:say #:alen)
+  (:import-from #:lge2/client/js #:complain #:say #:alen #:+true+ #:+false+)
   (:import-from #:lge2/client/gl #:context #:constant)
   (:import-from #:lge2/client/texture #:drop-texture #:texture-named
                 #:hold-texture)
   (:import-from #:lge2/wire/frame #:absent-p)
+  (:import-from #:lge2/shared/mix #:mix-floats)
   (:import-from #:lge2/wire/pose #:pose-skeleton #:pose-joints #:pose-palette
                 #:skeleton-name #:skeleton-joints #:palette-texture #:pose-fault
-                #:+palette-columns+)
+                #:+palette-columns+ #:+palette-floats+)
   (:documentation "The bone palette on the card, and nothing that knows what a
 bone is.
 
@@ -16,7 +17,7 @@ why in full and it is a number in the specification rather than a preference:
 WebGL2 guarantees 256 vertex uniform vectors, a mat4 is four of them, and a
 single humanoid is past the ceiling before the model matrix is bound. A palette
 of N joints is +PALETTE-COLUMNS+ texels wide and N rows high, one row a joint,
-and a vertex shader reads a bone with four texelFetch calls down its row.
+and a vertex shader reads a bone with three texelFetch calls down its row.
 
 RGBA32F AND NOT ANYTHING SMALLER. A bone matrix carries world-space translation,
 and half floats give ten bits of mantissa: a character thirty metres out
@@ -48,7 +49,7 @@ question can be asked without a browser. Refusing means the rig stays in
 whatever pose it was last given, which is a limb that stopped moving; uploading
 against a guess means a palette read at the wrong height, which is a rig folded
 to a point.")
-  (:export #:accept-skeleton #:accept-pose #:skeleton-held #:forget-skeletons))
+  (:export #:accept-skeleton #:accept-pose #:skeleton-held #:forget-skeletons #:advance-poses))
 (in-package #:lge2/client/skin)
 
 (defvar *skeletons* '())
@@ -193,5 +194,69 @@ them."
         (let* ((texture (palette-texture name))
                (handle (%refillable texture joints)))
           (if handle
-              (%refill texture handle joints palette)
-              (%fresh texture joints palette))))))
+              (%note-pose texture palette)
+              (progn (%fresh texture joints palette)
+                     (%note-pose texture palette)))))))
+
+(defvar *poses* '()
+  "Palette texture name to what is known about its last two poses: WAS and NOW,
+the palettes; AT, when NOW arrived; GAP, the arrival before that to AT; MIX,
+the scratch the frame between them is written into; DONE, whether NOW has been
+shown whole.")
+
+(defun %now () ((oget #j:performance "now")))
+
+(defun %pose-state (name)
+  (or (cdr (assoc name *poses* :test #'string=))
+      (let ((state (new #j:Object)))
+        (setf (oget state "was") #j:null
+              (oget state "now") #j:null
+              (oget state "at") 0
+              (oget state "gap") 0
+              (oget state "mix") #j:null
+              (oget state "done") +true+)
+        (setf *poses* (cons (cons name state) *poses*))
+        state)))
+
+(defun %note-pose (name palette)
+  "Remember PALETTE as the newest pose for NAME, and the one before it."
+  (let* ((state (%pose-state name))
+         (now (%now))
+         (had (oget state "now")))
+    (unless (absent-p had) (setf (oget state "gap") (- now (oget state "at"))))
+    (setf (oget state "was") (if (absent-p had) palette had)
+          (oget state "now") palette
+          (oget state "at") now
+          (oget state "done") +false+)
+    (when (or (absent-p (oget state "mix"))
+              (not (eql (alen (oget state "mix")) (alen palette))))
+      (setf (oget state "mix") (new #j:Float32Array (alen palette))))
+    state))
+
+(defun advance-poses ()
+  "Every palette with a newer pose than the one on the card: the frame between
+the last two, uploaded, until the newest has been shown whole.
+
+ONE ARRIVAL BEHIND, LIKE THE EYE. A rig posed twenty or thirty times a second
+and drawn sixty would step; drawn from the previous pose towards the latest over
+the time the latest took to arrive, it moves every frame and reaches each pose
+exactly when the next one is due. Nothing is uploaded once a pose has been shown
+whole, so a rig that stopped costs nothing a frame."
+  (let ((now (%now)))
+    (dolist (entry *poses*)
+      (let* ((name (car entry))
+             (state (cdr entry)))
+        (unless (clbool (oget state "done"))
+          (let* ((gap (oget state "gap"))
+                 (amount (if (> gap 0) (min 1.0 (max 0.0 (/ (- now (oget state "at")) gap))) 1.0))
+                 (palette (oget state "now"))
+                 (joints (/ (alen palette) +palette-floats+))
+                 (handle (%refillable name joints)))
+            (when handle
+              (when (>= amount 1.0) (setf (oget state "done") +true+))
+              (%refill name handle joints
+                       (if (>= amount 1.0)
+                           palette
+                           (mix-floats (oget state "mix") (oget state "was")
+                                       palette amount (alen palette)))))))))))
+
