@@ -137,6 +137,68 @@ NIL before it has moved.")
 (defvar *moved* nil
   "Whether *AT* has changed since SEND-HOVER last reported it.")
 
+;; Optional DOM controls use this bridge; keyboard bindings remain server-owned.
+(defvar *touch-mode* nil)
+(defvar *virtual-held* nil)
+(defvar *bridge* nil)
+
+(defun %publish-input ()
+  (when *bridge*
+    (setf (oget *bridge* "playing") (if *may-lock* #j:true #j:false)
+          (oget *bridge* "touchMode") (if *touch-mode* #j:true #j:false))
+    ((oget #j:window "dispatchEvent") (new #j:Event "lge-input-state"))))
+
+(defun %virtual-key (code down)
+  ;; Separate ownership prevents a released thumb from releasing a physical key.
+  (let* ((old (assoc code *virtual-held* :test #'equal))
+         (action (if old (cdr old) (action-of code))))
+    (when (if down (not old) old)
+      (if down
+          (progn (push (cons code action) *virtual-held*)
+                 (when action (setf (oget *down* action) (1+ (%count action)))))
+          (progn (setf *virtual-held* (remove code *virtual-held* :key #'car :test #'equal))
+                 (when action (setf (oget *down* action) (max 0 (1- (%count action)))))))
+      (send (act :name (if action (concatenate 'string "touch:" code) code)
+                 :action action :down down :x 0.0 :y 0.0)))))
+
+(defun %release-virtual ()
+  (dolist (entry (copy-list *virtual-held*)) (%virtual-key (car entry) nil)))
+
+(defun %install-bridge ()
+  (setf *bridge* (new #j:Object))
+  (setf (oget *bridge* "key")
+        (lambda (code down)
+          (unlock-audio)
+          (let ((name (clstring code)))
+            (send (act :name name :action (action-of name)
+                       :down (clbool down) :x 0.0 :y 0.0)))))
+  (setf (oget *bridge* "action")
+        (lambda (name down)
+          (unlock-audio)
+          (let ((keys (#j:Object:keys *bindings*)))
+            (dotimes (i (alen keys))
+              (let ((code (clstring (aget keys i))))
+                (when (equal (action-of code) (clstring name))
+                  (%virtual-key code (clbool down))
+                  (return)))))))
+  (setf (oget *bridge* "look")
+        (lambda (dx dy)
+          (when (and *touch-mode* *may-lock* (numberp dx) (numberp dy))
+            (incf *dx* (max -150 (min 150 dx)))
+            (incf *dy* (max -150 (min 150 dy))))))
+  ;; Games may attach DOM presentation to their own outbound message types.
+  (setf (oget *bridge* "on")
+        (lambda (name callback) (on (clstring name) callback)))
+  (setf (oget *bridge* "release") #'%release-virtual)
+  (setf (oget *bridge* "touch")
+        (lambda (enabled)
+          (%release-virtual)
+          (setf *touch-mode* (clbool enabled))
+          (when (and *touch-mode* (locked-p)) ((oget #j:document "exitPointerLock")))
+          (%publish-input)))
+  (setf (oget #j:window "lgeInput") *bridge*)
+  (%publish-input))
+
 (defun report-in (width height)
   "Say that presses are to be reported in WIDTH by HEIGHT: the size the screen
 target was declared at, which is the size the server hit-tests in."
@@ -223,6 +285,7 @@ down at this moment."
 The map arrives whole and replaces whatever was held, because a client holding
 half a table has no way to know that is what it holds. An empty map is a legal
 map and means every key is unbound, which is what a game with no controls has."
+  (%release-virtual)
   (let ((bindings (new #j:Object))
         (keys (keymap-keys parsed)))
     (unless (absent-p keys)
@@ -259,6 +322,7 @@ schema hash stays where it is."
       (send (act :name "hover" :down nil :x x :y y)))))
 
 (defun release-held ()
+  (%release-virtual)
   (dolist (code *held*)
     (send (act :name code :action (action-of code) :down nil :x 0.0 :y 0.0)))
   (setf *held* '()
@@ -358,11 +422,13 @@ NOT WHEN THE PAGE IS ALREADY LOCKED, because a server that sends GRAB on a tick
 rather than on a change would otherwise ask on every one of them."
   (setf *may-lock* (and (grab-lock parsed) t))
   (if *may-lock*
-      (unless (locked-p) (%ask-for-lock))
+      (unless (or *touch-mode* (locked-p)) (%ask-for-lock))
       (progn
         ;; And where the cursor already stands is news to whatever just went up.
+        (%release-virtual)
         (setf *moved* t)
-        (when (locked-p) ((oget #j:document "exitPointerLock"))))))
+        (when (locked-p) ((oget #j:document "exitPointerLock")))))
+  (%publish-input))
 
 (defun %watch-lock ()
   "Follow the pointer lock, and tell the server when the mouse came back.
@@ -396,7 +462,7 @@ than this one refuse to talk."
   ((oget *canvas* "addEventListener") "click"
    (lambda (event)
      (declare (ignore event))
-     (when (and *may-lock* (not (locked-p))) (%ask-for-lock)))))
+     (when (and *may-lock* (not *touch-mode*) (not (locked-p))) (%ask-for-lock)))))
 
 (defun %watch-pointer ()
   ((oget #j:window "addEventListener") "mousemove"
@@ -501,6 +567,7 @@ THE KEYMAP HANDLER IS REGISTERED HERE AND NOT IN RUN.LISP, because the table it
 fills is this file's and nothing else reads it. A game with an input verb of its
 own registers its own handler the same way."
   (setf *canvas* canvas)
+  (%install-bridge)
   (on "keymap" #'accept-keymap)
   (%watch-keys)
   (%watch-pointer)
