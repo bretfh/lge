@@ -8,6 +8,7 @@
                #:clack
                #:clack-handler-hunchentoot
                #:com.inuoe.jzon
+               #:flexi-streams
                #:fset
                #:hunchentoot
                #:lack
@@ -56,7 +57,7 @@
                              (:file "mip") (:file "glyphs")
                              (:file "font") (:file "text")
                              (:file "pass") (:file "sample") (:file "skin")
-                             (:file "obj")))
+                             (:file "obj") (:file "gltf")))
                (:module "ui"
                 :serial t
                 :components ((:file "widget") (:file "layout")
