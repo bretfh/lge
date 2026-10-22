@@ -1,4 +1,4 @@
-.PHONY: check fixes math gl obj registry asset texture font keymap audio uniforms skin pose render widget widget-live lifecycle bang serve echo game showcase relay agrees live shots bench verify client example stage flock orrery arcade repl clean
+.PHONY: check fixes math gl obj registry asset texture font keymap page audio uniforms skin pose render widget widget-live lifecycle bang serve echo game showcase relay agrees live shots bench verify client example stage flock orrery arcade repl clean
 
 SBCL := ./lge2-sbcl --eval "(require :asdf)"
 
@@ -30,6 +30,9 @@ font:
 
 keymap:
 	$(SBCL) --non-interactive --load test/keymap.lisp
+
+page:
+	$(SBCL) --non-interactive --load test/page.lisp
 
 audio:
 	$(SBCL) --non-interactive --load test/audio.lisp

@@ -3,7 +3,8 @@
   (:import-from #:lge2/client/js #:say #:complain)
   (:import-from #:lge2/wire/handshake #:hello #:welcome-schema #:fault-about
                 #:fault-detail)
-  (:export #:connect #:on #:send #:socket #:connected-p #:*url* #:url #:hang-up))
+  (:export #:connect #:on #:send #:socket #:connected-p #:*url* #:url #:hang-up
+           #:*after-hello*))
 (in-package #:lge2/client/net)
 
 (defvar *socket* nil)
@@ -15,6 +16,7 @@
 (defvar *refused* nil
   "The server's schema, once it has refused this bundle.")
 (defvar *wait* 1000)
+(defvar *after-hello* nil)
 
 (defparameter +reloaded-for+ "lge2-reloaded-for"
   "The sessionStorage key under which a page remembers the schema it already
@@ -106,6 +108,7 @@ a host written into it is a bundle that only works on one machine."
   (let ((theirs (welcome-schema parsed))
         (ours (schema-hash)))
     (send (hello :schema ours))
+    (when *after-hello* (funcall *after-hello*))
     (if (eql theirs ours)
         (%remember "")
         (setf *refused* theirs))

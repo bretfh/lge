@@ -17,9 +17,9 @@
   (:import-from #:lge2/client/target #:add-target #:drop-target #:target-named
                 #:bind #:bind-colour #:width-of #:height-of)
   (:import-from #:lge2/client/mesh #:add-mesh #:add-mesh-url #:drop-mesh
-                #:mesh-named #:mesh-box #:draw-mesh #:add-instances
+                #:mesh-named #:visible-p #:*planes* #:draw-mesh #:add-instances
                 #:drop-instances #:draw-instanced #:bind-nothing)
-  (:import-from #:lge2/shared/math #:m4mul #:frustum-planes #:aabb-visible-p)
+  (:import-from #:lge2/shared/math #:m4mul #:frustum-planes)
   (:import-from #:lge2/client/texture #:add-texture #:drop-texture
                 #:bind-texture #:texture-named)
   (:import-from #:lge2/wire/frame #:absent-p)
@@ -72,9 +72,8 @@ u_offscreen. That is how a present or a post-process reads what an earlier pass
 wrote, and it is why a pass needs no source of its own on the wire. The target
 being drawn into is skipped, because sampling the framebuffer you are writing is
 undefined and looks like corruption rather than like a mistake.")
-  (:export #:accept-texture #:accept-untexture
-           #:accept-graph #:accept-mesh #:accept-unmesh
-           #:accept-draws #:accept-uniforms #:accept-uniform-rows
+  (:export #:accept-graph #:accept-mesh #:accept-unmesh
+           #:accept-draws #:accept-uniforms
            #:frame #:graph-p #:layout-named #:forget-all))
 (in-package #:lge2/client/render)
 
@@ -170,15 +169,6 @@ framebuffer is the wrong size and there is nothing to say which ones moved."
     (%reindex-draws)
     (drop-mesh name)))
 
-(defun accept-texture (parsed)
-  "A picture, uploaded and held by name. The frame is handed on whole: the
-texture layer reads its own fields, so nothing here has to know what a mip level
-or an internal format is."
-  (add-texture parsed))
-
-(defun accept-untexture (parsed)
-  (drop-texture (clstring (oget parsed "name"))))
-
 (defvar *parked* '()
   "Draw lists whose mesh has not landed yet, by key, newest replacing older.
 
@@ -221,9 +211,9 @@ profiler on the compound, CHAR= and STRING= and the list walk were 19 ms of a
 rarely, and read with one property lookup.")
 
 (defun %reindex-draws ()
-  ;; *DRAWS* is newest-first, because %KEEP-DRAW conses onto the front, and the
-  ;; frame wants oldest-first. Walking it as it is and consing onto each bucket
-  ;; reverses it exactly once, which is why there is no REVERSE here.
+  "*DRAWS* is newest-first, because %KEEP-DRAW conses onto the front, and the
+frame wants oldest-first. Walking it as it is and consing onto each bucket
+reverses it exactly once, which is why there is no REVERSE here."
   (let ((table (new #j:Object)))
     (dolist (entry *draws*)
       (let* ((pass (third entry))
@@ -292,11 +282,6 @@ actually carries rather than inferring one from a number that cannot hold it."
           (t (add-instances key (layout-named which) data)
              (%keep-draw key pass name count)))))
 
-(defun accept-uniform-rows (parsed)
-  "The row table for one block. It arrives on its own key, so it is sent once
-and not on every tick; see LGE2/WIRE/UNIFORMS:ROWS-KEY."
-  (accept-rows parsed))
-
 (defun accept-uniforms (parsed)
   "One object's worth of a game's own uniform values, held for every pass that reads it.
 
@@ -323,28 +308,6 @@ why."
                            ", which this client does not hold, or whose "
                            "program it has not compiled. They were dropped "
                            "rather than written to whatever was bound")))))
-
-(defvar *planes* nil
-  "This frame's six clipping planes, or NIL when there is no camera yet.")
-
-(defun %visible-p (mesh)
-  "Whether MESH's own box might be inside this frame's frustum.
-
-TRUE WHENEVER THERE IS NOTHING TO GO ON, which is every case that is not a plain
-world-space mesh under a camera: no planes yet, or a mesh declared without a
-box. A cull that guesses is a hole in the picture, and a hole is worse than the
-draw it saved.
-
-INSTANCED DRAWS ARE NOT ASKED. An instance layout puts the mesh somewhere its
-own box does not describe -- the shared unit quad is at the origin and its rows
-are all over the screen -- so testing those would cull the creature the moment it
-walked away from nought. See %DRAWS-FOR, which asks only for the other arm."
-  (let ((box (mesh-box mesh)))
-    (or (null *planes*)
-        (null box)
-        (aabb-visible-p *planes*
-                        (aget box 0) (aget box 1) (aget box 2)
-                        (aget box 3) (aget box 4) (aget box 5)))))
 
 (defun %draws-for (pass)
   "Every draw list filed under PASS that this frame can see, drawn.
@@ -383,7 +346,7 @@ cost this client was measured carrying elsewhere."
                  (once (car entry)
                         (concatenate 'string "pass " pass " draws mesh " name
                                      ", which this client no longer holds")))
-                ((null count) (when (%visible-p mesh) (draw-mesh name)))
+                ((null count) (when (visible-p mesh) (draw-mesh name)))
                 ((plusp count) (draw-instanced name (car entry) count))
                 (t nil)))))))
 

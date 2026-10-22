@@ -30,7 +30,12 @@ is a conversion nobody remembers is there.
 options with ECASE and has no :LOCAL-NICKNAMES clause, so a nickname in a file
 that reaches the client is not ignored, it is an error at compile time. Every
 file under src/shared is bound by this. For the same reason nothing here calls
-SIN, COS, TAN or FLOAT: JSCL exports those symbols and defines none of them.")
+SIN, COS, TAN or FLOAT: JSCL exports those symbols and defines none of them.
+
+The vector operations are INLINED ON THE SERVER, for the reason
+LGE2/SHARED/SCALAR:FLO is: these are the innermost functions in any generator
+built on this engine, and a call that conses a three-element vector should not
+also cost a call frame.")
   (:export #:v3 #:vx #:vy #:vz
            #:v3+ #:v3- #:v3neg #:v3scale #:v3dot #:v3cross #:v3len #:v3dist
            #:v3norm #:v3lerp
@@ -43,9 +48,6 @@ SIN, COS, TAN or FLOAT: JSCL exports those symbols and defines none of them.")
 
 (in-package #:lge2/shared/math)
 
-;;; INLINED ON THE SERVER, for the reason LGE2/SHARED/SCALAR:FLO is: these are
-;;; the innermost functions in any generator built on this engine, and a call
-;;; that conses a three-element vector should not also cost a call frame.
 #-jscl-target
 (declaim (inline v3 v3+ v3- v3neg v3scale v3dot v3cross v3len v3dist))
 

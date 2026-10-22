@@ -3,6 +3,7 @@
   (:import-from #:lge2/client/js #:+true+ #:+false+ #:+null+ #:aget #:alen #:say)
   (:import-from #:lge2/client/asset #:fetch-bytes)
   (:import-from #:lge2/client/gl #:context #:constant #:constant-named)
+  (:import-from #:lge2/shared/math #:aabb-visible-p)
   (:documentation "Meshes on the card, held by name, and nothing that knows what
 a mesh is of.
 
@@ -23,22 +24,22 @@ drop and every resend; the same mistake here would leak a mesh per edit, and
 editing is how this engine is meant to be used.")
   (:export #:add-mesh #:add-mesh-url #:drop-mesh #:draw-mesh #:mesh-named
            #:mesh-box #:add-instances #:drop-instances #:draw-instanced
-           #:instances-named #:bind-nothing))
+           #:instances-named #:bind-nothing #:*planes* #:visible-p))
 (in-package #:lge2/client/mesh)
 
 (defvar *meshes* '())
 (defvar *instances* '())
 
-;; A PROPERTY LOOKUP AND NOT A LIST WALK, for the same reason GL.LISP's
-;; *LOCATIONS* is one: MESH-NAMED is reached once per draw, RENDER:%DRAWS-FOR
-;; calls it for every entry it keeps, and a JSCL string is an array of
-;; characters -- so ASSOC with STRING= walks the alist and then walks the name a
-;; character at a time. Measured on the compound with Chrome's profiler: CHAR=
-;; 7.60 ms, STRING= 6.63 ms and the list walk 5.12 ms of a 30 ms frame.
-;;
-;; THE ALIST STAYS AS THE RECORD. It is what FORGET and the declare path edit
-;; and what nothing reads per frame; these two tables are the index onto it.
-(defvar *mesh-at* (new #j:Object))
+(defvar *mesh-at* (new #j:Object)
+  "A PROPERTY LOOKUP AND NOT A LIST WALK, for the same reason GL.LISP's
+*LOCATIONS* is one: MESH-NAMED is reached once per draw, RENDER:%DRAWS-FOR
+calls it for every entry it keeps, and a JSCL string is an array of
+characters -- so ASSOC with STRING= walks the alist and then walks the name a
+character at a time. Measured on the compound with Chrome's profiler: CHAR=
+7.60 ms, STRING= 6.63 ms and the list walk 5.12 ms of a 30 ms frame.
+
+THE ALIST STAYS AS THE RECORD. It is what FORGET and the declare path edit
+and what nothing reads per frame; these two tables are the index onto it.")
 (defvar *instances-at* (new #j:Object))
 
 (defun %at (table name)
@@ -295,3 +296,25 @@ attributes. That is luck and not design, and it stops being luck the first time
 a present shader grows an attribute or a driver decides an enabled array with a
 deleted buffer under it is worth an error."
   ((oget (context) "bindVertexArray") +null+))
+
+(defvar *planes* nil
+  "This frame's six clipping planes, or NIL when there is no camera yet.")
+
+(defun visible-p (mesh)
+  "Whether MESH's own box might be inside this frame's frustum.
+
+TRUE WHENEVER THERE IS NOTHING TO GO ON, which is every case that is not a plain
+world-space mesh under a camera: no planes yet, or a mesh declared without a
+box. A cull that guesses is a hole in the picture, and a hole is worse than the
+draw it saved.
+
+INSTANCED DRAWS ARE NOT ASKED. An instance layout puts the mesh somewhere its
+own box does not describe -- the shared unit quad is at the origin and its rows
+are all over the screen -- so testing those would cull the creature the moment it
+walked away from nought. See %DRAWS-FOR, which asks only for the other arm."
+  (let ((box (mesh-box mesh)))
+    (or (null *planes*)
+        (null box)
+        (aabb-visible-p *planes*
+                        (aget box 0) (aget box 1) (aget box 2)
+                        (aget box 3) (aget box 4) (aget box 5)))))

@@ -38,7 +38,7 @@
                              (:file "render") (:file "view")
                              (:file "texture") (:file "pose")
                              (:file "sound") (:file "space") (:file "keymap")
-                             (:file "uniforms") (:file "repl")))
+                             (:file "uniforms") (:file "repl") (:file "page") (:file "touch")))
                (:module "ecs"
                 :serial t
                 :components ((:file "store") (:file "world")
@@ -86,4 +86,4 @@
                (:module "game"
                 :serial t
                 :components ((:file "protocol") (:file "knob") (:file "keymap")
-                             (:file "looks") (:file "declare") (:file "serve") (:file "repl")))))
+                             (:file "looks") (:file "declare") (:file "resend") (:file "serve") (:file "repl")))))

@@ -6,11 +6,13 @@
 canvas, a place to say what went wrong, and two script tags. Everything about
 how the page looks that a game could want to change arrives as a frame, so
 there is nothing here to configure.")
-  (:export #:render #:loader #:asset-url #:static-path #:bundle #:*title* #:*canvas*))
+  (:export #:render #:loader #:asset-url #:static-path #:bundle #:*title* #:*canvas*
+           #:*unsupported*))
 (in-package #:lge2/serve/page)
 
 (defvar *title* "lge2")
 (defvar *canvas* "view")
+(defvar *unsupported* nil)
 
 (defun static-path (name)
   (merge-pathnames (format nil "static/~a" name) (build:root)))
@@ -59,11 +61,12 @@ one can be held for a year without ever being wrong."
 (defun styles ()
   (lass:compile-and-write
    '(* :margin 0 :padding 0 :box-sizing border-box)
-   '(html :height "100%")
-   '(body :background "#000" :overflow hidden :height "100%"
+   '(html :height "100%" :width "100%")
+   '(body :background "#000" :overflow hidden :height "100%" :width "100%"
      :display flex :align-items center :justify-content center
      :user-select none :-webkit-touch-callout none)
-   '(canvas :display block :-webkit-user-drag none :touch-action none)
+   '(canvas :display block :-webkit-user-drag none :touch-action none
+     :max-width "100vw" :max-height "100dvh" :object-fit contain :min-width 0)
    '("#readback" :display none)
    '("#fault" :position fixed :left 0 :right 0 :top 0
      :font "13px/1.5 monospace" :color "#ffb4a2" :background "#2a0f0f"
@@ -72,6 +75,8 @@ one can be held for a year without ever being wrong."
      :color "#d6d9c9"
      :font "14px/1.7 ui-monospace, Menlo, Consolas, monospace")
    '(".msg p" :margin 0)
+   '(".msg a" :color "#f2cf7a")
+   '("[hidden]" :display "none !important")
    '(".msg .dim" :color "#6b7366" :margin-top "0.35em")))
 
 (defun loader ()
@@ -91,17 +96,20 @@ that client is compiled against."
 try{ok=!!(window.WebGL2RenderingContext&&~
 document.createElement(\"canvas\").getContext(\"webgl2\"));}~
 catch(e){ok=false;}~
-if(!ok){document.getElementById(\"nogl\").hidden=false;return;}~
+if(!ok){document.getElementById(\"nogl\").hidden=false;~
+~@[try{fetch(~s,{cache:\"no-store\"}).catch(function(){});}catch(e){}~]return;}~
 document.getElementById(~s).hidden=false;~
 [~s,~s].forEach(function(src){var s=document.createElement(\"script\");~
 s.src=src;s.async=false;document.head.appendChild(s);});}());"
-          *canvas* (asset-url "/jscl.js") (asset-url "/client.js")))
+          (getf *unsupported* :report) *canvas* (asset-url "/jscl.js") (asset-url "/client.js")))
 
 (defun render ()
   (spinneret:with-html-string
     (:doctype)
     (:html :lang "en"
            (:head (:meta :charset "UTF-8")
+                  (:meta :name "viewport"
+                         :content "width=device-width,initial-scale=1,viewport-fit=cover")
                   (:title *title*)
                   (:style (styles)))
            (:body
@@ -111,8 +119,12 @@ s.src=src;s.async=false;document.head.appendChild(s);});}());"
             (:div :id "nogl" :class "msg" :hidden t
                   (:p "This browser does not support WebGL.")
                   (:p :class "dim"
-                      "Update your browser, or try turning on hardware"
-                      "acceleration in its settings."))
+                      "Update this browser or try another one. If it is"
+                      "up to date, turn on hardware acceleration in its settings.")
+                  (when (getf *unsupported* :link)
+                    (:p :class "dim"
+                        (:a :href (getf *unsupported* :link)
+                            (getf *unsupported* :text "Tell us which browser this is.")))))
             (:noscript
              (:div :class "msg"
                    (:p "Please enable Javascript for full functionality.")))

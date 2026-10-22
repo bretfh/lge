@@ -37,15 +37,16 @@ costs nothing a frame and one that shows up in a profile.")
 (defvar *reads* '()
   "Pass name to the block it reads, as the last frame naming that pass said.")
 
-;; INDEXES ONTO THE TWO ABOVE. Both are read once per pass per frame and both
-;; were ASSOC with STRING=, which in JSCL walks the alist and then the name a
-;; character at a time.
-(defvar *held-at* (new #j:Object))
-(defvar *reads-at* (new #j:Object))
+(defvar *held-at* (new #j:Object)
+  "INDEXES ONTO THE TWO ABOVE. Both are read once per pass per frame and both
+were ASSOC with STRING=, which in JSCL walks the alist and then the name a
+character at a time.")
+(defvar *reads-at* (new #j:Object)
+  "The index onto *READS*; see *HELD-AT*.")
 
-;; THE ROW TABLE, PER BLOCK, HELD UNTIL THE SHADER IS REDECLARED. It arrives on
-;; its own key and not on every values frame; see LGE2/WIRE/UNIFORMS:ROWS-KEY.
-(defvar *rows-at* (new #j:Object))
+(defvar *rows-at* (new #j:Object)
+  "THE ROW TABLE, PER BLOCK, HELD UNTIL THE SHADER IS REDECLARED. It arrives on
+its own key and not on every values frame; see LGE2/WIRE/UNIFORMS:ROWS-KEY.")
 
 (defun %at (table key)
   (let ((found (oget table key)))

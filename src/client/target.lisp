@@ -37,10 +37,10 @@ because the canvas is what it is and nothing here owns that number.")
 (in-package #:lge2/client/target)
 
 (defvar *targets* '())
-;; A PROPERTY LOOKUP AND NOT A LIST WALK, like *LOCATIONS* below and for the same
-;; measurement: read once per pass per frame, and ASSOC with STRING= walks the
-;; alist and then the name a character at a time.
-(defvar *target-at* (new #j:Object))
+(defvar *target-at* (new #j:Object)
+  "A PROPERTY LOOKUP AND NOT A LIST WALK, like *LOCATIONS* below and for the same
+measurement: read once per pass per frame, and ASSOC with STRING= walks the
+alist and then the name a character at a time.")
 
 (defun target-named (name)
   (let ((found (oget *target-at* name)))

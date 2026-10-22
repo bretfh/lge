@@ -11,10 +11,10 @@
 (defvar *gl* nil)
 (defvar *constants* '())
 (defvar *programs* '())
-;; A PROPERTY LOOKUP AND NOT A LIST WALK, like *LOCATIONS* below and for the same
-;; measurement: read once per pass per frame, and ASSOC with STRING= walks the
-;; alist and then the name a character at a time.
-(defvar *program-at* (new #j:Object))
+(defvar *program-at* (new #j:Object)
+  "A PROPERTY LOOKUP AND NOT A LIST WALK, like *LOCATIONS* below and for the same
+measurement: read once per pass per frame, and ASSOC with STRING= walks the
+alist and then the name a character at a time.")
 (defvar *in-use* nil)
 
 (defvar *locations* (new #j:Object)
@@ -258,10 +258,10 @@ a leak per keystroke."
     (when missing (%missing name (reverse missing)))
     handle))
 
-;; A PROPERTY LOOKUP AND NOT A LIST WALK, like GL.LISP's *LOCATIONS* and for the
-;; same measurement: this is read once per pass per frame, and ASSOC with
-;; STRING= walks the alist and then the name a character at a time.
 (defun program-named (name)
+  "A PROPERTY LOOKUP AND NOT A LIST WALK, like GL.LISP's *LOCATIONS* and for the
+same measurement: this is read once per pass per frame, and ASSOC with
+STRING= walks the alist and then the name a character at a time."
   (let ((found (oget *program-at* name)))
     (if (eq found #j:undefined) nil found)))
 

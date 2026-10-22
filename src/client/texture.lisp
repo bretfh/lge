@@ -48,10 +48,10 @@ texture per edit of the workflow this engine exists for.")
 (in-package #:lge2/client/texture)
 
 (defvar *textures* '())
-;; A PROPERTY LOOKUP AND NOT A LIST WALK, like *LOCATIONS* below and for the same
-;; measurement: read once per pass per frame, and ASSOC with STRING= walks the
-;; alist and then the name a character at a time.
-(defvar *texture-at* (new #j:Object))
+(defvar *texture-at* (new #j:Object)
+  "A PROPERTY LOOKUP AND NOT A LIST WALK, like *LOCATIONS* below and for the same
+measurement: read once per pass per frame, and ASSOC with STRING= walks the
+alist and then the name a character at a time.")
 
 (defun texture-named (name)
   (let ((found (oget *texture-at* name)))

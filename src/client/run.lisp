@@ -2,7 +2,11 @@
   (:use #:cl #:jscl/ffi)
   (:import-from #:lge2/client/js #:element #:say #:complain #:aget #:alen
                 #:+true+ #:+null+)
-  (:import-from #:lge2/client/net #:connect #:on #:send)
+  (:import-from #:lge2/client/net #:connect #:on #:send #:*after-hello*)
+  (:import-from #:lge2/client/page #:accept-navigate #:report-where #:watch-where)
+  (:import-from #:lge2/client/touch #:watch-touch #:accept-controls #:accept-notice
+                #:report-touch)
+  (:import-from #:lge2/client/keep #:accept-keep #:accept-recall)
   (:import-from #:lge2/client/readback #:give-back)
   (:import-from #:lge2/client/gl #:init #:context #:add-program #:clear
                 #:viewport #:set-1f)
@@ -11,8 +15,9 @@
   (:import-from #:lge2/client/view #:accept-view #:accept-steer)
   (:import-from #:lge2/client/render #:accept-graph #:accept-mesh
                 #:accept-unmesh #:accept-draws #:frame #:graph-p
-                #:accept-texture #:accept-untexture #:accept-uniforms
-                #:accept-uniform-rows)
+                #:accept-uniforms)
+  (:import-from #:lge2/client/texture #:add-texture #:drop-texture)
+  (:import-from #:lge2/client/uniforms #:accept-rows)
   (:import-from #:lge2/client/audio #:accept-sounds)
   (:import-from #:lge2/client/ear #:accept-eye)
   (:import-from #:lge2/client/play #:accept-play #:accept-mix)
@@ -196,11 +201,11 @@ follow it. Nothing to do before a graph has arrived."
 
 (defun %texture (parsed)
   (%flush)
-  (accept-texture parsed))
+  (add-texture parsed))
 
 (defun %untexture (parsed)
   (%flush)
-  (accept-untexture parsed))
+  (drop-texture (clstring (oget parsed "name"))))
 
 (defun %skeleton (parsed)
   (%flush)
@@ -223,7 +228,7 @@ follow it. Nothing to do before a graph has arrived."
 
 (defun %rows-frame (parsed)
   (%flush)
-  (accept-uniform-rows parsed))
+  (accept-rows parsed))
 
 (defun %draws (parsed)
   (%flush)
@@ -356,8 +361,16 @@ early would restore exactly the thing this removes."
         (on "emit" #'accept-emit)
         (on "space" #'accept-space)
         (on "mix" #'accept-mix)
+        (on "navigate" #'accept-navigate)
+        (on "controls" #'accept-controls)
+        (on "notice" #'accept-notice)
+        (on "keep" #'accept-keep)
+        (on "recall" #'accept-recall)
+        (setf *after-hello* (lambda () (report-where) (report-touch)))
+        (watch-where)
         (connect)
         (watch-input *canvas*)
+        (watch-touch *canvas*)
         (#j:requestAnimationFrame #'%tick)
         (say "lge2 client up"))
     (error (e)
