@@ -7,7 +7,8 @@
   #:use-module (sento)
   #:export (sbcl-lge2))
 
-(define %checkout (dirname (dirname (current-filename))))
+(define %checkout
+  (dirname (dirname (canonicalize-path (or (current-filename) (search-path %load-path "lge2.scm"))))))
 
 (define-public sbcl-lge2
   (package
