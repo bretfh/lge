@@ -3,7 +3,8 @@
   (:import-from #:lge2/client/js #:element #:say #:complain #:aget #:alen
                 #:+true+ #:+null+)
   (:import-from #:lge2/client/net #:connect #:on #:send #:*after-hello*)
-  (:import-from #:lge2/client/page #:accept-navigate #:report-where #:watch-where)
+  (:import-from #:lge2/client/page #:accept-navigate #:report-where #:watch-where
+                #:accept-layer #:report-size)
   (:import-from #:lge2/client/touch #:watch-touch #:accept-controls #:accept-notice
                 #:report-touch)
   (:import-from #:lge2/client/keep #:accept-keep #:accept-recall)
@@ -148,6 +149,7 @@ whole multiple of it -- FIT-FRAME -- and the CSS size is the largest box of that
 shape the window will take -- FIT-BOX -- and the two are not the same number. A
 press is reported in the declared pixels whichever they are, which is what
 LGE2/CLIENT/INPUT:REPORT-IN is told here."
+  (unless size (%fill))
   (when size
     (setf *declared* size)
     (let* ((fit (fit-frame size))
@@ -162,11 +164,26 @@ LGE2/CLIENT/INPUT:REPORT-IN is told here."
       (report-in (car size) (cdr size))
       (viewport (car fit) (cdr fit)))))
 
+(defun %fill ()
+  (let* ((wide (max 1 (oget #j:window "innerWidth")))
+         (high (max 1 (oget #j:window "innerHeight")))
+         (dpr (min 2 (max 1 (oget #j:window "devicePixelRatio"))))
+         (style (oget *canvas* "style")))
+    (setf *declared* :fill
+          *width* (floor (* wide dpr))
+          *height* (floor (* high dpr))
+          (oget *canvas* "width") *width*
+          (oget *canvas* "height") *height*
+          (oget style "width") (css-px wide)
+          (oget style "height") (css-px high))
+    (report-in wide high)
+    (viewport *width* *height*)))
+
 (defun %refit ()
   "The window changed size: fit the canvas again and remake the targets that
 follow it. Nothing to do before a graph has arrived."
   (when (and *declared* *graph* (context))
-    (%resize *declared*)
+    (%resize (if (eq *declared* :fill) nil *declared*))
     (accept-graph *graph* (oget *canvas* "width") (oget *canvas* "height"))))
 
 (defun %flush ()
@@ -362,11 +379,12 @@ early would restore exactly the thing this removes."
         (on "space" #'accept-space)
         (on "mix" #'accept-mix)
         (on "navigate" #'accept-navigate)
+        (on "layer" #'accept-layer)
         (on "controls" #'accept-controls)
         (on "notice" #'accept-notice)
         (on "keep" #'accept-keep)
         (on "recall" #'accept-recall)
-        (setf *after-hello* (lambda () (report-where) (report-touch)))
+        (setf *after-hello* (lambda () (report-where) (report-size) (report-touch)))
         (watch-where)
         (connect)
         (watch-input *canvas*)

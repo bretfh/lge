@@ -3,8 +3,10 @@
   (:import-from #:lge2/client/net #:send)
   (:import-from #:lge2/client/input #:release-held #:locked-p)
   (:import-from #:lge2/wire/scene #:act)
-  (:import-from #:lge2/wire/page #:navigate-url #:navigate-how #:navigate-confirm #:+where+)
-  (:export #:accept-navigate #:report-where #:watch-where #:close-sheet))
+  (:import-from #:lge2/wire/page #:navigate-url #:navigate-how #:navigate-confirm #:+where+
+                #:layer-name #:layer-html #:layer-css #:+press+ #:+size+)
+  (:export #:accept-navigate #:report-where #:watch-where #:close-sheet
+           #:accept-layer #:report-size))
 (in-package #:lge2/client/page)
 
 (defvar *sheet* nil)
@@ -13,9 +15,49 @@
   (send (act :name +where+ :action (clstring (oget #j:location "hash"))
              :down nil :x 0.0 :y 0.0)))
 
+(defun report-size ()
+  (send (act :name +size+ :action "" :down nil
+             :x (oget #j:window "innerWidth") :y (oget #j:window "innerHeight"))))
+
+(defun %pressed (event)
+  (let ((hit (handler-case ((oget (oget event "target") "closest") "[data-on]")
+               (error () #j:null))))
+    (unless (or (eq hit #j:null) (eq hit #j:undefined))
+      ((oget event "preventDefault"))
+      (let ((arg ((oget hit "getAttribute") "data-arg")))
+        (send (act :name (concatenate 'string +press+ ":"
+                                      (clstring ((oget hit "getAttribute") "data-on")))
+                   :action (if (eq arg #j:null) "" (clstring arg))
+                   :down t :x 0.0 :y 0.0))))))
+
 (defun watch-where ()
   ((oget #j:window "addEventListener") "hashchange"
-   (lambda (event) (declare (ignore event)) (report-where))))
+   (lambda (event) (declare (ignore event)) (report-where)))
+  ((oget #j:window "addEventListener") "resize"
+   (lambda (event) (declare (ignore event)) (report-size)))
+  ((oget #j:document "addEventListener") "click" #'%pressed))
+
+(defun %layer-node (name)
+  (let* ((id (concatenate 'string "lge2-layer-" name))
+         (found ((oget #j:document "getElementById") (jsstring id))))
+    (if (eq found #j:null)
+        (let ((node ((oget #j:document "createElement") "div"))
+              (style ((oget #j:document "createElement") "style")))
+          (setf (oget node "id") (jsstring id)
+                (oget node "className") (jsstring "lge2-layer")
+                (oget style "id") (jsstring (concatenate 'string id "-style")))
+          ((oget (oget #j:document "head") "appendChild") style)
+          ((oget (oget #j:document "body") "appendChild") node)
+          node)
+        found)))
+
+(defun accept-layer (parsed)
+  (let* ((name (layer-name parsed))
+         (node (%layer-node name))
+         (style ((oget #j:document "getElementById")
+                 (jsstring (concatenate 'string "lge2-layer-" name "-style")))))
+    (setf (oget style "textContent") (jsstring (or (layer-css parsed) ""))
+          (oget node "innerHTML") (jsstring (or (layer-html parsed) "")))))
 
 (defun close-sheet ()
   (when *sheet*
