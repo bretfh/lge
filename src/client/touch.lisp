@@ -100,6 +100,10 @@
       ((oget (oget button "classList") "remove") "pressed")
       (%press item nil))))
 
+(defun %capture (node event)
+  (handler-case ((oget node "setPointerCapture") (oget event "pointerId"))
+    (error () nil)))
+
 (defun %button (item)
   (let ((button (%make "button")))
     (setf (oget button "type") (jsstring "button")
@@ -114,7 +118,7 @@
        ((oget event "preventDefault"))
        ((oget event "stopPropagation"))
        (unless (rassoc button *pressed*)
-         ((oget button "setPointerCapture") (oget event "pointerId"))
+         (%capture button event)
          (push (cons (oget event "pointerId") button) *pressed*)
          ((oget (oget button "classList") "add") "pressed")
          (%press item t))))
@@ -158,7 +162,7 @@
        ((oget event "preventDefault"))
        (unless *stick-pointer*
          (setf *stick-pointer* (oget event "pointerId"))
-         ((oget stick "setPointerCapture") *stick-pointer*)
+         (%capture stick event)
          (%stick-move event))))
     ((oget stick "addEventListener") "pointermove" #'%stick-move)
     (dolist (type '("pointerup" "pointercancel" "lostpointercapture"))
@@ -176,7 +180,7 @@
        ((oget event "preventDefault"))
        (unless *look*
          (setf *look* (list (oget event "pointerId") (oget event "clientX") (oget event "clientY")))
-         ((oget zone "setPointerCapture") (oget event "pointerId")))))
+         (%capture zone event))))
     ((oget zone "addEventListener") "pointermove"
      (lambda (event)
        (when (and *look* (eql (first *look*) (oget event "pointerId")))

@@ -1,4 +1,4 @@
-.PHONY: check fixes math gl obj registry asset texture font keymap page audio uniforms skin pose render widget widget-live lifecycle bang serve echo game showcase relay agrees live shots bench verify client example stage flock orrery arcade repl clean
+.PHONY: check fixes math gl obj registry asset texture font keymap page client-live audio uniforms skin pose render widget widget-live lifecycle bang serve echo game showcase relay agrees live shots bench verify client example stage flock orrery arcade repl clean
 
 SBCL := ./lge2-sbcl --eval "(require :asdf)"
 
@@ -81,6 +81,9 @@ relay:
 
 live:
 	$(SBCL) --non-interactive --load test/live.lisp
+
+client-live: static/client.js
+	$(SBCL) --non-interactive --load test/client-live.lisp
 
 agrees:
 	$(SBCL) --non-interactive --load test/agrees.lisp
