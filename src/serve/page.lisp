@@ -7,12 +7,13 @@ canvas, a place to say what went wrong, and two script tags. Everything about
 how the page looks that a game could want to change arrives as a frame, so
 there is nothing here to configure.")
   (:export #:render #:loader #:asset-url #:static-path #:bundle #:*title* #:*canvas*
-           #:*unsupported*))
+           #:*unsupported* #:*layers*))
 (in-package #:lge2/serve/page)
 
 (defvar *title* "lge2")
 (defvar *canvas* "view")
 (defvar *unsupported* nil)
+(defvar *layers* nil)
 
 (defun static-path (name)
   (merge-pathnames (format nil "static/~a" name) (build:root)))
@@ -111,9 +112,15 @@ s.src=src;s.async=false;document.head.appendChild(s);});}());"
                   (:meta :name "viewport"
                          :content "width=device-width,initial-scale=1,viewport-fit=cover")
                   (:title *title*)
-                  (:style (styles)))
+                  (:style (styles))
+                  (dolist (layer *layers*)
+                    (:style :id (format nil "lge2-layer-~a-style" (first layer))
+                            (:raw (third layer)))))
            (:body
             (:div :id "fault")
+            (dolist (layer *layers*)
+              (:div :id (format nil "lge2-layer-~a" (first layer)) :class "lge2-layer"
+                    (:raw (second layer))))
             (:pre :id "readback")
             (:canvas :id *canvas* :width 960 :height 540 :hidden t)
             (:div :id "nogl" :class "msg" :hidden t

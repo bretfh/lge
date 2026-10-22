@@ -50,5 +50,12 @@
               (search "href=/feedback/webgl" (remove #\" (page:render)))
               (search "Tell us" (page:render)))))
 
+(check "a declared layer is in the first page, html and css"
+       (let ((page:*layers* '(("intro" "<p>hello</p>" ".x{color:red}"))))
+         (let ((html (page:render)))
+           (and (search "lge2-layer-intro" html)
+                (search "<p>hello</p>" html)
+                (search ".x{color:red}" html)))))
+
 (format t "~&~d checks, ~d failures~%" *checks* *failures*)
 (sb-ext:exit :code (if (plusp *failures*) 1 0))
