@@ -68,6 +68,7 @@ one can be held for a year without ever being wrong."
      :user-select none :-webkit-touch-callout none)
    '(canvas :display block :-webkit-user-drag none :touch-action none
      :max-width "100vw" :max-height "100dvh" :object-fit contain :min-width 0)
+   '(".lge2-layer" :position relative :z-index 1)
    '("#readback" :display none)
    '("#fault" :position fixed :left 0 :right 0 :top 0
      :font "13px/1.5 monospace" :color "#ffb4a2" :background "#2a0f0f"

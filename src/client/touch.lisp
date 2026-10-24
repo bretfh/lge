@@ -27,7 +27,7 @@
 #lge2-notice[hidden]{display:none}
 .lge2-touch-mode canvas{touch-action:none}
 @media(max-width:600px) and (orientation:portrait){
- .lge2-touch-mode canvas{position:absolute;top:calc(50% - 190px);width:100vw!important;height:auto!important;max-height:none;image-rendering:pixelated}
+ .lge2-touch-mode canvas:not(.lge2-fill){position:absolute;top:calc(50% - 190px);width:100vw!important;height:auto!important;max-height:none;image-rendering:pixelated}
  .lge2-stick{bottom:auto;top:calc(50% + 60px);left:24px}
  .lge2-row{bottom:auto;top:calc(50% + 66px);right:24px}
  .lge2-look{left:38%}

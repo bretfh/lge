@@ -155,7 +155,8 @@ LGE2/CLIENT/INPUT:REPORT-IN is told here."
     (let* ((fit (fit-frame size))
            (box (fit-box size))
            (style (oget *canvas* "style")))
-      (setf *width* (car fit)
+      (setf (oget *canvas* "className") (jsstring "")
+            *width* (car fit)
             *height* (cdr fit)
             (oget *canvas* "width") (car fit)
             (oget *canvas* "height") (cdr fit)
@@ -170,6 +171,7 @@ LGE2/CLIENT/INPUT:REPORT-IN is told here."
          (dpr (min 2 (max 1 (oget #j:window "devicePixelRatio"))))
          (style (oget *canvas* "style")))
     (setf *declared* :fill
+          (oget *canvas* "className") (jsstring "lge2-fill")
           *width* (floor (* wide dpr))
           *height* (floor (* high dpr))
           (oget *canvas* "width") *width*

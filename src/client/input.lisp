@@ -316,7 +316,12 @@ stated. It states it."
              (multiple-value-bind (in-w in-h) (%reported-size)
                (values (/ in-w 2) (/ in-h 2)))
              (%reported (oget event "clientX") (oget event "clientY")))
-       (send (act :name "pointer" :down t :x x :y y))))))
+       (send (act :name "pointer" :down t :x x :y y)))))
+  ((oget *canvas* "addEventListener") "pointerup"
+   (lambda (event)
+     (unless *locked*
+       (multiple-value-bind (x y) (%reported (oget event "clientX") (oget event "clientY"))
+         (send (act :name "pointer" :down nil :x x :y y)))))))
 
 (defun %ours-p (code event)
   "Whether this page should stop the browser acting on CODE as well as hearing
