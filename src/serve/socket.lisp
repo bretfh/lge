@@ -95,8 +95,8 @@ and the parsed frame."
                                                    (client-lock client)))
         (setf batch (nreverse (client-queue client))
               (client-queue client) '()))
-      (dolist (text batch)
-        (fault:attempt (lambda () (wsd:send (client-socket client) text))
+      (dolist (entry batch)
+        (fault:attempt (lambda () (wsd:send (client-socket client) (cdr entry)))
                        "writing to a socket"))
       (unless (client-open client) (return)))))
 
@@ -106,7 +106,7 @@ and the parsed frame."
          (lambda () (%drain client))
          :name (format nil "lge2 writer ~a" id))))
 
-(defun %write (client text)
+(defun %write (client text &optional key)
   "Queue TEXT for the one thread that writes this socket.
 
 Every socket has exactly one writer and it is never the caller. A websocket is a
@@ -119,7 +119,9 @@ broadcasting while a join handler greets the same client is enough to do it, and
 that is the ordinary case rather than a rare one."
   (meter:record (client-session client) text)
   (bordeaux-threads:with-lock-held ((client-lock client))
-    (push text (client-queue client))
+    (when key
+      (setf (client-queue client) (delete key (client-queue client) :key #'car :test #'equal)))
+    (push (cons key text) (client-queue client))
     (bordeaux-threads:condition-notify (client-ready client))))
 
 (defun %shut (client)
@@ -154,7 +156,7 @@ which is the arrangement BROADCAST has always had and SEND-TO could not offer."
     (when client
       (fault:attempt (lambda ()
                        (when (echo:sendp id key text force)
-                         (%write client text)))
+                         (%write client text key)))
                      "sending a frame"))))
 
 (defun send (client table)
@@ -192,7 +194,7 @@ so it goes to a client that cannot yet draw by definition. A tick does not."
     (let ((text (jzon:stringify table)))
       (d:do-map (id client (d:all (clients server)))
         (when (and (client-drawing client) (echo:sendp id key text force))
-          (fault:attempt (lambda () (%write client text)) "sending a frame"))))))
+          (fault:attempt (lambda () (%write client text key)) "sending a frame"))))))
 
 (defun drawing-p (id &optional (server *server*))
   "Whether the client called ID has said it has drawn a frame."
@@ -295,8 +297,22 @@ printed, because the default is silent and looks like a slow network."
        (when raw
          (setf (sb-bsd-sockets:sockopt-tcp-nodelay raw) t)
          (unless (sb-bsd-sockets:sockopt-tcp-nodelay raw)
-           (error "TCP_NODELAY did not take on the accepted socket")))))
+           (error "TCP_NODELAY did not take on the accepted socket"))
+         (%low-water raw))))
    "setting TCP_NODELAY"))
+
+(defparameter *unsent* 16384)
+
+(defun %low-water (raw)
+  #+linux
+  (sb-alien:with-alien ((value sb-alien:int *unsent*))
+    (unless (zerop (sb-alien:alien-funcall
+                    (sb-alien:extern-alien "setsockopt"
+                                           (function sb-alien:int sb-alien:int sb-alien:int sb-alien:int
+                                                     (* t) sb-alien:unsigned))
+                    (sb-bsd-sockets:socket-file-descriptor raw) 6 25
+                    (sb-alien:addr value) 4))
+      (error "TCP_NOTSENT_LOWAT did not take on the accepted socket"))))
 
 (defun handle-socket (env server)
   (%no-delay env)
