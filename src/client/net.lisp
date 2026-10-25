@@ -4,7 +4,7 @@
   (:import-from #:lge2/wire/handshake #:hello #:welcome-schema #:fault-about
                 #:fault-detail)
   (:export #:connect #:on #:send #:socket #:connected-p #:*url* #:url #:hang-up
-           #:*after-hello* #:act-seq))
+           #:*after-hello* #:act-seq #:*on-send*))
 (in-package #:lge2/client/net)
 
 (defvar *socket* nil)
@@ -101,6 +101,7 @@ a host written into it is a bundle that only works on one machine."
   type)
 
 (defvar *act-seq* 0)
+(defvar *on-send* '())
 
 (defun act-seq () *act-seq*)
 
@@ -109,6 +110,7 @@ a host written into it is a bundle that only works on one machine."
     (when (string= (clstring (oget frame "type")) "act")
       (setf *act-seq* (+ *act-seq* 1)
             (oget frame "seq") *act-seq*))
+    (dolist (hook *on-send*) (funcall hook frame))
     ((oget *socket* "send") (#j:JSON:stringify frame))))
 
 (defun %welcome (parsed)
