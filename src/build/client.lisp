@@ -11,7 +11,7 @@ the shorter rules; nothing guesses from a directory name.
 The order is a load order. A file naming another file's package must come after
 the file that defines it, and JSCL will not tell you which one you got wrong.")
   (:export #:*client-files* #:*root* #:root #:client-file #:output-path
-           #:stale-sources #:assert-current))
+           #:stale-sources #:assert-current #:*engine* #:*game-files* #:sources))
 (in-package #:lge2/build/client)
 
 (defvar *root* (asdf:system-source-directory :lge2)
@@ -76,10 +76,22 @@ file loads so a saved image keeps it. A game sets it to its own.")
     "src/client/slynk")
   "In load order, relative to *ROOT*, without the type.")
 
+(defvar *engine* (asdf:system-source-directory :lge2))
+
+(defvar *game-files* '())
+
 (defun root () *root*)
 
 (defun client-file (name)
-  (merge-pathnames (concatenate 'string name ".lisp") (root)))
+  (merge-pathnames (concatenate 'string name ".lisp") *engine*))
+
+(defun sources ()
+  (let* ((engine (mapcar #'client-file *client-files*))
+         (run (client-file "src/client/run"))
+         (at (position run engine :test #'equal)))
+    (append (subseq engine 0 at)
+            (mapcar #'pathname *game-files*)
+            (subseq engine at))))
 
 (defun output-path ()
   (merge-pathnames "static/client.js" (root)))
@@ -95,11 +107,11 @@ mechanical to notice."
   (let* ((out (output-path))
          (built (and (probe-file out) (file-write-date out))))
     (if (null built)
-        (mapcar #'client-file *client-files*)
+        (sources)
         (remove-if-not (lambda (f)
                          (let ((w (and (probe-file f) (file-write-date f))))
                            (and w (> w built))))
-                       (mapcar #'client-file *client-files*)))))
+                       (sources)))))
 
 (defun %rebuilder ()
   "LGE2/BUILD/JSCL:COMPILE-CLIENT, but only if this image could actually run it.

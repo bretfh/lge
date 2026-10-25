@@ -75,12 +75,13 @@ being drawn into is skipped, because sampling the framebuffer you are writing is
 undefined and looks like corruption rather than like a mistake.")
   (:export #:accept-graph #:accept-mesh #:accept-unmesh
            #:accept-draws #:accept-uniforms
-           #:frame #:graph-p #:layout-named #:forget-all))
+           #:frame #:graph-p #:layout-named #:forget-all #:*on-frame*))
 (in-package #:lge2/client/render)
 
 (defvar *layouts* '())
 (defvar *passes* '())
 (defvar *draws* '())
+(defvar *on-frame* '())
 (defun layout-named (name)
   (cdr (assoc name *layouts* :test #'string=)))
 
@@ -385,6 +386,7 @@ which is why a mesh with no box is never culled."
   (setf *clock* (+ *clock* seconds))
   (%file-parked)
   (advance)
+  (dolist (hook *on-frame*) (funcall hook seconds))
   (when (compose) (face-camera *camera*))
   (advance-poses)
   (setf *planes* (if (or (eq *projection* nil) (eq *camera* nil))
