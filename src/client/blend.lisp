@@ -1,0 +1,162 @@
+(defpackage #:lge2/client/blend
+  (:use #:cl #:jscl/ffi)
+  (:import-from #:lge2/client/js #:aget #:alen)
+  (:import-from #:lge2/wire/frame #:absent-p)
+  (:import-from #:lge2/wire/view #:view-blend #:view-camera #:view-eye #:view-projection)
+  (:import-from #:lge2/client/view #:accept-view)
+  (:import-from #:lge2/client/ear #:accept-eye)
+  (:import-from #:lge2/client/probe #:note-view)
+  (:import-from #:lge2/client/mesh #:add-instances)
+  (:import-from #:lge2/client/view #:*camera* #:*eye* #:*projection*)
+  (:export #:blended-p #:keep-rows #:accept-whole-view #:advance #:forget-blends #:*delay*))
+(in-package #:lge2/client/blend)
+
+(defparameter +history+ 10)
+(defparameter +floor+ 0.012)
+(defparameter +ceiling+ 0.12)
+
+(defvar *rows* '())
+(defvar *camera-shots* '())
+(defvar *gap* 0.0167)
+(defvar *spread* 0.003)
+(defvar *last-arrival* nil)
+(defvar *tick-at* nil)
+(defvar *delay* 0.03)
+
+(defun %now () (/ ((oget #j:performance "now")) 1000.0))
+
+(defun %how (field)
+  (let ((how (oget field "blend")))
+    (if (absent-p how) "" (clstring how))))
+
+(defun blended-p (layout)
+  (let ((fields (oget layout "fields")))
+    (dotimes (i (alen fields) nil)
+      (unless (string= (%how (aget fields i)) "")
+        (return t)))))
+
+(defun %or-nil (x) (if (absent-p x) nil x))
+
+(defun accept-whole-view (parsed)
+  (note-view)
+  (accept-view parsed)
+  (accept-blend parsed)
+  (accept-eye parsed))
+
+(defun accept-blend (parsed)
+  (%arrived (%now))
+  (dolist (entry *rows*)
+    (let ((newest (third entry)))
+      (when (and newest (minusp (first newest)))
+        (setf (first newest) *tick-at*))))
+  (let ((camera (view-camera parsed)))
+    (unless (or (absent-p (view-blend parsed)) (absent-p camera))
+      (keep-camera camera (%or-nil (view-eye parsed)) (%or-nil (view-projection parsed))))))
+
+(defun %arrived (now)
+  (when *last-arrival*
+    (setf *gap* (+ (* 0.95 *gap*) (* 0.05 (min 0.25 (- now *last-arrival*))))))
+  (let ((predicted (and *tick-at* (+ *tick-at* *gap*))))
+    (if (or (null predicted) (> (abs (- now predicted)) (+ 0.05 (* 3 *gap*))))
+        (setf *tick-at* now)
+        (let ((off (- now predicted)))
+          (setf *tick-at* (+ predicted (* 0.05 off))
+                *spread* (+ (* 0.95 *spread*) (* 0.05 (abs off)))))))
+  (setf *last-arrival* now
+        *delay* (max +floor+ (min +ceiling+ (+ *gap* (* 2.5 *spread*))))))
+
+(defun %floats (data)
+  (let* ((bytes (oget data "byteLength"))
+         (copy (new #j:Uint8Array bytes)))
+    ((oget copy "set") data)
+    (new #j:Float32Array (oget copy "buffer"))))
+
+(defun %push (history shot)
+  (let ((out (cons shot history)))
+    (if (> (length out) +history+) (subseq out 0 +history+) out)))
+
+(defun keep-rows (key layout count data)
+  (when (blended-p layout)
+    (let* ((now (%now))
+           (entry (assoc key *rows* :test #'string=))
+           (shot (list -1.0 count (%floats data))))
+      (if entry
+          (setf (cdr entry) (list* layout (%push (cddr entry) shot)))
+          (push (list* key layout (list shot)) *rows*))
+      t)))
+
+(defun keep-camera (camera eye projection)
+  (let ((now *tick-at*))
+    (setf *camera-shots* (%push *camera-shots*
+                                (list now 0 (new #j:Float32Array camera)
+                                      (if eye (new #j:Float32Array eye) nil)
+                                      (if projection (new #j:Float32Array projection) nil))))))
+
+(defun %pair (history at)
+  (let ((history (remove-if #'minusp history :key #'first)))
+    (loop for (a b) on history
+          when (and b (<= (first b) at))
+            return (list b a)
+          finally (let ((oldest (car (last history)))) (return (list oldest oldest))))))
+
+(defun %weight (older newer at)
+  (let ((span (- (first newer) (first older))))
+    (if (<= span 0.0) 1.0 (max 0.0 (min 1.0 (/ (- at (first older)) span))))))
+
+(defun %angle (a b w)
+  (let ((d (- b a)))
+    (loop while (> d pi) do (decf d (* 2 pi)))
+    (loop while (< d (- pi)) do (incf d (* 2 pi)))
+    (+ a (* d w))))
+
+(defun %mix-rows (layout older newer w)
+  (let* ((a (third older))
+         (b (third newer))
+         (n (alen b))
+         (out (new #j:Float32Array n))
+         (stride (/ (oget layout "stride") 4))
+         (fields (oget layout "fields")))
+    ((oget out "set") b)
+    (when (= n (alen a))
+      (dotimes (f (alen fields))
+        (let* ((field (aget fields f))
+               (how (%how field))
+               (base (/ (oget field "offset") 4))
+               (width (oget field "components")))
+          (unless (string= how "")
+            (loop for row from base below n by stride
+                  do (dotimes (c width)
+                       (let ((i (+ row c)))
+                         (setf (oget out i)
+                               (if (string= how "angle")
+                                   (%angle (aget a i) (aget b i) w)
+                                   (+ (aget a i) (* (- (aget b i) (aget a i)) w)))))))))))
+    out))
+
+(defun %mix-array (a b w)
+  (let* ((n (alen b)) (out (new #j:Float32Array n)))
+    (dotimes (i n out)
+      (setf (oget out i) (+ (aget a i) (* (- (aget b i) (aget a i)) w))))))
+
+(defun advance ()
+  (let ((at (- (%now) *delay*)))
+    (dolist (entry *rows*)
+      (destructuring-bind (key layout &rest history) entry
+        (destructuring-bind (older newer) (%pair history at)
+          (when (and older (= (second older) (second newer)))
+            (add-instances key layout
+                           (new #j:Uint8Array
+                                (oget (%mix-rows layout older newer (%weight older newer at))
+                                      "buffer")))))))
+    (when *camera-shots*
+      (destructuring-bind (older newer) (%pair *camera-shots* at)
+        (let ((w (if older (%weight older newer at) 1.0)))
+          (setf *camera* (%mix-array (third older) (third newer) w))
+          (when (and (fourth older) (fourth newer))
+            (setf *eye* (%mix-array (fourth older) (fourth newer) w)
+                  (oget #j:window "lge2eye") *eye*))
+          (when (and (fifth older) (fifth newer))
+            (setf *projection* (%mix-array (fifth older) (fifth newer) w))))))))
+
+(defun forget-blends ()
+  (setf *rows* '() *camera-shots* '() *last-arrival* nil))

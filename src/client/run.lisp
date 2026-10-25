@@ -13,14 +13,13 @@
                 #:viewport #:set-1f)
   (:import-from #:lge2/client/target #:add-target #:readback #:fit-box
                 #:fit-frame #:css-px)
-  (:import-from #:lge2/client/view #:accept-view #:accept-steer)
+  (:import-from #:lge2/client/view #:accept-steer)
   (:import-from #:lge2/client/render #:accept-graph #:accept-mesh
                 #:accept-unmesh #:accept-draws #:frame #:graph-p
                 #:accept-uniforms)
   (:import-from #:lge2/client/texture #:add-texture #:drop-texture)
   (:import-from #:lge2/client/uniforms #:accept-rows)
   (:import-from #:lge2/client/audio #:accept-sounds)
-  (:import-from #:lge2/client/ear #:accept-eye)
   (:import-from #:lge2/client/play #:accept-play #:accept-mix)
   (:import-from #:lge2/client/emitter #:accept-emit)
   (:import-from #:lge2/client/space #:accept-space)
@@ -33,10 +32,11 @@
   (:import-from #:lge2/client/loading #:moved #:held #:octets #:waiting #:lost
                 #:expect #:millis)
   (:import-from #:lge2/wire/handshake #:loading-assets #:loading-octets)
-  (:import-from #:lge2/client/probe #:accept-pong #:note-view #:note-frame)
+  (:import-from #:lge2/client/probe #:accept-pong #:note-frame)
   (:import-from #:lge2/client/input #:send-look #:send-hover #:watch-input #:accept-grab
                 #:report-in)
   (:import-from #:lge2/wire/view #:look)
+  (:import-from #:lge2/client/blend #:accept-whole-view)
   (:import-from #:lge2/wire/scene #:config-width #:config-height #:config-clear
                 #:config-program #:config-shape #:scene-packed #:scene-tint
                 #:scene-count #:scene-time #:act)
@@ -237,9 +237,7 @@ follow it. Nothing to do before a graph has arrived."
 (defun %view (parsed)
   "Where it is seen from and where the ears are: the eye is already on this one."
   (%flush)
-  (note-view)
-  (accept-view parsed)
-  (accept-eye parsed))
+  (accept-whole-view parsed))
 
 (defun %uniforms-frame (parsed)
   (%flush)

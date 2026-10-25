@@ -30,6 +30,7 @@
                 #:unmesh-name)
   (:import-from #:lge2/wire/view #:draws-pass #:draws-mesh #:draws-instances #:draws-layout
                 #:draws-data #:draws-key)
+  (:import-from #:lge2/client/blend #:keep-rows #:advance #:forget-blends)
   (:documentation "The frame: the declared graph, the tick's draws, and the walk
 that turns one into the other.
 
@@ -88,6 +89,7 @@ undefined and looks like corruption rather than like a mistake.")
 
 (defun forget-all ()
   (dolist (entry *draws*) (drop-instances (car entry)))
+  (forget-blends)
   (forget-uniforms)
   (forget-said)
   (setf *layouts* '() *passes* '() *draws* '() *parked* '())
@@ -279,7 +281,8 @@ actually carries rather than inferring one from a number that cannot hold it."
            (once key (concatenate 'string "pass " pass " draws " name
                                    " against instance layout " which
                                    ", which this client does not hold")))
-          (t (add-instances key (layout-named which) data)
+          (t (keep-rows key (layout-named which) count data)
+             (add-instances key (layout-named which) data)
              (%keep-draw key pass name count)))))
 
 (defun accept-uniforms (parsed)
@@ -381,6 +384,7 @@ places writes its own matrices as uniforms, which this cannot know about and
 which is why a mesh with no box is never culled."
   (setf *clock* (+ *clock* seconds))
   (%file-parked)
+  (advance)
   (when (compose) (face-camera *camera*))
   (advance-poses)
   (setf *planes* (if (or (eq *projection* nil) (eq *camera* nil))

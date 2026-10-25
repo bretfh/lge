@@ -25,7 +25,7 @@ discovering that on one driver.")
   (:export #:layout #:deflayout #:layouts #:named #:forget
            #:name #:fields #:stride
            #:field #:field-name #:field-components #:field-kind
-           #:field-offset #:field-normalise #:field-integer
+           #:field-offset #:field-normalise #:field-integer #:field-blend
            #:field-of #:offset-of #:wire #:row-count
            #:+kinds+ #:kind-size #:kind-gl))
 (in-package #:lge2/gl/layout)
@@ -62,13 +62,14 @@ context, because on a WebGL2RenderingContext these are prototype getters.")
   (fourth (%kind kind)))
 
 (defstruct (field (:constructor %field (name components kind offset normalise
-                                        integer)))
+                                        integer blend)))
   (name "" :type string)
   (components 1 :type fixnum)
   (kind :f32)
   (offset 0 :type fixnum)
   (normalise nil)
-  (integer nil))
+  (integer nil)
+  (blend nil))
 
 (defclass layout ()
   ((name :initarg :name :reader name)
@@ -99,7 +100,7 @@ would go on reading rows under a description nothing declares any more."
   (let ((over (mod at to)))
     (if (zerop over) at (+ at (- to over)))))
 
-(defun %check (name field components kind normalise integer)
+(defun %check (name field components kind normalise integer &optional blend)
   (unless (typep components '(integer 1 4))
     (error "field ~a of layout ~a asks for ~s components; a vertex attribute ~
             holds one to four"
@@ -112,6 +113,12 @@ would go on reading rows under a description nothing declares any more."
     (error "field ~a of layout ~a is ~s and declared integer; a float attribute ~
             cannot be read by vertexAttribIPointer"
            field name kind))
+  (unless (member blend '(nil :lerp :angle))
+    (error "field ~a of layout ~a blends ~s; a field blends :lerp, :angle or not at all"
+           field name blend))
+  (when (and blend (not (eq kind :f32)))
+    (error "field ~a of layout ~a is ~s and blended; only a float field is blended between arrivals"
+           field name kind))
   (when (and integer normalise)
     (error "field ~a of layout ~a is both normalised and integer; normalising ~
             answers a float and reading it as an integer does not"
@@ -122,14 +129,14 @@ would go on reading rows under a description nothing declares any more."
         (widest 1)
         (out '()))
     (dolist (decl decls (values (nreverse out) (%align at widest)))
-      (destructuring-bind (fname components kind &key normalise integer) decl
+      (destructuring-bind (fname components kind &key normalise integer blend) decl
         (let* ((text (string-downcase (string fname)))
                (size (kind-size kind)))
-          (%check name text components kind normalise integer)
+          (%check name text components kind normalise integer blend)
           (setf at (%align at size)
                 widest (max widest size))
           (push (%field text components kind at (and normalise t)
-                        (and integer t))
+                        (and integer t) blend)
                 out)
           (incf at (* components size)))))))
 
@@ -187,7 +194,8 @@ whole number of rows draws its last row out of whatever follows it."
           (gethash "type" table) (kind-gl (field-kind f))
           (gethash "offset" table) (field-offset f)
           (gethash "normalise" table) (field-normalise f)
-          (gethash "integer" table) (field-integer f))
+          (gethash "integer" table) (field-integer f)
+          (gethash "blend" table) (and (field-blend f) (string-downcase (field-blend f))))
     table))
 
 (defun wire (name)

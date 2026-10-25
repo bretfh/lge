@@ -47,7 +47,7 @@ advance, once, when the answer changes: a menu going up is a message, not a
 per-click negotiation. One bit and no tree, so the client still does not know
 what it is drawing.")
   (:export #:view #:view-projection #:view-camera #:view-eye #:view-drift
-           #:view-yaw #:view-pitch #:view-seq
+           #:view-yaw #:view-pitch #:view-seq #:view-blend
            #:steer #:steer-yaw-per-count #:steer-pitch-per-count
            #:steer-pitch-min #:steer-pitch-max #:+steer-key+
            #:draws #:draws-pass #:draws-mesh #:draws-instances
@@ -85,7 +85,8 @@ is its type and nothing else.")
   (drift :f32-blob)
   (yaw :float)
   (pitch :float)
-  (seq :int))
+  (seq :int)
+  (blend :bool))
 
 (defparameter +steer-key+ "steer"
   "The one slot a client holds what a pointer count is worth in.")

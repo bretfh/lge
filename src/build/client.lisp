@@ -59,6 +59,7 @@ file loads so a saved image keeps it. A game sets it to its own.")
     "src/client/space"
     "src/wire/keymap"
     "src/client/view"
+    "src/client/blend"
     "src/client/keys"
     "src/client/lock"
     "src/client/input"
