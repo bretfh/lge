@@ -22,13 +22,15 @@ running position: moved on each frame by the speed the server said the eye was
 going at, and pulled toward the arrivals rather than placed by them, so a stream
 that lands in bunches is still walked through evenly.")
   (:export #:*projection* #:*camera* #:*eye* #:*clock*
-           #:accept-view #:accept-steer #:turn #:compose #:pose-p))
+           #:accept-view #:accept-steer #:turn #:compose #:pose-p
+           #:*eye-from* #:settled-yaw))
 (in-package #:lge2/client/view)
 
 (defvar *projection* nil)
 (defvar *camera* nil)
 (defvar *eye* nil)
 (defvar *clock* 0.0)
+(defvar *eye-from* nil)
 
 (defvar *yaw* nil)
 (defvar *pitch* nil)
@@ -69,6 +71,9 @@ twenty-seven centimetres, at a steady sixty frames a second.")
 (defun %now () ((oget #j:performance "now")))
 
 (defun pose-p () (and *yaw* t))
+
+(defun settled-yaw ()
+  (and *yaw* (car (settle *yaw* *pitch* *pending* *yaw-per* *pitch-per* *pitch-lo* *pitch-hi*))))
 
 (defun accept-steer (parsed)
   (let ((yaw-per (steer-yaw-per-count parsed))
@@ -154,14 +159,16 @@ orientation moved since the last one. NIL when there is no pose to build from."
                             *pitch-lo* *pitch-hi*))
            (yaw (car settled))
            (pitch (cdr settled))
-           (eye (%mixed-eye (%now)))
+           (mixed (%mixed-eye (%now)))
+           (eye (or (and *eye-from* (funcall *eye-from* yaw mixed)) mixed))
            (m (m4mul (m4rotation-x (- pitch))
                      (m4mul (m4rotation-y (- yaw))
                             (m4translation (- (aget eye 0)) (- (aget eye 1))
                                            (- (aget eye 2)))))))
       (dotimes (i 16) (setf (oget *camera-mix* i) (svref m i)))
       (setf *camera* *camera-mix*
-            *eye* eye)
+            *eye* eye
+            (oget #j:window "lge2eye") eye)
       (let ((moved (not (and (eql yaw *shown-yaw*) (eql pitch *shown-pitch*)))))
         (setf *shown-yaw* yaw *shown-pitch* pitch)
         moved))))
