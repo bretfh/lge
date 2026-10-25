@@ -75,7 +75,7 @@ being drawn into is skipped, because sampling the framebuffer you are writing is
 undefined and looks like corruption rather than like a mistake.")
   (:export #:accept-graph #:accept-mesh #:accept-unmesh
            #:accept-draws #:accept-uniforms
-           #:frame #:graph-p #:layout-named #:forget-all #:*on-frame*))
+           #:frame #:graph-p #:layout-named #:forget-all #:*on-frame* #:keep-draw))
 (in-package #:lge2/client/render)
 
 (defvar *layouts* '())
@@ -225,7 +225,7 @@ reverses it exactly once, which is why there is no REVERSE here."
               (if (eq held #j:undefined) (list entry) (cons entry held)))))
     (setf *by-pass* table)))
 
-(defun %keep-draw (key pass name instances)
+(defun keep-draw (key pass name instances)
   (setf *draws* (cons (list key name pass instances)
                       (remove key *draws* :key #'car :test #'string=)))
   (%reindex-draws))
@@ -275,16 +275,16 @@ actually carries rather than inferring one from a number that cannot hold it."
     (cond ((null (mesh-named name))
            (%park-draw key parsed))
           ((or (absent-p which) (null which))
-           (%keep-draw key pass name nil))
+           (keep-draw key pass name nil))
           ((or (null count) (not (plusp count)) (absent-p data))
-           (%keep-draw key pass name 0))
+           (keep-draw key pass name 0))
           ((null (layout-named which))
            (once key (concatenate 'string "pass " pass " draws " name
                                    " against instance layout " which
                                    ", which this client does not hold")))
           (t (keep-rows key (layout-named which) count data)
              (add-instances key (layout-named which) data)
-             (%keep-draw key pass name count)))))
+             (keep-draw key pass name count)))))
 
 (defun accept-uniforms (parsed)
   "One object's worth of a game's own uniform values, held for every pass that reads it.
