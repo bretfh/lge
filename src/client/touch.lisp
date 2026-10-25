@@ -13,7 +13,7 @@
 (in-package #:lge2/client/touch)
 
 (defparameter +style+
-  "#lge2-touch{position:fixed;inset:0;z-index:15;pointer-events:none;color:#d6d9c9;font:12px/1.3 monospace}
+  "#lge2-touch{position:fixed;inset:0;z-index:15;pointer-events:none;color:#d6d9c9;font:12px/1.3 monospace;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 #lge2-touch[hidden],#lge2-touch [hidden]{display:none!important}
 #lge2-touch button{font:inherit;letter-spacing:1px;min-width:48px;min-height:48px;border:1px solid #6b736680;border-radius:0;background:#080b09a8;color:inherit;padding:10px;touch-action:none;cursor:pointer;pointer-events:auto}
 #lge2-touch button:focus-visible{outline:2px solid #dea84f;outline-offset:2px}
@@ -25,7 +25,7 @@
 .lge2-row{position:absolute;right:max(20px,env(safe-area-inset-right));bottom:max(24px,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(2,auto);gap:6px}
 #lge2-notice{position:fixed;z-index:16;left:50%;transform:translateX(-50%);bottom:12px;max-width:calc(100% - 32px);padding:8px 12px;background:#0b0e0cf2;color:#dea84f;text-align:center;font:12px/1.3 monospace}
 #lge2-notice[hidden]{display:none}
-.lge2-touch-mode canvas{touch-action:none}
+.lge2-touch-mode canvas{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 @media(max-width:600px) and (orientation:portrait){
  .lge2-touch-mode canvas:not(.lge2-fill){position:absolute;top:calc(50% - 190px);width:100vw!important;height:auto!important;max-height:none;image-rendering:pixelated}
  .lge2-stick{bottom:auto;top:calc(50% + 60px);left:24px}
@@ -142,10 +142,12 @@
       (%stick-at (* dx scale) (* dy scale))
       (when (getf names :run)
         (%hold (getf names :run) (< dy -48)))
-      (%hold (getf names :left) (< dx -16))
-      (%hold (getf names :right) (> dx 16))
-      (%hold (getf names :up) (< dy -16))
-      (%hold (getf names :down) (> dy 16)))))
+      (let ((across (> (abs dx) (* 0.5 (abs dy))))
+            (along (> (abs dy) (* 0.5 (abs dx)))))
+        (%hold (getf names :left) (and across (< dx -16)))
+        (%hold (getf names :right) (and across (> dx 16)))
+        (%hold (getf names :up) (and along (< dy -16)))
+        (%hold (getf names :down) (and along (> dy 16)))))))
 
 (defun %stick (item)
   (let ((stick (%make "div" "lge2-stick")))
@@ -164,7 +166,12 @@
          (setf *stick-pointer* (oget event "pointerId"))
          (%capture stick event)
          (%stick-move event))))
-    ((oget stick "addEventListener") "pointermove" #'%stick-move)
+    ((oget stick "addEventListener") "pointermove"
+     (lambda (event)
+       (when (and (null *stick-pointer*) (plusp (oget event "buttons")))
+         (setf *stick-pointer* (oget event "pointerId"))
+         (%capture stick event))
+       (%stick-move event)))
     (dolist (type '("pointerup" "pointercancel" "lostpointercapture"))
       ((oget stick "addEventListener") type
        (lambda (event)
@@ -293,7 +300,11 @@
      (when (%switching-key-p (clstring (oget event "code")))
        (%mode nil)))
    #j:true)
-  (dolist (type '("blur" "pagehide" "resize"))
+  ((oget #j:document "addEventListener") "contextmenu"
+   (lambda (event)
+     (when (and (touch-mode-p) (%ours (oget event "target")))
+       ((oget event "preventDefault")))))
+  (dolist (type '("blur" "pagehide"))
     ((oget #j:window "addEventListener") type
      (lambda (event) (declare (ignore event)) (release-all))))
   ((oget #j:document "addEventListener") "visibilitychange"
