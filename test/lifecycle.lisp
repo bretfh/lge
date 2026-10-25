@@ -139,6 +139,16 @@
   (check "and forgotten once that client is gone"
          (progn (settle) (eql 0 (serve:acked "someone"))))
 
+  (check "an act's sequence is remembered for its client as it is handed on"
+         (progn
+           (funcall (d:at (sock:handlers) "act") "someone"
+                    (lge2/wire/frame:build "act" :name "KeyW" :action "accel" :down t
+                                                 :x 0.0 :y 0.0 :seq 14))
+           (eql 14 (serve:acked-act "someone"))))
+
+  (check "and that one is forgotten with its client too"
+         (progn (settle) (eql 0 (serve:acked-act "someone"))))
+
   (setf *ticks* 0)
   (settle)
   (check "the tick actually fires" (plusp *ticks*))

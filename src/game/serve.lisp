@@ -1,7 +1,7 @@
 (defpackage #:lge2/game/serve
   (:use #:cl #:lge2/game/protocol)
   (:import-from #:lge2/game/declare #:screen-pair #:moved)
-  (:import-from #:lge2/game/looks #:acked #:note-look #:forget-acked)
+  (:import-from #:lge2/game/looks #:acked #:note-look #:forget-acked #:acked-act #:note-act)
   (:import-from #:lge2/game/resend #:offer #:listen-for #:+listener+)
   (:shadow #:restart)
   (:local-nicknames (#:d #:lge2/data)
@@ -52,7 +52,7 @@ listens once, for the whole engine, so a game writes no callback and keeps no
 list of its own class names. The listener sends the declaration that changed and
 not the whole world, except where the frame is already whole: the graph frame
 carries layouts, targets and passes together, so any of the three resends it.")
-  (:export #:start #:stop #:restart #:current #:resend #:*game* #:acked))
+  (:export #:start #:stop #:restart #:current #:resend #:*game* #:acked #:acked-act))
 (in-package #:lge2/game/serve)
 
 (defvar *game* nil
@@ -131,6 +131,7 @@ for whoever calls it without a game."
     (sock:on type
              (lambda (id frame)
                (when (string= type "look") (note-look id frame))
+               (when (string= type "act") (note-act id frame))
                (fault:attempt (lambda () (act game id frame)) "a client frame"))))
   (sock:start :port (port-of game) :address (address-of game) :check-client nil))
 

@@ -20,7 +20,7 @@ X and Y are the pointer's, in canvas pixels, and are zero for a key.")
   (:export #:config #:config-width #:config-height #:config-clear #:config-program #:config-shape
            #:scene #:scene-packed #:scene-tint #:scene-count #:scene-time
            #:quantise #:+angle-scale+
-           #:act #:act-name #:act-action #:act-down #:act-x #:act-y
+           #:act #:act-name #:act-action #:act-down #:act-x #:act-y #:act-seq
            #:+config-key+))
 (in-package #:lge2/wire/scene)
 
@@ -52,4 +52,5 @@ CONFIG carries all four together.")
   (action :string)
   (down :bool)
   (x :float)
-  (y :float))
+  (y :float)
+  (seq :int))
