@@ -44,10 +44,11 @@ meshes -- deleteTexture appears nowhere in it at all. An atlas is half a megabyt
 on the card and a retexture is a resend, so the same omission here would leak a
 texture per edit of the workflow this engine exists for.")
   (:export #:add-texture #:drop-texture #:bind-texture #:texture-named
-           #:hold-texture))
+           #:hold-texture #:*on-texture*))
 (in-package #:lge2/client/texture)
 
 (defvar *textures* '())
+(defvar *on-texture* '())
 (defvar *texture-at* (new #j:Object)
   "A PROPERTY LOOKUP AND NOT A LIST WALK, like *LOCATIONS* below and for the same
 measurement: read once per pass per frame, and ASSOC with STRING= walks the
@@ -166,6 +167,13 @@ difference."
             (oget held "height") (texture-height frame)
             (oget held "layers") (texture-layers frame))
       (hold-texture name held))
+    (when *on-texture*
+      (let* ((levels (texture-levels frame))
+             (first (if (eq body nil)
+                        (decode :u8-blob (aget levels 0))
+                        ((oget body "subarray") 0 (aget levels 0)))))
+        (dolist (hook *on-texture*)
+          (funcall hook name (texture-width frame) (texture-height frame) first))))
     name))
 
 (defun add-texture (frame)
