@@ -29,13 +29,29 @@ THEM. SUBARRAY is a view and not a copy, so writing forty uniforms allocates
 forty small headers and moves no numbers at all. Nothing is read element by
 element anywhere in here, which is the difference between a uniform system that
 costs nothing a frame and one that shows up in a profile.")
-  (:export #:hold #:forget-uniforms #:write-values #:passes-of #:accept-rows))
+  (:export #:hold #:forget-uniforms #:write-values #:passes-of #:accept-rows #:page-uniform))
 (in-package #:lge2/client/uniforms)
 
 (defvar *held* '()
   "Block name to the last frame that arrived for it.")
 (defvar *reads* '()
   "Pass name to the block it reads, as the last frame naming that pass said.")
+
+(defvar *page-values* (new #j:Object))
+
+(defun page-uniform (pass which call floats)
+  (let ((had (oget *page-values* pass)))
+    (when (eq had #j:undefined)
+      (setf had (new #j:Object) (oget *page-values* pass) had))
+    (setf (oget had which) (list call floats))))
+
+(defun %page-values (name pass)
+  (let ((mine (oget *page-values* pass)))
+    (unless (eq mine #j:undefined)
+      (let ((keys (#j:Object:keys mine)))
+        (dotimes (i (oget keys "length"))
+          (let* ((which (aget keys i)) (entry (oget mine which)))
+            (set-many name which (first entry) (second entry))))))))
 
 (defvar *held-at* (new #j:Object)
   "INDEXES ONTO THE TWO ABOVE. Both are read once per pass per frame and both
@@ -161,6 +177,7 @@ a JSCL string is an array of characters, so every lookup down that path either
 compared it character by character or joined it back into a JS string, once per
 uniform per pass per frame. Nothing between here and that property lookup reads
 it as a Lisp string."
+  (%page-values name pass)
   (let* ((block (%at *reads-at* pass))
          (held (and block (%at *held-at* block)))
          (at unit))
