@@ -16,7 +16,7 @@ WINDOW.LGE2STATS IS THE INTERFACE. It is a plain object rewritten once a second
 with the summaries, so a harness reads it over the DevTools protocol without
 knowing anything about this file, and a person appends ?stats to the URL to see
 the same numbers in a corner of the page.")
-  (:export #:accept-pong #:note-view #:note-frame))
+  (:export #:accept-pong #:note-view #:note-frame #:note-start))
 (in-package #:lge2/client/probe)
 
 (defparameter +every+ 1000.0)
@@ -32,6 +32,7 @@ is not one.")
 (defvar *view-at* nil)
 (defvar *intervals* '())
 (defvar *draws* '())
+(defvar *started* nil)
 (defvar *fresh* nil)
 (defvar *frames* 0)
 (defvar *empty* 0)
@@ -135,8 +136,10 @@ is not one.")
                         " ms | said " (%fixed (oget s "saidPerSecond") 0)
                         "/s " (%fixed (oget s "saidMsPerSecond") 0) " ms/s")))))
 
+(defun note-start ()
+  (setf *started* (%now)))
 (defun note-frame (now)
-  (setf *draws* (%keep (- (%now) now) *draws*))
+  (setf *draws* (%keep (- (%now) (or *started* now)) *draws*))
   (setf *frames* (+ *frames* 1)
         *all-frames* (+ *all-frames* 1))
   (when (and *view-at* (not *fresh*))

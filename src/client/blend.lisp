@@ -126,6 +126,26 @@
           (setf (oget layout "$plan") (reverse plan)))
         held)))
 
+(defvar *mixer* nil)
+(defun %mixer ()
+  (or *mixer*
+      (setf *mixer*
+            (handler-case
+                (new #j:Function "out" "a" "b" "w" "stride" "plan"
+                     "const n=b.length,T=2*Math.PI;for(let p=0;p<plan.length;p+=3){const base=plan[p],width=plan[p+1],angle=plan[p+2];for(let r=base;r<n;r+=stride){for(let c=0;c<width;c++){const i=r+c,x=a[i];let d=b[i]-x;if(angle)d-=T*Math.round(d/T);out[i]=x+d*w;}}}return out;")
+              (error () :none)))))
+(defun %flat-plan (layout)
+  (let ((held (oget layout "$flat")))
+    (if (eq held #j:undefined)
+        (let* ((plan (%plan layout))
+               (flat (new #j:Int32Array (* 3 (length plan)))))
+          (loop for (base width angle) in plan
+                for i from 0 by 3
+                do (setf (oget flat i) base
+                         (oget flat (+ i 1)) width
+                         (oget flat (+ i 2)) (if angle 1 0)))
+          (setf (oget layout "$flat") flat))
+        held)))
 (defvar *outs* (new #j:Object))
 
 (defun %out (key n)
@@ -141,6 +161,9 @@
          (out (%out key n))
          (stride (/ (oget layout "stride") 4)))
     ((oget out "set") b)
+    (when (and (= n (alen a)) (not (eq (%mixer) :none)))
+      (funcall (%mixer) out a b w stride (%flat-plan layout))
+      (return-from %mix-rows out))
     (when (= n (alen a))
       (dolist (step (%plan layout))
         (destructuring-bind (base width angle) step

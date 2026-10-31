@@ -190,6 +190,7 @@ settled names a mesh nobody declared, and is said once and let go.")
                                     "drawn as nothing")))
                 (t (setf *parked* (cons entry *parked*)))))))))
 
+(defvar *keyed* (new #j:Object))
 (defvar *by-pass* (new #j:Object)
   "Pass name to its draw entries, in draw order. The index onto *DRAWS*.
 
@@ -204,18 +205,27 @@ rarely, and read with one property lookup.")
   "*DRAWS* is newest-first, because %KEEP-DRAW conses onto the front, and the
 frame wants oldest-first. Walking it as it is and consing onto each bucket
 reverses it exactly once, which is why there is no REVERSE here."
-  (let ((table (new #j:Object)))
+  (let ((table (new #j:Object))
+        (keyed (new #j:Object)))
     (dolist (entry *draws*)
       (let* ((pass (third entry))
              (held (oget table pass)))
         (setf (oget table pass)
-              (if (eq held #j:undefined) (list entry) (cons entry held)))))
-    (setf *by-pass* table)))
+              (if (eq held #j:undefined) (list entry) (cons entry held))
+              (oget keyed (car entry)) entry)))
+    (setf *by-pass* table
+          *keyed* keyed)))
 
 (defun keep-draw (key pass name instances)
-  (setf *draws* (cons (list key name pass instances)
-                      (remove key *draws* :key #'car :test #'string=)))
-  (%reindex-draws))
+  (let ((held (oget *keyed* key)))
+    (if (and (not (eq held #j:undefined))
+             (string= pass (third held))
+             (string= name (second held)))
+        (setf (fourth held) instances)
+        (progn
+          (setf *draws* (cons (list key name pass instances)
+                              (remove key *draws* :key #'car :test #'string=)))
+          (%reindex-draws)))))
 
 (defun accept-draws (parsed)
   "One pass's worth of one mesh, with the instance rows to draw it against.
@@ -341,10 +351,17 @@ cost this client was measured carrying elsewhere."
                 ((plusp count) (draw-instanced name (car entry) count))
                 (t nil)))))))
 
+(defun %names (p)
+  (let ((held (oget p "$names")))
+    (if (eq held #j:undefined)
+        (setf (oget p "$names")
+              (list (clstring (oget p "name")) (clstring (oget p "program"))
+                    (clstring (oget p "target"))
+                    (string= "fullscreen" (clstring (oget p "kind")))))
+        held)))
+
 (defun %pass (p canvas-width canvas-height)
-  (let ((name (clstring (oget p "name")))
-        (program (clstring (oget p "program")))
-        (into (clstring (oget p "target"))))
+  (destructuring-bind (name program into fullscreen) (%names p)
     (cond ((null (program-named program))
            (once name (concatenate 'string "pass " name " runs program "
                                     program ", which this client has not "
@@ -357,7 +374,7 @@ cost this client was measured carrying elsewhere."
              (clear-declared p)
              (use program)
              (bind-textures p program (bind-uniforms program into name))
-             (if (string= "fullscreen" (clstring (oget p "kind")))
+             (if fullscreen
                  (draw-fullscreen)
                  (%draws-for name))))))
 

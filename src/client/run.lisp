@@ -32,7 +32,7 @@
   (:import-from #:lge2/client/loading #:moved #:held #:octets #:waiting #:lost
                 #:expect #:millis)
   (:import-from #:lge2/wire/handshake #:loading-assets #:loading-octets)
-  (:import-from #:lge2/client/probe #:accept-pong #:note-frame)
+  (:import-from #:lge2/client/probe #:accept-pong #:note-frame #:note-start)
   (:import-from #:lge2/client/input #:send-look #:send-hover #:watch-input #:accept-grab
                 #:report-in)
   (:import-from #:lge2/wire/view #:look)
@@ -330,7 +330,7 @@ early would restore exactly the thing this removes."
       (send (ready :frames *drawn*)))))
 
 (defun %tick (stamp)
-  (handler-case (progn (%flush) (draw (%seconds stamp)) (note-frame stamp)
+  (handler-case (progn (note-start) (%flush) (draw (%seconds stamp)) (note-frame stamp)
                        (send-look) (send-hover) (%say-ready) (%say-progress))
     (error (e) (complain (concatenate 'string "the frame threw: "
                                       (princ-to-string e)))))
