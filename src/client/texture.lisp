@@ -141,6 +141,19 @@ difference."
       (texture-name frame)
       (%upload-now frame body)))
 
+(defvar *anisotropy* nil)
+
+(defun %anisotropic (gl target)
+  (when (null *anisotropy*)
+    (let ((ext ((oget gl "getExtension") (jsstring "EXT_texture_filter_anisotropic"))))
+      (setf *anisotropy*
+            (if (or (eq ext #j:null) (eq ext #j:undefined))
+                :none
+                (cons (oget ext "TEXTURE_MAX_ANISOTROPY_EXT")
+                      (min 8 ((oget gl "getParameter") (oget ext "MAX_TEXTURE_MAX_ANISOTROPY_EXT"))))))))
+  (unless (eq *anisotropy* :none)
+    ((oget gl "texParameterf") target (car *anisotropy*) (cdr *anisotropy*))))
+
 (defun %upload-now (frame body)
   (let* ((gl (context))
          (name (texture-name frame))
@@ -165,6 +178,8 @@ difference."
      (constant-named (texture-wrap-s frame)))
     ((oget gl "texParameteri") target (constant :texture-wrap-t)
      (constant-named (texture-wrap-t frame)))
+    (when (search "MIPMAP" (texture-min-filter frame))
+      (%anisotropic gl target))
     (let ((held (new #j:Object)))
       (setf (oget held "handle") handle
             (oget held "target") target
