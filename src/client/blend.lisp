@@ -8,7 +8,8 @@
   (:import-from #:lge2/client/probe #:note-view)
   (:import-from #:lge2/client/mesh #:add-instances)
   (:import-from #:lge2/client/view #:*camera* #:*eye* #:*projection*)
-  (:export #:blended-p #:keep-rows #:accept-whole-view #:advance #:forget-blends #:*delay*))
+  (:export #:blended-p #:keep-rows #:accept-whole-view #:advance #:forget-blends #:*delay*
+           #:*rows-from* #:*tick-at*))
 (in-package #:lge2/client/blend)
 
 (defparameter +history+ 10)
@@ -22,6 +23,7 @@
 (defvar *last-arrival* nil)
 (defvar *tick-at* nil)
 (defvar *delay* 0.03)
+(defvar *rows-from* nil)
 
 (defun %now () (/ ((oget #j:performance "now")) 1000.0))
 
@@ -163,10 +165,9 @@
         (destructuring-bind (older newer) (%pair history at)
           (when (and older
                      (= (second older) (second newer) (second (first history))))
-            (add-instances key layout
-                           (new #j:Uint8Array
-                                (oget (%mix-rows key layout older newer (%weight older newer at))
-                                      "buffer")))))))
+            (let ((out (%mix-rows key layout older newer (%weight older newer at))))
+              (when *rows-from* (funcall *rows-from* key out))
+              (add-instances key layout (new #j:Uint8Array (oget out "buffer"))))))))
     (when *camera-shots*
       (destructuring-bind (older newer) (%pair *camera-shots* at)
         (let ((w (if older (%weight older newer at) 1.0)))

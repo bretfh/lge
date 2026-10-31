@@ -4,7 +4,7 @@
   (:import-from #:lge2/wire/handshake #:hello #:welcome-schema #:fault-about
                 #:fault-detail)
   (:export #:connect #:on #:send #:socket #:connected-p #:*url* #:url #:hang-up
-           #:*after-hello* #:act-seq #:*on-send*))
+           #:*after-hello* #:act-seq #:*on-send* #:*said* #:*said-ms*))
 (in-package #:lge2/client/net)
 
 (defvar *socket* nil)
@@ -17,6 +17,8 @@
   "The server's schema, once it has refused this bundle.")
 (defvar *wait* 1000)
 (defvar *after-hello* nil)
+(defvar *said* 0)
+(defvar *said-ms* 0.0)
 
 (defparameter +reloaded-for+ "lge2-reloaded-for"
   "The sessionStorage key under which a page remembers the schema it already
@@ -162,8 +164,11 @@ a host written into it is a bundle that only works on one machine."
                      (%retry-later)))))
     (setf (oget socket "onmessage")
           (lambda (event)
-            (handler-case (%deliver (oget event "data"))
-              (error (e)
-                (complain (concatenate 'string "a frame threw: "
-                                       (princ-to-string e)))))))
+            (let ((t0 ((oget #j:performance "now"))))
+              (handler-case (%deliver (oget event "data"))
+                (error (e)
+                  (complain (concatenate 'string "a frame threw: "
+                                         (princ-to-string e)))))
+              (setf *said* (+ *said* 1)
+                    *said-ms* (+ *said-ms* (- ((oget #j:performance "now")) t0))))))
     socket))

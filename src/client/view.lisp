@@ -23,7 +23,7 @@ going at, and pulled toward the arrivals rather than placed by them, so a stream
 that lands in bunches is still walked through evenly.")
   (:export #:*projection* #:*camera* #:*eye* #:*clock*
            #:accept-view #:accept-steer #:turn #:compose #:pose-p
-           #:*eye-from* #:settled-yaw))
+           #:*eye-from* #:*yaw-from* #:settled-yaw #:*yaw* #:*eye-now*))
 (in-package #:lge2/client/view)
 
 (defvar *projection* nil)
@@ -31,6 +31,7 @@ that lands in bunches is still walked through evenly.")
 (defvar *eye* nil)
 (defvar *clock* 0.0)
 (defvar *eye-from* nil)
+(defvar *yaw-from* nil)
 
 (defvar *yaw* nil)
 (defvar *pitch* nil)
@@ -157,7 +158,7 @@ orientation moved since the last one. NIL when there is no pose to build from."
   (unless (or (null *yaw*) (null *eye-now*))
     (let* ((settled (settle *yaw* *pitch* *pending* *yaw-per* *pitch-per*
                             *pitch-lo* *pitch-hi*))
-           (yaw (car settled))
+           (yaw (if *yaw-from* (funcall *yaw-from* (car settled)) (car settled)))
            (pitch (cdr settled))
            (mixed (%mixed-eye (%now)))
            (eye (or (and *eye-from* (funcall *eye-from* yaw mixed)) mixed))
