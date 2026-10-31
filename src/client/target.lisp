@@ -33,7 +33,7 @@ because the canvas is what it is and nothing here owns that number.")
   (:export #:add-target #:drop-target #:target-named #:targets #:names
            #:bind #:bind-screen #:bind-colour #:readback
            #:width-of #:height-of #:screenp #:screen-size
-           #:fit-box #:fit-frame #:css-px))
+           #:fit-box #:fit-frame #:css-px #:take-targets))
 (in-package #:lge2/client/target)
 
 (defvar *targets* '())
@@ -309,3 +309,34 @@ four, or NIL when there is no such target."
         ((oget gl "readPixels") 0 0 w h (constant :rgba)
          (constant :unsigned-byte) pixels)
         pixels))))
+
+(defvar *target-specs* '())
+
+(defun %target-spec (tg canvas-width canvas-height)
+  (list (oget tg "width") (oget tg "height") (clstring (oget tg "colour"))
+        (clbool (oget tg "depth")) (clbool (oget tg "screen"))
+        (if (plusp (oget tg "width")) 0 canvas-width)
+        (if (plusp (oget tg "height")) 0 canvas-height)))
+
+(defun take-targets (targets canvas-width canvas-height)
+  (let ((wanted '()))
+    (dotimes (i (alen targets))
+      (let ((tg (aget targets i)))
+        (push (cons (clstring (oget tg "name")) (%target-spec tg canvas-width canvas-height))
+              wanted)))
+    (dolist (name (names))
+      (let ((now (assoc name wanted :test #'string=))
+            (had (assoc name *target-specs* :test #'string=)))
+        (unless (and now had (equal (cdr now) (cdr had)))
+          (drop-target name))))
+    (dotimes (i (alen targets))
+      (let* ((tg (aget targets i))
+             (name (clstring (oget tg "name"))))
+        (unless (target-named name)
+          (add-target name
+                      (oget tg "width") (oget tg "height")
+                      (clstring (oget tg "colour"))
+                      (clbool (oget tg "depth"))
+                      (clbool (oget tg "screen"))
+                      canvas-width canvas-height))))
+    (setf *target-specs* wanted)))

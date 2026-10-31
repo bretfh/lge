@@ -233,6 +233,8 @@ shown whole.")
       (setf (oget state "mix") (new #j:Float32Array (alen palette))))
     state))
 
+(defparameter +stream-gap+ 250)
+
 (defun advance-poses ()
   "Every palette with a newer pose than the one on the card: the frame between
 the last two, uploaded, until the newest has been shown whole.
@@ -248,7 +250,9 @@ whole, so a rig that stopped costs nothing a frame."
              (state (cdr entry)))
         (unless (clbool (oget state "done"))
           (let* ((gap (oget state "gap"))
-                 (amount (if (> gap 0) (min 1.0 (max 0.0 (/ (- now (oget state "at")) gap))) 1.0))
+                 (amount (if (< 0 gap +stream-gap+)
+                             (min 1.0 (max 0.0 (/ (- now (oget state "at")) gap)))
+                             1.0))
                  (palette (oget state "now"))
                  (joints (/ (alen palette) +palette-floats+))
                  (handle (%refillable name joints)))

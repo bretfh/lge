@@ -109,28 +109,46 @@
     (loop while (< d (- pi)) do (incf d (* 2 pi)))
     (+ a (* d w))))
 
-(defun %mix-rows (layout older newer w)
+(defun %plan (layout)
+  (let ((held (oget layout "$plan")))
+    (if (eq held #j:undefined)
+        (let ((fields (oget layout "fields"))
+              (plan '()))
+          (dotimes (f (alen fields))
+            (let* ((field (aget fields f))
+                   (how (%how field)))
+              (unless (string= how "")
+                (push (list (/ (oget field "offset") 4) (oget field "components")
+                            (string= how "angle"))
+                      plan))))
+          (setf (oget layout "$plan") (reverse plan)))
+        held)))
+
+(defvar *outs* (new #j:Object))
+
+(defun %out (key n)
+  (let ((held (oget *outs* key)))
+    (if (or (eq held #j:undefined) (/= (alen held) n))
+        (setf (oget *outs* key) (new #j:Float32Array n))
+        held)))
+
+(defun %mix-rows (key layout older newer w)
   (let* ((a (third older))
          (b (third newer))
          (n (alen b))
-         (out (new #j:Float32Array n))
-         (stride (/ (oget layout "stride") 4))
-         (fields (oget layout "fields")))
+         (out (%out key n))
+         (stride (/ (oget layout "stride") 4)))
     ((oget out "set") b)
     (when (= n (alen a))
-      (dotimes (f (alen fields))
-        (let* ((field (aget fields f))
-               (how (%how field))
-               (base (/ (oget field "offset") 4))
-               (width (oget field "components")))
-          (unless (string= how "")
-            (loop for row from base below n by stride
-                  do (dotimes (c width)
-                       (let ((i (+ row c)))
-                         (setf (oget out i)
-                               (if (string= how "angle")
-                                   (%angle (aget a i) (aget b i) w)
-                                   (+ (aget a i) (* (- (aget b i) (aget a i)) w)))))))))))
+      (dolist (step (%plan layout))
+        (destructuring-bind (base width angle) step
+          (loop for row from base below n by stride
+                do (dotimes (c width)
+                     (let ((i (+ row c)))
+                       (setf (oget out i)
+                             (if angle
+                                 (%angle (aget a i) (aget b i) w)
+                                 (+ (aget a i) (* (- (aget b i) (aget a i)) w))))))))))
     out))
 
 (defun %mix-array (a b w)
@@ -143,10 +161,11 @@
     (dolist (entry *rows*)
       (destructuring-bind (key layout &rest history) entry
         (destructuring-bind (older newer) (%pair history at)
-          (when (and older (= (second older) (second newer)))
+          (when (and older
+                     (= (second older) (second newer) (second (first history))))
             (add-instances key layout
                            (new #j:Uint8Array
-                                (oget (%mix-rows layout older newer (%weight older newer at))
+                                (oget (%mix-rows key layout older newer (%weight older newer at))
                                       "buffer")))))))
     (when *camera-shots*
       (destructuring-bind (older newer) (%pair *camera-shots* at)
@@ -159,4 +178,4 @@
             (setf *projection* (%mix-array (fifth older) (fifth newer) w))))))))
 
 (defun forget-blends ()
-  (setf *rows* '() *camera-shots* '() *last-arrival* nil))
+  (setf *rows* '() *camera-shots* '() *last-arrival* nil *outs* (new #j:Object)))

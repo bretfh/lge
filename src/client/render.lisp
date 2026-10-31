@@ -14,7 +14,7 @@
   (:import-from #:lge2/client/skin #:advance-poses)
   (:import-from #:lge2/client/bind #:bind-state #:clear-declared #:bind-textures
                 #:bind-uniforms #:draw-fullscreen)
-  (:import-from #:lge2/client/target #:add-target #:drop-target #:target-named
+  (:import-from #:lge2/client/target #:add-target #:drop-target #:target-named #:take-targets
                 #:bind #:bind-colour #:width-of #:height-of)
   (:import-from #:lge2/client/mesh #:add-mesh #:add-mesh-url #:drop-mesh
                 #:mesh-named #:visible-p #:*planes* #:draw-mesh #:add-instances
@@ -106,17 +106,6 @@ undefined and looks like corruption rather than like a mistake.")
     (let ((l (aget layouts i)))
       (setf *layouts* (cons (cons (clstring (oget l "name")) l) *layouts*)))))
 
-(defun %take-targets (targets canvas-width canvas-height)
-  (dolist (name (lge2/client/target:names)) (drop-target name))
-  (dotimes (i (alen targets))
-    (let ((tg (aget targets i)))
-      (add-target (clstring (oget tg "name"))
-                  (oget tg "width") (oget tg "height")
-                  (clstring (oget tg "colour"))
-                  (clbool (oget tg "depth"))
-                  (clbool (oget tg "screen"))
-                  canvas-width canvas-height))))
-
 (defun %take-passes (passes)
   (let ((out '()))
     (dotimes (i (alen passes))
@@ -126,11 +115,9 @@ undefined and looks like corruption rather than like a mistake.")
 (defun accept-graph (parsed canvas-width canvas-height)
   "The declared render graph, whole: every layout, every target, every pass.
 
-Resent on redefinition, so this replaces rather than adds. Every target is
-dropped and rebuilt, because a target that changed size is a target whose
-framebuffer is the wrong size and there is nothing to say which ones moved."
+Resent on redefinition, so this replaces rather than adds."
   (%take-layouts (render-layouts parsed))
-  (%take-targets (render-targets parsed) canvas-width canvas-height)
+  (take-targets (render-targets parsed) canvas-width canvas-height)
   (%take-passes (render-passes parsed))
   (forget-said)
   (say (concatenate 'string "graph ok: "

@@ -65,6 +65,15 @@ what it got before."
   (let ((box (oget mesh "box")))
     (if (or (null box) (eq box #j:undefined)) nil box)))
 
+(defun %gl-type (field)
+  (let ((held (oget field "$gl")))
+    (if (eq held #j:undefined)
+        (progn
+          (setf (oget field "$integer") (if (clbool (oget field "integer")) +true+ +false+)
+                (oget field "$normalise") (if (clbool (oget field "normalise")) +true+ +false+))
+          (setf (oget field "$gl") (constant-named (clstring (oget field "type")))))
+        held)))
+
 (defun %attribs (layout base divisor)
   "Tell the card how to read LAYOUT's rows, one attribute a field, and answer how
 many fields that was.
@@ -94,14 +103,14 @@ bone -- with no error, because nothing about it is illegal."
     (dotimes (i count count)
       (let* ((field (aget fields i))
              (where (+ base (oget field "location")))
-             (kind (constant-named (clstring (oget field "type"))))
+             (kind (%gl-type field))
              (components (oget field "components"))
              (offset (oget field "offset")))
         ((oget gl "enableVertexAttribArray") where)
-        (if (clbool (oget field "integer"))
+        (if (eq (oget field "$integer") +true+)
             ((oget gl "vertexAttribIPointer") where components kind stride offset)
             ((oget gl "vertexAttribPointer") where components kind
-             (if (clbool (oget field "normalise")) +true+ +false+)
+             (oget field "$normalise")
              stride offset))
         (when (plusp divisor)
           ((oget gl "vertexAttribDivisor") where divisor))))))
@@ -235,8 +244,11 @@ frame, while the vertices they are drawn against do not."
          (rows (or found (new #j:Object)))
          (buffer (if found (oget rows "buffer") ((oget gl "createBuffer")))))
     ((oget gl "bindBuffer") (constant :array-buffer) buffer)
-    ((oget gl "bufferData") (constant :array-buffer) data (constant :dynamic-draw))
-    (setf (oget rows "buffer") buffer
+    (if (and found (eql (oget rows "bytes") (oget data "byteLength")))
+        ((oget gl "bufferSubData") (constant :array-buffer) 0 data)
+        ((oget gl "bufferData") (constant :array-buffer) data (constant :dynamic-draw)))
+    (setf (oget rows "bytes") (oget data "byteLength")
+          (oget rows "buffer") buffer
           (oget rows "layout") layout)
     (unless found
       (setf *instances* (cons (cons name rows) *instances*)))

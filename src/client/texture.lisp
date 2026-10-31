@@ -137,6 +137,11 @@ smaller size and one that never arrived look identical from outside. Three
 numbers a texture is nothing to hold and it is the only way anything -- a
 harness, a tool, or a pass sizing itself to what it binds -- can tell the
 difference."
+  (if (%posed-p (texture-name frame))
+      (texture-name frame)
+      (%upload-now frame body)))
+
+(defun %upload-now (frame body)
   (let* ((gl (context))
          (name (texture-name frame))
          (kind (texture-kind frame))
@@ -184,6 +189,15 @@ which is a few frames in which BIND-TEXTURE finds nothing under the name and the
 pass that binds it says so once. A frame carrying neither is a complaint naming
 the texture: uploading a guess would be a black surface, and a black surface says
 nothing about its cause."
+  (if (%posed-p (texture-name frame))
+      (texture-name frame)
+      (%add-texture frame)))
+
+(defun %posed-p (name)
+  (let ((held (texture-named name)))
+    (and held (not (absent-p (oget held "joints"))))))
+
+(defun %add-texture (frame)
   (let ((url (texture-url frame))
         (levels (texture-levels frame)))
     (cond ((not (absent-p url))
