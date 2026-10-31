@@ -77,14 +77,18 @@
   (let ((out (cons shot history)))
     (if (> (length out) +history+) (subseq out 0 +history+) out)))
 
+(defvar *row-at* (new #j:Object))
+
 (defun keep-rows (key layout count data)
   (when (blended-p layout)
-    (let* ((now (%now))
-           (entry (assoc key *rows* :test #'string=))
+    (let* ((held (oget *row-at* key))
+           (entry (if (eq held #j:undefined) nil held))
            (shot (list -1.0 count (%floats data))))
       (if entry
           (setf (cdr entry) (list* layout (%push (cddr entry) shot)))
-          (push (list* key layout (list shot)) *rows*))
+          (let ((fresh (list* key layout (list shot))))
+            (push fresh *rows*)
+            (setf (oget *row-at* key) fresh)))
       t)))
 
 (defun keep-camera (camera eye projection)
@@ -202,4 +206,5 @@
             (setf *projection* (%mix-array (fifth older) (fifth newer) w))))))))
 
 (defun forget-blends ()
-  (setf *rows* '() *camera-shots* '() *last-arrival* nil *outs* (new #j:Object)))
+  (setf *rows* '() *camera-shots* '() *last-arrival* nil *outs* (new #j:Object)
+        *row-at* (new #j:Object)))

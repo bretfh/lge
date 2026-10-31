@@ -65,6 +65,7 @@ file loads so a saved image keeps it. A game sets it to its own.")
     "src/client/input"
     "src/client/bind"
     "src/client/render"
+    "src/client/arrive"
     "src/client/readback"
     "src/wire/page"
     "src/client/page"

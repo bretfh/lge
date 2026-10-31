@@ -249,7 +249,7 @@ follow it. Nothing to do before a graph has arrived."
 
 (defun %draws (parsed)
   (%flush)
-  (accept-draws parsed))
+  (lge2/client/arrive:arrive-draws parsed))
 
 (defun %config (parsed)
   (let ((box (config-clear parsed)))
