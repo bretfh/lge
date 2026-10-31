@@ -11,7 +11,8 @@ geometry compiled into a client rather than sent to one is a literal form, and
 JSCL's reader overflows its stack on a large one at around five thousand
 elements. A string is a string at any length.")
   (:export #:base64 #:f32-blob #:u8-blob #:u16-blob #:u32-blob #:single-bits
-           #:f32-into #:u16-into #:u32-into))
+           #:f32-into #:u16-into #:u32-into
+           #:raw #:raw-p #:raw-octets #:raw-u8 #:raw-f32 #:raw-base64 #:*placing*))
 (in-package #:lge2/wire/blob)
 
 (defparameter +b64-chars+
@@ -208,6 +209,29 @@ allocates every time forever."
 
 (defun f32-blob (values)
   (%blob values 4 #'single-bits))
+
+(defstruct (raw (:constructor %raw (octets))) octets)
+
+(defvar *placing* nil)
+
+(defun %raw-of (values width writer)
+  (let ((*scratch* (%claim (* width (length values)))))
+    (unwind-protect
+         (multiple-value-bind (bytes count) (%le-bytes values width writer)
+           (%raw (subseq bytes 0 count)))
+      (%release *scratch*))))
+
+(defun raw-f32 (values)
+  (%raw-of values 4 #'single-bits))
+
+(defun raw-u8 (values)
+  (if (typep values '(simple-array (unsigned-byte 8) (*)))
+      (%raw (copy-seq values))
+      (%raw-of values 1 (lambda (x) (logand (round x) #xff)))))
+
+(defun raw-base64 (raw)
+  (let ((octets (raw-octets raw)))
+    (%base64 octets (length octets))))
 
 (defun %into (out bits width)
   (declare (type (unsigned-byte 32) bits) (type fixnum width))

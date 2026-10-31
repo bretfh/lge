@@ -329,7 +329,7 @@ the wire one vocabulary."
          (and (= 4 (gethash "seed" f))
               (string= "x" (gethash "name" f))
               (eq t (gethash "lit" f))
-              (string= "AACAPw==" (gethash "verts" f)))))
+              (search "\"verts\":\"AACAPw==\"" (jzon:stringify f)))))
 
 (check "a field the browser left unset reads as nothing and not as NULL"
        (let ((parsed (jzon:parse "{\"type\":\"act\",\"name\":\"pointer\",\
@@ -376,13 +376,27 @@ the wire one vocabulary."
 (check "the registry can build what the generated constructor builds"
        (let ((a (probe :seed 1 :name "x" :lit t :verts #(1.0)))
              (b (frame:build "probe" :seed 1 :name "x" :lit t :verts #(1.0))))
-         (every (lambda (k) (equal (gethash k a) (gethash k b)))
+         (every (lambda (k) (equalp (gethash k a) (gethash k b)))
                 '("type" "seed" "name" "lit" "verts"))))
 
 (check "the registry builds a frame this image has no constructor for"
        (let ((f (frame:build "hello" :schema 7)))
          (and (string= "hello" (frame:frame-type f))
               (eql 7 (frame:read-of "hello" "schema" f)))))
+
+(check "a batch carries each frame's blobs as bytes after a header that places them"
+       (let* ((f (probe :seed 1 :name "x" :lit t :verts #(1.0 2.0)))
+              (out (multiple-value-bind (shape octets) (lge2/serve/batch::%shape f)
+                     (lge2/serve/batch::%assemble (list (list "k" shape octets)))))
+              (n (logior (aref out 0) (ash (aref out 1) 8) (ash (aref out 2) 16) (ash (aref out 3) 24)))
+              (head (jzon:parse (sb-ext:octets-to-string out :start 4 :end (+ 4 n) :external-format :utf-8)))
+              (entry (aref head 0))
+              (base (logand (+ 4 n 3) (lognot 3)))
+              (at (+ base (aref (gethash "b" entry) 0))))
+         (and (string= "k" (gethash "k" entry))
+              (= 0 (gethash "$b" (gethash "verts" (gethash "f" entry))))
+              (= 8 (aref (gethash "b" entry) 1))
+              (equalp (subseq out at (+ at 8)) #(0 0 128 63 0 0 0 64)))))
 
 (check "the registry refuses a field the schema does not have"
        (handler-case (progn (frame:build "probe" :nope 1) nil)

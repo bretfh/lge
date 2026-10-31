@@ -103,6 +103,16 @@ null for a field nobody set, so this is the arriving end of that."
   #-jscl-target (or (null x) (eq x 'null)))
 
 #-jscl-target
+(defmethod com.inuoe.jzon:write-value ((writer com.inuoe.jzon:writer) (value lge2/wire/blob:raw))
+  (let ((placing lge2/wire/blob:*placing*))
+    (if placing
+        (let ((place (make-hash-table :test 'equal)))
+          (setf (gethash "$b" place) (fill-pointer placing))
+          (vector-push-extend value placing)
+          (com.inuoe.jzon:write-value writer place))
+        (com.inuoe.jzon:write-value writer (lge2/wire/blob:raw-base64 value)))))
+
+#-jscl-target
 (progn
   (defun new-frame (type)
     (let ((table (make-hash-table :test 'equal)))
@@ -124,8 +134,8 @@ null for a field nobody set, so this is the arriving end of that."
             (:bool (and value t))
             (:raw value)
             (:vector (and value (coerce value 'vector)))
-            (:f32-blob (and value (lge2/wire/blob:f32-blob value)))
-            (:u8-blob (and value (lge2/wire/blob:u8-blob value)))
+            (:f32-blob (and value (lge2/wire/blob:raw-f32 value)))
+            (:u8-blob (and value (lge2/wire/blob:raw-u8 value)))
             (:u16-blob (and value (lge2/wire/blob:u16-blob value)))
             (:u32-blob (and value (lge2/wire/blob:u32-blob value)))))
     frame)
@@ -223,6 +233,9 @@ constructor costs frame rate rather than the picture."
       (dotimes (i n out)
         (setf (oget out i) ((oget binary "charCodeAt") i)))))
 
+  (defun %view-p (value)
+    (not (eq (oget value "byteLength") #j:undefined)))
+
   (defun %bytes (base64)
     "A base64 string as a Uint8Array."
     (let ((decoder (%decoder)))
@@ -239,8 +252,8 @@ with a type error naming [object Object], a long way from the field that
 carried it. Converting here is the only place that has to know."
     (cond ((absent-p value) nil)
           ((eq kind :string) (clstring value))
-          ((eq kind :u8-blob) (%bytes value))
-          ((eq kind :f32-blob) (new #j:Float32Array (oget (%bytes value) "buffer")))
+          ((eq kind :u8-blob) (if (%view-p value) value (%bytes value)))
+          ((eq kind :f32-blob) (new #j:Float32Array (oget (if (%view-p value) value (%bytes value)) "buffer")))
           ((eq kind :u16-blob) (new #j:Uint16Array (oget (%bytes value) "buffer")))
           ((eq kind :u32-blob) (new #j:Uint32Array (oget (%bytes value) "buffer")))
           ((eq kind :bool) t)

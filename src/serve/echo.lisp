@@ -127,6 +127,13 @@ other's table with an empty one."
   "Whether this client has reached *BOUND* and stopped learning new keys."
   (>= (count-of id) *bound*))
 
+(defun %same (had text)
+  (cond ((and (stringp had) (stringp text)) (string= had text))
+        ((and (consp had) (consp text))
+         (and (string= (car had) (car text))
+              (= (length (cdr had)) (length (cdr text)))
+              (every #'equalp (cdr had) (cdr text))))))
+
 (defun %decide (state key text force)
   "What this client holds once TEXT under KEY has been considered, and what was
 decided about it.
@@ -146,7 +153,7 @@ What a swap does answer is the pair this application built, which no other threa
 holds, so the decision goes in the cdr where it is unambiguous by construction."
   (let* ((sent (car state))
          (had (d:at sent key)))
-    (cond ((and had (not force) (string= had text)) (cons sent nil))
+    (cond ((and had (not force) (%same had text)) (cons sent nil))
           ((or had (< (d:size sent) *bound*)) (cons (d:with sent key text) t))
           (t (cons sent :full)))))
 

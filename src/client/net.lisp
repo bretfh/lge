@@ -1,6 +1,6 @@
 (defpackage #:lge2/client/net
   (:use #:cl #:jscl/ffi #:lge2/wire/frame)
-  (:import-from #:lge2/client/js #:say #:complain)
+  (:import-from #:lge2/client/js #:say #:complain #:aget)
   (:import-from #:lge2/wire/handshake #:hello #:welcome-schema #:fault-about
                 #:fault-detail)
   (:export #:connect #:on #:send #:socket #:connected-p #:*url* #:url #:hang-up
@@ -132,9 +132,29 @@ a host written into it is a bundle that only works on one machine."
 (defun %fault (parsed)
   (complain (concatenate 'string (fault-about parsed) ": " (fault-detail parsed))))
 
+(defvar *expander* nil)
+
+(defun %expander ()
+  (or *expander*
+      (setf *expander*
+            (handler-case
+                (new #j:Function "b"
+                     "const h=new DataView(b).getUint32(0,true);const head=JSON.parse(new TextDecoder().decode(new Uint8Array(b,4,h)));const base=(4+h+3)&~3;const out=new Array(head.length);for(let n=0;n<head.length;n++){const e=head[n],f=e.f,bl=e.b;for(const k in f){const v=f[k];if(v!==null&&typeof v==='object'&&v.$b!==undefined){const i=v.$b,at=base+bl[2*i];f[k]=new Uint8Array(b.slice(at,at+bl[2*i+1]));}}out[n]=f;}return out;")
+              (error () :none)))))
+
+(defun %deliver-batch (buffer)
+  (let ((expander (%expander)))
+    (if (eq expander :none)
+        (complain "this browser refused the Function constructor, so a binary tick could not be read")
+        (let ((frames (funcall expander buffer)))
+          (dotimes (i (oget frames "length"))
+            (%dispatch (aget frames i)))))))
+
 (defun %deliver (text)
-  (let* ((parsed (#j:JSON:parse text))
-         (type (frame-type parsed)))
+  (%dispatch (#j:JSON:parse text)))
+
+(defun %dispatch (parsed)
+  (let* ((type (frame-type parsed)))
     (cond ((absent-p type) (complain "a frame arrived with no type"))
           ((string= type "welcome") (%welcome parsed))
           ((string= type "fault") (%fault parsed))
@@ -147,7 +167,8 @@ a host written into it is a bundle that only works on one machine."
 (defun connect ()
   (let ((socket (new #j:WebSocket (jsstring (url)))))
     (say (concatenate 'string "socket to " (url)))
-    (setf *socket* socket)
+    (setf *socket* socket
+          (oget socket "binaryType") (jsstring "arraybuffer"))
     (setf (oget socket "onopen")
           (lambda (event)
             (declare (ignore event))
@@ -165,7 +186,10 @@ a host written into it is a bundle that only works on one machine."
     (setf (oget socket "onmessage")
           (lambda (event)
             (let ((t0 ((oget #j:performance "now"))))
-              (handler-case (%deliver (oget event "data"))
+              (handler-case (let ((data (oget event "data")))
+                              (if (eq (oget data "byteLength") #j:undefined)
+                                  (%deliver data)
+                                  (%deliver-batch data)))
                 (error (e)
                   (complain (concatenate 'string "a frame threw: "
                                          (princ-to-string e)))))

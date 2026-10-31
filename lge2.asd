@@ -81,7 +81,7 @@
                (:module "serve"
                 :serial t
                 :components ((:file "digest") (:file "page") (:file "meter") (:file "echo")
-                             (:file "route") (:file "port") (:file "tcp") (:file "socket")
+                             (:file "route") (:file "port") (:file "tcp") (:file "socket") (:file "batch")
                              (:file "asset")
                              (:file "relay") (:file "nrepl")))
                (:module "game"
