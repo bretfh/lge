@@ -7,7 +7,8 @@
                 #:uniforms-ints #:row-of-glsl #:row-components #:row-integer-p
                 #:row-call #:row-matrix-p
                 #:uniforms-passes #:rows-passes #:rows-names
-                #:uniforms-block)
+                #:uniforms-block #:uniforms-seq
+                #:patch-passes #:patch-base #:patch-at #:patch-floats)
   (:documentation "A game's own uniform values, held per pass and written.
 
 The registry is an alist of (pass . frame) rebuilt on write, the way *PROGRAMS*
@@ -29,7 +30,7 @@ THEM. SUBARRAY is a view and not a copy, so writing forty uniforms allocates
 forty small headers and moves no numbers at all. Nothing is read element by
 element anywhere in here, which is the difference between a uniform system that
 costs nothing a frame and one that shows up in a profile.")
-  (:export #:hold #:forget-uniforms #:write-values #:passes-of #:accept-rows #:page-uniform))
+  (:export #:hold #:patch-held #:forget-uniforms #:write-values #:passes-of #:accept-rows #:page-uniform))
 (in-package #:lge2/client/uniforms)
 
 (defvar *page-values* (new #j:Object))
@@ -111,18 +112,39 @@ legitimate answer here."
 moves is stamped with CLOCK, the moment it arrived by, so WRITE-VALUES can say
 how long it has been moving."
   (let* ((names (uniforms-passes parsed))
-         (block ((oget names "join") ","))
-         (rows (rows-for block)))
-    (dotimes (i (if (null rows) 0 (alen rows)))
-      (let ((row (aget rows i)))
-        (unless (absent-p (oget row "rate"))
-          (setf (oget row "at") clock))))
+         (block ((oget names "join") ",")))
+    (%stamp block clock)
     (setf (oget parsed "$floats") (uniforms-floats parsed)
+          (oget parsed "$base") (oget parsed "$floats")
+          (oget parsed "$seq") (uniforms-seq parsed)
           (oget parsed "$ints") (let ((ints (uniforms-ints parsed)))
                                   (if (null ints) nil (%signed ints))))
     (setf (oget *held-at* block) parsed)
     (dotimes (i (alen names) block)
       (setf (oget *reads-at* (aget names i)) block))))
+
+(defun %stamp (block clock)
+  (let ((rows (rows-for block)))
+    (dotimes (i (if (null rows) 0 (alen rows)))
+      (let ((row (aget rows i)))
+        (unless (absent-p (oget row "rate"))
+          (setf (oget row "at") clock))))))
+
+(defun patch-held (parsed clock)
+  (let* ((block ((oget (patch-passes parsed) "join") ","))
+         (held (%at *held-at* block)))
+    (when (and held (eql (oget held "$seq") (patch-base parsed)))
+      (let* ((at (patch-at parsed))
+             (floats (patch-floats parsed))
+             (out (new #j:Float32Array (oget held "$base")))
+             (k 0))
+        (dotimes (i (if (absent-p at) 0 (floor (alen at) 2)))
+          (let ((from (aget at (* 2 i))))
+            (dotimes (j (aget at (+ (* 2 i) 1)))
+              (setf (oget out (+ from j)) (aget floats k))
+              (setf k (+ k 1)))))
+        (%stamp block clock)
+        (setf (oget held "$floats") out)))))
 
 (defun %moved (values rates n seconds)
   "VALUES carried SECONDS along at RATES, as a fresh Float32Array of N."
@@ -170,7 +192,10 @@ a JSCL string is an array of characters, so every lookup down that path either
 compared it character by character or joined it back into a JS string, once per
 uniform per pass per frame. Nothing between here and that property lookup reads
 it as a Lisp string."
-  (%page-values name pass)
+  (prog1 (%server-values name pass unit clock)
+    (%page-values name pass)))
+
+(defun %server-values (name pass unit clock)
   (let* ((block (%at *reads-at* pass))
          (held (and block (%at *held-at* block)))
          (at unit))

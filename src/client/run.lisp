@@ -13,12 +13,12 @@
                 #:viewport #:set-1f)
   (:import-from #:lge2/client/target #:add-target #:readback #:fit-box
                 #:fit-frame #:css-px)
-  (:import-from #:lge2/client/view #:accept-steer)
+  (:import-from #:lge2/client/view #:accept-steer #:*clock*)
   (:import-from #:lge2/client/render #:accept-graph #:accept-mesh
                 #:accept-unmesh #:accept-draws #:frame #:graph-p
                 #:accept-uniforms)
   (:import-from #:lge2/client/texture #:add-texture #:drop-texture)
-  (:import-from #:lge2/client/uniforms #:accept-rows)
+  (:import-from #:lge2/client/uniforms #:accept-rows #:patch-held)
   (:import-from #:lge2/client/audio #:accept-sounds)
   (:import-from #:lge2/client/play #:accept-play #:accept-mix)
   (:import-from #:lge2/client/emitter #:accept-emit)
@@ -370,6 +370,7 @@ early would restore exactly the thing this removes."
         (on "steer" #'accept-steer)
         (on "rows" #'%rows-frame)
         (on "uniforms" #'%uniforms-frame)
+        (on "patch" (lambda (parsed) (patch-held parsed *clock*)))
         (on "draws" #'%draws)
         (on "grab" #'accept-grab)
         (on "pong" #'accept-pong)

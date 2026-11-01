@@ -24,7 +24,8 @@ below is the one place that name, its element count, its blob and its setter are
 written down.")
   (:export #:uniforms #:uniforms-passes #:uniforms-names #:uniforms-floats
            #:uniforms-ints #:uniforms-key #:uniforms-block
-           #:rows #:rows-passes #:rows-names #:rows-key
+           #:rows #:rows-passes #:rows-names #:rows-key #:uniforms-seq
+           #:patch #:patch-passes #:patch-base #:patch-at #:patch-floats #:patch-key
            #:+types+ #:type-row #:row-of-glsl
            #:row-glsl #:row-components #:row-integer-p #:row-call
            #:row-matrix-p))
@@ -65,7 +66,17 @@ and the frame goes out fifty times a second."
 (defframe uniforms ()
   (passes :vector)
   (floats :f32-blob)
-  (ints :u32-blob))
+  (ints :u32-blob)
+  (seq :int))
+
+(defframe patch ()
+  (passes :vector)
+  (base :int)
+  (at :u32-blob)
+  (floats :f32-blob))
+
+(defun patch-key (passes)
+  (concatenate 'string "uniform-patch/" (uniforms-block passes)))
 
 (defparameter +types+
   '((:float "float" 1 nil "uniform1fv" nil)

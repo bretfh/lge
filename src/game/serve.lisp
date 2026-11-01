@@ -135,6 +135,10 @@ for whoever calls it without a game."
                (fault:attempt (lambda () (act game id frame)) "a client frame"))))
   (sock:start :port (port-of game) :address (address-of game) :check-client nil))
 
+(defvar *held* (make-hash-table :test 'equal))
+(defvar *seq* 0)
+(defparameter +anchor+ internal-time-units-per-second)
+
 (defun %shading (game)
   "Every pass's uniform values, as the game says where to find them.
 
@@ -153,14 +157,16 @@ entity's slot from a REPL is visible on the next frame with no verb to remember
 -- and a game whose fog colour was set once and left otherwise pays for that
 convenience sixty times a second forever. Built every tick either way, because
 building the frame is how the engine finds out whether the slot moved."
-  (let ((built '()))
-    (dolist (id (sock:ids))
+  (let ((built '()) (ids (sock:ids)))
+    (maphash (lambda (k v) (declare (ignore v)) (unless (member (car k) ids :test #'equal) (remhash k *held*)))
+             *held*)
+    (dolist (id ids)
       (when (sock:drawing-p id)
         (dolist (group (%by-object (shading-for game id)))
           (let* ((had (assoc group built :test (lambda (a b)
                                                  (and (eq (car a) (car b))
                                                       (equal (cdr a) (cdr b))))))
-                 (pair (if had
+                 (made (if had
                            (cdr had)
                            (let* ((two (fault:attempt
                                         (lambda ()
@@ -168,16 +174,68 @@ building the frame is how the engine finds out whether the slot moved."
                                            (shader:uniforms-frame (cdr group)
                                                                   (car group))))
                                         "an object's uniforms"))
-                                  (pair (and two
-                                             (cons (jzon:stringify (first two))
-                                                   (jzon:stringify (second two))))))
-                             (push (cons group pair) built)
-                             pair))))
-            (when pair
-              (sock:send-text-to id (cdr pair)
+                                  (made (and two (%made (first two) (second two)))))
+                             (push (cons group made) built)
+                             made))))
+            (when made
+              (sock:send-text-to id (second made)
                                  :key (wire-uniforms:rows-key (cdr group)))
-              (sock:send-text-to id (car pair)
-                                 :key (wire-uniforms:uniforms-key (cdr group))))))))))
+              (%send-values id (cdr group) made))))))))
+
+(defun %octets (frame name)
+  (let ((raw (gethash name frame)))
+    (cond ((null raw) #())
+          ((lge2/wire/blob:raw-p raw) (lge2/wire/blob:raw-octets raw))
+          (t raw))))
+
+(defun %made (frame rows)
+  (setf (gethash "seq" frame) (incf *seq*))
+  (list frame (jzon:stringify rows) nil (%octets frame "floats") (%octets frame "ints")))
+
+(defun %single (octets j)
+  (let ((bits (logior (aref octets j) (ash (aref octets (+ j 1)) 8)
+                      (ash (aref octets (+ j 2)) 16) (ash (aref octets (+ j 3)) 24))))
+    (sb-kernel:make-single-float (if (logbitp 31 bits) (- bits (ash 1 32)) bits))))
+
+(defun %same-at (old new j)
+  (and (= (aref old j) (aref new j))
+       (= (aref old (+ j 1)) (aref new (+ j 1)))
+       (= (aref old (+ j 2)) (aref new (+ j 2)))
+       (= (aref old (+ j 3)) (aref new (+ j 3)))))
+
+(defun %changed (old new)
+  (let ((runs '()) (floats '()) (moved 0))
+    (dotimes (i (floor (length new) 4))
+      (unless (%same-at old new (* 4 i))
+        (incf moved)
+        (if (and runs (= (+ (car (first runs)) (cdr (first runs))) i))
+            (incf (cdr (first runs)))
+            (push (cons i 1) runs))
+        (push (%single new (* 4 i)) floats)))
+    (values moved
+            (loop :for (from . n) :in (reverse runs) :collect from :collect n)
+            (nreverse floats))))
+
+(defun %send-values (id passes made)
+  (destructuring-bind (frame rows text floats ints) made
+    (declare (ignore rows text))
+    (let* ((key (cons id (wire-uniforms:uniforms-key passes)))
+           (base (gethash key *held*)))
+      (multiple-value-bind (moved at changed)
+          (if (and base (= (length (second base)) (length floats)) (equalp (third base) ints))
+              (%changed (second base) floats)
+              (values most-positive-fixnum nil nil))
+        (if (or (> (* 4 moved) (floor (length floats) 4))
+                (and (plusp moved) (> (- (get-internal-real-time) (fourth base)) +anchor+)))
+            (progn
+              (setf (gethash key *held*) (list (gethash "seq" frame) floats ints (get-internal-real-time)))
+              (sock:send-text-to id (%text made) :key (wire-uniforms:uniforms-key passes)))
+            (sock:send-to id (wire-uniforms:patch :passes passes :base (first base)
+                                                  :at (coerce at (quote vector)) :floats (coerce changed (quote vector)))
+                          :key (wire-uniforms:patch-key passes)))))))
+
+(defun %text (made)
+  (or (third made) (setf (third made) (jzon:stringify (first made)))))
 
 (defun %by-object (pairs)
   "PAIRS of (pass . object) as (object . passes), one entry per object in the
