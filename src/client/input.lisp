@@ -131,11 +131,10 @@ NIL before it has moved.")
 (defun %nudge-cursor (dx dy)
   (let* ((box ((oget *canvas* "getBoundingClientRect")))
          (left (oget box "left")) (top (oget box "top"))
-         (right (+ left (oget box "width"))) (bottom (+ top (oget box "height")))
-         (at (or *at* (cons (/ (+ left right) 2) (/ (+ top bottom) 2)))))
-    (setf *at* (cons (max left (min (- right 1) (+ (car at) dx)))
-                     (max top (min (- bottom 1) (+ (cdr at) dy))))
-          *moved* t)))
+         (right (+ left (oget box "width"))) (bottom (+ top (oget box "height"))))
+    (let ((at (or *at* (cons (/ (+ left right) 2) (/ (+ top bottom) 2)))))
+      (setf *at* (cons (max left (min (- right 1) (+ (car at) dx))) (max top (min (- bottom 1) (+ (cdr at) dy))))
+            *moved* t))))
 
 (defun nudge-look (dx dy)
   (when (and *touch-mode* *may-lock*)
@@ -282,6 +281,7 @@ The gaining edge resets the deltas, the reset it never had. See *WARPED*."
      (declare (ignore event))
      (when (and *may-lock* (not *touch-mode*) (not (locked-p))) (ask-for-lock)))))
 
+(defun %bit (event) (let ((b (oget event "button"))) (cond ((= b 0) 1) ((= b 2) 2) ((= b 1) 4) (t 0))))
 (defun %press-at (event)
   (cond ((and *locked* *free-cursor* *at*) (%reported (car *at*) (cdr *at*)))
         (*locked* (multiple-value-bind (in-w in-h) (%reported-size) (values (/ in-w 2) (/ in-h 2))))
@@ -311,7 +311,7 @@ stated. It states it."
                (my (oget event "movementY")))
            (cond (*warped* (setf *warped* nil))
                  ((or (> (abs mx) +bolt+) (> (abs my) +bolt+)) nil)
-                 ((and *free-cursor* (zerop (logand (oget event "buttons") 3)))
+                 ((and *free-cursor* (zerop (logand (logior *buttons* (oget event "buttons")) 3)))
                   (%nudge-cursor mx my))
                  (t (setf *dx* (+ *dx* mx)
                           *dy* (+ *dy* my)))))
@@ -320,9 +320,9 @@ stated. It states it."
   ((oget #j:window "addEventListener") "mousedown"
    (lambda (event)
      ((oget event "preventDefault"))
-     (setf *buttons* (oget event "buttons"))))
+     (setf *buttons* (logior (oget event "buttons") (%bit event)))))
   ((oget #j:window "addEventListener") "mouseup"
-   (lambda (event) (setf *buttons* (oget event "buttons"))))
+   (lambda (event) (setf *buttons* (logand (oget event "buttons") (- 7 (%bit event))))))
   ((oget #j:window "addEventListener") "selectstart"
    (lambda (event) ((oget event "preventDefault"))))
   ((oget #j:window "addEventListener") "dragstart"
