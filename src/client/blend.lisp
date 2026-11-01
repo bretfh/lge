@@ -25,6 +25,7 @@
 (defvar *tick-at* nil)
 (defvar *delay* 0.03)
 (defvar *rows-from* nil)
+(defvar *batched* nil)
 
 (defun %now () (/ ((oget #j:performance "now")) 1000.0))
 
@@ -46,12 +47,19 @@
   (accept-blend parsed)
   (accept-eye parsed))
 
+(defun %batch-arrived ()
+  (setf *batched* t)
+  (%arrived (%now)))
+
+(setf lge2/client/net:*before-batch* #'%batch-arrived)
+
 (defun accept-blend (parsed)
-  (%arrived (%now))
-  (dolist (entry *rows*)
-    (let ((newest (third entry)))
-      (when (and newest (minusp (first newest)))
-        (setf (first newest) *tick-at*))))
+  (unless *batched*
+    (%arrived (%now))
+    (dolist (entry *rows*)
+      (let ((newest (third entry)))
+        (when (and newest (minusp (first newest)))
+          (setf (first newest) *tick-at*)))))
   (let ((camera (view-camera parsed)))
     (unless (or (absent-p (view-blend parsed)) (absent-p camera))
       (keep-camera camera (%or-nil (view-eye parsed)) (%or-nil (view-projection parsed))))))
@@ -84,7 +92,7 @@
   (when (blended-p layout)
     (let* ((held (oget *row-at* key))
            (entry (if (eq held #j:undefined) nil held))
-           (shot (list -1.0 count (%floats data))))
+           (shot (list (if *batched* *tick-at* -1.0) count (%floats data))))
       (if entry
           (setf (cdr entry) (list* layout (%push (cddr entry) shot)))
           (let ((fresh (list* key layout (list shot))))

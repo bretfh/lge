@@ -8,10 +8,6 @@
 
 (defvar *on* t)
 
-(defun %blobby-p (frame)
-  (and (hash-table-p frame)
-       (loop :for v :being :the :hash-values :of frame :thereis (blob:raw-p v))))
-
 (defun %shape (frame)
   (let ((blob:*placing* (make-array 4 :adjustable t :fill-pointer 0)))
     (values (jzon:stringify frame)
@@ -61,7 +57,7 @@
 (defun %send-batch (id pairs server force)
   (let ((parts '()))
     (loop :for (key . frame) :in pairs
-          :do (if (and *on* key (%blobby-p frame))
+          :do (if (and *on* key (hash-table-p frame))
                   (multiple-value-bind (shape octets) (%shape frame)
                     (when (echo:sendp id key (cons shape octets) force)
                       (push (list key shape octets) parts)))

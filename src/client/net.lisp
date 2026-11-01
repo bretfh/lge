@@ -4,11 +4,13 @@
   (:import-from #:lge2/wire/handshake #:hello #:welcome-schema #:fault-about
                 #:fault-detail)
   (:export #:connect #:on #:send #:socket #:connected-p #:*url* #:url #:hang-up
-           #:*after-hello* #:act-seq #:*on-send* #:*said* #:*said-ms*))
+           #:*after-hello* #:act-seq #:*on-send* #:*said* #:*said-ms* #:*before-batch*))
 (in-package #:lge2/client/net)
 
 (defvar *socket* nil)
 (defvar *handlers* '())
+(defvar *handler-at* (new #j:Object))
+(defvar *before-batch* nil)
 (defvar *connected* nil)
 (defvar *url* nil)
 (defvar *quiet* nil
@@ -99,7 +101,8 @@ a host written into it is a bundle that only works on one machine."
 (defun on (type function)
   "Say what to do with a frame of TYPE. FUNCTION takes the parsed frame."
   (setf *handlers* (cons (cons type function)
-                         (remove type *handlers* :key #'car :test #'string=)))
+                         (remove type *handlers* :key #'car :test #'string=))
+        (oget *handler-at* type) function)
   type)
 
 (defvar *act-seq* 0)
@@ -147,6 +150,7 @@ a host written into it is a bundle that only works on one machine."
     (if (eq expander :none)
         (complain "this browser refused the Function constructor, so a binary tick could not be read")
         (let ((frames (lge2/client/trace:span ("expand") (funcall expander buffer))))
+          (when *before-batch* (funcall *before-batch*))
           (dotimes (i (oget frames "length"))
             (%dispatch (aget frames i)))))))
 
@@ -161,9 +165,9 @@ a host written into it is a bundle that only works on one machine."
     (cond ((absent-p type) (complain "a frame arrived with no type"))
           ((string= type "welcome") (%welcome parsed))
           ((string= type "fault") (%fault parsed))
-          (t (let ((handler (assoc type *handlers* :test #'string=)))
-               (if handler
-                   (funcall (cdr handler) parsed)
+          (t (let ((handler (oget *handler-at* type)))
+               (if (not (eq handler #j:undefined))
+                   (funcall handler parsed)
                    (say (concatenate 'string "nothing handles a frame of type "
                                      type))))))))
 
