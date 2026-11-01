@@ -72,7 +72,7 @@ by is that it does not know what it is drawing.")
            #:report-in
            #:accept-keymap #:action-of #:held-p #:keymap-of
            #:virtual-action #:send-key #:release-virtual #:nudge-look
-           #:touch-mode-p #:set-touch-mode #:*on-grab*))
+           #:touch-mode-p #:set-touch-mode #:*on-grab* #:*free-cursor* #:cursor-at))
 (in-package #:lge2/client/input)
 
 (defvar *dx* 0.0)
@@ -124,6 +124,20 @@ NIL before it has moved.")
 
 (defvar *touch-mode* nil)
 (defvar *on-grab* nil)
+(defvar *free-cursor* nil)
+
+(defun cursor-at () *at*)
+
+(defun %nudge-cursor (dx dy)
+  (let* ((box ((oget *canvas* "getBoundingClientRect")))
+         (left (oget box "left"))
+         (top (oget box "top"))
+         (right (+ left (oget box "width")))
+         (bottom (+ top (oget box "height")))
+         (at (or *at* (cons (/ (+ left right) 2) (/ (+ top bottom) 2)))))
+    (setf *at* (cons (max left (min (- right 1) (+ (car at) dx)))
+                     (max top (min (- bottom 1) (+ (cdr at) dy))))
+          *moved* t)))
 
 (defun nudge-look (dx dy)
   (when (and *touch-mode* *may-lock*)
@@ -180,7 +194,7 @@ there is no cursor, and with the lock permitted the server is not drawing one.
 
 AN ACT UNDER A NAME NO KEYBOARD HAS, like the unlock in %WATCH-LOCK, so the
 schema hash stays where it is."
-  (when (and *moved* *at* (not *locked*) (not *may-lock*))
+  (when (and *moved* *at* (or *free-cursor* (and (not *locked*) (not *may-lock*))))
     (setf *moved* nil)
     (multiple-value-bind (x y) (%reported (car *at*) (cdr *at*))
       (send (act :name "hover" :down nil :x x :y y)))))
@@ -294,6 +308,8 @@ stated. It states it."
                (my (oget event "movementY")))
            (cond (*warped* (setf *warped* nil))
                  ((or (> (abs mx) +bolt+) (> (abs my) +bolt+)) nil)
+                 ((and *free-cursor* (zerop (logand (oget event "buttons") 3)))
+                  (%nudge-cursor mx my))
                  (t (setf *dx* (+ *dx* mx)
                           *dy* (+ *dy* my)))))
          (setf *at* (cons (oget event "clientX") (oget event "clientY"))
@@ -312,16 +328,20 @@ stated. It states it."
    (lambda (event)
      (unlock-audio)
      (multiple-value-bind (x y)
-         (if *locked*
-             (multiple-value-bind (in-w in-h) (%reported-size)
-               (values (/ in-w 2) (/ in-h 2)))
-             (%reported (oget event "clientX") (oget event "clientY")))
+         (cond ((and *locked* *free-cursor* *at*) (%reported (car *at*) (cdr *at*)))
+               (*locked*
+                (multiple-value-bind (in-w in-h) (%reported-size)
+                  (values (/ in-w 2) (/ in-h 2))))
+               (t (%reported (oget event "clientX") (oget event "clientY"))))
        (send (act :name "pointer" :down t :x x :y y)))))
   ((oget *canvas* "addEventListener") "pointerup"
    (lambda (event)
-     (unless *locked*
-       (multiple-value-bind (x y) (%reported (oget event "clientX") (oget event "clientY"))
-         (send (act :name "pointer" :down nil :x x :y y)))))))
+     (cond ((and *locked* *free-cursor* *at*)
+            (multiple-value-bind (x y) (%reported (car *at*) (cdr *at*))
+              (send (act :name "pointer" :down nil :x x :y y))))
+           ((not *locked*)
+            (multiple-value-bind (x y) (%reported (oget event "clientX") (oget event "clientY"))
+              (send (act :name "pointer" :down nil :x x :y y))))))))
 
 (defun %ours-p (code event)
   "Whether this page should stop the browser acting on CODE as well as hearing
