@@ -155,6 +155,7 @@
           (setf (oget layout "$flat") flat))
         held)))
 (defvar *outs* (new #j:Object))
+(defvar *settled* (new #j:Object))
 
 (defun %out (key n)
   (let ((held (oget *outs* key)))
@@ -197,9 +198,15 @@
         (destructuring-bind (older newer) (%pair history at)
           (when (and older
                      (= (second older) (second newer) (second (first history))))
-            (let ((out (%mix-rows key layout older newer (%weight older newer at))))
-              (when *rows-from* (funcall *rows-from* key out))
-              (add-instances key layout (new #j:Uint8Array (oget out "buffer"))))))))
+            (let ((w (%weight older newer at)))
+              (if (eq (oget *settled* key) newer)
+                  (let ((out (oget *outs* key)))
+                    (when (and *rows-from* (funcall *rows-from* key out))
+                      (add-instances key layout (new #j:Uint8Array (oget out "buffer")))))
+                  (let ((out (%mix-rows key layout older newer w)))
+                    (when *rows-from* (funcall *rows-from* key out))
+                    (add-instances key layout (new #j:Uint8Array (oget out "buffer")))
+                    (setf (oget *settled* key) (if (or (eq older newer) (>= w 1.0)) newer nil)))))))))
     (when *camera-shots*
       (destructuring-bind (older newer) (%pair *camera-shots* at)
         (let ((w (if older (%weight older newer at) 1.0)))
@@ -211,5 +218,5 @@
             (setf *projection* (%mix-array (fifth older) (fifth newer) w))))))))
 
 (defun forget-blends ()
-  (setf *rows* '() *camera-shots* '() *last-arrival* nil *outs* (new #j:Object)
+  (setf *rows* '() *camera-shots* '() *last-arrival* nil *outs* (new #j:Object) *settled* (new #j:Object)
         *row-at* (new #j:Object)))

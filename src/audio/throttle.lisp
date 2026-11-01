@@ -76,17 +76,21 @@ which is the whole of the skip: what is already sounding goes on sounding.
 An INTERVAL of zero or less always answers T, which is the common case and costs
 one comparison. NOW going backwards -- a clock reset, a test rewinding -- also
 answers T rather than locking the sound out until the clock catches up."
-  (let* ((key (throttle-key name source))
-         (held (assoc key *plays* :test #'string=)))
-    (cond ((and held
-                (plusp interval)
-                (<= 0 (- now (third held)))
-                (< (- now (third held)) interval))
-           nil)
-          (t (setf *plays*
-                   (cons (list key (%said source) now)
-                         (remove key *plays* :key #'car :test #'string=)))
-             t))))
+  (if (not (plusp interval))
+      t
+      (let* ((key (throttle-key name source))
+             (held (assoc key *plays* :test #'string=)))
+        (if (and held (<= (third held) now) (< now (fourth held)))
+            nil
+            (progn
+              (setf *plays*
+                    (cons (list key (%said source) now (+ now interval))
+                          (remove-if (lambda (e)
+                                       (or (string= key (first e))
+                                           (< now (third e))
+                                           (<= (fourth e) now)))
+                                     *plays*)))
+              t)))))
 
 (defun forget-source (source)
   "Drop everything SOURCE was being throttled on. What a game calls when the

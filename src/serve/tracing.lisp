@@ -13,16 +13,16 @@
 (defun %page-spans (from parsed)
   (let* ((names (wire:spans-names parsed))
          (data (wire:spans-data parsed))
-         (rtt (or (wire:spans-rtt parsed) 0.0))
-         (offset (- (trace:now) (* 500 rtt) (* 1000 (wire:spans-now parsed))))
+         (rtt (float (or (wire:spans-rtt parsed) 0) 1d0))
+         (offset (- (trace:now) (* 500 rtt) (* 1000 (float (wire:spans-now parsed) 1d0))))
          (lane (format nil "page ~a" from)))
     (setf *pages*
           (append *pages*
                   (loop :for name :across names
                         :for k :from 0 :by 3
                         :collect (list name lane
-                                       (round (+ offset (* 1000 (aref data k))))
-                                       (round (+ offset (* 1000 (aref data (1+ k)))))
+                                       (round (+ offset (* 1000 (float (aref data k) 1d0))))
+                                       (round (+ offset (* 1000 (float (aref data (1+ k)) 1d0))))
                                        (round (aref data (+ k 2)))))))))
 
 (sock:on "spans" #'%page-spans)

@@ -6,14 +6,14 @@
   (:import-from #:lge2/client/gl #:context #:constant #:constant-named #:use
                 #:program-named #:clear #:set-1f #:set-1i #:set-2f #:set-3f
                 #:set-4f #:set-mat4)
-  (:import-from #:lge2/wire/uniforms #:uniforms-block)
+  (:import-from #:lge2/wire/uniforms #:uniforms-block #:uniforms-passes)
   (:import-from #:lge2/client/uniforms #:hold #:forget-uniforms #:write-values
                 #:passes-of #:accept-rows)
   (:import-from #:lge2/client/view #:*projection* #:*camera* #:*clock* #:compose)
   (:import-from #:lge2/client/ear #:face-camera)
   (:import-from #:lge2/client/skin #:advance-poses)
-  (:import-from #:lge2/client/bind #:bind-state #:clear-declared #:bind-textures
-                #:bind-uniforms #:draw-fullscreen)
+  (:import-from #:lge2/client/bind #:bind-state #:clear-declared #:bind-textures #:clears-p
+                #:index-passes #:pass-named #:bind-uniforms #:draw-fullscreen)
   (:import-from #:lge2/client/target #:add-target #:drop-target #:target-named #:take-targets
                 #:bind #:bind-colour #:width-of #:height-of)
   (:import-from #:lge2/client/mesh #:add-mesh #:add-mesh-url #:drop-mesh
@@ -93,12 +93,8 @@ undefined and looks like corruption rather than like a mistake.")
   (forget-blends)
   (forget-uniforms)
   (forget-said)
-  (setf *layouts* '() *passes* '() *draws* '() *parked* '())
+  (setf *layouts* '() *passes* (index-passes '()) *draws* '() *parked* '())
   (%reindex-draws))
-
-(defun %pass-named (name)
-  (dolist (p *passes* nil)
-    (when (string= name (clstring (oget p "name"))) (return p))))
 
 (defun %take-layouts (layouts)
   (setf *layouts* '())
@@ -110,7 +106,7 @@ undefined and looks like corruption rather than like a mistake.")
   (let ((out '()))
     (dotimes (i (alen passes))
       (setf out (cons (aget passes i) out)))
-    (setf *passes* (reverse out))))
+    (setf *passes* (index-passes (reverse out)))))
 
 (defun accept-graph (parsed canvas-width canvas-height)
   "The declared render graph, whole: every layout, every target, every pass.
@@ -296,16 +292,15 @@ COMPILED, IS REPORTED ONCE AND DROPPED. Keeping it would write names into
 whatever program happened to be bound, where every setter silently drops them,
 and the game would watch a value that never moved with nothing anywhere saying
 why."
-  (let* ((passes (passes-of parsed))
-         (known (remove-if-not
-                 (lambda (pass)
-                   (let ((p (%pass-named pass)))
-                     (and p (program-named (clstring (oget p "program"))) t)))
-                 passes)))
+  (let* ((names (uniforms-passes parsed))
+         (known (and (not (absent-p names))
+                     (dotimes (i (alen names) nil)
+                       (let ((p (pass-named (aget names i))))
+                         (when (and p (program-named (oget p "program"))) (return t)))))))
     (if known
         (hold parsed *clock*)
-        (once (concatenate 'string "uniforms/" (uniforms-block passes))
-              (concatenate 'string "uniforms arrived for " (uniforms-block passes)
+        (once (concatenate 'string "uniforms/" (uniforms-block (passes-of parsed)))
+              (concatenate 'string "uniforms arrived for " (uniforms-block (passes-of parsed))
                            ", which this client does not hold, or whose "
                            "program it has not compiled. They were dropped "
                            "rather than written to whatever was bound")))))
@@ -351,6 +346,10 @@ cost this client was measured carrying elsewhere."
                 ((plusp count) (draw-instanced name (car entry) count))
                 (t nil)))))))
 
+(defun %anything-p (pass)
+  (let ((held (oget *by-pass* pass)))
+    (and (not (eq held #j:undefined)) (some (lambda (e) (or (null (fourth e)) (plusp (fourth e)))) held))))
+
 (defun %names (p)
   (let ((held (oget p "$names")))
     (if (eq held #j:undefined)
@@ -369,6 +368,7 @@ cost this client was measured carrying elsewhere."
                                     "and has to arrive first; the pass was "
                                     "skipped rather than run with nothing "
                                     "bound")))
+          ((and (not fullscreen) (not (clears-p p)) (not (%anything-p name))) nil)
           ((null (bind into canvas-width canvas-height)) nil)
           (t (bind-state p)
              (clear-declared p)

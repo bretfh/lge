@@ -130,10 +130,8 @@ NIL before it has moved.")
 
 (defun %nudge-cursor (dx dy)
   (let* ((box ((oget *canvas* "getBoundingClientRect")))
-         (left (oget box "left"))
-         (top (oget box "top"))
-         (right (+ left (oget box "width")))
-         (bottom (+ top (oget box "height")))
+         (left (oget box "left")) (top (oget box "top"))
+         (right (+ left (oget box "width"))) (bottom (+ top (oget box "height")))
          (at (or *at* (cons (/ (+ left right) 2) (/ (+ top bottom) 2)))))
     (setf *at* (cons (max left (min (- right 1) (+ (car at) dx)))
                      (max top (min (- bottom 1) (+ (cdr at) dy))))
@@ -284,6 +282,11 @@ The gaining edge resets the deltas, the reset it never had. See *WARPED*."
      (declare (ignore event))
      (when (and *may-lock* (not *touch-mode*) (not (locked-p))) (ask-for-lock)))))
 
+(defun %press-at (event)
+  (cond ((and *locked* *free-cursor* *at*) (%reported (car *at*) (cdr *at*)))
+        (*locked* (multiple-value-bind (in-w in-h) (%reported-size) (values (/ in-w 2) (/ in-h 2))))
+        (t (%reported (oget event "clientX") (oget event "clientY")))))
+
 (defun %watch-pointer ()
   "A LOCKED CLICK IS A CLICK AT THE CENTRE, and not at the last place the
 cursor happened to be standing.
@@ -327,21 +330,13 @@ stated. It states it."
   ((oget *canvas* "addEventListener") "pointerdown"
    (lambda (event)
      (unlock-audio)
-     (multiple-value-bind (x y)
-         (cond ((and *locked* *free-cursor* *at*) (%reported (car *at*) (cdr *at*)))
-               (*locked*
-                (multiple-value-bind (in-w in-h) (%reported-size)
-                  (values (/ in-w 2) (/ in-h 2))))
-               (t (%reported (oget event "clientX") (oget event "clientY"))))
+     (multiple-value-bind (x y) (%press-at event)
        (send (act :name "pointer" :down t :x x :y y)))))
   ((oget *canvas* "addEventListener") "pointerup"
    (lambda (event)
-     (cond ((and *locked* *free-cursor* *at*)
-            (multiple-value-bind (x y) (%reported (car *at*) (cdr *at*))
-              (send (act :name "pointer" :down nil :x x :y y))))
-           ((not *locked*)
-            (multiple-value-bind (x y) (%reported (oget event "clientX") (oget event "clientY"))
-              (send (act :name "pointer" :down nil :x x :y y))))))))
+     (unless (and *locked* (not *free-cursor*))
+       (multiple-value-bind (x y) (%press-at event)
+         (send (act :name "pointer" :down nil :x x :y y)))))))
 
 (defun %ours-p (code event)
   "Whether this page should stop the browser acting on CODE as well as hearing

@@ -32,11 +32,6 @@ costs nothing a frame and one that shows up in a profile.")
   (:export #:hold #:forget-uniforms #:write-values #:passes-of #:accept-rows #:page-uniform))
 (in-package #:lge2/client/uniforms)
 
-(defvar *held* '()
-  "Block name to the last frame that arrived for it.")
-(defvar *reads* '()
-  "Pass name to the block it reads, as the last frame naming that pass said.")
-
 (defvar *page-values* (new #j:Object))
 
 (defun page-uniform (pass which call floats)
@@ -91,8 +86,7 @@ legitimate answer here."
           (t held))))
 
 (defun forget-uniforms ()
-  (setf *held* '() *reads* '()
-        *held-at* (new #j:Object) *reads-at* (new #j:Object)
+  (setf *held-at* (new #j:Object) *reads-at* (new #j:Object)
         *rows-at* (new #j:Object)))
 
 (defun accept-rows (parsed)
@@ -116,23 +110,19 @@ legitimate answer here."
   "PARSED is the last frame for its block from now on, and any row in it that
 moves is stamped with CLOCK, the moment it arrived by, so WRITE-VALUES can say
 how long it has been moving."
-  (let* ((passes (passes-of parsed))
-         (block (uniforms-block passes))
+  (let* ((names (uniforms-passes parsed))
+         (block ((oget names "join") ","))
          (rows (rows-for block)))
     (dotimes (i (if (null rows) 0 (alen rows)))
       (let ((row (aget rows i)))
         (unless (absent-p (oget row "rate"))
           (setf (oget row "at") clock))))
-    (setf *held* (cons (cons block parsed)
-                       (remove block *held* :key #'car :test #'string=)))
     (setf (oget parsed "$floats") (uniforms-floats parsed)
           (oget parsed "$ints") (let ((ints (uniforms-ints parsed)))
                                   (if (null ints) nil (%signed ints))))
     (setf (oget *held-at* block) parsed)
-    (dolist (pass passes block)
-      (setf *reads* (cons (cons pass block)
-                          (remove pass *reads* :key #'car :test #'string=)))
-      (setf (oget *reads-at* pass) block))))
+    (dotimes (i (alen names) block)
+      (setf (oget *reads-at* (aget names i)) block))))
 
 (defun %moved (values rates n seconds)
   "VALUES carried SECONDS along at RATES, as a fresh Float32Array of N."

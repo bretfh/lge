@@ -16,7 +16,7 @@
   (:documentation "What a pass binds before it draws: its state, its clear, its
 samplers and its uniforms, in the order a chain of texture units allows.")
   (:export #:bind-state #:clear-declared #:bind-textures #:bind-uniforms
-           #:draw-fullscreen))
+           #:draw-fullscreen #:clears-p #:index-passes #:pass-named))
 (in-package #:lge2/client/bind)
 
 (defparameter +enums+
@@ -88,6 +88,21 @@ if state.lisp took the name, and then this would not exist.")
       (cond ((null pair) (blend nil))
             (t (blend t)
                ((oget (context) "blendFunc") (first pair) (second pair)))))))
+
+(defvar *pass-at* (new #j:Object))
+
+(defun index-passes (passes)
+  (let ((at (new #j:Object)))
+    (dolist (p passes) (setf (oget at (oget p "name")) p))
+    (setf *pass-at* at)
+    passes))
+
+(defun pass-named (name)
+  (let ((found (oget *pass-at* name)))
+    (if (eq found #j:undefined) nil found)))
+
+(defun clears-p (p)
+  (plusp (getf (%cached p) :bits)))
 
 (defun clear-declared (p)
   "Clear what the pass declared, to the colour it declared.

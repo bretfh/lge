@@ -238,7 +238,7 @@ and it draws at all so that the pixels are worth reading."))
   "return L('(lge2/client/target:target-named \"offscreen\")').width")
 
 (defparameter +world-depth-func+
-  "return L('(lge2/client/render::%pass-named \"world\")')['depth-func']")
+  "return L('(lge2/client/bind:pass-named \"world\")')['depth-func']")
 
 (defparameter +quad-indices+
   "return L('(lge2/client/mesh:mesh-named \"quad\")').count")

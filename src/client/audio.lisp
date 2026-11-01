@@ -72,7 +72,12 @@ waits on a clip is an emitter or a room, both in files loaded after this one.")
                           (remove name *on-decode* :key #'car)))
   name)
 
-(defun sound-entry (name) (assoc name *table* :test #'string=))
+(defvar *entry-at* (new #j:Object))
+(defvar *buffer-at* (new #j:Object))
+
+(defun sound-entry (name)
+  (let ((found (oget *entry-at* name)))
+    (if (eq found #j:undefined) nil found)))
 (defun entry-bus (entry) (second entry))
 (defun entry-gain (entry) (third entry))
 (defun interval-of (entry) (fourth entry))
@@ -210,15 +215,15 @@ send. Both: a room adds its tail to the direct sound rather than replacing it."
             (setf *buses* (cons (cons name node) *buses*))))))))
 
 (defun %hold-sound (raw)
-  (let ((name (clstring (oget raw "name"))))
-    (setf *table*
-          (cons (list name
+  (let* ((name (clstring (oget raw "name")))
+         (entry (list name
                       (clstring (oget raw "bus"))
                       (oget raw "gain")
                       (oget raw "interval")
                       (not (absent-p (oget raw "loops")))
-                      (%strings (oget raw "clips")))
-                (remove name *table* :key #'car :test #'string=)))
+                      (%strings (oget raw "clips")))))
+    (setf *table* (cons entry *table*)
+          (oget *entry-at* name) entry)
     name))
 
 (defun %lost (url why)
@@ -241,7 +246,8 @@ is *WANTED*, and emitters and spaces wait on *ON-DECODE*. A game declares those
 in SETUP, so not one of them can start on arrival."
   (setf *pending* (remove url *pending* :test #'string=)
         *buffers* (cons (cons url buffer)
-                        (remove url *buffers* :key #'car :test #'string=)))
+                        (remove url *buffers* :key #'car :test #'string=))
+        (oget *buffer-at* url) buffer)
   (dolist (hook (copy-list *on-decode*))
     (handler-case (funcall (cdr hook) url)
       (error (e) (say (concatenate 'string "audio: waiting on " url ": "
@@ -284,7 +290,7 @@ on what is not audio, and any call may throw. All four end in a readable line."
 
 (defun want-clip (url)
   "Fetch URL unless it is held or already on its way."
-  (when (and (null (assoc url *buffers* :test #'string=))
+  (when (and (null (buffer-of url))
              (null (member url *pending* :test #'string=)))
     (setf *pending* (cons url *pending*))
     (ask)
@@ -292,7 +298,8 @@ on what is not audio, and any call may throw. All four end in a readable line."
   url)
 
 (defun buffer-of (url)
-  (cdr (assoc url *buffers* :test #'string=)))
+  (let ((found (oget *buffer-at* url)))
+    (if (eq found #j:undefined) nil found)))
 
 (defun accept-sounds (parsed)
   "Take the whole declared sound table, and start fetching every clip in it.
@@ -303,7 +310,8 @@ socket -- what arrived here is names, buses, gains, intervals and URLs."
   (let ((held (context)))
     (unless (null held)
       (%ensure-buses (sounds-buses parsed))))
-  (setf *table* '())
+  (setf *table* '()
+        *entry-at* (new #j:Object))
   (let ((table (sounds-table parsed)))
     (unless (absent-p table)
       (dotimes (i (alen table))
