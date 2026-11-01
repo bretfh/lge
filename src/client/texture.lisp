@@ -216,7 +216,9 @@ nothing about its cause."
   (let ((url (texture-url frame))
         (levels (texture-levels frame)))
     (cond ((not (absent-p url))
-           (fetch-bytes url (lambda (body) (%upload frame body))))
+           (fetch-bytes url (lambda (body)
+                              (unless (%posed-p (texture-name frame))
+                                (%upload frame body)))))
           ((absent-p levels)
            (complain (concatenate 'string "texture " (texture-name frame)
                                   " arrived with neither levels nor a url to "
