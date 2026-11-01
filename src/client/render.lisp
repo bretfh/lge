@@ -167,8 +167,8 @@ heartbeat at all. One that is still parked once everything announced has
 settled names a mesh nobody declared, and is said once and let go.")
 
 (defun %park-draw (key parsed)
-  (setf *parked* (cons (cons key parsed)
-                       (remove key *parked* :key #'car :test #'string=))))
+  (setf (oget parsed "$at") ((oget #j:performance "now"))
+        *parked* (cons (cons key parsed) (remove key *parked* :key #'car :test #'string=))))
 
 (defun %file-parked ()
   (when *parked*
@@ -177,7 +177,7 @@ settled names a mesh nobody declared, and is said once and let go.")
       (dolist (entry waiting)
         (let ((parsed (cdr entry)))
           (cond ((mesh-named (draws-mesh parsed)) (accept-draws parsed))
-                ((and (not (fetching-p)) (donep))
+                ((and (not (fetching-p)) (donep) (> (- ((oget #j:performance "now")) (oget parsed "$at")) 3000))
                  (once (car entry)
                        (concatenate 'string "pass " (draws-pass parsed) " draws mesh "
                                     (draws-mesh parsed) ", which this client does "
