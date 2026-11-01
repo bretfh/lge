@@ -20,7 +20,7 @@
            (op (sym)
              (and (symbolp sym) (string-upcase (symbol-name sym))))
            (num (x)
-             (if (integerp x) (format nil "~d" x) (format nil "~f" (float x 1d0))))
+             (if (integerp x) (format nil "~d" x) (format nil "~f" (coerce x (quote double-float)))))
            (call (o r)
              (cond ((member o '("+" "*") :test #'string=)
                     (format nil "(~a)" (join (mapcar #'expr r) (format nil " ~a " o))))
