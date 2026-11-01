@@ -389,12 +389,12 @@ places writes its own matrices as uniforms, which this cannot know about and
 which is why a mesh with no box is never culled."
   (setf *clock* (+ *clock* seconds))
   (%file-parked)
-  (advance)
+  (lge2/client/trace:span ("advance") (advance))
   (dolist (hook *on-frame*) (funcall hook seconds))
   (when (compose) (face-camera *camera*))
-  (advance-poses)
+  (lge2/client/trace:span ("poses") (advance-poses))
   (setf *planes* (if (or (eq *projection* nil) (eq *camera* nil))
                      nil
                      (frustum-planes (m4mul *projection* *camera*))))
   (dolist (p *passes*)
-    (%pass p canvas-width canvas-height)))
+    (lge2/client/trace:span ((oget p "name")) (%pass p canvas-width canvas-height))))

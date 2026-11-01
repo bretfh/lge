@@ -25,7 +25,7 @@
   :components ((:file "data")
                (:module "run"
                 :serial t
-                :components ((:file "phase") (:file "fault") (:file "actors")
+                :components ((:file "phase") (:file "trace") (:file "fault") (:file "actors")
                              (:file "pool")))
                (:module "shared"
                 :serial t
@@ -39,7 +39,7 @@
                              (:file "render") (:file "view")
                              (:file "texture") (:file "pose")
                              (:file "sound") (:file "space") (:file "keymap")
-                             (:file "uniforms") (:file "repl") (:file "page") (:file "touch")))
+                             (:file "uniforms") (:file "repl") (:file "trace") (:file "page") (:file "touch")))
                (:module "ecs"
                 :serial t
                 :components ((:file "store") (:file "world")
@@ -81,7 +81,7 @@
                (:module "serve"
                 :serial t
                 :components ((:file "digest") (:file "page") (:file "meter") (:file "echo")
-                             (:file "route") (:file "port") (:file "tcp") (:file "socket") (:file "batch")
+                             (:file "route") (:file "port") (:file "tcp") (:file "socket") (:file "batch") (:file "tracing")
                              (:file "asset")
                              (:file "relay") (:file "nrepl")))
                (:module "game"

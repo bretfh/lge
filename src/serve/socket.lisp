@@ -97,7 +97,7 @@ and the parsed frame."
         (setf batch (nreverse (client-queue client))
               (client-queue client) '()))
       (dolist (entry batch)
-        (fault:attempt (lambda () (wsd:send (client-socket client) (cdr entry)))
+        (fault:attempt (lambda () (lge2/run/trace:span ("write") (wsd:send (client-socket client) (cdr entry))))
                        "writing to a socket"))
       (unless (client-open client) (return)))))
 

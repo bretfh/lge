@@ -194,10 +194,11 @@ order it was first named, the passes in the order they named it."
 
 After and not before: a tick that moves a fog colour should have the frame carry
 where it moved to, not where it was."
-  (sock:sweep-idle)
-  (forget-acked)
-  (tick game seconds)
-  (%shading game))
+  (lge2/run/trace:span ("tick")
+    (sock:sweep-idle)
+    (forget-acked)
+    (tick game seconds)
+    (lge2/run/trace:span ("shading") (%shading game))))
 
 (defun %tick (game)
   "Register the tick, calling the generic rather than closing over a function.

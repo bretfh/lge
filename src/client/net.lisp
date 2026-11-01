@@ -146,7 +146,7 @@ a host written into it is a bundle that only works on one machine."
   (let ((expander (%expander)))
     (if (eq expander :none)
         (complain "this browser refused the Function constructor, so a binary tick could not be read")
-        (let ((frames (funcall expander buffer)))
+        (let ((frames (lge2/client/trace:span ("expand") (funcall expander buffer))))
           (dotimes (i (oget frames "length"))
             (%dispatch (aget frames i)))))))
 
@@ -154,6 +154,9 @@ a host written into it is a bundle that only works on one machine."
   (%dispatch (#j:JSON:parse text)))
 
 (defun %dispatch (parsed)
+  (lge2/client/trace:span ((oget parsed "type")) (%dispatch-now parsed)))
+
+(defun %dispatch-now (parsed)
   (let* ((type (frame-type parsed)))
     (cond ((absent-p type) (complain "a frame arrived with no type"))
           ((string= type "welcome") (%welcome parsed))
@@ -187,9 +190,10 @@ a host written into it is a bundle that only works on one machine."
           (lambda (event)
             (let ((t0 ((oget #j:performance "now"))))
               (handler-case (let ((data (oget event "data")))
-                              (if (eq (oget data "byteLength") #j:undefined)
-                                  (%deliver data)
-                                  (%deliver-batch data)))
+                              (lge2/client/trace:span ("message")
+                                (if (eq (oget data "byteLength") #j:undefined)
+                                    (%deliver data)
+                                    (%deliver-batch data))))
                 (error (e)
                   (complain (concatenate 'string "a frame threw: "
                                          (princ-to-string e)))))

@@ -330,7 +330,7 @@ early would restore exactly the thing this removes."
       (send (ready :frames *drawn*)))))
 
 (defun %tick (stamp)
-  (handler-case (progn (note-start) (%flush) (draw (%seconds stamp)) (note-frame stamp)
+  (handler-case (progn (note-start) (%flush) (lge2/client/trace:span ("frame") (draw (%seconds stamp))) (note-frame stamp)
                        (send-look) (send-hover) (%say-ready) (%say-progress))
     (error (e) (complain (concatenate 'string "the frame threw: "
                                       (princ-to-string e)))))

@@ -55,6 +55,10 @@
     out))
 
 (defun send-batch (id pairs &key (server sock:*server*) force)
+  (lge2/run/trace:span ("send-batch")
+    (%send-batch id pairs server force)))
+
+(defun %send-batch (id pairs server force)
   (let ((parts '()))
     (loop :for (key . frame) :in pairs
           :do (if (and *on* key (%blobby-p frame))
@@ -63,4 +67,4 @@
                       (push (list key shape octets) parts)))
                   (sock:send-to id frame :key key :server server :force force)))
     (when parts
-      (sock:write-to id (%assemble (nreverse parts)) server))))
+      (sock:write-to id (lge2/run/trace:span ("assemble") (%assemble (nreverse parts))) server))))
