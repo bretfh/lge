@@ -10,6 +10,7 @@
 
 (defvar *gl* nil)
 (defvar *constants* '())
+(defvar *by-name* (new #j:Object))
 (defvar *programs* '())
 (defvar *program-at* (new #j:Object)
   "A PROPERTY LOOKUP AND NOT A LIST WALK, like *LOCATIONS* below and for the same
@@ -109,8 +110,8 @@ state call instead of setting the state it named.")
 On a WebGL2RenderingContext these are prototype getters, so reading one per draw
 call is a property lookup through the prototype chain several times a frame for
 a number that never changes."
-  (let ((found (assoc key *constants*)))
-    (if found (cdr found) (error "no gl constant named ~a" key))))
+  (let ((found (oget key "$gl")))
+    (if (numberp found) found (error "no gl constant named ~a" key))))
 
 (defun constant-named (text)
   "The GL enum whose name is TEXT, the way a layout's field spells its kind.
@@ -121,9 +122,8 @@ through CONSTANT rather than reading it straight off the context keeps
 +CONSTANT-NAMES+ the one place an enum is declared: a name nobody listed is an
 error here, where it says so, instead of an undefined read that reaches
 vertexAttribPointer and configures an attribute out of NaN."
-  (dolist (pair +constant-names+ (error "no gl constant is named ~a" text))
-    (when (string= text (cdr pair))
-      (return (constant (car pair))))))
+  (let ((found (oget *by-name* (jsstring text))))
+    (if (numberp found) found (error "no gl constant is named ~a" text))))
 
 (defun context () *gl*)
 
@@ -163,7 +163,11 @@ BLEND call after this issues a real GL call whatever it asks for."
     (when (or (eq gl nil) (eq gl #j:null))
       (error "this browser would not give a webgl2 context"))
     (setf *gl* gl
-          *constants* (mapcar (lambda (pair) (cons (car pair) (oget gl (cdr pair))))
+          *constants* (mapcar (lambda (pair)
+                                (let ((value (oget gl (cdr pair))))
+                                  (setf (oget (car pair) "$gl") value
+                                        (oget *by-name* (jsstring (cdr pair))) value)
+                                  (cons (car pair) value)))
                               +constant-names+)
           *programs* '()
           *locations* '()
