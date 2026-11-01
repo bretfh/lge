@@ -1,6 +1,7 @@
 (defpackage #:lge2/client/blend
   (:use #:cl #:jscl/ffi)
   (:import-from #:lge2/client/js #:aget #:alen)
+  (:import-from #:lge2/client/kernel #:define-kernel)
   (:import-from #:lge2/wire/frame #:absent-p)
   (:import-from #:lge2/wire/view #:view-blend #:view-camera #:view-eye #:view-projection)
   (:import-from #:lge2/client/view #:accept-view)
@@ -130,14 +131,17 @@
           (setf (oget layout "$plan") (reverse plan)))
         held)))
 
-(defvar *mixer* nil)
-(defun %mixer ()
-  (or *mixer*
-      (setf *mixer*
-            (handler-case
-                (new #j:Function "out" "a" "b" "w" "stride" "plan"
-                     "const n=b.length,T=2*Math.PI;for(let p=0;p<plan.length;p+=3){const base=plan[p],width=plan[p+1],angle=plan[p+2];for(let r=base;r<n;r+=stride){for(let c=0;c<width;c++){const i=r+c,x=a[i];let d=b[i]-x;if(angle)d-=T*Math.round(d/T);out[i]=x+d*w;}}}return out;")
-              (error () :none)))))
+(define-kernel %mix-plan ((out :f32s) (a :f32s) (b :f32s) (w :num) (stride :num) (plan :i32s))
+  (let* ((n (length b)) (tau (* 2 pi)))
+    (for (p 0 (length plan) 3)
+      (let* ((base (aref plan p)) (width (aref plan (+ p 1))) (angle (aref plan (+ p 2))))
+        (for (r base n stride)
+          (dotimes (c width)
+            (let* ((i (+ r c)) (x (aref a i)) (d (- (aref b i) x)))
+              (when (/= angle 0) (setf d (- d (* tau (round (/ d tau))))))
+              (setf (aref out i) (+ x (* d w)))))))))
+  (return out))
+
 (defun %flat-plan (layout)
   (let ((held (oget layout "$flat")))
     (if (eq held #j:undefined)
@@ -165,8 +169,9 @@
          (out (%out key n))
          (stride (/ (oget layout "stride") 4)))
     ((oget out "set") b)
-    (when (and (= n (alen a)) (not (eq (%mixer) :none)))
-      (funcall (%mixer) out a b w stride (%flat-plan layout))
+    (when (and (= n (alen a))
+               (handler-case (progn (%mix-plan out a b w stride (%flat-plan layout)) t)
+                 (error () nil)))
       (return-from %mix-rows out))
     (when (= n (alen a))
       (dolist (step (%plan layout))

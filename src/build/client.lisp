@@ -34,6 +34,7 @@ file loads so a saved image keeps it. A game sets it to its own.")
     "src/wire/view"
     "src/wire/pose"
     "src/client/js"
+    "src/client/kernel"
     "src/client/loading"
     "src/client/asset"
     "src/client/trace"
