@@ -142,7 +142,7 @@ a host written into it is a bundle that only works on one machine."
       (setf *expander*
             (handler-case
                 (new #j:Function "b"
-                     "const h=new DataView(b).getUint32(0,true);const head=JSON.parse(new TextDecoder().decode(new Uint8Array(b,4,h)));const base=(4+h+3)&~3;const out=new Array(head.length);for(let n=0;n<head.length;n++){const e=head[n],f=e.f,bl=e.b;for(const k in f){const v=f[k];if(v!==null&&typeof v==='object'&&v.$b!==undefined){const i=v.$b,at=base+bl[2*i];f[k]=new Uint8Array(b.slice(at,at+bl[2*i+1]));}}out[n]=f;}return out;")
+                     "const h=new DataView(b).getUint32(0,true);const head=JSON.parse(new TextDecoder().decode(new Uint8Array(b,4,h)));const base=(4+h+3)&~3;const out=new Array(head.length-1);for(let n=1;n<head.length;n++){const e=head[n],f=e.f,bl=e.b;for(const k in f){const v=f[k];if(v!==null&&typeof v==='object'&&v.$b!==undefined){const i=v.$b,at=base+bl[2*i];f[k]=new Uint8Array(b.slice(at,at+bl[2*i+1]));}}out[n-1]=f;}out.t=head[0];return out;")
               (error () :none)))))
 
 (defun %deliver-batch (buffer)
@@ -150,7 +150,7 @@ a host written into it is a bundle that only works on one machine."
     (if (eq expander :none)
         (complain "this browser refused the Function constructor, so a binary tick could not be read")
         (let ((frames (lge2/client/trace:span ("expand") (funcall expander buffer))))
-          (when *before-batch* (funcall *before-batch*))
+          (when *before-batch* (funcall *before-batch* (oget frames "t")))
           (dotimes (i (oget frames "length"))
             (%dispatch (aget frames i)))))))
 

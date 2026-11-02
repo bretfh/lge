@@ -113,8 +113,8 @@ would go on reading rows under a description nothing declares any more."
     (error "field ~a of layout ~a is ~s and declared integer; a float attribute ~
             cannot be read by vertexAttribIPointer"
            field name kind))
-  (unless (member blend '(nil :lerp :angle))
-    (error "field ~a of layout ~a blends ~s; a field blends :lerp, :angle or not at all"
+  (unless (member blend '(nil :lerp :angle :id))
+    (error "field ~a of layout ~a blends ~s; a field blends :lerp, :angle, names the row as :id, or not at all"
            field name blend))
   (when (and blend (not (eq kind :f32)))
     (error "field ~a of layout ~a is ~s and blended; only a float field is blended between arrivals"

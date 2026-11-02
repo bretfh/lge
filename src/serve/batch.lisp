@@ -4,10 +4,14 @@
                     (#:blob #:lge2/wire/blob) (#:jzon #:com.inuoe.jzon)
                     (#:meter #:lge2/serve/meter))
   (:documentation "A client's frames for one tick as one binary message.")
-  (:export #:send-batch #:*on* #:gather))
+  (:export #:send-batch #:*on* #:gather #:*stamp* #:clock))
 (in-package #:lge2/serve/batch)
 
 (defvar *on* t)
+(defvar *stamp* nil)
+
+(defun clock ()
+  (/ (coerce (get-internal-real-time) 'double-float) internal-time-units-per-second))
 (defvar *held* (make-hash-table :test 'equal))
 (defvar *queued* (make-hash-table :test 'equal))
 (defparameter +key+ "lge2/batch")
@@ -42,9 +46,9 @@
          (header
            (with-output-to-string (out)
              (write-char #\[ out)
+             (format out "~,4f" (or *stamp* (clock)))
              (loop :for (key shape octets) :in parts
-                   :for first := t :then nil
-                   :do (unless first (write-char #\, out))
+                   :do (write-char #\, out)
                        (write-string "{\"k\":" out)
                        (write-string (jzon:stringify key) out)
                        (write-string ",\"b\":[" out)

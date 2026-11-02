@@ -384,16 +384,17 @@ the wire one vocabulary."
          (and (string= "hello" (frame:frame-type f))
               (eql 7 (frame:read-of "hello" "schema" f)))))
 
-(check "a batch carries each frame's blobs as bytes after a header that places them"
+(check "a batch carries its tick's stamp and each frame's blobs as bytes after a header that places them"
        (let* ((f (probe :seed 1 :name "x" :lit t :verts #(1.0 2.0)))
               (out (multiple-value-bind (shape octets) (lge2/serve/batch::%shape f)
                      (lge2/serve/batch::%assemble (list (list "k" shape octets)))))
               (n (logior (aref out 0) (ash (aref out 1) 8) (ash (aref out 2) 16) (ash (aref out 3) 24)))
               (head (jzon:parse (sb-ext:octets-to-string out :start 4 :end (+ 4 n) :external-format :utf-8)))
-              (entry (aref head 0))
+              (entry (aref head 1))
               (base (logand (+ 4 n 3) (lognot 3)))
               (at (+ base (aref (gethash "b" entry) 0))))
-         (and (string= "k" (gethash "k" entry))
+         (and (realp (aref head 0))
+              (string= "k" (gethash "k" entry))
               (= 0 (gethash "$b" (gethash "verts" (gethash "f" entry))))
               (= 8 (aref (gethash "b" entry) 1))
               (equalp (subseq out at (+ at 8)) #(0 0 128 63 0 0 0 64)))))

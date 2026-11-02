@@ -255,8 +255,9 @@ where it moved to, not where it was."
   (lge2/run/trace:span ("tick")
     (sock:sweep-idle)
     (forget-acked)
-    (tick game seconds)
-    (lge2/run/trace:span ("shading") (%shading game))))
+    (let ((lge2/serve/batch:*stamp* (lge2/serve/batch:clock)))
+      (tick game seconds)
+      (lge2/run/trace:span ("shading") (%shading game)))))
 
 (defun %tick (game)
   "Register the tick, calling the generic rather than closing over a function.

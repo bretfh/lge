@@ -26,6 +26,9 @@
 (defvar *delay* 0.03)
 (defvar *rows-from* nil)
 (defvar *batched* nil)
+(defvar *offsets* '())
+(defvar *offset* nil)
+(defvar *last-stamp* nil)
 
 (defun %now () (/ ((oget #j:performance "now")) 1000.0))
 
@@ -47,9 +50,29 @@
   (accept-blend parsed)
   (accept-eye parsed))
 
-(defun %batch-arrived ()
+(defun %batch-arrived (stamp)
   (setf *batched* t)
-  (%arrived (%now)))
+  (if (numberp stamp) (%stamped (%now) stamp) (%arrived (%now))))
+
+(defun %stamped (now stamp)
+  (let ((kept (list (cons now (- now stamp))))
+        (wanted (- now stamp)))
+    (dolist (e *offsets*)
+      (when (> (car e) (- now 2.0))
+        (push e kept)
+        (setf wanted (min wanted (cdr e)))))
+    (setf *offsets* kept)
+    (if (or (null *offset*) (> (abs (- wanted *offset*)) 0.25))
+        (setf *offset* wanted)
+        (let ((room (* 0.02 (max 0.0 (- now (or *last-arrival* now))))))
+          (setf *offset* (+ *offset* (max (- room) (min room (- wanted *offset*)))))))
+    (when (and *last-stamp* (> stamp *last-stamp*))
+      (setf *gap* (+ (* 0.95 *gap*) (* 0.05 (min 0.25 (- stamp *last-stamp*))))))
+    (setf *spread* (+ (* 0.95 *spread*) (* 0.05 (- now stamp *offset*)))
+          *last-stamp* stamp
+          *last-arrival* now
+          *tick-at* (+ stamp *offset*)
+          *delay* (max +floor+ (min +ceiling+ (+ *gap* (* 2.5 (max 0.0 *spread*))))))))
 
 (setf lge2/client/net:*before-batch* #'%batch-arrived)
 
@@ -132,12 +155,51 @@
           (dotimes (f (alen fields))
             (let* ((field (aget fields f))
                    (how (%how field)))
-              (unless (string= how "")
+              (unless (or (string= how "") (string= how "id"))
                 (push (list (/ (oget field "offset") 4) (oget field "components")
                             (string= how "angle"))
                       plan))))
           (setf (oget layout "$plan") (reverse plan)))
         held)))
+
+(defun %id-at (layout)
+  (let ((held (oget layout "$id")))
+    (if (eq held #j:undefined)
+        (let ((fields (oget layout "fields"))
+              (at -1))
+          (dotimes (f (alen fields))
+            (let ((field (aget fields f)))
+              (when (string= (%how field) "id")
+                (setf at (/ (oget field "offset") 4)))))
+          (setf (oget layout "$id") at))
+        held)))
+
+(define-kernel %mix-matched ((out :f32s) (a :f32s) (b :f32s) (w :num) (stride :num) (plan :i32s) (from :i32s))
+  (let* ((tau (* 2 pi)))
+    (for (r 0 (length b) stride)
+      (let* ((src (aref from (floor (/ r stride)))))
+        (when (>= src 0)
+          (for (p 0 (length plan) 3)
+            (let* ((base (aref plan p)) (width (aref plan (+ p 1))) (angle (aref plan (+ p 2))))
+              (dotimes (c width)
+                (let* ((x (aref a (+ src base c))) (d (- (aref b (+ r base c)) x)))
+                  (when (/= angle 0) (setf d (- d (* tau (round (/ d tau))))))
+                  (setf (aref out (+ r base c)) (+ x (* d w)))))))))))
+  (return out))
+
+(defun %from (a b stride id)
+  (if (eq (oget b "$older") a)
+      (oget b "$from")
+      (let ((seen (new #j:Map))
+            (from (new #j:Int32Array (floor (alen b) stride))))
+        (loop for r from 0 below (alen a) by stride
+              do ((oget seen "set") (aget a (+ r id)) r))
+        (loop for r from 0 below (alen b) by stride
+              for i from 0
+              do (let ((src ((oget seen "get") (aget b (+ r id)))))
+                   (setf (oget from i) (if (eq src #j:undefined) -1 src))))
+        (setf (oget b "$older") a
+              (oget b "$from") from))))
 
 (define-kernel %mix-plan ((out :f32s) (a :f32s) (b :f32s) (w :num) (stride :num) (plan :i32s))
   (let* ((n (length b)) (tau (* 2 pi)))
@@ -176,8 +238,12 @@
          (b (third newer))
          (n (alen b))
          (out (%out key n))
-         (stride (/ (oget layout "stride") 4)))
+         (stride (/ (oget layout "stride") 4))
+         (id (%id-at layout)))
     ((oget out "set") b)
+    (when (>= id 0)
+      (return-from %mix-rows
+        (%mix-matched out a b w stride (%flat-plan layout) (%from a b stride id))))
     (when (and (= n (alen a))
                (handler-case (progn (%mix-plan out a b w stride (%flat-plan layout)) t)
                  (error () nil)))
@@ -205,7 +271,8 @@
       (destructuring-bind (key layout &rest history) entry
         (destructuring-bind (older newer) (%pair history at)
           (when (and older
-                     (= (second older) (second newer) (second (first history))))
+                     (= (second newer) (second (first history)))
+                     (or (= (second older) (second newer)) (>= (%id-at layout) 0)))
             (let ((w (%weight older newer at)))
               (if (eq (oget *settled* key) newer)
                   (let ((out (oget *outs* key)))
