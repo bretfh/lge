@@ -1,12 +1,34 @@
 (defpackage #:lge2/serve/batch
   (:use #:cl)
   (:local-nicknames (#:sock #:lge2/serve/socket) (#:echo #:lge2/serve/echo)
-                    (#:blob #:lge2/wire/blob) (#:jzon #:com.inuoe.jzon))
+                    (#:blob #:lge2/wire/blob) (#:jzon #:com.inuoe.jzon)
+                    (#:meter #:lge2/serve/meter))
   (:documentation "A client's frames for one tick as one binary message.")
-  (:export #:send-batch #:*on*))
+  (:export #:send-batch #:*on* #:gather))
 (in-package #:lge2/serve/batch)
 
 (defvar *on* t)
+(defvar *held* (make-hash-table :test 'equal))
+(defvar *queued* (make-hash-table :test 'equal))
+(defparameter +key+ "lge2/batch")
+(defvar *lock* (bordeaux-threads:make-lock "batch"))
+
+(defun gather (id key frame &optional force)
+  (bordeaux-threads:with-lock-held (*lock*)
+    (multiple-value-bind (held batching) (gethash id *held*)
+      (when (and batching *on* key)
+        (setf (gethash id *held*)
+              (cons (list key frame force) (remove key held :key #'first :test #'equal)))
+        t))))
+
+(defun %take (id)
+  (bordeaux-threads:with-lock-held (*lock*)
+    (when (> (hash-table-count *held*) (length (sock:ids)))
+      (dolist (table (list *held* *queued*))
+        (maphash (lambda (k v) (declare (ignore v)) (unless (member k (sock:ids) :test #'equal) (remhash k table)))
+                 table)))
+    (prog1 (reverse (gethash id *held*))
+      (setf (gethash id *held*) '()))))
 
 (defun %shape (frame)
   (let ((blob:*placing* (make-array 4 :adjustable t :fill-pointer 0)))
@@ -56,11 +78,24 @@
 
 (defun %send-batch (id pairs server force)
   (let ((parts '()))
-    (loop :for (key . frame) :in pairs
+    (loop :for (key frame forced) :in (append (%take id)
+                                             (loop :for (key . frame) :in pairs :collect (list key frame force)))
           :do (if (and *on* key (hash-table-p frame))
                   (multiple-value-bind (shape octets) (%shape frame)
-                    (when (echo:sendp id key (cons shape octets) force)
+                    (when (echo:sendp id key (cons shape octets) forced)
                       (push (list key shape octets) parts)))
-                  (sock:send-to id frame :key key :server server :force force)))
+                  (sock:send-to id frame :key key :server server :force forced)))
     (when parts
-      (sock:write-to id (lge2/run/trace:span ("assemble") (%assemble (nreverse parts))) server))))
+      (let* ((parts (%merge id (nreverse parts) server))
+             (meter:*parts* (loop :for (nil shape octets) :in parts
+                                  :collect (cons (meter:kind-of shape)
+                                                 (reduce #'+ octets :key #'length
+                                                                    :initial-value (length shape))))))
+        (sock:write-to id (lge2/run/trace:span ("assemble") (%assemble parts)) server +key+)))))
+
+(defun %merge (id parts server)
+  (bordeaux-threads:with-lock-held (*lock*)
+    (let* ((old (and (sock:queued-p id +key+ server) (gethash id *queued*)))
+           (all (append (remove-if (lambda (p) (find (first p) parts :key #'first :test #'equal)) old)
+                        parts)))
+      (setf (gethash id *queued*) all))))

@@ -2,6 +2,7 @@
   (:use #:cl)
   (:import-from #:lge2/game/declare #:screen-pair #:moved)
   (:local-nicknames (#:sock #:lge2/serve/socket)
+                    (#:batch #:lge2/serve/batch)
                     (#:asset #:lge2/serve/asset)
                     (#:registry #:lge2/gl/registry)
                     (#:program #:lge2/gl/program)
@@ -144,7 +145,8 @@ declaration was resent and it should only say that when one was."
                    (dolist (frame (widgets:frames id))
                      (let ((pair (screen-pair frame)))
                        (setf any t)
-                       (offer id (cdr pair) (car pair))))))))
+                       (unless (batch:gather id (car pair) (cdr pair))
+                         (offer id (cdr pair) (car pair)))))))))
     (t (format t "~&; nothing resends a ~(~a~), so ~a changed and no client ~
                   heard. Add an arm to %RESEND~%"
                kind name)

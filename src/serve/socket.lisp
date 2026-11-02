@@ -28,7 +28,7 @@ understands is reading a table rather than reading a branch.")
            #:route #:unroute #:routes #:serve-bundle #:serve-bytes
            #:client-session #:client-drawing #:drawing-p
            #:*on-join* #:*on-leave* #:socket-of #:ids
-           #:*max-clients* #:*idle-seconds* #:sweep-idle #:write-to))
+           #:*max-clients* #:*idle-seconds* #:sweep-idle #:write-to #:queued-p))
 (in-package #:lge2/serve/socket)
 
 (defvar *server* nil)
@@ -125,11 +125,17 @@ that is the ordinary case rather than a rare one."
     (push (cons key text) (client-queue client))
     (bordeaux-threads:condition-notify (client-ready client))))
 
-(defun write-to (id payload &optional (server *server*))
+(defun write-to (id payload &optional (server *server*) key)
   (let ((client (client-of id server)))
     (when client
-      (%write client payload)
+      (%write client payload key)
       t)))
+
+(defun queued-p (id key &optional (server *server*))
+  (let ((client (client-of id server)))
+    (and client
+         (bordeaux-threads:with-lock-held ((client-lock client))
+           (and (assoc key (client-queue client) :test #'equal) t)))))
 
 (defun %shut (client)
   (bordeaux-threads:with-lock-held ((client-lock client))
