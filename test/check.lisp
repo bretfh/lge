@@ -839,5 +839,40 @@ the wire one vocabulary."
                  twice))
          (null twice)))
 
+(check "a rig's eye is where the orbit matrix puts the camera"
+       (let ((rig (lge2/camera/rig:make-rig :x 3.0 :y 2.0 :z -1.0 :yaw 0.7 :pitch -0.3
+                                            :zoom 6.0 :want 6.0 :shoulder 0.5)))
+         (lge2/camera/rig:tick! rig 0.1)
+         (multiple-value-bind (ex ey ez) (lge2/camera/rig:eye rig)
+           (let ((p (lge2/shared/math:m4transform-point
+                     (lge2/shared/look:orbit 3.0 2.0 -1.0 0.7 -0.3 6.0 0.5)
+                     (lge2/shared/math:v3 ex ey ez))))
+             (< (+ (abs (aref p 0)) (abs (aref p 1)) (abs (aref p 2))) 1.0e-4)))))
+
+(check "a wall pulls the boom in at once and lets it out slowly"
+       (let ((rig (lge2/camera/rig:make-rig :zoom 10.0 :want 10.0))
+             (wall 4.0))
+         (flet ((ray (x y z dx dy dz far)
+                  (declare (ignore x y z dx dy dz))
+                  (and wall (< wall far) wall)))
+           (lge2/camera/rig:tick! rig 0.016 #'ray)
+           (let ((in (lge2/camera/rig:rig-boom rig)))
+             (setf wall nil)
+             (lge2/camera/rig:tick! rig 0.016 #'ray)
+             (let ((out (lge2/camera/rig:rig-boom rig)))
+               (and (< (abs (- in 3.7)) 1.0e-4) (< in out 5.0)))))))
+
+(check "swing-back starts on a change of held movement and a held button stops it"
+       (let ((rig (lge2/camera/rig:make-rig :yaw 1.0)))
+         (lge2/camera/rig:follow! rig 0.0 0.016 0 '(:forward))
+         (let ((moved (lge2/camera/rig:rig-yaw rig)))
+           (dotimes (i 200) (lge2/camera/rig:follow! rig 0.0 0.016 0 '(:forward)))
+           (let ((home (lge2/camera/rig:rig-yaw rig)))
+             (setf (lge2/camera/rig:rig-yaw rig) 1.0)
+             (lge2/camera/rig:follow! rig 0.0 0.016 2 '(:back))
+             (and (< moved 1.0) (< (abs home) 1.0e-4)
+                  (= 1.0 (lge2/camera/rig:rig-yaw rig))
+                  (null (lge2/camera/rig:rig-returning rig)))))))
+
 (format t "~&~d checks, ~d failures~%" *checks* *failures*)
 (sb-ext:exit :code (if (plusp *failures*) 1 0))

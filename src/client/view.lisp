@@ -3,12 +3,10 @@
   (:import-from #:lge2/client/js #:aget)
   (:import-from #:lge2/wire/frame #:absent-p)
   (:import-from #:lge2/wire/view #:view-projection #:view-camera #:view-eye
-                #:view-drift #:view-yaw #:view-pitch #:view-seq
+                #:view-drift #:view-yaw #:view-pitch #:view-seq #:view-boom #:view-shoulder
                 #:steer-yaw-per-count #:steer-pitch-per-count
                 #:steer-pitch-min #:steer-pitch-max)
-  (:import-from #:lge2/shared/look #:unacked #:settle)
-  (:import-from #:lge2/shared/math #:m4mul #:m4rotation-x #:m4rotation-y
-                #:m4translation)
+  (:import-from #:lge2/shared/look #:unacked #:settle #:orbit)
   (:documentation "Where this page is seen from, and when.
 
 One projection, one camera, one eye and one clock, held here because three files
@@ -34,6 +32,8 @@ that lands in bunches is still walked through evenly.")
 (defvar *yaw-from* nil)
 
 (defvar *yaw* nil)
+(defvar *boom* 0.0)
+(defvar *shoulder* 0.0)
 (defvar *pitch* nil)
 (defvar *seq* 0)
 (defvar *pending* '())
@@ -114,7 +114,9 @@ pulled toward, in %MIXED-EYE."
         (seq (view-seq parsed)))
     (unless (absent-p projection) (setf *projection* projection))
     (cond ((and (not (null yaw)) (not (null pitch)))
-           (setf *yaw* yaw *pitch* pitch)
+           (setf *yaw* yaw *pitch* pitch
+                 *boom* (or (view-boom parsed) 0.0)
+                 *shoulder* (or (view-shoulder parsed) 0.0))
            (unless (null seq) (setf *pending* (unacked *pending* seq)))
            (unless (absent-p eye)
              (%eye-arrived eye (if (absent-p drift) nil drift))))
@@ -162,10 +164,7 @@ orientation moved since the last one. NIL when there is no pose to build from."
            (pitch (cdr settled))
            (mixed (%mixed-eye (%now)))
            (eye (or (and *eye-from* (funcall *eye-from* yaw mixed)) mixed))
-           (m (m4mul (m4rotation-x (- pitch))
-                     (m4mul (m4rotation-y (- yaw))
-                            (m4translation (- (aget eye 0)) (- (aget eye 1))
-                                           (- (aget eye 2)))))))
+           (m (orbit (aget eye 0) (aget eye 1) (aget eye 2) yaw pitch *boom* *shoulder*)))
       (dotimes (i 16) (setf (oget *camera-mix* i) (svref m i)))
       (setf *camera* *camera-mix*
             *eye* eye

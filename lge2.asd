@@ -75,6 +75,9 @@
                              ;; convolution it asks for is over the whole mix
                              ;; rather than over anything declared here.
                              (:file "space") (:file "mix")))
+               (:module "camera"
+                :serial t
+                :components ((:file "rig")))
                (:module "build"
                 :serial t
                 :components ((:file "client") (:file "jscl")))

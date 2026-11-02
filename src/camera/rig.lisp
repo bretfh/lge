@@ -1,0 +1,142 @@
+(defpackage #:lge2/camera/rig
+  (:use #:cl)
+  (:import-from #:lge2/shared/scalar #:wrap-angle #:clamp)
+  (:import-from #:lge2/shared/look #:orbit)
+  (:local-nicknames (#:view #:lge2/wire/view))
+  (:documentation "A camera: a pivot, a yaw and pitch about it, and a boom out behind.
+
+ONE RIG IS EVERY CAMERA A GAME HAS ASKED FOR. First person is a rig whose boom
+is zero. A third-person orbit is the same rig with a boom, held off walls by the
+ray the game hands TICK!, and swung back behind a walking body by FOLLOW!. Over
+the shoulder is a rig with a SHOULDER, which slides the eye sideways in the
+camera's own frame so the pivot stays on the body. A chase camera is a rig whose
+yaw the game turns toward a vehicle's heading every tick; a showroom is a rig
+whose yaw the game turns by the clock. None of these is a mode. They are the
+same seven numbers set differently.
+
+THE GAME HOLDS THE RIG; THE ENGINE ONLY KNOWS HOW ONE BEHAVES. A rig is a value
+in a session, a component, or a REPL variable. Nothing here keeps a registry of
+them or decides whose camera is whose. A game that wants a camera nothing here
+describes still sends any view it likes, and the page draws it.
+
+THE FRAME CARRIES THE POSE, NOT THE MATRIX. FRAME sends the pivot, yaw, pitch,
+boom and shoulder, and the page builds the matrix with LGE2/SHARED/LOOK:ORBIT,
+the same function this side would have used. So the page can finish a pose the
+server has not seen yet -- the server's yaw and pitch plus every look sent
+since -- and the eye still swings about the pivot at the boom's length instead
+of turning in place. A boom smuggled into the projection matrix did that too,
+and nothing could read it back out.
+
+THE BEHAVIOURS ARE THE ONES WORLD OF WARCRAFT SHIPPED, because two games built
+them by hand from its numbers and the third copied the second. Look turns by a
+fixed angle per pointer count, pitch clamped just short of straight up and down.
+The wheel moves a wanted distance a notch at a time and the boom glides to it at
+GLIDE per second. A wall between pivot and eye pulls the boom in at once and
+lets it out at EASE-OUT, so the picture never shows the inside of a wall and
+never pops back. Swing-back starts only when the held movement changes, takes
+longer the further round the camera is, eases on a cosine, and stops the moment
+a button is held, so a player looking at something keeps looking at it.
+
+The ray is (lambda (x y z dx dy dz far)) answering the distance to the first
+thing along it, or NIL. Terrain, props and triangle soups are the game's; the
+rig asks one question of them.")
+  (:export #:rig #:make-rig #:copy-rig #:rig-p
+           #:rig-x #:rig-y #:rig-z #:rig-yaw #:rig-pitch #:rig-per
+           #:rig-pitch-lo #:rig-pitch-hi #:rig-want #:rig-zoom #:rig-boom
+           #:rig-zoom-lo #:rig-zoom-hi #:rig-notch #:rig-glide #:rig-ease-out
+           #:rig-shoulder #:rig-lift #:rig-clearance #:rig-returning
+           #:look! #:zoom! #:place! #:follow! #:tick! #:direction #:eye
+           #:frame #:steer))
+(in-package #:lge2/camera/rig)
+
+(defstruct rig
+  (x 0.0) (y 0.0) (z 0.0)
+  (yaw 0.0) (pitch -0.4)
+  (per 0.003) (pitch-lo -1.553) (pitch-hi 1.553)
+  (want 15.0) (zoom 15.0) (boom nil)
+  (zoom-lo 0.0) (zoom-hi 35.0) (notch 1.0) (glide 8.33) (ease-out 6.0)
+  (shoulder 0.0) (lift nil) (clearance 0.3)
+  (returning nil) (input nil))
+
+(defun look! (rig dx dy)
+  (setf (rig-yaw rig) (wrap-angle (- (rig-yaw rig) (* dx (rig-per rig))))
+        (rig-pitch rig) (clamp (- (rig-pitch rig) (* dy (rig-per rig)))
+                               (rig-pitch-lo rig) (rig-pitch-hi rig)))
+  rig)
+
+(defun zoom! (rig notches)
+  (setf (rig-want rig) (clamp (+ (rig-want rig) (* notches (rig-notch rig)))
+                              (rig-zoom-lo rig) (rig-zoom-hi rig)))
+  rig)
+
+(defun place! (rig x y z dt)
+  (setf (rig-x rig) x
+        (rig-z rig) z
+        (rig-y rig) (if (rig-lift rig)
+                        (+ (rig-y rig) (* (- y (rig-y rig)) (min 1.0 (* dt (rig-lift rig)))))
+                        y))
+  rig)
+
+(defun follow! (rig facing dt buttons held)
+  (let ((input (cons buttons held))
+        (offset (wrap-angle (- (rig-yaw rig) facing))))
+    (cond ((or (/= 0 buttons) (null held))
+           (setf (rig-returning rig) nil))
+          ((and (not (equal input (rig-input rig))) (> (abs offset) 0.001))
+           (setf (rig-returning rig) (list offset (clamp (/ (abs offset) pi) 0.1 2.0) 0.0))))
+    (let ((returning (rig-returning rig)))
+      (when returning
+        (destructuring-bind (from span elapsed) returning
+          (let* ((elapsed (min span (+ elapsed dt)))
+                 (k (/ (- 1.0 (cos (* pi (/ elapsed span)))) 2.0)))
+            (setf (rig-yaw rig) (wrap-angle (+ facing (* from (- 1.0 k))))
+                  (rig-returning rig) (and (< elapsed span) (list from span elapsed)))))))
+    (setf (rig-input rig) input)
+    rig))
+
+(defun direction (rig)
+  (let ((yaw (rig-yaw rig)) (pitch (rig-pitch rig)))
+    (values (* (sin yaw) (cos pitch)) (- (sin pitch)) (* (cos yaw) (cos pitch)))))
+
+(defun %origin (rig)
+  (let ((yaw (rig-yaw rig)) (shoulder (rig-shoulder rig)))
+    (values (+ (rig-x rig) (* shoulder (cos yaw)))
+            (rig-y rig)
+            (- (rig-z rig) (* shoulder (sin yaw))))))
+
+(defun tick! (rig dt &optional ray)
+  (let* ((want (rig-want rig))
+         (step (* (rig-glide rig) dt))
+         (zoom (+ (rig-zoom rig) (clamp (- want (rig-zoom rig)) (- step) step)))
+         (gap (rig-clearance rig))
+         (hit (if ray
+                  (multiple-value-bind (ox oy oz) (%origin rig)
+                    (multiple-value-bind (dx dy dz) (direction rig)
+                      (let ((d (funcall ray ox oy oz dx dy dz (+ zoom gap))))
+                        (if d (clamp (- d gap) 0.0 zoom) zoom))))
+                  zoom))
+         (boom (or (rig-boom rig) hit)))
+    (setf (rig-zoom rig) zoom
+          (rig-boom rig) (if (or (< hit boom) (>= boom (- zoom 1.0e-3)))
+                             hit
+                             (min hit (+ boom (* (- hit boom) (- 1.0 (exp (- (* (rig-ease-out rig) dt))))))))))
+  rig)
+
+(defun eye (rig)
+  (let ((boom (or (rig-boom rig) (rig-zoom rig))))
+    (multiple-value-bind (ox oy oz) (%origin rig)
+      (multiple-value-bind (dx dy dz) (direction rig)
+        (values (+ ox (* boom dx)) (+ oy (* boom dy)) (+ oz (* boom dz)))))))
+
+(defun frame (rig projection &key seq drift blend)
+  (let ((boom (or (rig-boom rig) (rig-zoom rig)))
+        (x (rig-x rig)) (y (rig-y rig)) (z (rig-z rig)))
+    (view:view :projection projection
+               :camera (orbit x y z (rig-yaw rig) (rig-pitch rig) boom (rig-shoulder rig))
+               :eye (vector x y z) :drift drift
+               :yaw (rig-yaw rig) :pitch (rig-pitch rig) :seq seq
+               :boom boom :shoulder (rig-shoulder rig) :blend blend)))
+
+(defun steer (rig)
+  (view:steer :yaw-per-count (- (rig-per rig)) :pitch-per-count (- (rig-per rig))
+              :pitch-min (rig-pitch-lo rig) :pitch-max (rig-pitch-hi rig)))

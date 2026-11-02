@@ -3,14 +3,12 @@
   (:documentation "Where the frame is seen from, what it draws, and what the
 pointer did.
 
-THE ENGINE HOLDS NO CAMERA STATE AND HAS NO OPINION ABOUT WHERE A GAME RUNS ITS
-SIMULATION. LOOK goes up as pointer deltas and a view matrix comes down, and
-that is the whole of the arrangement. A game composes that matrix from ECS
-components, from a struct, from a REPL form it typed a second ago, or from
-nothing at all if it wants a fixed camera; which of those it does is the game's
-business and nothing under src/ may assume otherwise. There is no camera
-component, no controller, no default eye height, because every one of those
-would be this engine deciding a question the game already answered.
+THE VIEW IS ALL THE PAGE NEEDS AND THE ENGINE STILL OWNS NO CAMERA. LOOK goes up
+as pointer deltas and a view comes down. A game may build that view from
+LGE2/CAMERA/RIG, which knows how a pivot, a boom and a pair of angles behave, or
+from a struct, an ECS component or a REPL form; whichever it is, the game holds
+it. A view with a BOOM and a SHOULDER is drawn from that far behind the eye and
+that far to its right, so a page finishing a pose orbits about the pivot.
 
 Deltas rather than an angle, because an angle would mean the browser owning the
 orientation and the two images then disagreeing about it after a dropped frame.
@@ -47,7 +45,7 @@ advance, once, when the answer changes: a menu going up is a message, not a
 per-click negotiation. One bit and no tree, so the client still does not know
 what it is drawing.")
   (:export #:view #:view-projection #:view-camera #:view-eye #:view-drift
-           #:view-yaw #:view-pitch #:view-seq #:view-blend
+           #:view-yaw #:view-pitch #:view-seq #:view-blend #:view-boom #:view-shoulder
            #:steer #:steer-yaw-per-count #:steer-pitch-per-count
            #:steer-pitch-min #:steer-pitch-max #:+steer-key+
            #:draws #:draws-pass #:draws-mesh #:draws-instances
@@ -86,7 +84,9 @@ is its type and nothing else.")
   (yaw :float)
   (pitch :float)
   (seq :int)
-  (blend :bool))
+  (blend :bool)
+  (boom :float)
+  (shoulder :float))
 
 (defparameter +steer-key+ "steer"
   "The one slot a client holds what a pointer count is worth in.")
