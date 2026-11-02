@@ -39,7 +39,14 @@ a button is held, so a player looking at something keeps looking at it.
 
 The ray is (lambda (x y z dx dy dz far)) answering the distance to the first
 thing along it, or NIL. Terrain, props and triangle soups are the game's; the
-rig asks one question of them.")
+rig asks one question of them.
+
+ITS PARTNER ON THE PAGE IS LGE2/CLIENT/CARRY. A game sends a CARRY frame saying
+where its player stands, how fast it runs, backs and turns, how it jumps, and
+which rows of which draws are that player; the page then moves the pivot, the
+body and its shadow from the keys held this frame, so walking answers the key
+and not the round trip. The rig decides where the camera is; carry decides
+where the page believes the player is until the server says.")
   (:export #:rig #:make-rig #:copy-rig #:rig-p
            #:rig-x #:rig-y #:rig-z #:rig-yaw #:rig-pitch #:rig-per
            #:rig-pitch-lo #:rig-pitch-hi #:rig-want #:rig-zoom #:rig-boom
