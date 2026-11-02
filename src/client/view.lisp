@@ -3,7 +3,7 @@
   (:import-from #:lge2/client/js #:aget)
   (:import-from #:lge2/wire/frame #:absent-p)
   (:import-from #:lge2/wire/view #:view-projection #:view-camera #:view-eye
-                #:view-drift #:view-yaw #:view-pitch #:view-seq #:view-boom #:view-shoulder
+                #:view-drift #:view-yaw #:view-pitch #:view-seq #:view-boom #:view-shoulder #:view-rise
                 #:steer-yaw-per-count #:steer-pitch-per-count
                 #:steer-pitch-min #:steer-pitch-max)
   (:import-from #:lge2/shared/look #:unacked #:settle #:orbit)
@@ -34,6 +34,7 @@ that lands in bunches is still walked through evenly.")
 (defvar *yaw* nil)
 (defvar *boom* 0.0)
 (defvar *shoulder* 0.0)
+(defvar *rise* 0.0)
 (defvar *pitch* nil)
 (defvar *seq* 0)
 (defvar *pending* '())
@@ -116,7 +117,8 @@ pulled toward, in %MIXED-EYE."
     (cond ((and (not (null yaw)) (not (null pitch)))
            (setf *yaw* yaw *pitch* pitch
                  *boom* (or (view-boom parsed) 0.0)
-                 *shoulder* (or (view-shoulder parsed) 0.0))
+                 *shoulder* (or (view-shoulder parsed) 0.0)
+                 *rise* (or (view-rise parsed) 0.0))
            (unless (null seq) (setf *pending* (unacked *pending* seq)))
            (unless (absent-p eye)
              (%eye-arrived eye (if (absent-p drift) nil drift))))
@@ -164,7 +166,7 @@ orientation moved since the last one. NIL when there is no pose to build from."
            (pitch (cdr settled))
            (mixed (%mixed-eye (%now)))
            (eye (or (and *eye-from* (funcall *eye-from* yaw mixed)) mixed))
-           (m (orbit (aget eye 0) (aget eye 1) (aget eye 2) yaw pitch *boom* *shoulder*)))
+           (m (orbit (aget eye 0) (aget eye 1) (aget eye 2) yaw pitch *boom* *shoulder* *rise*)))
       (dotimes (i 16) (setf (oget *camera-mix* i) (svref m i)))
       (setf *camera* *camera-mix*
             *eye* eye

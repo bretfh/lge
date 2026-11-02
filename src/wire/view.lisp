@@ -7,8 +7,8 @@ THE VIEW IS ALL THE PAGE NEEDS AND THE ENGINE STILL OWNS NO CAMERA. LOOK goes up
 as pointer deltas and a view comes down. A game may build that view from
 LGE2/CAMERA/RIG, which knows how a pivot, a boom and a pair of angles behave, or
 from a struct, an ECS component or a REPL form; whichever it is, the game holds
-it. A view with a BOOM and a SHOULDER is drawn from that far behind the eye and
-that far to its right, so a page finishing a pose orbits about the pivot.
+it. A view with a BOOM, a SHOULDER and a RISE is drawn from that far behind the
+eye, to its right and above it, so a page finishing a pose orbits the pivot.
 
 Deltas rather than an angle, because an angle would mean the browser owning the
 orientation and the two images then disagreeing about it after a dropped frame.
@@ -45,7 +45,7 @@ advance, once, when the answer changes: a menu going up is a message, not a
 per-click negotiation. One bit and no tree, so the client still does not know
 what it is drawing.")
   (:export #:view #:view-projection #:view-camera #:view-eye #:view-drift
-           #:view-yaw #:view-pitch #:view-seq #:view-blend #:view-boom #:view-shoulder
+           #:view-yaw #:view-pitch #:view-seq #:view-blend #:view-boom #:view-shoulder #:view-rise
            #:steer #:steer-yaw-per-count #:steer-pitch-per-count
            #:steer-pitch-min #:steer-pitch-max #:+steer-key+
            #:draws #:draws-pass #:draws-mesh #:draws-instances
@@ -86,7 +86,8 @@ is its type and nothing else.")
   (seq :int)
   (blend :bool)
   (boom :float)
-  (shoulder :float))
+  (shoulder :float)
+  (rise :float))
 
 (defparameter +steer-key+ "steer"
   "The one slot a client holds what a pointer count is worth in.")

@@ -9,10 +9,11 @@ ONE RIG IS EVERY CAMERA A GAME HAS ASKED FOR. First person is a rig whose boom
 is zero. A third-person orbit is the same rig with a boom, held off walls by the
 ray the game hands TICK!, and swung back behind a walking body by FOLLOW!. Over
 the shoulder is a rig with a SHOULDER, which slides the eye sideways in the
-camera's own frame so the pivot stays on the body. A chase camera is a rig whose
-yaw the game turns toward a vehicle's heading every tick; a showroom is a rig
+camera's own frame so the pivot stays on the body, and a RISE, which lifts it
+the same way. A chase camera is a rig with a rise whose yaw the game turns toward
+a vehicle's heading every tick; a showroom is a rig
 whose yaw the game turns by the clock. None of these is a mode. They are the
-same seven numbers set differently.
+same handful of numbers set differently.
 
 THE GAME HOLDS THE RIG; THE ENGINE ONLY KNOWS HOW ONE BEHAVES. A rig is a value
 in a session, a component, or a REPL variable. Nothing here keeps a registry of
@@ -20,7 +21,7 @@ them or decides whose camera is whose. A game that wants a camera nothing here
 describes still sends any view it likes, and the page draws it.
 
 THE FRAME CARRIES THE POSE, NOT THE MATRIX. FRAME sends the pivot, yaw, pitch,
-boom and shoulder, and the page builds the matrix with LGE2/SHARED/LOOK:ORBIT,
+boom, shoulder and rise, and the page builds the matrix with LGE2/SHARED/LOOK:ORBIT,
 the same function this side would have used. So the page can finish a pose the
 server has not seen yet -- the server's yaw and pitch plus every look sent
 since -- and the eye still swings about the pivot at the boom's length instead
@@ -51,7 +52,7 @@ where the page believes the player is until the server says.")
            #:rig-x #:rig-y #:rig-z #:rig-yaw #:rig-pitch #:rig-per
            #:rig-pitch-lo #:rig-pitch-hi #:rig-want #:rig-zoom #:rig-boom
            #:rig-zoom-lo #:rig-zoom-hi #:rig-notch #:rig-glide #:rig-ease-out
-           #:rig-shoulder #:rig-lift #:rig-clearance #:rig-returning
+           #:rig-shoulder #:rig-rise #:rig-lift #:rig-clearance #:rig-returning
            #:look! #:zoom! #:place! #:follow! #:tick! #:direction #:eye
            #:frame #:steer))
 (in-package #:lge2/camera/rig)
@@ -62,7 +63,7 @@ where the page believes the player is until the server says.")
   (per 0.003) (pitch-lo -1.553) (pitch-hi 1.553)
   (want 15.0) (zoom 15.0) (boom nil)
   (zoom-lo 0.0) (zoom-hi 35.0) (notch 1.0) (glide 8.33) (ease-out 6.0)
-  (shoulder 0.0) (lift nil) (clearance 0.3)
+  (shoulder 0.0) (rise 0.0) (lift nil) (clearance 0.3)
   (returning nil) (input nil))
 
 (defun look! (rig dx dy)
@@ -106,10 +107,11 @@ where the page believes the player is until the server says.")
     (values (* (sin yaw) (cos pitch)) (- (sin pitch)) (* (cos yaw) (cos pitch)))))
 
 (defun %origin (rig)
-  (let ((yaw (rig-yaw rig)) (shoulder (rig-shoulder rig)))
-    (values (+ (rig-x rig) (* shoulder (cos yaw)))
-            (rig-y rig)
-            (- (rig-z rig) (* shoulder (sin yaw))))))
+  (let ((yaw (rig-yaw rig)) (pitch (rig-pitch rig))
+        (shoulder (rig-shoulder rig)) (rise (rig-rise rig)))
+    (values (+ (rig-x rig) (* shoulder (cos yaw)) (* rise (sin pitch) (sin yaw)))
+            (+ (rig-y rig) (* rise (cos pitch)))
+            (+ (rig-z rig) (- (* shoulder (sin yaw))) (* rise (sin pitch) (cos yaw))))))
 
 (defun tick! (rig dt &optional ray)
   (let* ((want (rig-want rig))
@@ -139,10 +141,10 @@ where the page believes the player is until the server says.")
   (let ((boom (or (rig-boom rig) (rig-zoom rig)))
         (x (rig-x rig)) (y (rig-y rig)) (z (rig-z rig)))
     (view:view :projection projection
-               :camera (orbit x y z (rig-yaw rig) (rig-pitch rig) boom (rig-shoulder rig))
+               :camera (orbit x y z (rig-yaw rig) (rig-pitch rig) boom (rig-shoulder rig) (rig-rise rig))
                :eye (vector x y z) :drift drift
                :yaw (rig-yaw rig) :pitch (rig-pitch rig) :seq seq
-               :boom boom :shoulder (rig-shoulder rig) :blend blend)))
+               :boom boom :shoulder (rig-shoulder rig) :rise (rig-rise rig) :blend blend)))
 
 (defun steer (rig)
   (view:steer :yaw-per-count (- (rig-per rig)) :pitch-per-count (- (rig-per rig))

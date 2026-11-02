@@ -841,11 +841,11 @@ the wire one vocabulary."
 
 (check "a rig's eye is where the orbit matrix puts the camera"
        (let ((rig (lge2/camera/rig:make-rig :x 3.0 :y 2.0 :z -1.0 :yaw 0.7 :pitch -0.3
-                                            :zoom 6.0 :want 6.0 :shoulder 0.5)))
+                                            :zoom 6.0 :want 6.0 :shoulder 0.5 :rise 1.2)))
          (lge2/camera/rig:tick! rig 0.1)
          (multiple-value-bind (ex ey ez) (lge2/camera/rig:eye rig)
            (let ((p (lge2/shared/math:m4transform-point
-                     (lge2/shared/look:orbit 3.0 2.0 -1.0 0.7 -0.3 6.0 0.5)
+                     (lge2/shared/look:orbit 3.0 2.0 -1.0 0.7 -0.3 6.0 0.5 1.2)
                      (lge2/shared/math:v3 ex ey ez))))
              (< (+ (abs (aref p 0)) (abs (aref p 1)) (abs (aref p 2))) 1.0e-4)))))
 
