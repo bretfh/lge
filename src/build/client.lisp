@@ -67,6 +67,8 @@ file loads so a saved image keeps it. A game sets it to its own.")
     "src/client/keys"
     "src/client/lock"
     "src/client/input"
+    "src/wire/carry"
+    "src/client/carry"
     "src/client/bind"
     "src/client/render"
     "src/client/arrive"
