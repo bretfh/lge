@@ -71,6 +71,8 @@ file loads so a saved image keeps it. A game sets it to its own.")
     "src/client/carry"
     "src/client/bind"
     "src/client/render"
+    "src/wire/mouse"
+    "src/client/mouse"
     "src/client/arrive"
     "src/client/readback"
     "src/wire/page"

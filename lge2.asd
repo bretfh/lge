@@ -36,7 +36,7 @@
                 :components ((:file "blob") (:file "frame") (:file "handshake")
                              (:file "probe")
                              (:file "shaders") (:file "scene") (:file "mesh")
-                             (:file "render") (:file "view") (:file "carry")
+                             (:file "render") (:file "view") (:file "carry") (:file "mouse")
                              (:file "texture") (:file "pose")
                              (:file "sound") (:file "space") (:file "keymap")
                              (:file "uniforms") (:file "repl") (:file "trace") (:file "page") (:file "touch")))
