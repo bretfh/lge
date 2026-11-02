@@ -21,7 +21,10 @@
 (defvar *pz* nil)
 (defvar *iyaw* 0.0)
 (defvar *iup* 0.0)
-(defvar *jumped-at* nil)
+(defvar *arc* nil)
+(defvar *jump-held* nil)
+(defvar *eye-off* nil)
+(defvar *settling* nil)
 (defvar *steering* nil)
 (defvar *predicted-at* nil)
 (defvar *eye-out* (new #j:Float32Array 3))
@@ -78,22 +81,36 @@
     (setf *steering* steering
           *samples* (cons (list now vx vz turn) *samples*))))
 
-(defun %arc (v0 since)
-  (- (* v0 since) (* 0.5 (carry-gravity *carry*) since since)))
+(defun %arc-y (arc now)
+  (destructuring-bind (t0 y0 v0 seen) arc
+    (declare (ignore seen))
+    (let ((since (- now t0)))
+      (- (+ y0 (* v0 since)) (* 0.5 (carry-gravity *carry*) since since)))))
+
+(defun %served-at () (- *at* (* 0.5 (%latency))))
+
+(defun %anchor ()
+  (list (%served-at) (carry-y *carry*) (carry-vy *carry*) t))
+
+(defun %track-arc (now)
+  (let ((pressed (and (held-p "jump") (not *jump-held*))))
+    (setf *jump-held* (held-p "jump"))
+    (cond ((carry-aloft *carry*)
+           (cond ((or (null *arc*)
+                      (> (abs (- (%arc-y *arc* (%served-at)) (carry-y *carry*))) 0.5))
+                  (setf *arc* (%anchor)))
+                 (t (setf (fourth *arc*) t))))
+          ((and *arc* (or (fourth *arc*) (> (- now (first *arc*)) 0.4)))
+           (setf *arc* nil *settling* now))
+          ((and pressed (null *arc*))
+           (setf *arc* (list now (carry-y *carry*) (carry-jump *carry*) nil))))))
 
 (defun %rise (now)
-  (cond ((not (plusp (carry-gravity *carry*))) 0.0)
-        ((carry-aloft *carry*)
-         (setf *jumped-at* nil)
-         (let* ((since (+ (- now *at*) (* 0.5 (%latency))))
-                (y (+ (carry-y *carry*) (%arc (carry-vy *carry*) since))))
-           (- (max y (carry-floor *carry*)) (carry-y *carry*))))
-        (t
-         (when (and (null *jumped-at*) (held-p "jump"))
-           (setf *jumped-at* now))
-         (when (and *jumped-at* (> (- now *jumped-at*) 0.4))
-           (setf *jumped-at* nil))
-         (if *jumped-at* (max 0.0 (%arc (carry-jump *carry*) (- now *jumped-at*))) 0.0))))
+  (cond ((not (plusp (carry-gravity *carry*))) (setf *arc* nil) 0.0)
+        (t (%track-arc now)
+           (if *arc*
+               (- (max (%arc-y *arc* now) (carry-floor *carry*)) (carry-y *carry*))
+               0.0))))
 
 (defun %carry (x z dt)
   (let* ((v (first *samples*))
@@ -124,7 +141,7 @@
                (loop :for tail :on *samples*
                      :when (and (second tail) (< (first (second tail)) (- now 1.0)))
                        :do (setf (cdr tail) nil) (return))))
-            (t (setf *samples* '() *px* nil *pz* nil *iyaw* 0.0 *iup* 0.0 *jumped-at* nil)))
+            (t (setf *samples* '() *px* nil *pz* nil *iyaw* 0.0 *iup* 0.0 *arc* nil *settling* nil)))
       (setf *predicted-at* clock))))
 
 (defun %face-offset ()
@@ -149,12 +166,22 @@
               (when (logtest flags 4)
                 (setf (oget out (+ base 3)) (+ (carry-body *carry*) (%face-offset)))))))))))
 
+(defun %eye-y (served)
+  (let ((off (- served (carry-y *carry*))))
+    (when (and *settling*
+               (or (null *eye-off*)
+                   (< (abs (- off *eye-off*)) 0.05)
+                   (> (- (%seconds) *settling*) 0.6)))
+      (setf *settling* nil))
+    (cond ((or *arc* *settling*) (+ (carry-y *carry*) *iup* (or *eye-off* off)))
+          (t (setf *eye-off* off) served))))
+
 (defun eye (yaw mixed)
   (declare (ignore yaw))
   (predict)
   (cond ((live-p)
          (setf (oget *eye-out* 0) *px*
-               (oget *eye-out* 1) (+ (aget mixed 1) *iup*)
+               (oget *eye-out* 1) (%eye-y (aget mixed 1))
                (oget *eye-out* 2) *pz*)
          *eye-out*)
         (t mixed)))
