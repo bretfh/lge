@@ -17,7 +17,7 @@ measurement rather than by a docstring somebody half remembers.
 BY FRAME TYPE, because the total is the least useful number. A connect that is
 ninety per cent one texture and a connect that is ninety per cent draw lists have
 the same total and want opposite fixes.")
-  (:export #:record #:since #:forget #:report #:totals #:*on* #:bytes-of
+  (:export #:record #:*parts* #:kind-of #:since #:forget #:report #:totals #:*on* #:bytes-of
            #:frames-of #:elapsed-of #:kinds-of))
 (in-package #:lge2/serve/meter)
 
@@ -33,6 +33,8 @@ off and pays nothing.")
   (frames 0 :type fixnum)
   (kinds '()))
 
+(defun kind-of (text) (%type-of text))
+
 (defun %type-of (text)
   "The frame's type, read out of the JSON without parsing it.
 
@@ -45,6 +47,14 @@ was a texture frame."
          (to (and from (position #\" text :start from))))
     (if to (subseq text from to) "unknown")))
 
+(defvar *parts* '())
+
+(defun %count (tally kind n)
+  (let ((had (assoc kind (tally-kinds tally) :test #'string=)))
+    (if had
+        (progn (incf (second had) n) (incf (third had)))
+        (push (list kind n 1) (tally-kinds tally)))))
+
 (defun record (id text)
   "Count TEXT as one frame to the client called ID."
   (when *on*
@@ -52,14 +62,16 @@ was a texture frame."
                      (let ((fresh (%tally (get-internal-real-time))))
                        (d:keep! *seen* id fresh)
                        fresh)))
-          (kind (%type-of text))
           (n (length text)))
       (incf (tally-bytes tally) n)
       (incf (tally-frames tally) 1)
-      (let ((had (assoc kind (tally-kinds tally) :test #'string=)))
-        (if had
-            (progn (incf (second had) n) (incf (third had)))
-            (push (list kind n 1) (tally-kinds tally))))))
+      (if (stringp text)
+          (%count tally (%type-of text) n)
+          (let ((left n))
+            (loop :for (kind . bytes) :in *parts*
+                  :do (%count tally kind bytes)
+                      (decf left bytes))
+            (%count tally "batch" (max 0 left))))))
   text)
 
 (defun since (id)
