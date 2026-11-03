@@ -7,10 +7,11 @@
   (:import-from #:lge2/client/keys #:*held* #:hold)
   (:import-from #:lge2/client/render #:*on-frame*)
   (:import-from #:lge2/wire/scene #:act)
-  (:import-from #:lge2/wire/mouse #:mouse-free #:mouse-cursor))
+  (:import-from #:lge2/wire/mouse #:mouse-free #:mouse-cursor #:mouse-loose))
 (in-package #:lge2/client/mouse)
 
 (defvar *on* nil)
+(defvar *loose* nil)
 (defvar *pointer* nil)
 (defvar *shown* nil)
 (defvar *pressed* '())
@@ -62,6 +63,7 @@
 (defun %accept (parsed)
   (let ((cursor (mouse-cursor parsed)))
     (setf *on* (and (mouse-free parsed) t)
+          *loose* (and (mouse-loose parsed) t)
           lge2/client/input:*free-cursor* *on*)
     (when *on*
       (if (and (stringp cursor) (plusp (length cursor)))
@@ -73,6 +75,12 @@
 
 (lge2/client/net:on "mouse" #'%accept)
 
+(defun %hide (held)
+  (when *loose*
+    (let ((canvas lge2/client/lock:*target*))
+      (when canvas
+        (setf (oget (oget canvas "style") "cursor") (jsstring (if (zerop held) "default" "none")))))))
+
 (defun %buttons (event)
   (send (act :name "buttons" :action "" :down t :x (logand (oget event "buttons") 3) :y 0.0 :seq 0)))
 
@@ -82,11 +90,12 @@
 ((oget #j:window "addEventListener") "mousedown"
  (lambda (event)
    (when *on*
-     (unless (locked-p) (ask-for-lock))
+     (unless (or *loose* (locked-p)) (ask-for-lock))
+     (%hide (logand (oget event "buttons") 3))
      (%buttons event))))
 
 ((oget #j:window "addEventListener") "mouseup"
- (lambda (event) (when *on* (%buttons event))))
+ (lambda (event) (when *on* (%hide (logand (oget event "buttons") 3)) (%buttons event))))
 
 (defun %place (seconds)
   (declare (ignore seconds))
