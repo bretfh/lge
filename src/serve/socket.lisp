@@ -197,7 +197,7 @@ which is the arrangement BROADCAST has always had and SEND-TO could not offer."
     (when client
       (fault:attempt (lambda ()
                        (when (echo:sendp id key text force)
-                         (%write client text key)))
+                         (%write client text (and (not force) key))))
                      "sending a frame"))))
 
 (defun send (client table)
@@ -235,7 +235,7 @@ so it goes to a client that cannot yet draw by definition. A tick does not."
     (let ((text (jzon:stringify table)))
       (d:do-map (id client (d:all (clients server)))
         (when (and (client-drawing client) (echo:sendp id key text force))
-          (fault:attempt (lambda () (%write client text key)) "sending a frame"))))))
+          (fault:attempt (lambda () (%write client text (and (not force) key))) "sending a frame"))))))
 
 (defun drawing-p (id &optional (server *server*))
   "Whether the client called ID has said it has drawn a frame."
