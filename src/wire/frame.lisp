@@ -136,7 +136,7 @@ null for a field nobody set, so this is the arriving end of that."
             (:vector (and value (coerce value 'vector)))
             (:f32-blob (and value (lge2/wire/blob:raw-f32 value)))
             (:u8-blob (and value (lge2/wire/blob:raw-u8 value)))
-            (:u16-blob (and value (lge2/wire/blob:u16-blob value)))
+            (:u16-blob (and value (lge2/wire/blob:raw-u16 value)))
             (:u32-blob (and value (lge2/wire/blob:u32-blob value)))))
     frame)
 
@@ -254,8 +254,8 @@ carried it. Converting here is the only place that has to know."
           ((eq kind :string) (clstring value))
           ((eq kind :u8-blob) (if (%view-p value) value (%bytes value)))
           ((eq kind :f32-blob) (new #j:Float32Array (oget (if (%view-p value) value (%bytes value)) "buffer")))
-          ((eq kind :u16-blob) (new #j:Uint16Array (oget (%bytes value) "buffer")))
-          ((eq kind :u32-blob) (new #j:Uint32Array (oget (%bytes value) "buffer")))
+          ((eq kind :u16-blob) (new #j:Uint16Array (oget (if (%view-p value) value (%bytes value)) "buffer")))
+          ((eq kind :u32-blob) (new #j:Uint32Array (oget (if (%view-p value) value (%bytes value)) "buffer")))
           ((eq kind :bool) t)
           (t value))))
 

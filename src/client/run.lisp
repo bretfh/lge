@@ -247,6 +247,10 @@ follow it. Nothing to do before a graph has arrived."
   (%flush)
   (accept-rows parsed))
 
+(defun %instances (parsed)
+  (%flush)
+  (lge2/client/instances:accept-instances parsed))
+
 (defun %draws (parsed)
   (%flush)
   (lge2/client/arrive:arrive-draws parsed))
@@ -371,6 +375,7 @@ early would restore exactly the thing this removes."
         (on "rows" #'%rows-frame)
         (on "uniforms" #'%uniforms-frame)
         (on "patch" (lambda (parsed) (patch-held parsed *clock*)))
+        (on "instances" #'%instances)
         (on "draws" #'%draws)
         (on "grab" #'accept-grab)
         (on "pong" #'accept-pong)

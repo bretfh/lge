@@ -12,7 +12,7 @@ JSCL's reader overflows its stack on a large one at around five thousand
 elements. A string is a string at any length.")
   (:export #:base64 #:f32-blob #:u8-blob #:u16-blob #:u32-blob #:single-bits
            #:f32-into #:u16-into #:u32-into
-           #:raw #:raw-p #:raw-octets #:raw-u8 #:raw-f32 #:raw-base64 #:*placing*))
+           #:raw #:raw-p #:raw-octets #:raw-u8 #:raw-u16 #:raw-f32 #:raw-base64 #:*placing*))
 (in-package #:lge2/wire/blob)
 
 (defparameter +b64-chars+
@@ -223,6 +223,9 @@ allocates every time forever."
 
 (defun raw-f32 (values)
   (%raw-of values 4 #'single-bits))
+
+(defun raw-u16 (values)
+  (%raw-of values 2 (lambda (x) (logand (round x) #xffff))))
 
 (defun raw-u8 (values)
   (if (typep values '(simple-array (unsigned-byte 8) (*)))

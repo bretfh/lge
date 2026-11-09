@@ -50,6 +50,9 @@ what it is drawing.")
            #:steer-pitch-min #:steer-pitch-max #:+steer-key+
            #:draws #:draws-pass #:draws-mesh #:draws-instances
            #:draws-layout #:draws-data #:draws-key #:+view-key+
+           #:draws-from #:draws-pick #:draws-patch-at #:draws-patch
+           #:instances #:instances-name #:instances-layout #:instances-count
+           #:instances-data #:instances-key
            #:grab #:grab-lock
            #:look #:look-dx #:look-dy #:look-buttons #:look-seq))
 (in-package #:lge2/wire/view)
@@ -103,6 +106,19 @@ is its type and nothing else.")
   (mesh :string)
   (instances :int)
   (layout :string)
+  (data :u8-blob)
+  (from :string)
+  (pick :u16-blob)
+  (patch-at :int)
+  (patch :f32-blob))
+
+(defun instances-key (name)
+  (concatenate 'string "instances/" name))
+
+(defframe instances ()
+  (name :string)
+  (layout :string)
+  (count :int)
   (data :u8-blob))
 
 (defframe grab ()

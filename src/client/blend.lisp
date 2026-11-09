@@ -10,7 +10,7 @@
   (:import-from #:lge2/client/mesh #:add-instances)
   (:import-from #:lge2/client/view #:*camera* #:*eye* #:*projection*)
   (:export #:blended-p #:keep-rows #:accept-whole-view #:advance #:forget-blends #:*delay*
-           #:*rows-from* #:*tick-at*))
+           #:*rows-from* #:*tick-at* #:spread))
 (in-package #:lge2/client/blend)
 
 (defparameter +history+ 10)
@@ -232,6 +232,16 @@
         held)))
 (defvar *outs* (new #j:Object))
 (defvar *settled* (new #j:Object))
+(defvar *spreads* (new #j:Object))
+
+(defun spread (key fn)
+  (setf (oget *spreads* key) fn))
+
+(defun %deliver (key layout out)
+  (let ((fn (oget *spreads* key)))
+    (if (eq fn #j:undefined)
+        (add-instances key layout (new #j:Uint8Array (oget out "buffer")))
+        (funcall fn out))))
 
 (defun %out (key n)
   (let ((held (oget *outs* key)))
@@ -291,10 +301,10 @@
               (if (eq (oget *settled* key) newer)
                   (let ((out (oget *outs* key)))
                     (when (and *rows-from* (funcall *rows-from* key out))
-                      (add-instances key layout (new #j:Uint8Array (oget out "buffer")))))
+                      (%deliver key layout out)))
                   (let ((out (%mix-rows key layout older newer w)))
                     (when *rows-from* (funcall *rows-from* key out))
-                    (add-instances key layout (new #j:Uint8Array (oget out "buffer")))
+                    (%deliver key layout out)
                     (setf (oget *settled* key) (if (or (eq older newer) (>= w 1.0)) newer nil)))))))))
     (when *camera-shots*
       (destructuring-bind (older newer) (%pair *camera-shots* at)
@@ -308,4 +318,4 @@
 
 (defun forget-blends ()
   (setf *rows* '() *camera-shots* '() *last-arrival* nil *outs* (new #j:Object) *settled* (new #j:Object)
-        *row-at* (new #j:Object)))
+        *row-at* (new #j:Object) *spreads* (new #j:Object)))
