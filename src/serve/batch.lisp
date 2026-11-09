@@ -2,9 +2,9 @@
   (:use #:cl)
   (:local-nicknames (#:sock #:lge2/serve/socket) (#:echo #:lge2/serve/echo)
                     (#:blob #:lge2/wire/blob) (#:jzon #:com.inuoe.jzon)
-                    (#:meter #:lge2/serve/meter))
+                    (#:meter #:lge2/serve/meter) (#:pool #:lge2/run/pool))
   (:documentation "A client's frames for one tick as one binary message.")
-  (:export #:send-batch #:*on* #:gather #:*stamp* #:clock #:with-shared-frames))
+  (:export #:send-batch #:send-batches #:stop-encoders #:*encoders* #:*on* #:gather #:*stamp* #:clock #:with-shared-frames))
 (in-package #:lge2/serve/batch)
 
 (defvar *on* t)
@@ -163,3 +163,29 @@ frame's UTF-8 shape bytes. Header bookkeeping and padding remain batch overhead.
            (all (append (remove-if (lambda (p) (find (first p) parts :key #'first :test #'equal)) old)
                         parts)))
       (setf (gethash id *queued*) all))))
+
+(defvar *encoders* nil)
+(defvar *encoders-lock* (bordeaux-threads:make-lock "encoders"))
+
+(defun %encoders ()
+  (or *encoders*
+      (bordeaux-threads:with-lock-held (*encoders-lock*)
+        (or *encoders* (setf *encoders* (pool:make-pool))))))
+
+(defun stop-encoders ()
+  (bordeaux-threads:with-lock-held (*encoders-lock*)
+    (pool:stop-pool *encoders*)
+    (setf *encoders* nil)))
+
+(defun send-batches (sends &key (server sock:*server*))
+  (let* ((shapes *shared-shapes*) (stamp (or *stamp* (clock)))
+         (pool (and (cdr sends) (%encoders)))
+         (chunks (if pool (* 4 (1+ (pool:pool-size pool))) 1))
+         (size (max 1 (ceiling (length sends) chunks))))
+    (pool:run-jobs
+     (loop for tail on sends by (lambda (l) (nthcdr size l))
+           collect (let ((chunk (subseq tail 0 (min size (length tail)))))
+                     (lambda ()
+                       (let ((*shared-shapes* shapes) (*stamp* stamp))
+                         (loop for (id . pairs) in chunk do (send-batch id pairs :server server))))))
+     pool)))
