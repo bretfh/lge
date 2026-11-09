@@ -131,11 +131,14 @@
                                       (if projection (new #j:Float32Array projection) nil))))))
 
 (defun %pair (history at)
-  (let ((history (remove-if #'minusp history :key #'first)))
-    (loop for (a b) on history
-          when (and b (<= (first b) at))
-            return (list b a)
-          finally (let ((oldest (car (last history)))) (return (list oldest oldest))))))
+  ;; Walk the existing list, skipping unstamped entries without copying it.
+  ;; The first eligible adjacent pair has exactly the old filtered-list order.
+  (let ((newer nil) (oldest nil))
+    (dolist (shot history (list oldest oldest))
+      (unless (minusp (first shot))
+        (when (and newer (<= (first shot) at))
+          (return (list shot newer)))
+        (setf newer shot oldest shot)))))
 
 (defun %weight (older newer at)
   (let ((span (- (first newer) (first older))))
@@ -202,7 +205,9 @@
               (oget b "$from") from))))
 
 (define-kernel %mix-plan ((out :f32s) (a :f32s) (b :f32s) (w :num) (stride :num) (plan :i32s))
-  (let* ((n (length b)) (tau (* 2 pi)))
+  (handler-case
+   (progn
+    (let* ((n (length b)) (tau (* 2 pi)))
     (for (p 0 (length plan) 3)
       (let* ((base (aref plan p)) (width (aref plan (+ p 1))) (angle (aref plan (+ p 2))))
         (for (r base n stride)
@@ -210,7 +215,8 @@
             (let* ((i (+ r c)) (x (aref a i)) (d (- (aref b i) x)))
               (when (/= angle 0) (setf d (- d (* tau (round (/ d tau))))))
               (setf (aref out i) (+ x (* d w)))))))))
-  (return out))
+    (return 1))
+   (error () (return 0))))
 
 (defun %flat-plan (layout)
   (let ((held (oget layout "$flat")))
@@ -233,6 +239,15 @@
         (setf (oget *outs* key) (new #j:Float32Array n))
         held)))
 
+(defun %run-mix-plan (out a b w stride plan)
+  ;; Constructor failure (for example CSP) still takes the Lisp fallback.
+  ;; Once compiled, the native kernel guards its own execution and reports
+  ;; success, avoiding a Lisp exception scope for every equipment row.
+  (if *%mix-plan-compiled*
+      (= 1 (%mix-plan out a b w stride plan))
+      (handler-case (= 1 (%mix-plan out a b w stride plan))
+        (error () nil))))
+
 (defun %mix-rows (key layout older newer w)
   (let* ((a (third older))
          (b (third newer))
@@ -245,8 +260,7 @@
       (return-from %mix-rows
         (%mix-matched out a b w stride (%flat-plan layout) (%from a b stride id))))
     (when (and (= n (alen a))
-               (handler-case (progn (%mix-plan out a b w stride (%flat-plan layout)) t)
-                 (error () nil)))
+               (%run-mix-plan out a b w stride (%flat-plan layout)))
       (return-from %mix-rows out))
     (when (= n (alen a))
       (dolist (step (%plan layout))

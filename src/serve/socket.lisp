@@ -28,13 +28,31 @@ understands is reading a table rather than reading a branch.")
            #:route #:unroute #:routes #:serve-bundle #:serve-bytes
            #:client-session #:client-drawing #:drawing-p
            #:*on-join* #:*on-leave* #:socket-of #:ids
-           #:*max-clients* #:*idle-seconds* #:sweep-idle #:write-to #:queued-p))
+           #:*max-clients* #:*idle-seconds* #:sweep-idle #:write-to #:queued-p
+           #:release-client-state #:*max-queued-bytes* #:*max-queued-messages*))
 (in-package #:lge2/serve/socket)
 
 (defvar *server* nil)
 (defvar *port* 8080)
 (defvar *max-clients* nil)
 (defvar *idle-seconds* nil)
+(defparameter *max-queued-bytes* (* 64 1024 1024)
+  "Conservative pending payload budget; binary octets or four bytes per character.
+A writer can additionally hold one previously drained batch of this size.")
+(defparameter *max-queued-messages* 2048)
+(defvar *pressured* (d:table)
+  "Rejected sessions awaiting cleanup outside the game's enqueue/lock path.")
+
+(defun payload-budget (payload)
+  (if (stringp payload) (* 4 (length payload)) (length payload)))
+
+(defun queue-pressure (queue payload)
+  ;; Called after removal of a superseded keyed row. No events are coalesced.
+  (cond ((> (1+ (length queue)) *max-queued-messages*) :message-limit)
+        ((> (+ (payload-budget payload)
+               (loop for entry in queue sum (payload-budget (cdr entry))))
+            *max-queued-bytes*) :byte-limit)))
+
 (defvar *handlers* (d:table))
 (defvar *on-join* nil
   "Called with a session id once that client has answered the handshake and
@@ -97,6 +115,7 @@ and the parsed frame."
         (setf batch (nreverse (client-queue client))
               (client-queue client) '()))
       (dolist (entry batch)
+        (unless (client-open client) (return))
         (fault:attempt (lambda () (lge2/run/trace:span ("write") (wsd:send (client-socket client) (cdr entry))))
                        "writing to a socket"))
       (unless (client-open client) (return)))))
@@ -118,18 +137,26 @@ sending. A lock around the write is not enough, because the frame a caller hands
 to websocket-driver is not written by the time the call returns. A tick
 broadcasting while a join handler greets the same client is enough to do it, and
 that is the ordinary case rather than a rare one."
-  (meter:record (client-session client) text)
   (bordeaux-threads:with-lock-held ((client-lock client))
+    (unless (and (client-open client) (not (d:at (d:all *pressured*) (client-session client))))
+      (return-from %write nil))
     (when key
       (setf (client-queue client) (delete key (client-queue client) :key #'car :test #'equal)))
+    (let ((pressure (queue-pressure (client-queue client) text)))
+      (when pressure
+        (d:keep! *pressured* (client-session client) pressure)
+        ;; Rejection means the session must close, never silent event loss while
+        ;; continuing play. The next sweep runs outside the game world lock.
+        (return-from %write nil)))
+    (meter:record (client-session client) text)
     (push (cons key text) (client-queue client))
-    (bordeaux-threads:condition-notify (client-ready client))))
+    (bordeaux-threads:condition-notify (client-ready client))
+    t))
 
 (defun write-to (id payload &optional (server *server*) key)
   (let ((client (client-of id server)))
     (when client
-      (%write client payload key)
-      t)))
+      (%write client payload key))))
 
 (defun queued-p (id key &optional (server *server*))
   (let ((client (client-of id server)))
@@ -139,7 +166,8 @@ that is the ordinary case rather than a rare one."
 
 (defun %shut (client)
   (bordeaux-threads:with-lock-held ((client-lock client))
-    (setf (client-open client) nil)
+    (setf (client-open client) nil
+          (client-queue client) nil)
     (bordeaux-threads:condition-notify (client-ready client))))
 
 (defun send-to (id table &key (server *server*) key force)
@@ -270,25 +298,49 @@ so it goes to a client that cannot yet draw by definition. A tick does not."
        (send client (shake:welcome :id id :schema (frame:schema-hash))))
      (format t "~&; ~a connected~%" id))))
 
+(defun abort-client (server id reason)
+  (let ((client (client-of id server)))
+    (when client
+      (format t "~&; ~a disconnected: ~a~%" id reason)
+      ;; Shutdown wakes both reader and writer; %CLOSE retains once-only ownership
+      ;; even if the peer callback races this explicit cleanup.
+      (ignore-errors (tcp:abort-write (client-socket client)))
+      (%close server id))))
+
 (defun sweep-idle (&optional (server *server*))
-  (when (and server *idle-seconds*)
+  (when server
     (let ((now (get-universal-time)))
       (d:do-map (id client (d:all (clients server)))
-        (when (> (- now (client-seen client)) *idle-seconds*)
-          (format t "~&; ~a idle~%" id)
-          (ignore-errors (wsd:close-connection (client-socket client)))
-          (%close server id))))))
+        (let ((pressure (d:at (d:all *pressured*) id)))
+          (cond (pressure (abort-client server id pressure))
+                ((and *idle-seconds* (> (- now (client-seen client)) *idle-seconds*))
+                 (abort-client server id :idle))))))))
+
+(defgeneric release-client-state (id)
+  (:documentation "Release engine-owned caches for a departed session.
+
+Called once by the owner of %CLOSE after the game leave callback. Subsystems
+extend this with :AFTER methods so cleanup does not depend on another client
+sending a frame, or compete with the game's single *ON-LEAVE* callback.")
+  (:method (id)
+    (d:drop! *pressured* id)
+    (meter:forget id)
+    (echo:forget id)))
 
 (defun %close (server id)
   (let ((client (client-of id server)))
-    (when client (%shut client)))
-  (d:drop! (clients server) id)
-  (when *on-leave*
-    (fault:attempt (lambda () (funcall *on-leave* id)) "letting a client go"))
-  (format t "~&; ~a gone~%" id)
-  (meter:report id)
-  (meter:forget id)
-  (echo:forget id))
+    (unless client (return-from %close nil))
+    ;; Exactly one caller owns cleanup, including racing close notifications.
+    (bordeaux-threads:with-lock-held ((client-lock client))
+      (unless (client-open client) (return-from %close nil))
+      (setf (client-open client) nil (client-queue client) nil)
+      (bordeaux-threads:condition-notify (client-ready client)))
+    (d:drop! (clients server) id)
+    (when *on-leave*
+      (fault:attempt (lambda () (funcall *on-leave* id)) "letting a client go"))
+    (format t "~&; ~a gone~%" id)
+    (meter:report id)
+    (release-client-state id)))
 
 (defun handle-socket (env server)
   (tcp:tune env)
@@ -373,8 +425,9 @@ is dealing with a server that exists."
 (defun stop ()
   (when *server*
     (d:do-map (id client (d:all (clients *server*)))
-      (declare (ignore id))
-      (%shut client))
+      (%close *server* id)
+      (fault:attempt (lambda () (wsd:close-connection (client-socket client)))
+                     "closing a socket"))
     (d:clear! (clients *server*))
     (echo:clear)
     (when (handler *server*) (clack:stop (handler *server*)))

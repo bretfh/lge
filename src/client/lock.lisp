@@ -2,10 +2,11 @@
   (:use #:cl #:jscl/ffi)
   (:import-from #:lge2/client/js #:+true+ #:say)
   (:import-from #:lge2/wire/frame #:absent-p)
-  (:export #:*target* #:ask-for-lock #:locked-p))
+  (:export #:*target* #:*inhibit-lock* #:ask-for-lock #:locked-p))
 (in-package #:lge2/client/lock)
 
 (defvar *target* nil)
+(defvar *inhibit-lock* nil "A loose mouse declaration keeps the native cursor available.")
 
 (defun %lock-options ()
   (let ((options (new #j:Object)))
@@ -57,6 +58,7 @@ working correctly."
 (defun ask-for-lock ()
   "Take the mouse, with raw counts if the browser will and without if it will
 not."
+  (when *inhibit-lock* (return-from ask-for-lock nil))
   (handler-case
       (%settle ((oget *target* "requestPointerLock") (%lock-options))
                #'%plain-lock)

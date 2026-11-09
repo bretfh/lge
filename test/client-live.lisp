@@ -76,6 +76,15 @@
        (key "KeyA" t)
        (js "document.dispatchEvent(new Event('pointerlockchange'));return 1")
        (check "losing the lock releases" (equal (held) "NIL"))
+       ;; A menu intentionally drops pointer lock while its opening key is
+       ;; still physically down. Replaying that key toggles it closed again.
+       (js "framesSent=[];L('(progn (setf lge2/client/input::*may-lock* nil lge2/client/mouse::*pressed* (list \"KeyP\") lge2/client/keys:*held* nil) (lge2/client/mouse::%press-again))');return 1")
+       (check "intentional menu unlock does not replay the opening key"
+              (not (sent "some(f=>f.name==='KeyP'&&f.down)")))
+       (js "framesSent=[];L('(progn (setf lge2/client/input::*may-lock* t lge2/client/mouse::*pressed* (list \"KeyW\") lge2/client/keys:*held* nil) (lge2/client/mouse::%press-again))');return 1")
+       (check "gameplay unlock still restores held movement"
+              (sent "some(f=>f.name==='KeyW'&&f.action==='forward'&&f.down)"))
+       (key "KeyW" nil)
        (js "framesSent=[];window.fixtureControls={type:'controls',items:[{kind:'stick'},{kind:'button',label:'GO',action:'forward'},{kind:'button',label:'SKIP',key:'Enter',place:'corner',name:'Skip'}]};
             L('(lge2/client/input:set-touch-mode t)');L('(lge2/client/touch:accept-controls #j:window:fixtureControls)');return 1")
        (check "touch controls are drawn" (js "return !document.getElementById('lge2-touch').hidden && !!document.querySelector('.lge2-stick')"))

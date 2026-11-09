@@ -16,7 +16,7 @@
   (:documentation "What a pass binds before it draws: its state, its clear, its
 samplers and its uniforms, in the order a chain of texture units allows.")
   (:export #:bind-state #:clear-declared #:bind-textures #:bind-uniforms
-           #:draw-fullscreen #:clears-p #:index-passes #:pass-named))
+           #:draw-fullscreen #:clears-p #:index-passes #:pass-named #:textures-ready-p))
 (in-package #:lge2/client/bind)
 
 (defparameter +enums+
@@ -130,6 +130,13 @@ starting again at zero is one of them drawing another's picture."
         (when (bind-colour other at)
           (set-1i name (concatenate 'string "u_" other) at)
           (setf at (+ at 1)))))))
+
+(defun textures-ready-p (p)
+  "Do not draw until every declared sampler has its uploaded texture.
+An asynchronous upload can otherwise leave a sampler on unit zero, reading a
+previous pass's render target while that same target is being written."
+  (every (lambda (bound) (texture-named (car bound)))
+         (getf (%cached p) :textures)))
 
 (defun bind-textures (p program unit)
   "The textures this pass declared, on the units after the target samplers.

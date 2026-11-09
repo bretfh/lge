@@ -181,7 +181,9 @@ Coalesced rather than sent per event: a browser delivers several mousemove
 events between two frames and one frame per event is a hundred messages a second
 saying what one could."
   (when (or (/= *dx* 0.0) (/= *dy* 0.0))
-    (send (look :dx *dx* :dy *dy* :buttons *buttons* :seq (turn *dx* *dy*)))
+    ;; UI ownership suppresses prediction as well as authoritative LOOK frames.
+    (when *may-lock*
+      (send (look :dx *dx* :dy *dy* :buttons *buttons* :seq (turn *dx* *dy*))))
     (setf *dx* 0.0 *dy* 0.0)))
 
 (defun send-hover ()

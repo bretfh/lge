@@ -108,13 +108,13 @@ legitimate answer here."
             (push (clstring (aget v i)) out))))))
 
 (defun hold (parsed clock)
-  "PARSED is the last frame for its block from now on, and any row in it that
-moves is stamped with CLOCK, the moment it arrived by, so WRITE-VALUES can say
-how long it has been moving."
+  "PARSED is the last frame for its block, stamped with its receipt CLOCK.
+The epoch belongs to the values: row metadata may arrive later or be replayed
+without resetting interpolation or requiring another values frame."
   (let* ((names (uniforms-passes parsed))
          (block ((oget names "join") ",")))
-    (%stamp block clock)
-    (setf (oget parsed "$floats") (uniforms-floats parsed)
+    (setf (oget parsed "$at") clock
+          (oget parsed "$floats") (uniforms-floats parsed)
           (oget parsed "$base") (oget parsed "$floats")
           (oget parsed "$seq") (uniforms-seq parsed)
           (oget parsed "$ints") (let ((ints (uniforms-ints parsed)))
@@ -122,13 +122,6 @@ how long it has been moving."
     (setf (oget *held-at* block) parsed)
     (dotimes (i (alen names) block)
       (setf (oget *reads-at* (aget names i)) block))))
-
-(defun %stamp (block clock)
-  (let ((rows (rows-for block)))
-    (dotimes (i (if (null rows) 0 (alen rows)))
-      (let ((row (aget rows i)))
-        (unless (absent-p (oget row "rate"))
-          (setf (oget row "at") clock))))))
 
 (defun patch-held (parsed clock)
   (let* ((block ((oget (patch-passes parsed) "join") ","))
@@ -143,8 +136,8 @@ how long it has been moving."
             (dotimes (j (aget at (+ (* 2 i) 1)))
               (setf (oget out (+ from j)) (aget floats k))
               (setf k (+ k 1)))))
-        (%stamp block clock)
-        (setf (oget held "$floats") out)))))
+        (setf (oget held "$at") clock
+              (oget held "$floats") out)))))
 
 (defun %moved (values rates n seconds)
   "VALUES carried SECONDS along at RATES, as a fresh Float32Array of N."
@@ -224,4 +217,4 @@ it as a Lisp string."
                     (t (set-many name which (row-call found)
                                  (%moved (%slice floats from n)
                                          (%slice floats (oget row "rate") n)
-                                         n (- clock (oget row "at"))))))))))))
+                                         n (- clock (oget held "$at"))))))))))))

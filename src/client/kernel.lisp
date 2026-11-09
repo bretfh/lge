@@ -88,6 +88,17 @@
                         (format nil "for (let ~a = ~a; ~a < ~a; ~a += ~a) {~a}"
                                 (js-name v) (expr from) (js-name v) (expr below) (js-name v) (expr by)
                                 (stmts forms))))
+                     ((string= o "HANDLER-CASE")
+                      ;; Native kernels can fail without constructing a Lisp
+                      ;; condition scope on every successful row. Only the
+                      ;; catch-all ERROR () form is part of this small language.
+                      (let ((handler (second r)))
+                        (unless (and (= (length r) 2) (consp handler)
+                                     (string= (op (first handler)) "ERROR")
+                                     (null (second handler)))
+                          (error "define-kernel: expected (handler-case form (error () ...))"))
+                        (format nil "try {~a} catch (kernelError) {~a}"
+                                (stmt (first r)) (stmts (cddr handler)))))
                      ((string= o "RETURN") (format nil "return ~a;" (if r (expr (first r)) "")))
                      (t (format nil "~a;" (expr f)))))))
     (let* ((params (mapcar (lambda (a) (if (consp a) (first a) a)) args))
@@ -97,4 +108,9 @@
       `(progn
          (defvar ,holder nil)
          (defun ,name ,params
-           (funcall (or ,holder (setf ,holder (new #j:Function ,@names ,source))) ,@params))))))
+           (funcall (or ,holder
+                        (setf ,holder
+                              ;; EVAL produces Lisp strings too; Function needs
+                              ;; native strings in both startup and hotloads.
+                              (new #j:Function ,@(mapcar (lambda (n) `(jsstring ,n)) names)
+                                   (jsstring ,source)))) ,@params))))))

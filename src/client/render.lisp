@@ -13,7 +13,7 @@
   (:import-from #:lge2/client/ear #:face-camera)
   (:import-from #:lge2/client/skin #:advance-poses)
   (:import-from #:lge2/client/bind #:bind-state #:clear-declared #:bind-textures #:clears-p
-                #:index-passes #:pass-named #:bind-uniforms #:draw-fullscreen)
+                #:index-passes #:pass-named #:bind-uniforms #:draw-fullscreen #:textures-ready-p)
   (:import-from #:lge2/client/target #:add-target #:drop-target #:target-named #:take-targets
                 #:bind #:bind-colour #:width-of #:height-of)
   (:import-from #:lge2/client/mesh #:add-mesh #:add-mesh-url #:drop-mesh
@@ -368,6 +368,7 @@ cost this client was measured carrying elsewhere."
                                     "and has to arrive first; the pass was "
                                     "skipped rather than run with nothing "
                                     "bound")))
+          ((not (textures-ready-p p)) nil)
           ((and (not fullscreen) (not (clears-p p)) (not (%anything-p name))) nil)
           ((null (bind into canvas-width canvas-height)) nil)
           (t (bind-state p)

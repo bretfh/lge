@@ -14,6 +14,7 @@
 (defvar *loose* nil)
 (defvar *pointer* nil)
 (defvar *shown* nil)
+(defvar *capturing* nil)
 (defvar *pressed* '())
 
 (defun %style (canvas)
@@ -64,7 +65,9 @@
   (let ((cursor (mouse-cursor parsed)))
     (setf *on* (and (mouse-free parsed) t)
           *loose* (and (mouse-loose parsed) t)
-          lge2/client/input:*free-cursor* *on*)
+          lge2/client/input:*free-cursor* *on*
+          lge2/client/lock:*inhibit-lock* *loose*)
+    (when (and *loose* (locked-p)) (#j:document:exitPointerLock))
     (when *on*
       (if (and (stringp cursor) (plusp (length cursor)))
           ((oget ((oget (#j:fetch (jsstring cursor)) "then")
@@ -76,10 +79,16 @@
 (lge2/client/net:on "mouse" #'%accept)
 
 (defun %hide (held)
-  (when *loose*
+  ;; Loose cursor between gestures; relative capture only while RMB steers.
+  (when (and *on* *loose*)
     (let ((canvas lge2/client/lock:*target*))
-      (when canvas
-        (setf (oget (oget canvas "style") "cursor") (jsstring (if (zerop held) "default" "none")))))))
+      (when canvas (setf (oget (oget canvas "style") "cursor") (jsstring "none"))))
+    (cond ((and (logbitp 1 held) (lge2/client/input:may-lock-p))
+           (unless *capturing*
+             (setf *capturing* t)
+             (let ((lge2/client/lock:*inhibit-lock* nil)) (ask-for-lock))))
+          (t (setf *capturing* nil)
+             (when (locked-p) (#j:document:exitPointerLock))))))
 
 (defun %buttons (event)
   (send (act :name "buttons" :action "" :down t :x (logand (oget event "buttons") 3) :y 0.0 :seq 0)))
@@ -99,9 +108,20 @@
 
 (defun %place (seconds)
   (declare (ignore seconds))
+  (when (and *on* *loose*)
+    (let ((canvas lge2/client/lock:*target*))
+      (when canvas
+        (setf (oget (oget canvas "style") "cursor") (jsstring "none"))))
+    ;; A request may resolve after release or after a UI takes the pointer.
+    (unless (and *capturing* (logbitp 1 (buttons)) (lge2/client/input:may-lock-p))
+      (setf *capturing* nil)
+      (when (locked-p) (#j:document:exitPointerLock))))
   (when *pointer*
     (let ((at (cursor-at))
-          (show (and *on* (locked-p) (zerop (logand (buttons) 3)))))
+          (show (and *on* (#j:document:hasFocus)
+                     (if *loose*
+                         (not (and *capturing* (logbitp 1 (buttons))))
+                         (and (locked-p) (zerop (logand (buttons) 3)))))))
       (when (and show at)
         (setf (oget (oget *pointer* "style") "transform")
               (jsstring (concatenate 'string "translate(" (princ-to-string (car at)) "px,"
@@ -126,10 +146,14 @@
  (lambda (event) (declare (ignore event)) (setf *pressed* '())))
 
 (defun %press-again ()
-  (dolist (code *pressed*)
-    (unless (member code *held* :test #'string=)
-      (setf *held* (cons code *held*))
-      (send (act :name code :action (hold code) :down t :x 0.0 :y 0.0 :seq 0)))))
+  ;; A deliberate UI unlock must not replay the key that opened it. P or
+  ;; Enter can still be physically down when the server's GRAB arrives;
+  ;; replaying it closes the book or submits chat and grabs the mouse again.
+  (when (lge2/client/input:may-lock-p)
+    (dolist (code *pressed*)
+      (unless (or (string= code "Escape") (member code *held* :test #'string=))
+        (setf *held* (cons code *held*))
+        (send (act :name code :action (hold code) :down t :x 0.0 :y 0.0 :seq 0))))))
 
 ((oget #j:document "addEventListener") "pointerlockchange"
  (lambda (event)

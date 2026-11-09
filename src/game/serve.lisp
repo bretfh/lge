@@ -254,6 +254,7 @@ After and not before: a tick that moves a fog colour should have the frame carry
 where it moved to, not where it was."
   (lge2/run/trace:span ("tick")
     (sock:sweep-idle)
+    (lge2/serve/asset::sweep-retired)
     (forget-acked)
     (let ((lge2/serve/batch:*stamp* (lge2/serve/batch:clock)))
       (tick game seconds)

@@ -4,7 +4,7 @@
                     (#:blob #:lge2/wire/blob) (#:jzon #:com.inuoe.jzon)
                     (#:meter #:lge2/serve/meter))
   (:documentation "A client's frames for one tick as one binary message.")
-  (:export #:send-batch #:*on* #:gather #:*stamp* #:clock))
+  (:export #:send-batch #:*on* #:gather #:*stamp* #:clock #:with-shared-frames))
 (in-package #:lge2/serve/batch)
 
 (defvar *on* t)
@@ -16,6 +16,13 @@
 (defvar *queued* (make-hash-table :test 'equal))
 (defparameter +key+ "lge2/batch")
 (defvar *lock* (bordeaux-threads:make-lock "batch"))
+
+(defmethod sock:release-client-state :after ((id string))
+  ;; The final connection can leave while no further SEND-BATCH will run.
+  ;; Lazy pruning in %TAKE alone retains its complete last snapshot indefinitely.
+  (bordeaux-threads:with-lock-held (*lock*)
+    (remhash id *held*)
+    (remhash id *queued*)))
 
 (defun gather (id key frame &optional force)
   (bordeaux-threads:with-lock-held (*lock*)
@@ -34,7 +41,22 @@
     (prog1 (reverse (gethash id *held*))
       (setf (gethash id *held*) '()))))
 
+;; Explicit publication scope. Only the declared frames may be reused, and their
+;; complete reachable payload must remain read-only through delivery. The cache
+;; is thread-local via dynamic binding, bounded to this call, and never retains
+;; client IDs, echo state or previous ticks. Ordinary mutable frames bypass it.
+(defvar *shared-shapes* nil)
+(defmacro with-shared-frames ((pairs) &body body)
+ `(let ((*shared-shapes* (make-hash-table :test 'eq)))
+   (dolist (pair ,pairs)
+    (let ((frame (cdr pair)))
+     (when (and (hash-table-p frame) (not (gethash frame *shared-shapes*)))
+      (setf (gethash frame *shared-shapes*) (multiple-value-list (%encode-shape frame))))))
+   ,@body))
 (defun %shape (frame)
+ (let ((shared (and *shared-shapes* (gethash frame *shared-shapes*))))
+  (if shared (values-list shared) (%encode-shape frame))))
+(defun %encode-shape (frame)
   (let ((blob:*placing* (make-array 4 :adjustable t :fill-pointer 0)))
     (values (jzon:stringify frame)
             (map 'list #'blob:raw-octets blob:*placing*))))
@@ -42,12 +64,29 @@
 (defun %pad (n) (logand (+ n 3) (lognot 3)))
 
 (defun %assemble (parts)
+  "Pack one self-contained message, storing byte-identical blobs only once.
+
+Offsets are already explicit in the batch header. Sharing ranges changes neither
+frame order nor the schema, and the client's expander copies each range before
+handing it to rendering/interpolation. Compare octets, not float values or object
+identity: distinct equipment frames may contain equal independently packed rows.
+The table lives for this call only; no earlier tick, recipient or queued message
+is required to decode the result. Input blobs must stay read-only during assembly,
+as they must for the ordinary header/write path. OUT owns its copied bytes.
+The second value attributes each unique blob to its first frame, plus that
+frame's UTF-8 shape bytes. Header bookkeeping and padding remain batch overhead."
   (let* ((at 0)
+         (offsets (make-hash-table :test 'eql))
+         (chunks nil)
+         (charges nil)
          (header
            (with-output-to-string (out)
              (write-char #\[ out)
              (format out "~,4f" (or *stamp* (clock)))
              (loop :for (key shape octets) :in parts
+                   :for charged := (if meter:*on*
+                                       (length (sb-ext:string-to-octets shape :external-format :utf-8))
+                                       0)
                    :do (write-char #\, out)
                        (write-string "{\"k\":" out)
                        (write-string (jzon:stringify key) out)
@@ -55,11 +94,36 @@
                        (loop :for o :in octets
                              :for first-blob := t :then nil
                              :do (unless first-blob (write-char #\, out))
-                                 (format out "~d,~d" at (length o))
-                                 (setf at (%pad (+ at (length o)))))
+                                 (let* ((size (length o))
+                                        (bucket (gethash size offsets))
+                                        (found (if (hash-table-p bucket)
+                                                   (gethash o bucket)
+                                                   (find o bucket :key #'cdr :test #'equalp)))
+                                        (offset (if found (car found) at)))
+                                   (unless found
+                                     (incf charged size)
+                                     (let ((chunk (cons at o)))
+                                       (if (hash-table-p bucket)
+                                           (setf (gethash o bucket) chunk)
+                                           (progn
+                                             (push chunk bucket)
+                                             ;; Small length buckets avoid hashing long unique
+                                             ;; blobs. Bound comparisons when many differ only
+                                             ;; in content but have the same byte length.
+                                             (when (> (length bucket) 8)
+                                               (let ((table (make-hash-table :test 'equalp)))
+                                                 (dolist (item bucket)
+                                                   (setf (gethash (cdr item) table) item))
+                                                 (setf bucket table)))
+                                             (setf (gethash size offsets) bucket)))
+                                       (push chunk chunks))
+                                     (setf at (%pad (+ at size))))
+                                   (format out "~d,~d" offset size)))
                        (write-string "],\"f\":" out)
                        (write-string shape out)
-                       (write-char #\} out))
+                       (write-char #\} out)
+                       (when meter:*on*
+                         (push (cons (meter:kind-of shape) charged) charges)))
              (write-char #\] out)))
          (head (sb-ext:string-to-octets header :external-format :utf-8))
          (base (%pad (+ 4 (length head))))
@@ -69,12 +133,9 @@
           (aref out 2) (ldb (byte 8 16) (length head))
           (aref out 3) (ldb (byte 8 24) (length head)))
     (replace out head :start1 4)
-    (let ((cursor base))
-      (loop :for (nil nil octets) :in parts
-            :do (dolist (o octets)
-                  (replace out o :start1 cursor)
-                  (setf cursor (+ base (%pad (+ (- cursor base) (length o))))))))
-    out))
+    (dolist (chunk chunks)
+      (replace out (cdr chunk) :start1 (+ base (car chunk))))
+    (values out (nreverse charges))))
 
 (defun send-batch (id pairs &key (server sock:*server*) force)
   (lge2/run/trace:span ("send-batch")
@@ -90,12 +151,11 @@
                       (push (list key shape octets) parts)))
                   (sock:send-to id frame :key key :server server :force forced)))
     (when parts
-      (let* ((parts (%merge id (nreverse parts) server))
-             (meter:*parts* (loop :for (nil shape octets) :in parts
-                                  :collect (cons (meter:kind-of shape)
-                                                 (reduce #'+ octets :key #'length
-                                                                    :initial-value (length shape))))))
-        (sock:write-to id (lge2/run/trace:span ("assemble") (%assemble parts)) server +key+)))))
+      (let ((parts (%merge id (nreverse parts) server)))
+        (multiple-value-bind (message charges)
+            (lge2/run/trace:span ("assemble") (%assemble parts))
+          (let ((meter:*parts* charges))
+            (sock:write-to id message server +key+)))))))
 
 (defun %merge (id parts server)
   (bordeaux-threads:with-lock-held (*lock*)

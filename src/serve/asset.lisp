@@ -32,8 +32,8 @@ of you change colour, so re-registering under one name mints a NEW hash and a
 new URL and announces it -- and LEAVES THE OLD BODY FETCHABLE. A client that was
 part way through fetching the old URL when the form was re-evaluated must not be
 handed a 404 for its trouble; what it finishes with is a picture one revision
-old, which the frame it is already being sent will replace. The bodies go when
-FORGET says so and not before.
+old, which the frame it is already being sent will replace. Superseded bodies expire after a five-minute download grace period; FORGET
+removes all versions immediately.
 
 ONE TABLE OF NAMES AND ONE OF BODIES, and the body table is keyed by the whole
 URL rather than by the hash. Two assets under different names holding identical
@@ -142,11 +142,33 @@ only a specialised vector and drops anything else into a log."
       octets
       (coerce octets '(simple-array (unsigned-byte 8) (*)))))
 
+(defvar *retirement-lock* (bordeaux-threads:make-lock "asset retirement"))
+(defvar *retired-at* (make-hash-table :test 'equal))
+(defvar *retired-grace-seconds* 300)
+(defvar *retired-scan-at* nil)
+
+(defun sweep-retired (&key (now (get-internal-real-time)) force)
+  "Release superseded bodies after a five-minute download grace period.
+Current URLs are never retired. An HTTP response already holds its own vector."
+  (when (or force (null *retired-scan-at*)
+            (>= (- now *retired-scan-at*) (* 30 internal-time-units-per-second)))
+    (bordeaux-threads:with-lock-held (*retirement-lock*)
+      (setf *retired-scan-at* now)
+      (d:do-map (url body (d:all *bodies*))
+        (if (eq body (named (name body)))
+            (remhash url *retired-at*)
+            (let ((since (gethash url *retired-at*)))
+              (cond ((null since) (setf (gethash url *retired-at*) now))
+                    ((>= (- now since) (* *retired-grace-seconds* internal-time-units-per-second))
+                     (d:drop! *bodies* url) (remhash url *retired-at*))))))
+      (maphash (lambda (url stamp) (declare (ignore stamp))
+                 (unless (d:at (d:all *bodies*) url) (remhash url *retired-at*))) *retired-at*))))
+
 (defun asset (name octets &key (type "application/octet-stream"))
   "Register OCTETS under NAME and answer the URL they are now at.
 
 Redeclaring replaces what NAME means and mints a new URL, because the hash is
-over the octets; the URL it replaces goes on answering until FORGET. The
+over the octets; the URL it replaces remains available through the retirement grace period. The
 notification follows the KEEP!, so an asset that fails a check notifies nothing
 and what was registered before it is what is still registered."
   (let* ((body (%checked name octets type))
@@ -155,8 +177,10 @@ and what was registered before it is what is still registered."
                                :name name :hash hash :octets body
                                :content-type type
                                :url (format nil "~a~a/~a" +prefix+ name hash))))
-    (d:keep! *bodies* (url found) found)
-    (d:keep! *assets* name found)
+    (bordeaux-threads:with-lock-held (*retirement-lock*)
+      (d:keep! *bodies* (url found) found)
+      (d:keep! *assets* name found)
+      (remhash (url found) *retired-at*))
     (registry:changed :asset name)
     (url found)))
 
@@ -166,7 +190,7 @@ and what was registered before it is what is still registered."
 (defun forget (name)
   "Drop the asset called NAME and every body ever registered under it.
 
-The bodies go here and only here. Keeping them is what a mid-fetch client is
+FORGET releases all versions immediately, including those in the grace period. Keeping them is what a mid-fetch client is
 owed across a redeclaration; keeping them forever is a leak of exactly the size
 of the thing an author is iterating on.
 
@@ -175,9 +199,11 @@ FORGET of a small declaration that never shipped an asset says nothing to the
 registry -- there was no change to announce."
   (let ((had (named name)))
     (when had
-      (d:drop! *assets* name)
-      (d:do-map (at body (d:all *bodies*))
-        (when (string= name (name body)) (d:drop! *bodies* at)))
+      (bordeaux-threads:with-lock-held (*retirement-lock*)
+        (d:drop! *assets* name)
+        (d:do-map (at body (d:all *bodies*))
+          (when (string= name (name body))
+            (d:drop! *bodies* at) (remhash at *retired-at*))))
       (registry:changed :asset name)
       name)))
 

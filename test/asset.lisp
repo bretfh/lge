@@ -258,7 +258,8 @@
 (check "a small mesh rides the socket exactly as it did"
        (let ((f (geometry:frame "asset-small-mesh")))
          (and (null (frame:read-of "mesh" "url" f))
-              (stringp (frame:read-of "mesh" "verts" f))
+              (stringp (frame:read-of "mesh" "verts"
+                                (com.inuoe.jzon:parse (com.inuoe.jzon:stringify f))))
               (null (asset:named "mesh/asset-small-mesh")))))
 
 (multiple-value-bind (verts indices) (quads 3000)
