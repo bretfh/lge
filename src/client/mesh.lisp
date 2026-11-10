@@ -3,7 +3,7 @@
   (:import-from #:lge2/client/js #:+true+ #:+false+ #:+null+ #:aget #:alen #:say)
   (:import-from #:lge2/client/asset #:fetch-bytes)
   (:import-from #:lge2/client/gl #:context #:constant #:constant-named)
-  (:import-from #:lge2/shared/math #:aabb-visible-p)
+  (:import-from #:lge2/client/kernel #:define-kernel)
   (:documentation "Meshes on the card, held by name, and nothing that knows what
 a mesh is of.
 
@@ -312,6 +312,22 @@ deleted buffer under it is worth an error."
 (defvar *planes* nil
   "This frame's six clipping planes, or NIL when there is no camera yet.")
 
+(define-kernel %box-visible (planes box)
+  ;; Same conservative positive-vertex test as SHARED/MATH:AABB-VISIBLE-P.
+  ;; Returning a number keeps native booleans out of Lisp truth tests.
+  (dotimes (plane 6)
+    (let* ((i (* plane 4))
+           (a (aref planes i))
+           (b (aref planes (+ i 1)))
+           (c (aref planes (+ i 2)))
+           (d (aref planes (+ i 3)))
+           (x (aref box (if (> a 0) 3 0)))
+           (y (aref box (if (> b 0) 4 1)))
+           (z (aref box (if (> c 0) 5 2))))
+      (when (< (+ (* a x) (* b y) (* c z) d) 0)
+        (return 0))))
+  (return 1))
+
 (defun visible-p (mesh)
   "Whether MESH's own box might be inside this frame's frustum.
 
@@ -327,6 +343,4 @@ walked away from nought. See %DRAWS-FOR, which asks only for the other arm."
   (let ((box (mesh-box mesh)))
     (or (null *planes*)
         (null box)
-        (aabb-visible-p *planes*
-                        (aget box 0) (aget box 1) (aget box 2)
-                        (aget box 3) (aget box 4) (aget box 5)))))
+        (plusp (%box-visible *planes* box)))))

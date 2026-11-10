@@ -84,58 +84,53 @@ outstanding count back and forgetting to say what happened to the tally."
   (setf *outstanding* (max 0 (- *outstanding* 1)))
   (if (eq bytes nil) (drop) (land (oget bytes "length"))))
 
-(defun %body (url response then)
-  "The second promise: the response's body as a Uint8Array, handed to THEN."
+(defun %failed (url then attempt message)
+  ;; Keep this logical asset outstanding while a transient transport failure
+  ;; retries. A dropped initial texture must not become a permanent black pass.
+  (if (< attempt 2)
+      (#j:setTimeout (lambda () (%request url then (1+ attempt)))
+                     (* 200 (1+ attempt)))
+      (progn (%done nil) (complain message))))
+
+(defun %body (url response then attempt)
   (let ((buffering ((oget response "arrayBuffer"))))
     ((oget buffering "then")
      (lambda (buffer)
        (let ((bytes (new #j:Uint8Array buffer)))
-         (%keep url bytes)
-         (%done bytes)
+         (%keep url bytes) (%done bytes)
          (say (concatenate 'string "fetched " url))
          (funcall then bytes)))
      (lambda (reason)
        (declare (ignore reason))
-       (%done nil)
-       (complain (concatenate 'string "the body of " url
-                              " never arrived whole"))))))
+       (%failed url then attempt (concatenate 'string "the body of " url " never arrived whole"))))))
 
-(defun %answered (url response then)
+(defun %answered (url response then attempt)
   (let ((status (oget response "status")))
-    (if (= status 200)
-        (%body url response then)
-        (progn
-          (%done nil)
-          (complain (concatenate 'string url " answered "
-                                 (clstring (#j:String status))
-                                 " rather than the octets that were asked for"))))))
+    (cond ((= status 200) (%body url response then attempt))
+          ((>= status 500)
+           (%failed url then attempt (concatenate 'string url " repeatedly answered " (clstring (#j:String status)))))
+          (t (%done nil)
+             (complain (concatenate 'string url " answered " (clstring (#j:String status))
+                                   " rather than the octets that were asked for"))))))
+
+(defun %request (url then attempt)
+  (handler-case
+      (let ((asking (#j:fetch (jsstring url))))
+        ((oget asking "then")
+         (lambda (response) (%answered url response then attempt))
+         (lambda (reason)
+           (%failed url then attempt
+                    (concatenate 'string "could not fetch " url ": " (clstring (#j:String reason)))))))
+    (error (e)
+      (%failed url then attempt
+               (concatenate 'string "could not ask for " url ": " (princ-to-string e))))))
 
 (defun fetch-bytes (url then)
-  "Fetch URL and call THEN with a Uint8Array of what came back.
-
-Called again with a URL already held, THEN runs immediately and nothing goes out
-on the network. That is what makes a reconnect cheap: the server re-sends every
-declaration, and a declaration whose bytes have not changed names the URL it
-named before, because the URL is the hash of those bytes."
+  "Fetch content-addressed bytes; retry transient transport/body failures twice.
+Loading accounting describes one logical asset, including its retry interval."
   (let ((held (cached url)))
-    (cond (held (funcall then held))
-          (t (setf *outstanding* (+ *outstanding* 1))
-             (ask)
-             (handler-case
-                 (let ((asking (#j:fetch (jsstring url))))
-                   ((oget asking "then")
-                    (lambda (response) (%answered url response then))
-                    (lambda (reason)
-                      (declare (ignore reason))
-                      (%done nil)
-                      (complain (concatenate 'string "could not fetch " url
-                                             "; the declaration that named it "
-                                             "was dropped rather than drawn "
-                                             "as nothing")))))
-               (error (e)
-                 (%done nil)
-                 (complain (concatenate 'string "could not ask for " url ": "
-                                        (princ-to-string e)))))))))
+    (if held (funcall then held)
+        (progn (incf *outstanding*) (ask) (%request url then 0)))))
 
 (defvar *said* '())
 
