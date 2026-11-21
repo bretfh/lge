@@ -6,7 +6,10 @@
            #:inertializer #:make-inertializer #:inertializer-halflife
            #:inertializer-pose #:transition #:inertialize
            #:world-joint #:two-bone
-           #:foot-lock #:make-foot-lock #:foot-lock-locked #:foot-lock-point #:foot-lock-update))
+           #:foot-lock #:make-foot-lock #:foot-lock-locked #:foot-lock-point #:foot-lock-update
+           #:joint-mask #:blend-masked #:additive-delta #:apply-additive
+           #:socket #:set-world-rotation #:reach
+           #:spring #:make-spring #:spring-kick #:spring-update #:spring-x))
 (in-package #:lge2/gl/motion)
 
 (defconstant +joint-floats+ 10)
@@ -318,3 +321,82 @@
                      (aref offset-velocity c) (- (aref offset-velocity c) (aref input-velocity c)))))))
     (setf (foot-lock-state lock) contact)
     (values (aref position 0) (aref position 1) (aref position 2))))
+
+(defun joint-mask (skeleton roots &key (weight 1.0) (mask (make-array (skin:joint-count skeleton) :element-type 'single-float :initial-element 0.0)))
+  (let ((names (skin:joints skeleton)) (parents (skin:parents skeleton)))
+    (dotimes (j (skin:joint-count skeleton) mask)
+      (when (loop for k = j then (aref parents k) until (minusp k)
+                  thereis (member (aref names k) roots :test #'string=))
+        (setf (aref mask j) (float weight 1.0))))))
+
+(defun nlerp (ax ay az aw bx by bz bw s)
+  (let* ((sign (if (minusp (+ (* ax bx) (* ay by) (* az bz) (* aw bw))) -1.0 1.0))
+         (x (+ (* (- 1.0 s) ax) (* s sign bx))) (y (+ (* (- 1.0 s) ay) (* s sign by)))
+         (z (+ (* (- 1.0 s) az) (* s sign bz))) (w (+ (* (- 1.0 s) aw) (* s sign bw)))
+         (l (sqrt (+ (* x x) (* y y) (* z z) (* w w)))))
+    (values (/ x l) (/ y l) (/ z l) (/ w l))))
+
+(defun blend-masked (base overlay mask out)
+  (declare (type floats base overlay mask out))
+  (dotimes (j (length mask) out)
+    (let ((a (* j +joint-floats+)) (s (aref mask j)))
+      (dolist (c '(0 1 2 7 8 9))
+        (setf (aref out (+ a c)) (+ (* (- 1.0 s) (aref base (+ a c))) (* s (aref overlay (+ a c))))))
+      (multiple-value-call #'set-local-rotation out j
+        (multiple-value-call #'nlerp (local-rotation base j) (local-rotation overlay j) s)))))
+
+(defun additive-delta (pose reference out)
+  (declare (type floats pose reference out))
+  (dotimes (j (floor (length pose) +joint-floats+) out)
+    (let ((a (* j +joint-floats+)))
+      (dotimes (c 3)
+        (setf (aref out (+ a c)) (- (aref pose (+ a c)) (aref reference (+ a c)))
+              (aref out (+ a 7 c)) (/ (aref pose (+ a 7 c)) (if (zerop (aref reference (+ a 7 c))) 1.0 (aref reference (+ a 7 c))))))
+      (multiple-value-call #'set-local-rotation out j
+        (multiple-value-call #'q-abs
+          (multiple-value-call #'q* (multiple-value-call #'q-inverse (local-rotation reference j)) (local-rotation pose j)))))))
+
+(defun apply-additive (base delta mask out &key (weight 1.0))
+  (declare (type floats base delta mask out))
+  (dotimes (j (length mask) out)
+    (let ((a (* j +joint-floats+)) (s (* weight (aref mask j))))
+      (dotimes (c 3)
+        (setf (aref out (+ a c)) (+ (aref base (+ a c)) (* s (aref delta (+ a c))))
+              (aref out (+ a 7 c)) (* (aref base (+ a 7 c)) (+ 1.0 (* s (- (aref delta (+ a 7 c)) 1.0))))))
+      (multiple-value-call #'set-local-rotation out j
+        (multiple-value-call #'q* (local-rotation base j)
+          (multiple-value-call #'nlerp (values 0.0 0.0 0.0 1.0) (local-rotation delta j) s))))))
+
+(defun socket (skeleton pose j ox oy oz &optional (rx 0.0) (ry 0.0) (rz 0.0) (rw 1.0))
+  (multiple-value-bind (px py pz qx qy qz qw) (world-joint skeleton pose j)
+    (multiple-value-bind (dx dy dz) (q-rotate qx qy qz qw ox oy oz)
+      (multiple-value-call #'values (+ px dx) (+ py dy) (+ pz dz) (q* qx qy qz qw rx ry rz rw)))))
+
+(defun set-world-rotation (skeleton pose j x y z w)
+  (let ((parent (aref (skin:parents skeleton) j)))
+    (multiple-value-call #'set-local-rotation pose j
+      (if (minusp parent)
+          (values x y z w)
+          (multiple-value-bind (p0 p1 p2 qx qy qz qw) (world-joint skeleton pose parent)
+            (declare (ignore p0 p1 p2))
+            (multiple-value-call #'q* (q-inverse qx qy qz qw) (values x y z w)))))
+    pose))
+
+(defun reach (skeleton pose root mid end tx ty tz qx qy qz qw px py pz)
+  (two-bone skeleton pose root mid end tx ty tz px py pz :slack 0.0)
+  (set-world-rotation skeleton pose end qx qy qz qw))
+
+(defstruct (spring (:constructor make-spring (&key (halflife .08))))
+  (halflife .08) (x (vector 0.0 0.0 0.0)) (v (vector 0.0 0.0 0.0)))
+
+(defun spring-kick (spring vx vy vz)
+  (let ((v (spring-v spring)))
+    (incf (aref v 0) vx) (incf (aref v 1) vy) (incf (aref v 2) vz)
+    spring))
+
+(defun spring-update (spring dt)
+  (let ((x (spring-x spring)) (v (spring-v spring)))
+    (dotimes (c 3)
+      (multiple-value-bind (nx nv) (decay (aref x c) (aref v c) (spring-halflife spring) dt)
+        (setf (aref x c) nx (aref v c) nv)))
+    (values (aref x 0) (aref x 1) (aref x 2))))

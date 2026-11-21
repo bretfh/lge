@@ -125,5 +125,80 @@
   (motion:foot-lock-update lock .5 0.0 0.0 t dt)
   (check "an input further than the radius unlocks the foot" (not (motion:foot-lock-locked lock))))
 
+
+(skin:defskeleton "body"
+  :joints #("pelvis" "chest" "upper_arm.R" "forearm.R" "hand.R" "upper_arm.L" "forearm.L" "hand.L" "thigh.L" "shin.L")
+  :parents #(-1 0 1 2 3 1 5 6 0 8)
+  :inverses (vector (translation 0 -1 0) (translation 0 -1.4 0)
+                    (translation .2 -1.4 0) (translation .45 -1.4 0) (translation .7 -1.4 0)
+                    (translation -.2 -1.4 0) (translation -.45 -1.4 0) (translation -.7 -1.4 0)
+                    (translation -.1 -1 0) (translation -.1 -.5 0)))
+
+(defun about (axis angle)
+  (let ((s (sin (* .5 angle))) (c (cos (* .5 angle))))
+    (ecase axis (:x (list s 0.0 0.0 c)) (:y (list 0.0 s 0.0 c)) (:z (list 0.0 0.0 s c)))))
+
+(defun body-joints (&rest rotations)
+  (loop for (j x y z) in '((0 0.0 1.0 0.0) (1 0.0 .4 0.0) (2 -.2 0.0 0.0) (3 -.25 0.0 0.0) (4 -.25 0.0 0.0)
+                           (5 .2 0.0 0.0) (6 .25 0.0 0.0) (7 .25 0.0 0.0) (8 .1 0.0 0.0) (9 0.0 -.5 0.0))
+        collect (append (list j :translate (list (list 0.0 x y z)))
+                        (let ((r (getf rotations j))) (and r (list :rotate r))))))
+
+(skin:defclip "walk"
+  :skeleton "body" :duration 1.0 :loop t
+  :joints (body-joints 0 (list (cons 0.0 (about :y -.3)) (cons .5 (about :y .3)) (cons 1.0 (about :y -.3)))
+                       1 (list (cons 0.0 (about :z .1)) (cons .5 (about :z -.1)) (cons 1.0 (about :z .1)))
+                       8 (list (cons 0.0 (about :x -.5)) (cons .5 (about :x .5)) (cons 1.0 (about :x -.5)))))
+
+(skin:defclip "reload"
+  :skeleton "body" :duration 2.0
+  :joints (body-joints 2 (list (cons 0.0 (about :y 1.2)) (cons 1.0 (about :y .6)) (cons 2.0 (about :y 1.2)))
+                       3 (list (cons 0.0 (about :y 1.4)) (cons 1.0 (about :y 2.0)) (cons 2.0 (about :y 1.4)))
+                       5 (list (cons 0.0 (about :y -1.0)) (cons 2.0 (about :y -1.0)))
+                       6 (list (cons 0.0 (about :y -.9)) (cons 2.0 (about :y -.9)))))
+
+(defun body () (skin:skeleton-named "body"))
+(defun body-pose (clip time) (motion:sample-pose (skin:clip-named clip) time (motion:pose-buffer (body))))
+
+(let ((mask (motion:joint-mask (body) '("chest"))))
+  (check "a mask on the chest covers the chest and both arms and leaves the hips and legs"
+         (equalp (coerce mask 'list) '(0.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0 0.0 0.0)))
+  (let* ((walk (body-pose "walk" .3)) (reload (body-pose "reload" .7))
+         (out (motion:blend-masked walk reload mask (motion:pose-buffer (body)))))
+    (check "the overlay owns the masked joints"
+           (every #'near (subseq out 10 80) (subseq reload 10 80)))
+    (check "locomotion keeps the rest"
+           (and (every #'near (subseq out 0 10) (subseq walk 0 10))
+                (every #'near (subseq out 80) (subseq walk 80))))))
+
+(let* ((walk (body-pose "walk" .3)) (reference (body-pose "walk" 0.0))
+       (delta (motion:additive-delta walk reference (motion:pose-buffer (body))))
+       (all (motion:joint-mask (body) '("pelvis"))))
+  (check "an additive delta laid on its reference gives the pose back"
+         (every (lambda (a b) (near a b 1.0e-4))
+                (motion:apply-additive reference delta all (motion:pose-buffer (body))) walk))
+  (check "at weight zero it leaves the base"
+         (every #'near (motion:apply-additive reference delta all (motion:pose-buffer (body)) :weight 0.0) reference)))
+
+(let ((mask (motion:joint-mask (body) '("chest"))) (worst 0.0) (twist 0.0))
+  (loop for i from 0 to 120
+        do (let* ((time (/ i 60.0))
+                  (pose (motion:blend-masked (body-pose "walk" time) (body-pose "reload" time) mask (motion:pose-buffer (body)))))
+             (multiple-value-bind (sx sy sz qx qy qz qw) (motion:socket (body) pose 4 -.05 0.0 0.0)
+               (multiple-value-bind (ex ey ez) (motion:world-joint (body) pose 6)
+                 (motion:reach (body) pose 5 6 7 sx sy sz qx qy qz qw ex (- ey 1.0) ez))
+               (multiple-value-bind (hx hy hz hqx hqy hqz hqw) (motion:world-joint (body) pose 7)
+                 (setf worst (max worst (sqrt (+ (expt (- hx sx) 2) (expt (- hy sy) 2) (expt (- hz sz) 2))))
+                       twist (max twist (- 1.0 (abs (+ (* hqx qx) (* hqy qy) (* hqz qz) (* hqw qw))))))))))
+  (check "through a reload over a walk the off hand stays within 1 cm of the support socket"
+         (< worst .01))
+  (check "and holds the socket's rotation" (< twist 1.0e-4)))
+
+(let ((recoil (motion:make-spring :halflife .08)) (dt (/ 1.0 60)))
+  (motion:spring-kick recoil 0.0 0.0 -2.0)
+  (let ((peak (loop repeat 10 minimize (nth-value 2 (motion:spring-update recoil dt)))))
+    (dotimes (i 60) (motion:spring-update recoil dt))
+    (check "a kicked spring throws the weapon back" (< peak -.02))
+    (check "and settles within a second" (< (abs (aref (motion:spring-x recoil) 2)) 1.0e-3))))
 (format t "~&~d checks, ~d failures~%" *checks* *failures*)
 (sb-ext:exit :code (if (plusp *failures*) 1 0))
