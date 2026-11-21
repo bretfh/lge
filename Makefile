@@ -1,4 +1,4 @@
-.PHONY: check fixes math gl obj registry asset texture font keymap page client-live audio uniforms skin pose render widget widget-live lifecycle bang serve echo game showcase relay agrees live shots bench verify client example stage flock orrery arcade repl clean
+.PHONY: check fixes math gl obj registry asset texture font keymap page client-live audio uniforms skin motion pose render widget widget-live lifecycle bang serve echo game showcase relay agrees live shots bench verify client example stage flock orrery arcade repl clean
 
 SBCL := ./lge2-sbcl --eval "(require :asdf)"
 
@@ -45,6 +45,9 @@ uniforms:
 
 skin:
 	$(SBCL) --non-interactive --load test/skin.lisp
+
+motion:
+	$(SBCL) --non-interactive --load test/motion.lisp
 
 pose:
 	$(SBCL) --non-interactive --load test/pose.lisp
@@ -106,7 +109,7 @@ arcade: static/client.js
 # repl is not in verify: it reads printed forms back with JSCL's own reader,
 # which is the right test and costs a cross-compiler bootstrap to set up. Run it
 # with the client build, not with the suite.
-verify: check fixes math gl obj registry asset texture font keymap audio uniforms skin pose render widget lifecycle serve echo game showcase relay agrees live widget-live
+verify: check fixes math gl obj registry asset texture font keymap audio uniforms skin motion pose render widget lifecycle serve echo game showcase relay agrees live widget-live
 
 client: static/client.js
 

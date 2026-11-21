@@ -56,7 +56,7 @@
                              (:file "target") (:file "texture")
                              (:file "mip") (:file "glyphs")
                              (:file "font") (:file "text")
-                             (:file "pass") (:file "sample") (:file "skin")
+                             (:file "pass") (:file "sample") (:file "skin") (:file "motion")
                              (:file "obj") (:file "gltf")))
                (:module "ui"
                 :serial t
