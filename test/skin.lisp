@@ -253,7 +253,8 @@ after the collection."
               (string= "arm" (gethash "skeleton" f))
               (string= "bend" (gethash "clip" f))
               (= 2 (gethash "joints" f))
-              (= 128 (length (gethash "palette" f))))))
+              (= (* 4 2 wire:+palette-floats+)
+                 (length (lge2/wire/blob:raw-octets (gethash "palette" f)))))))
 
 (check "a skeleton frame names every joint"
        (let ((f (skin:skeleton-frame (skin:skeleton-named "arm"))))
