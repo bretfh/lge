@@ -152,7 +152,7 @@
               (= (gethash "rate" drift) 5)
               (= (gethash "offset" fixed) 8)
               (null (nth-value 1 (gethash "rate" fixed)))
-              (string= floats
+              (string= (blob:raw-base64 floats)
                        (blob:f32-blob #(1.5 0.25 1.0 2.0 3.0 0.1 0.2 0.3 7.0))))))
 
 (check "a rate declares nothing of its own in the GLSL"
@@ -224,7 +224,7 @@
 (check "the values frame carries the passes and two blobs, and no names"
        (equal (frame:frame-fields "uniforms")
               '(("passes" . :vector)
-                ("floats" . :f32-blob) ("ints" . :u32-blob))))
+                ("floats" . :f32-blob) ("ints" . :u32-blob) ("seq" . :int))))
 
 (check "the row table is a frame of its own, under a key of its own"
        (and (frame:frame-declared-p "rows")
@@ -237,6 +237,21 @@
 
 (defun packed-values ()
   (shader:uniforms-frame "fog" (make-instance 'world)))
+
+(check "changing values preserves the immutable row layout but changes the payload"
+       (let ((object (make-instance 'world)))
+         (multiple-value-bind (before rows) (shader:uniforms-frame '("layout-a" "layout-b") object)
+           (setf (fog-near object) 9.0)
+           (multiple-value-bind (after new-rows) (shader:uniforms-frame '("layout-a" "layout-b") object)
+             (and (eq rows new-rows)
+                  (not (equalp (blob:raw-octets (gethash "floats" before))
+                               (blob:raw-octets (gethash "floats" after)))))))))
+
+(check "row layouts preserve distinct pass destinations"
+       (let ((a (shader:uniform-rows-frame "layout-a" (make-instance 'world)))
+             (b (shader:uniform-rows-frame "layout-b" (make-instance 'world))))
+         (and (equalp #("layout-a") (gethash "passes" a))
+              (equalp #("layout-b") (gethash "passes" b)))))
 
 (check "one object read by several passes is one frame under one joined key"
        (let ((f (shader:uniforms-frame '("world" "fog") (make-instance 'world))))
@@ -269,7 +284,7 @@
 
 (check "the float blob is what those floats encode to"
        (let ((f (packed-values)))
-         (string= (gethash "floats" f)
+         (string= (blob:raw-base64 (gethash "floats" f))
                   (blob:f32-blob (concatenate 'vector
                                               #(0.4 0.45 0.5 4.0 7.0)
                                               #(0.0 1.0 2.0 3.0 4.0 5.0 6.0 7.0 8.0)
@@ -362,6 +377,33 @@
          (eval '(shader:define-shader-entity untouched ()
                  ((k :initform 1.0 :uniform :float))))
          (and (shader:effective-uniforms (find-class 'untouched)) t)))
+
+(defun legacy-block (passes)
+  (let ((out ""))
+    (dolist (pass passes out)
+      (setf out (if (string= out "") pass
+                    (concatenate 'string out "," pass))))))
+
+(check "block keys preserve order, Unicode and empty-name wire compatibility"
+       (loop for names in '(nil ("") ("" "") ("world")
+                            ("" "world" "" "fog" "")
+                            ("fog" "world") ("灯" "κόσμος" "🌲")
+                            ("a,b" "c") ("a" "b,c"))
+             always (string= (legacy-block names) (wire:uniforms-block names))))
+
+(check "large shared blocks keep identical keys with bounded allocation"
+       (let* ((passes (loop for i below 4000 collect (format nil "world/pass/~d" i)))
+              (expected (legacy-block passes))
+              (sink nil)
+              (bytes (consed (lambda ()
+                               (dotimes (i 20)
+                                 (setf sink (wire:uniforms-block passes)))))))
+         (format t "~&shared block: ~d characters, ~d bytes / 20 builds~%"
+                 (length expected) bytes)
+         (and (string= expected sink)
+              ;; Permit full Unicode storage plus allocator rounding; forbid
+              ;; repeated copying proportional to the number of passes.
+              (< bytes (+ 65536 (* 20 5 (length expected)))))))
 
 (format t "~&~d checks, ~d failures~%" *checks* *failures*)
 (sb-ext:exit :code (if (plusp *failures*) 1 0))

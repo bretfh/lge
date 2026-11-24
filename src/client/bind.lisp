@@ -39,7 +39,7 @@ if state.lisp took the name, and then this would not exist.")
         (cdr found)
         (error "a pass names ~a, which is not a state this client knows" text))))
 
-(defun %resolve (p)
+(defun %resolve-plist (p)
   (let ((face (oget p "cull"))
         (pair (oget p "blend"))
         (mask (oget p "clear-mask"))
@@ -67,24 +67,35 @@ if state.lisp took the name, and then this would not exist.")
                         (let ((out '()))
                           (dotimes (i (alen bounds) (nreverse out))
                             (let ((bound (aget bounds i)))
-                              (push (cons (clstring (oget bound "texture"))
-                                          (clstring (oget bound "uniform")))
+                              ;; Registry/location lookups accept native keys.
+                              ;; Retain the wire strings instead of converting
+                              ;; them back from Lisp characters on every bind.
+                              (push (cons (oget bound "texture")
+                                          (oget bound "uniform"))
                                     out))))))))
+
+(defun %resolve (p)
+  ;; Resolve once into native property reads. GETF on a long plist dominated
+  ;; frame CPU with the authored world's many material passes.
+  (let ((out (new #j:Object)))
+    (loop for (key value) on (%resolve-plist p) by #'cddr do
+      (setf (oget out (symbol-name key)) value))
+    out))
 
 (defun %cached (p)
   (let ((held (oget p "$state")))
-    (if (eq held #j:undefined)
+    (if (or (eq held #j:undefined) (listp held))
         (setf (oget p "$state") (%resolve p))
         held)))
 
 (defun bind-state (p)
   (let ((c (%cached p)))
-    (depth-test (getf c :depth-test))
-    (depth-func (getf c :depth-func))
-    (depth-mask (getf c :depth-write))
-    (cull (getf c :cull))
-    (winding (getf c :winding))
-    (let ((pair (getf c :blend)))
+    (depth-test (oget c "DEPTH-TEST"))
+    (depth-func (oget c "DEPTH-FUNC"))
+    (depth-mask (oget c "DEPTH-WRITE"))
+    (cull (oget c "CULL"))
+    (winding (oget c "WINDING"))
+    (let ((pair (oget c "BLEND")))
       (cond ((null pair) (blend nil))
             (t (blend t)
                ((oget (context) "blendFunc") (first pair) (second pair)))))))
@@ -102,7 +113,7 @@ if state.lisp took the name, and then this would not exist.")
     (if (eq found #j:undefined) nil found)))
 
 (defun clears-p (p)
-  (plusp (getf (%cached p) :bits)))
+  (plusp (oget (%cached p) "BITS")))
 
 (defun clear-declared (p)
   "Clear what the pass declared, to the colour it declared.
@@ -111,32 +122,68 @@ After the state and not before it. A depth clear is subject to the depth write
 mask, so clearing depth with writes off does nothing whatever and the frame
 keeps the last one's depths."
   (let* ((c (%cached p))
-         (bits (getf c :bits)))
+         (bits (oget c "BITS")))
     (when (plusp bits)
-      (let ((colour (getf c :colour)))
+      (let ((colour (oget c "COLOUR")))
         (clear (first colour) (second colour) (third colour) (fourth colour) bits)))))
 
-(defun %samplers (name target-name unit)
-  "Every other target bound as a sampler named for it, from UNIT on, and the
-next free unit.
+(defvar *target-uniforms* (new #j:Object))
 
-Takes the unit rather than starting at zero, and answers one rather than
-nothing, because it is the middle of a chain: the game's declared sampler
-uniforms come before it and the pass's own textures after, and any of the three
-starting again at zero is one of them drawing another's picture."
-  (let ((at unit))
-    (dolist (other (lge2/client/target:names) at)
-      (unless (string= other target-name)
-        (when (bind-colour other at)
-          (set-1i name (concatenate 'string "u_" other) at)
-          (setf at (+ at 1)))))))
+(defun %target-uniform (target)
+  (let ((held (oget *target-uniforms* target)))
+    (if (eq held #j:undefined)
+        (setf (oget *target-uniforms* target) (concatenate 'string "u_" target))
+        held)))
+
+(defun %target-plan (name target-name)
+  ;; Only active target samplers need binding. Keep original unit offsets so
+  ;; explicit sampler rows and the pass's own textures retain their contract.
+  ;; Relinking or replacing/resizing a target invalidates the plan.
+  (let* ((program (lge2/client/gl:program-named name))
+         (targets (lge2/client/target:targets))
+         (plans (oget program "$targetPlans")))
+    (when (or (eq plans #j:undefined)
+              (not (eq targets (oget program "$targetRegistry"))))
+      (setf plans (new #j:Object)
+            (oget program "$targetPlans") plans
+            (oget program "$targetRegistry") targets))
+    (let ((plan (oget plans target-name)))
+      (when (eq plan #j:undefined)
+        (let ((offset 0) (bindings nil))
+          (dolist (other (lge2/client/target:names))
+            (unless (string= other target-name)
+              (let ((target (target-named other)))
+                (when (and target (not (lge2/client/target:screenp target)))
+                  (let* ((uniform (jsstring (%target-uniform other)))
+                         (location (lge2/client/gl:location name uniform)))
+                    (when (and location (not (eq location #j:null)))
+                      (push (list (jsstring other) uniform offset) bindings)))
+                  (incf offset)))))
+          (setf plan (cons offset (nreverse bindings))
+                (oget plans target-name) plan)))
+      plan)))
+
+(defun %samplers (name target-name unit)
+  "Bind the program's active target samplers, preserving the declared unit chain."
+  (let ((plan (%target-plan name target-name)))
+    (dolist (binding (cdr plan))
+      (let ((at (+ unit (third binding))))
+        (bind-colour (first binding) at)
+        (set-1i name (second binding) at)))
+    (+ unit (car plan))))
 
 (defun textures-ready-p (p)
   "Do not draw until every declared sampler has its uploaded texture.
 An asynchronous upload can otherwise leave a sampler on unit zero, reading a
 previous pass's render target while that same target is being written."
-  (every (lambda (bound) (texture-named (car bound)))
-         (getf (%cached p) :textures)))
+  (let ((state (%cached p)) (revision lge2/client/texture::*revision*))
+    (unless (eql revision (oget state "readyRevision"))
+      (setf (oget state "readyRevision") revision
+            (oget state "ready")
+            (do ((tail (oget state "TEXTURES") (cdr tail)))
+                ((null tail) t)
+              (unless (texture-named (caar tail)) (return nil)))))
+    (oget state "ready")))
 
 (defun bind-textures (p program unit)
   "The textures this pass declared, on the units after the target samplers.
@@ -146,13 +193,13 @@ Leaving the sampler unbound would not fail: it reads unit zero, so the pass
 would draw whatever the previous one left there, which looks like a shading bug
 a long way from the frame that caused it."
   (let ((at unit))
-    (dolist (bound (getf (%cached p) :textures) at)
+    (dolist (bound (oget (%cached p) "TEXTURES") at)
       (let ((name (car bound)))
         (if (texture-named name)
             (progn (bind-texture name program (cdr bound) at)
                    (setf at (+ at 1)))
-            (once (concatenate 'string "texture " name)
-                  (concatenate 'string "a pass binds texture " name
+            (once (concatenate 'string "texture " (clstring name))
+                  (concatenate 'string "a pass binds texture " (clstring name)
                                ", which this client does not hold")))))))
 
 (defun bind-uniforms (name target-name pass)

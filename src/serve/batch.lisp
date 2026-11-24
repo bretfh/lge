@@ -24,12 +24,14 @@
     (remhash id *held*)
     (remhash id *queued*)))
 
-(defun gather (id key frame &optional force)
+(defun gather (id key frame &optional force forget-echo)
+  ;; Retire echo state when this frame is encoded, not when it is gathered:
+  ;; queued declarations may still replace a deletion before the next tick.
   (bordeaux-threads:with-lock-held (*lock*)
     (multiple-value-bind (held batching) (gethash id *held*)
       (when (and batching *on* key)
         (setf (gethash id *held*)
-              (cons (list key frame force) (remove key held :key #'first :test #'equal)))
+              (cons (list key frame force forget-echo) (remove key held :key #'first :test #'equal)))
         t))))
 
 (defun %take (id)
@@ -143,13 +145,14 @@ frame's UTF-8 shape bytes. Header bookkeeping and padding remain batch overhead.
 
 (defun %send-batch (id pairs server force)
   (let ((parts '()))
-    (loop :for (key frame forced) :in (append (%take id)
+    (loop :for (key frame forced forget-echo) :in (append (%take id)
                                              (loop :for (key . frame) :in pairs :collect (list key frame force)))
           :do (if (and *on* key (hash-table-p frame))
                   (multiple-value-bind (shape octets) (%shape frame)
                     (when (echo:sendp id key (cons shape octets) forced)
                       (push (list key shape octets) parts)))
-                  (sock:send-to id frame :key key :server server :force forced)))
+                  (sock:send-to id frame :key key :server server :force forced))
+              (when forget-echo (echo:forget-key id key)))
     (when parts
       (let ((parts (%merge id (nreverse parts) server)))
         (multiple-value-bind (message charges)

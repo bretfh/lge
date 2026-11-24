@@ -236,11 +236,11 @@
               (eql 200 (status-of (asset:route
                                    '() (asset:url-of "texture/asset-big")))))))
 
-(check "forgetting the picture forgets the asset"
+(check "forgetting the picture retires its asset while delivered URLs remain fetchable"
        (let ((was (asset:url-of "texture/asset-big")))
          (tex:forget "asset-big")
          (and (null (asset:url-of "texture/asset-big"))
-              (eql 404 (status-of (asset:route '() was))))))
+              (eql 200 (status-of (asset:route '() was))))))
 
 (layout:deflayout "asset-verts" (pos 3 :f32))
 
@@ -286,11 +286,11 @@
               (= 0 (aref body 0))
               (= 1 (aref body 4)))))
 
-(check "forgetting the mesh forgets the asset"
+(check "forgetting the mesh retires its asset while delivered URLs remain fetchable"
        (let ((was (asset:url-of "mesh/asset-big-mesh")))
          (geometry:forget "asset-big-mesh")
          (and (null (asset:url-of "mesh/asset-big-mesh"))
-              (eql 404 (status-of (asset:route '() was))))))
+              (eql 200 (status-of (asset:route '() was))))))
 
 (check "a declared sound's clip answers over the asset route"
        (progn
@@ -313,10 +313,10 @@
                 (not (bulk:largep 4))
                 (eql 200 (status-of (asset:route '() url)))))))
 
-(check "forgetting a sound takes its clips off the route"
+(check "forgetting a sound preserves queued clip downloads for the grace period"
        (let ((urls (snd:urls (snd:named "asset-chime"))))
          (snd:forget "asset-chime")
-         (every (lambda (u) (eql 404 (status-of (asset:route '() u)))) urls)))
+         (every (lambda (u) (eql 200 (status-of (asset:route '() u)))) urls)))
 
 (check "a mesh and a texture of one name do not take each other's octets"
        (progn (asset:asset "mesh/twin" (octets 4))

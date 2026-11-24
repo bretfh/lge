@@ -64,8 +64,8 @@ downloads instead of playing. It costs one keyword to be right.")
 
 (defvar *drop* nil
   "Called with an asset name when the declaration that owned those octets is
-forgotten. The other half of *SHIP*: a picture that is gone should not go on
-being fetchable, and a body nobody drops is a body the image holds forever.")
+forgotten. The other half of *SHIP*: retire its current declaration immediately,
+with a bounded download grace period for URLs already delivered to clients.")
 
 (defun largep (n)
   "Whether N octets is more than this engine will put in one frame."

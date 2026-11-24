@@ -75,6 +75,7 @@ Blending between LEVELS is what stops the crawl at distance, and is kept.")
 
 (defparameter +texels+
   '((:rgba8 4 "RGBA8" "RGBA" "UNSIGNED_BYTE")
+    (:rgba32f 16 "RGBA32F" "RGBA" "FLOAT")
     (:rgb8 3 "RGB8" "RGB" "UNSIGNED_BYTE")
     (:r8 1 "R8" "RED" "UNSIGNED_BYTE"))
   "Every texel format, as (keyword bytes internal-enum format-enum type-enum).

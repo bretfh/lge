@@ -48,6 +48,7 @@ texture per edit of the workflow this engine exists for.")
 (in-package #:lge2/client/texture)
 
 (defvar *textures* '())
+(defvar *revision* 0 "Changes when a registry handle is installed or removed.")
 (defvar *on-texture* '())
 (defvar *texture-at* (new #j:Object)
   "A PROPERTY LOOKUP AND NOT A LIST WALK, like *LOCATIONS* below and for the same
@@ -63,9 +64,10 @@ alist and then the name a character at a time.")
 horror-lge never made anywhere."
   (let ((held (texture-named name)))
     (when held
+      (incf *revision*)
       ((oget (context) "deleteTexture") (oget held "handle"))
       (setf *textures* (remove name *textures* :key #'car :test #'string=))
-      ((oget #j:Reflect "deleteProperty") *texture-at* name)
+      ((oget #j:Reflect "deleteProperty") *texture-at* (jsstring name))
       name)))
 
 (defun %levels (gl target arrayp internal channels element width height layers
@@ -96,6 +98,11 @@ is set because RGBA8 rows are a multiple of four however wide they are."
                        (let ((n (aget levels i)))
                          (setf at (+ at n))
                          ((oget body "subarray") (- at n) at)))))
+        ;; Wire bodies remain octets. FLOAT uploads require a float view over
+        ;; exactly this mip's byte range, including a nonzero body offset.
+        (when (= element (constant :float))
+          (setf bytes (new #j:Float32Array (oget bytes "buffer")
+                           (oget bytes "byteOffset") (/ (oget bytes "byteLength") 4))))
         (if arrayp
             ((oget gl "texImage3D") target i internal w h layers 0
              channels element bytes)
@@ -112,6 +119,7 @@ texture built entirely on the client and never declared on the server, so
 SRC/CLIENT/SKIN.LISP makes its own handle -- but BIND-TEXTURE looks here, so an
 uploader keeping its own list would upload something no pass could ever bind.
 The registry is one place and this is the way into it."
+  (incf *revision*)
   (setf (oget *texture-at* name) held)
   (setf *textures* (cons (cons name held)
                          (remove name *textures* :key #'car :test #'string=)))

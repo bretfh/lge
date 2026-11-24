@@ -106,10 +106,11 @@ null for a field nobody set, so this is the arriving end of that."
 (defmethod com.inuoe.jzon:write-value ((writer com.inuoe.jzon:writer) (value lge2/wire/blob:raw))
   (let ((placing lge2/wire/blob:*placing*))
     (if placing
-        (let ((place (make-hash-table :test 'equal)))
-          (setf (gethash "$b" place) (fill-pointer placing))
+        (let ((index (fill-pointer placing)))
           (vector-push-extend value placing)
-          (com.inuoe.jzon:write-value writer place))
+          (com.inuoe.jzon:with-object writer
+            (com.inuoe.jzon:write-key writer "$b")
+            (com.inuoe.jzon:write-value writer index)))
         (com.inuoe.jzon:write-value writer (lge2/wire/blob:raw-base64 value)))))
 
 #-jscl-target

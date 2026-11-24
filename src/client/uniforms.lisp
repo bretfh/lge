@@ -3,6 +3,7 @@
   (:import-from #:lge2/client/js #:aget #:alen)
   (:import-from #:lge2/wire/frame #:absent-p)
   (:import-from #:lge2/client/gl #:set-1i #:set-many #:set-matrices)
+  (:import-from #:lge2/client/gl #:context #:program-named #:location)
   (:import-from #:lge2/wire/uniforms #:uniforms-floats
                 #:uniforms-ints #:row-of-glsl #:row-components #:row-integer-p
                 #:row-call #:row-matrix-p
@@ -188,33 +189,83 @@ it as a Lisp string."
   (prog1 (%server-values name pass unit clock)
     (%page-values name pass)))
 
+(defun %write-plan (rows name)
+  "Resolve row metadata and active locations once per linked program.
+Rows own their plans; replacing rows or relinking a shader invalidates them."
+  (let* ((plans (oget rows "$plans")) (program (program-named name)))
+    (when (eq plans #j:undefined)
+      (setf plans (new #j:Object) (oget rows "$plans") plans))
+    (let ((held (oget plans name)))
+      (when (or (eq held #j:undefined) (not (eq (oget held "program") program)))
+        (setf held (new #j:Object))
+        (let ((entries (new #j:Array)) (samplers 0))
+          (dotimes (i (alen rows))
+            (let* ((row (aget rows i)) (type (%row-type row))
+                   (where (location name (oget row "name"))))
+              (when type
+                (let ((call (row-call type)))
+                  (when (and where (not (eq where #j:null)))
+                    (let ((entry (new #j:Object)))
+                      (setf (oget where "$serverOwner") program
+                            (oget entry "plan") held
+                            (oget entry "where") where
+                            (oget entry "call") (and call (jsstring call))
+                            (oget entry "offset") (oget row "offset")
+                            (oget entry "size") (* (oget row "count") (row-components type))
+                            (oget entry "integer") (row-integer-p type)
+                            (oget entry "matrix") (row-matrix-p type)
+                            (oget entry "rate") (oget row "rate")
+                            (oget entry "sampler") samplers)
+                      ((oget entries "push") entry)))
+                  ;; Even optimized-out samplers reserve their established unit.
+                  (unless call (incf samplers))))))
+          (setf (oget held "program") program (oget held "entries") entries
+                (oget held "samplers") samplers (oget plans name) held)))
+      held)))
+
+(defvar *reuse-values* t)
+
+(defun %write-entry (entry floats ints unit clock epoch)
+  (let ((gl (context)) (where (oget entry "where"))
+        (call (oget entry "call")) (from (oget entry "offset"))
+        (n (oget entry "size")) (rate (oget entry "rate")))
+    (cond ((null call) ((oget gl "uniform1i") where (+ unit (oget entry "sampler"))))
+          ((oget entry "matrix") ((oget gl call) where lge2/client/js:+false+ (%slice floats from n)))
+          ((absent-p rate) ((oget gl call) where (%slice (if (oget entry "integer") ints floats) from n)))
+          (t ((oget gl call) where (%moved (%slice floats from n) (%slice floats rate n) n (- clock epoch)))))
+    (oset entry where "$serverEntry") (oset nil entry "dirty")))
+
 (defun %server-values (name pass unit clock)
   (let* ((block (%at *reads-at* pass))
-         (held (and block (%at *held-at* block)))
-         (at unit))
-    (if (null held)
-        at
-        (let ((rows (rows-for block))
-              (floats (oget held "$floats"))
-              (ints (oget held "$ints")))
-          (dotimes (i (if (null rows) 0 (alen rows)) at)
-            (let* ((row (aget rows i))
-                   (which (oget row "name"))
-                   (found (%row-type row))
-                   (from (oget row "offset"))
-                   (n (and found (* (oget row "count") (row-components found)))))
-              (cond ((null found) nil)
-                    ((null (row-call found))
-                     (set-1i name which at)
-                     (setf at (+ at 1)))
-                    ((row-matrix-p found)
-                     (set-matrices name which (row-call found)
-                                   (%slice floats from n)))
-                    ((absent-p (oget row "rate"))
-                     (set-many name which (row-call found)
-                               (%slice (if (row-integer-p found) ints floats)
-                                       from n)))
-                    (t (set-many name which (row-call found)
-                                 (%moved (%slice floats from n)
-                                         (%slice floats (oget row "rate") n)
-                                         n (- clock (oget held "$at"))))))))))))
+         (held (and block (%at *held-at* block))) (at unit))
+    (when held
+      (let ((rows (rows-for block))
+            (floats (oget held "$floats")) (ints (oget held "$ints")))
+        (when rows
+          (let* ((plan (%write-plan rows name)) (program (oget plan "program"))
+                 (cached (oget program "$serverValues"))
+                 (dirty (oget program "$serverDirty")))
+            (when (eq dirty #j:undefined)
+              (setf dirty (new #j:Array) (oget program "$serverDirty") dirty))
+            (incf at (oget plan "samplers"))
+            ;; One upload per shared block/program/frame. Explicit GL writes
+            ;; dirty only the rows they overwrite: atmosphere page overrides
+            ;; must not force a repeat upload of every room/light array.
+            (let* ((same (and *reuse-values* (not (eq cached #j:undefined)) cached
+                              (eq plan (oget cached "plan"))
+                              (eq floats (oget cached "floats")) (eq ints (oget cached "ints"))
+                              (eql unit (oget cached "unit")) (eql clock (oget cached "clock"))
+                              (eql (oget held "$at") (oget cached "epoch"))))
+                   (entries (if same dirty (oget plan "entries"))))
+              (dotimes (i (alen entries))
+                (let ((entry (aget entries i)))
+                  (%write-entry entry floats ints unit clock (oget held "$at"))))
+              (oset 0 dirty "length")
+              (unless same
+                (when (or (null cached) (eq cached #j:undefined)) (setf cached (new #j:Object)))
+                ;; Direct FFI writes avoid per-field multiple-value setter closures.
+                (oset plan cached "plan") (oset floats cached "floats")
+                (oset ints cached "ints") (oset unit cached "unit")
+                (oset clock cached "clock") (oset (oget held "$at") cached "epoch")
+                (oset cached program "$serverValues")))))))
+    at))

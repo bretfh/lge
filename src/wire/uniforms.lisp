@@ -40,9 +40,20 @@ of one frame under four keys, and a light flickering sent the block four times
 a tick. The passes that share an object name the block, on both sides, from the
 frame's own list; a game that rewires a pass to another object makes a new name
 and the page follows it."
-  (let ((out ""))
-    (dolist (pass passes out)
-      (setf out (if (string= out "") pass (concatenate 'string out "," pass))))))
+  ;; Retain the wire spelling, including the historical omission of leading
+  ;; empty names. Allocate once: growing OUT for every pass is quadratic for
+  ;; the thousands of passes sharing a world uniform block.
+  (let ((names passes) (size 0) (at 0))
+    (do () ((or (null names) (plusp (length (car names)))))
+      (setf names (cdr names)))
+    (dolist (name names) (incf size (1+ (length name))))
+    (let ((out (make-string (max 0 (1- size)))))
+      (dolist (name names out)
+        (unless (zerop at)
+          (setf (char out at) #\,)
+          (incf at))
+        (replace out name :start1 at)
+        (incf at (length name))))))
 
 (defun uniforms-key (passes)
   "The one slot a client holds the values in for the object PASSES read."

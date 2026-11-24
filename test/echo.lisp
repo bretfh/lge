@@ -34,6 +34,19 @@ port is a failure that looks like a broken handshake and is not one.")
 ;;; whole of it: it answers whether these bytes should go to this client under
 ;;; this key, and remembers them if they do.
 
+(check "retiring one state frees capacity and redeclaration is sent"
+       (let ((echo:*bound* 2))
+         (unwind-protect
+           (progn
+             (echo:sendp "retired" "keep" "a")
+             (echo:sendp "retired" "gone" "b")
+             (assert (echo:fullp "retired"))
+             (echo:forget-key "retired" "gone")
+             (and (= 1 (echo:count-of "retired"))
+                  (not (echo:sendp "retired" "keep" "a"))
+                  (echo:sendp "retired" "gone" "b")))
+           (echo:forget "retired"))))
+
 (check "the same payload under one key goes once"
        (progn
          (echo:forget "unit-a")

@@ -69,7 +69,17 @@ two payloads under one name, and each differs from the last."
                                 (funcall (if present frame-of gone-of)))
                               what)))
     (when frame
-      (sock:broadcast frame :key key)
+      ;; Keep declarations and retirements in the same queue as draws. A
+      ;; separately queued UNMESH can otherwise precede an older draw retained
+      ;; by a later batch merge. Redeclarations must use this path too, so they
+      ;; can replace a pending retirement before the next tick.
+      (dolist (id (sock:ids))
+        ;; Preserve BROADCAST's readiness guard. A loading client receives its
+        ;; ordered declaration snapshot from GREET, not registry churn.
+        (when (sock:drawing-p id)
+          (unless (lge2/serve/batch:gather id key frame nil (not present))
+            (sock:send-to id frame :key key)
+            (unless present (lge2/serve/echo:forget-key id key)))))
       t)))
 
 (defmethod declared ((game game))

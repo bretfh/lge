@@ -282,9 +282,10 @@ what a game's per-frame rows deliberately do not: see *LOCATIONS*."
           (if (eq where #j:undefined) nil where)))))
 
 (defun use (name)
-  (unless (equal name *in-use*)
-    (setf *in-use* name)
-    ((oget *gl* "useProgram") (program-named name))))
+  (let ((program (program-named name)))
+    (unless (eq program *in-use*)
+      (setf *in-use* program)
+      ((oget *gl* "useProgram") program))))
 
 (defun viewport (width height)
   ((oget *gl* "viewport") 0 0 width height))
@@ -313,7 +314,18 @@ Both have to come back as NIL or a write lands at a location that is not one."
   "ARGS through CALL, if UNIFORM has a location in NAME. Every setter below is
 this, and a dozen copies of the guard is a dozen chances to miss it."
   `(let ((where (%where ,name ,uniform)))
-     (when where ((oget *gl* ,call) where ,@args))))
+     (when where
+       ;; Page overrides/builtins/samplers invalidate just the server row they
+       ;; touch. A small override must not resend an entire lighting block.
+       (let ((owner (oget where "$serverOwner")) (entry (oget where "$serverEntry")))
+         (unless (or (eq owner #j:undefined) (eq entry #j:undefined))
+           (let ((cached (oget owner "$serverValues")))
+             (when (and cached (not (eq cached #j:undefined))
+                        (eq (oget entry "plan") (oget cached "plan"))
+                        (not (eq t (oget entry "dirty"))))
+               (setf (oget entry "dirty") t)
+               ((oget (oget owner "$serverDirty") "push") entry)))))
+       ((oget *gl* ,call) where ,@args))))
 
 (defun set-1f (name uniform x) (%write name uniform "uniform1f" x))
 (defun set-2f (name uniform x y) (%write name uniform "uniform2f" x y))

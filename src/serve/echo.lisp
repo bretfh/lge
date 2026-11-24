@@ -55,7 +55,7 @@ position is not helped by being told nothing changed. FORCE sends and still
 remembers, so one forced frame does not turn the cache off for good; FORGET drops
 everything known about one client, which is the bigger hammer and what a
 reconnect wants.")
-  (:export #:sendp #:forget #:clear #:held #:keys-of #:count-of #:fullp
+  (:export #:sendp #:forget #:forget-key #:clear #:held #:keys-of #:count-of #:fullp
            #:*on* #:*bound*))
 (in-package #:lge2/serve/echo)
 
@@ -173,6 +173,14 @@ as well as by *BOUND*. Also the way to make the next of everything go to a clien
 whose state is in doubt."
   (d:drop! *seen* id)
   nil)
+
+(defun forget-key (id key)
+  "Release a retired state slot after publishing its deletion.
+Reintroducing the same name must transmit its declaration again."
+  (let ((memo (d:at (d:all *seen*) id)))
+    (when memo
+      (bordeaux-threads:with-lock-held ((memo-lock memo))
+        (remhash key (memo-sent memo))))))
 
 (defun clear ()
   (d:clear! *seen*)

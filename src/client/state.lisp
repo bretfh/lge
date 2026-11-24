@@ -27,20 +27,22 @@ call whatever it asks for, and nothing has to be told what INIT left behind.")
 (in-package #:lge2/client/state)
 
 (defvar *context* nil)
-(defvar *state* '())
+(defvar *state* (new #j:Object))
 
 (defun %changed (key value)
   "Whether KEY is not already VALUE for the current context, remembering VALUE
 when it is not."
   (let ((gl (context)))
-    (unless (eq gl *context*)
+    (unless (and (eq gl *context*) (not (listp *state*)))
       (setf *context* gl
-            *state* '())))
-  (let ((found (assoc key *state*)))
-    (cond ((and found (eql (cdr found) value)) nil)
-          (t (setf *state* (cons (cons key value)
-                                 (remove key *state* :key #'car)))
-             t))))
+            *state* (new #j:Object))))
+  (let* ((name (oget key "$stateKey")))
+    (when (eq name #j:undefined)
+      (setf name (jsstring (symbol-name key)) (oget key "$stateKey") name))
+    (let ((found (oget *state* name)))
+    (cond ((eql found value) nil)
+          (t (setf (oget *state* name) value)
+             t)))))
 
 (defun %toggle (on key)
   (if on

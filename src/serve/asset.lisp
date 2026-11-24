@@ -33,7 +33,9 @@ new URL and announces it -- and LEAVES THE OLD BODY FETCHABLE. A client that was
 part way through fetching the old URL when the form was re-evaluated must not be
 handed a 404 for its trouble; what it finishes with is a picture one revision
 old, which the frame it is already being sent will replace. Superseded bodies expire after a five-minute download grace period; FORGET
-removes all versions immediately.
+removes all versions immediately. Normal GL declaration removal uses RETIRE,
+which removes the current name immediately but keeps delivered URLs fetchable
+through the same bounded grace period.
 
 ONE TABLE OF NAMES AND ONE OF BODIES, and the body table is keyed by the whole
 URL rather than by the hash. Two assets under different names holding identical
@@ -72,7 +74,7 @@ it takes the route on the socket the game is already serving, and
 LGE2/GAME/SERVE makes it for every game there is. As SYMBOLS and not #'FUNCTION
 objects, so that redefining either at a REPL is in effect on the next
 declaration rather than on the next image.")
-  (:export #:asset #:defasset #:url-of #:octets-of #:forget #:serve #:unserve
+  (:export #:asset #:defasset #:url-of #:octets-of #:retire #:forget #:serve #:unserve
            #:named #:assets #:route #:hash-of #:+route+
            #:name #:hash #:octets #:content-type #:url
            #:expected #:expected-octets #:frame
@@ -186,6 +188,20 @@ and what was registered before it is what is still registered."
 
 (defmacro defasset (name octets &body options)
   `(asset ,name ,octets ,@options))
+
+(defun retire (name &key (now (get-internal-real-time)))
+  "Remove NAME from current declarations, retaining delivered URLs briefly.
+A queued HTTP fetch can outlive the declaration's removal from the render graph.
+Use the existing bounded retirement sweep; repeated removal never extends it."
+  (let ((had nil))
+    (bordeaux-threads:with-lock-held (*retirement-lock*)
+      (setf had (named name))
+      (when had
+        (d:drop! *assets* name)
+        (d:do-map (at body (d:all *bodies*))
+          (when (and (string= name (name body)) (not (gethash at *retired-at*)))
+            (setf (gethash at *retired-at*) now)))))
+    (when had (registry:changed :asset name) name)))
 
 (defun forget (name)
   "Drop the asset called NAME and every body ever registered under it.
@@ -385,4 +401,4 @@ the way the relay's own route is taken."
   (sock:unroute +route+))
 
 (setf bulk:*ship* 'asset
-      bulk:*drop* 'forget)
+      bulk:*drop* 'retire)

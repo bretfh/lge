@@ -55,6 +55,14 @@
             (equal '(8 1) (multiple-value-list (tex:level-dimensions 64 3 3)))
             (equal '(1 1) (multiple-value-list (tex:level-dimensions 64 64 9)))))
 
+(check "float textures retain all four IEEE components with the correct wire type"
+       (progn
+         (tex:texture "check-float" :width 2 :height 1 :texel :rgba32f
+                      :min-filter :nearest :mag-filter :nearest :levels (list (octets 32)))
+         (and (= 32 (tex:level-bytes 2 1 1 :rgba32f 0))
+              (equal "FLOAT" (tex:texel-element :rgba32f))
+              (equal "RGBA32F" (tex:texel-gl :rgba32f)))))
+
 (check "a texture with one level and a plain filter registers"
        (progn (tex:forget "check-flat")
               (tex:deftexture "check-flat"

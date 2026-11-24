@@ -217,7 +217,9 @@ reverses it exactly once, which is why there is no REVERSE here."
     (if (and (not (eq held #j:undefined))
              (string= pass (third held))
              (string= name (second held)))
-        (setf (fourth held) instances)
+        (progn (setf (fourth held) instances)
+               (let ((keys (oget held "$keys")))
+                 (unless (eq keys #j:undefined) (setf (oget keys "count") instances))))
         (progn
           (setf *draws* (cons (list key name pass instances)
                               (remove key *draws* :key #'car :test #'string=)))
@@ -305,6 +307,18 @@ why."
                            "program it has not compiled. They were dropped "
                            "rather than written to whatever was bound")))))
 
+(defun %draw-keys (entry)
+  ;; A retained draw slot keeps its names; KEEP-DRAW replaces the slot when
+  ;; either name changes. Resolve native registry keys once per slot.
+  (let ((keys (oget entry "$keys")))
+    (when (eq keys #j:undefined)
+      (setf keys (new #j:Object)
+            (oget keys "count") (fourth entry)
+            (oget keys "mesh") (jsstring (second entry))
+            (oget keys "instances") (jsstring (car entry))
+            (oget entry "$keys") keys))
+    keys))
+
 (defun %draws-for (pass)
   "Every draw list filed under PASS that this frame can see, drawn.
 
@@ -335,26 +349,35 @@ cost this client was measured carrying elsewhere."
   (let ((held (oget *by-pass* pass)))
     (unless (eq held #j:undefined)
       (dolist (entry held)
-        (let* ((name (second entry))
-               (count (fourth entry))
+        (let* ((keys (%draw-keys entry))
+               (name (oget keys "mesh"))
+               (count (oget keys "count"))
                (mesh (mesh-named name)))
           (cond ((null mesh)
                  (once (car entry)
-                        (concatenate 'string "pass " pass " draws mesh " name
+                        (concatenate 'string "pass " (clstring pass) " draws mesh " (clstring name)
                                      ", which this client no longer holds")))
                 ((null count) (when (visible-p mesh) (draw-mesh name)))
-                ((plusp count) (draw-instanced name (car entry) count))
+                ((plusp count) (draw-instanced (second entry) (car entry) count))
                 (t nil)))))))
 
 (defun %anything-p (pass)
-  (let ((held (oget *by-pass* pass)))
-    (and (not (eq held #j:undefined)) (some (lambda (e) (or (null (fourth e)) (plusp (fourth e)))) held))))
+  ;; SOME's successful exit becomes a thrown BlockNLX in JSCL. This query runs
+  ;; for every draw pass each frame; use a terminating loop with no nonlocal exit.
+  (let ((held (oget *by-pass* pass)) (found nil))
+    (unless (eq held #j:undefined)
+      (do ((tail held (cdr tail))) ((or found (null tail)))
+        (let ((count (oget (%draw-keys (car tail)) "count")))
+          (setf found (or (null count) (plusp count))))))
+    found))
 
 (defun %names (p)
   (let ((held (oget p "$names")))
     (if (eq held #j:undefined)
         (setf (oget p "$names")
-              (list (clstring (oget p "name")) (clstring (oget p "program"))
+              ;; Registry keys stay native; Lisp character arrays would be
+              ;; joined afresh at every sampler, uniform and mesh lookup.
+              (list (oget p "name") (oget p "program")
                     (clstring (oget p "target"))
                     (string= "fullscreen" (clstring (oget p "kind")))))
         held)))
@@ -362,19 +385,23 @@ cost this client was measured carrying elsewhere."
 (defun %pass (p canvas-width canvas-height)
   (destructuring-bind (name program into fullscreen) (%names p)
     (cond ((null (program-named program))
-           (once name (concatenate 'string "pass " name " runs program "
-                                    program ", which this client has not "
+           (once name (concatenate 'string "pass " (clstring name) " runs program "
+                                    (clstring program) ", which this client has not "
                                     "compiled. The shaders frame carries it "
                                     "and has to arrive first; the pass was "
                                     "skipped rather than run with nothing "
                                     "bound")))
-          ((not (textures-ready-p p)) nil)
+          ;; Empty draw passes cannot sample a texture. Avoid visiting their
+          ;; samplers each frame, while retaining readiness for clears/fullscreen.
           ((and (not fullscreen) (not (clears-p p)) (not (%anything-p name))) nil)
+          ((not (textures-ready-p p)) nil)
           ((null (bind into canvas-width canvas-height)) nil)
           (t (bind-state p)
              (clear-declared p)
              (use program)
-             (bind-textures p program (bind-uniforms program into name))
+             (let ((unit (bind-uniforms program into name)))
+               (oset unit p "$textureUnit")
+               (bind-textures p program unit))
              (if fullscreen
                  (draw-fullscreen)
                  (%draws-for name))))))

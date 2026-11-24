@@ -48,9 +48,16 @@ alist and then the name a character at a time.")
 
 (defun targets () *targets*)
 
+(defvar *names-source* nil)
+(defvar *names* nil)
+
 (defun names ()
-  "Every declared target's name, in the order the graph declared them."
-  (reverse (mapcar #'car *targets*)))
+  "Read-only target names in declaration order, rebuilt with the registry."
+  ;; Registry writes replace the list. Avoid MAPCAR and REVERSE per pass/frame.
+  (unless (eq *names-source* *targets*)
+    (setf *names* (reverse (mapcar #'car *targets*))
+          *names-source* *targets*))
+  *names*)
 
 (defun screenp (target)
   (clbool (oget target "screen")))
@@ -180,7 +187,7 @@ deleting the default framebuffer is not a thing, so it is only forgotten."
           (unless (eq (oget entry "depth") +null+)
             ((oget gl "deleteRenderbuffer") (oget entry "depth")))))
       (setf *targets* (remove name *targets* :key #'car :test #'string=))
-      ((oget #j:Reflect "deleteProperty") *target-at* name)
+      ((oget #j:Reflect "deleteProperty") *target-at* (jsstring name))
       name)))
 
 (defun bind-screen ()

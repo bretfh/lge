@@ -133,7 +133,7 @@ replaces, and that is what ADD-MESH calls this for."
         ((oget gl "deleteBuffer") (oget mesh "vbo"))
         ((oget gl "deleteBuffer") (oget mesh "ibo")))
       (setf *meshes* (remove name *meshes* :key #'car :test #'string=))
-      ((oget #j:Reflect "deleteProperty") *mesh-at* name)
+      ((oget #j:Reflect "deleteProperty") *mesh-at* (jsstring name))
       name)))
 
 (defun add-mesh (name layout verts indices &optional box)
@@ -265,33 +265,26 @@ ADD-INSTANCES replaces the contents and not the buffer."
     (when rows
       ((oget (context) "deleteBuffer") (oget rows "buffer"))
       (setf *instances* (remove name *instances* :key #'car :test #'string=))
-      ((oget #j:Reflect "deleteProperty") *instances-at* name)
+      ((oget #j:Reflect "deleteProperty") *instances-at* (jsstring name))
       name)))
 
+(defvar *reuse-instance-bindings* t)
+
 (defun draw-instanced (name instance-name count)
-  "Draw the mesh NAME once for each of COUNT rows of INSTANCE-NAME.
-
-THIS IS WHAT MAKES THE SPRITE PATH A CASE OF THE MESH PATH AND NOT AN EXCEPTION
-TO IT. A sprite is six corners drawn N times against a twelve byte instance row,
-and a crowd of a thousand of them is one draw call rather than a vertex buffer
-rebuilt every frame.
-
-The instance attributes take the locations after the vertex layout's -- the count
-the mesh recorded when it was uploaded -- and each is given a divisor of one: one
-row a draw rather than one row a vertex.
-
-The pointers are stated on every call rather than once at upload. They land in
-whichever vertex array is bound, and an instance buffer is not owned by one mesh,
-since the same rows may be drawn against two of them. There is no single vertex
-array to bake them into, and a handful of pointer calls against a draw call is
-not a thing worth being clever about."
-  (let ((mesh (mesh-named name))
-        (rows (instances-named instance-name)))
+  "Draw COUNT instance rows. A VAO retains its attribute pointers and divisors.
+Only a different instance buffer or layout requires stating those pointers again;
+refilling the same buffer preserves them. Each mesh owns this retained state."
+  (let ((mesh (mesh-named name)) (rows (instances-named instance-name)))
     (when (and mesh rows (plusp count))
-      (let ((gl (context)))
+      (let ((gl (context)) (buffer (oget rows "buffer")) (layout (oget rows "layout")))
         ((oget gl "bindVertexArray") (oget mesh "vao"))
-        ((oget gl "bindBuffer") (constant :array-buffer) (oget rows "buffer"))
-        (%attribs (oget rows "layout") (oget mesh "fields") 1)
+        (unless (and *reuse-instance-bindings*
+                     (eq buffer (oget mesh "$instanceBuffer"))
+                     (eq layout (oget mesh "$instanceLayout")))
+          ((oget gl "bindBuffer") (constant :array-buffer) buffer)
+          (%attribs layout (oget mesh "fields") 1)
+          (setf (oget mesh "$instanceBuffer") buffer
+                (oget mesh "$instanceLayout") layout))
         ((oget gl "drawElementsInstanced") (constant :triangles)
          (oget mesh "count") (constant :unsigned-int) 0 count)))))
 

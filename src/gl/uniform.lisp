@@ -152,6 +152,28 @@ run of the numbers a uniform call wants."
     (when rate (setf (gethash "rate" table) rate))
     table))
 
+(defvar *row-frames* (make-hash-table :test 'eq :weakness :key))
+
+(defun %rows-frame (passes uniforms rates)
+  "Immutable layout metadata. Class finalization supplies a new uniform list
+after a declaration changes; rate presence remains part of the cache key."
+  (let* ((cache (or (gethash uniforms *row-frames*)
+                    (setf (gethash uniforms *row-frames*) (make-hash-table :test 'equal))))
+         (key (cons rates passes)))
+    (or (gethash key cache)
+        (let ((nf 0) (ni 0) (rows nil))
+          ;; Pass names can be instance-unique. Retired avatars must not grow
+          ;; the metadata cache for the entire lifetime of the server.
+          (when (>= (hash-table-count cache) 64) (clrhash cache))
+          (loop for u in uniforms for i from 0 do
+            (let* ((type (wire:type-row (uniform-type u)))
+                   (n (* (uniform-count u) (wire:row-components type)))
+                   (intp (wire:row-integer-p type)) (rate (logbitp i rates)))
+              (push (%row u (wire:row-glsl type) (if intp ni nf) (and rate (+ nf n))) rows)
+              (if intp (incf ni n) (incf nf (* n (if rate 2 1))))))
+          (setf (gethash (copy-tree key) cache)
+                (wire:rows :passes (coerce passes 'vector) :names (coerce (nreverse rows) 'vector)))))))
+
 (defun values-frame (passes uniforms object)
   "The frame carrying what OBJECT currently holds for every one of UNIFORMS, for
 the passes named in PASSES.
@@ -172,8 +194,8 @@ and keeps moving until the game sends it again. That is what lets a game turn
 the sky without the whole block going out every tick for the one angle in it
 that changed; the game anchors the value whenever the block goes out anyway,
 and the page carries it between."
-  (let ((floats '()) (ints '()) (rows '()) (nf 0) (ni 0))
-    (dolist (u uniforms)
+  (let ((floats '()) (ints '()) (rates 0))
+    (loop for u in uniforms for index from 0 do
       (let* ((row (wire:type-row (uniform-type u)))
              (want (* (uniform-count u) (wire:row-components row)))
              (got (nreverse (%numbers (slot-value object (uniform-slot u)) '())))
@@ -187,17 +209,12 @@ and the page carries it between."
           (error "uniform ~a's rate, in slot ~a, holds ~d number~:p; it wants ~d, ~
                   one per element"
                  (uniform-name u) (uniform-rate u) (length rate) want))
-        (push (%row u (wire:row-glsl row) (if intp ni nf) (and rate (+ nf want))) rows)
-        (cond (intp (dolist (x got) (push (round x) ints))
-                    (incf ni want))
+        (when rate (setf rates (logior rates (ash 1 index))))
+        (cond (intp (dolist (x got) (push (round x) ints)))
               (t (dolist (x got) (push (float x 1.0) floats))
-                 (incf nf want)
                  (when rate
-                   (dolist (x rate) (push (float x 1.0) floats))
-                   (incf nf want))))))
-    (let ((names (coerce (nreverse rows) 'vector))
-          (passes (coerce passes 'vector)))
-      (values (wire:uniforms :passes passes
+                   (dolist (x rate) (push (float x 1.0) floats)))))))
+      (values (wire:uniforms :passes (coerce passes 'vector)
                              :floats (coerce (nreverse floats) 'vector)
                              :ints (coerce (nreverse ints) 'vector))
-              (wire:rows :passes passes :names names)))))
+              (%rows-frame passes uniforms rates))))

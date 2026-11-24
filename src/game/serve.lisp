@@ -188,9 +188,12 @@ building the frame is how the engine finds out whether the slot moved."
           ((lge2/wire/blob:raw-p raw) (lge2/wire/blob:raw-octets raw))
           (t raw))))
 
+(defvar *encoded-rows* (make-hash-table :test 'eq :weakness :key))
 (defun %made (frame rows)
   (setf (gethash "seq" frame) (incf *seq*))
-  (list frame (jzon:stringify rows) nil (%octets frame "floats") (%octets frame "ints")))
+  (list frame (or (gethash rows *encoded-rows*)
+                  (setf (gethash rows *encoded-rows*) (jzon:stringify rows)))
+        nil (%octets frame "floats") (%octets frame "ints")))
 
 (defun %single (octets j)
   (let ((bits (logior (aref octets j) (ash (aref octets (+ j 1)) 8)
