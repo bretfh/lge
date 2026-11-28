@@ -164,6 +164,7 @@ printed for it."
   (registry:watch
    +listener+
    (lambda (kind name)
-     (when (and (funcall live-p) sock:*server*)
+     (when (and (funcall live-p) sock:*server*
+                (or (not (typep sock:*server* 'sock::server)) (sock:ids)))
        (when (%resend kind name)
          (format t "~&; resent ~(~a~) ~a~%" kind name))))))
