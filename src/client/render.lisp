@@ -75,11 +75,12 @@ being drawn into is skipped, because sampling the framebuffer you are writing is
 undefined and looks like corruption rather than like a mistake.")
   (:export #:accept-graph #:accept-mesh #:accept-unmesh
            #:accept-draws #:accept-uniforms
-           #:frame #:graph-p #:layout-named #:forget-all #:*on-frame* #:keep-draw))
+           #:frame #:graph-p #:layout-named #:forget-all #:*on-frame* #:keep-draw #:*draw-visible*))
 (in-package #:lge2/client/render)
 
 (defvar *layouts* '())
 (defvar *passes* '())
+(defvar *draw-visible* nil)
 (defvar *draws* '())
 (defvar *on-frame* '())
 (defun layout-named (name)
@@ -212,17 +213,19 @@ reverses it exactly once, which is why there is no REVERSE here."
     (setf *by-pass* table
           *keyed* keyed)))
 
-(defun keep-draw (key pass name instances)
-  (let ((held (oget *keyed* key)))
+(defun keep-draw (key pass name instances &optional textures)
+  (let ((held (oget *keyed* key))
+        (textures (if (or (null textures) (absent-p textures) (zerop (alen textures))) nil textures)))
     (if (and (not (eq held #j:undefined))
              (string= pass (third held))
              (string= name (second held)))
         (progn (setf (fourth held) instances)
+               (oset textures held "$textures")
                (let ((keys (oget held "$keys")))
                  (unless (eq keys #j:undefined) (setf (oget keys "count") instances))))
-        (progn
-          (setf *draws* (cons (list key name pass instances)
-                              (remove key *draws* :key #'car :test #'string=)))
+        (let ((entry (list key name pass instances)))
+          (oset textures entry "$textures")
+          (setf *draws* (cons entry (remove key *draws* :key #'car :test #'string=)))
           (%reindex-draws)))))
 
 (defun accept-draws (parsed)
@@ -266,20 +269,21 @@ actually carries rather than inferring one from a number that cannot hold it."
          (count (draws-instances parsed))
          (which (draws-layout parsed))
          (data (draws-data parsed))
+         (textures (oget parsed "textures"))
          (key (draws-key pass name)))
     (cond ((null (mesh-named name))
            (%park-draw key parsed))
           ((or (absent-p which) (null which))
-           (keep-draw key pass name nil))
+           (keep-draw key pass name nil textures))
           ((or (null count) (not (plusp count)) (absent-p data))
-           (keep-draw key pass name 0))
+           (keep-draw key pass name 0 textures))
           ((null (layout-named which))
            (once key (concatenate 'string "pass " pass " draws " name
                                    " against instance layout " which
                                    ", which this client does not hold")))
           (t (keep-rows key (layout-named which) count data)
              (add-instances key (layout-named which) data)
-             (keep-draw key pass name count)))))
+             (keep-draw key pass name count textures)))))
 
 (defun accept-uniforms (parsed)
   "One object's worth of a game's own uniform values, held for every pass that reads it.
@@ -319,7 +323,32 @@ why."
             (oget entry "$keys") keys))
     keys))
 
-(defun %draws-for (pass)
+(defun %unit-index (p uniform)
+  (let* ((state (lge2/client/bind::%cached p)) (map (oget state "$unitIndex")))
+    (when (eq map #j:undefined)
+      (setf map (new #j:Object))
+      (let ((i 0))
+        (dolist (bound (oget state "TEXTURES"))
+          (setf (oget map (cdr bound)) i)
+          (incf i)))
+      (setf (oget state "$unitIndex") map))
+    (let ((found (oget map uniform)))
+      (if (eq found #j:undefined) nil found))))
+
+(defun %bind-draw-textures (p textures)
+  (let ((gl (context)) (base (oget p "$textureUnit")) (ok t))
+    (do ((i 0 (+ i 2))) ((>= i (alen textures)) ok)
+      (let* ((name (aget textures i)) (held (texture-named name))
+             (index (%unit-index p (aget textures (+ i 1)))))
+        (cond ((null held) (setf ok nil))
+              ((null index)
+               (once name (concatenate 'string "a draw binds " (clstring name) " to "
+                                       (clstring (aget textures (+ i 1)))
+                                       ", which its pass does not sample")))
+              (t ((oget gl "activeTexture") (+ (constant :texture0) base index))
+                 ((oget gl "bindTexture") (oget held "target") (oget held "handle"))))))))
+
+(defun %draws-for (p pass program)
   "Every draw list filed under PASS that this frame can see, drawn.
 
 THREE CASES AND NOT TWO. NIL is a draw list that named no instance layout, which
@@ -346,18 +375,29 @@ one it got, so there is no way for a server to say NOT THIS FRAME without a mark
 the wire does not have. What it costs here is six planes against one corner for
 each of a dozen boxes, which is three orders of magnitude under the per-frame
 cost this client was measured carrying elsewhere."
-  (let ((held (oget *by-pass* pass)))
+  (let ((held (oget *by-pass* pass)) (swapped nil))
     (unless (eq held #j:undefined)
       (dolist (entry held)
         (let* ((keys (%draw-keys entry))
                (name (oget keys "mesh"))
                (count (oget keys "count"))
-               (mesh (mesh-named name)))
-          (cond ((null mesh)
+               (mesh (mesh-named name))
+               (textures (oget entry "$textures"))
+               (bound (cond ((and textures (not (eq textures #j:undefined)))
+                             (setf swapped t)
+                             (%bind-draw-textures p textures))
+                            (swapped
+                             (setf swapped nil)
+                             (bind-textures p program (oget p "$textureUnit"))
+                             t)
+                            (t t))))
+          (cond ((not bound) nil)
+                ((null mesh)
                  (once (car entry)
                         (concatenate 'string "pass " (clstring pass) " draws mesh " (clstring name)
                                      ", which this client no longer holds")))
-                ((null count) (when (visible-p mesh) (draw-mesh name)))
+                ((null count) (when (and (visible-p mesh) (or (null *draw-visible*) (funcall *draw-visible* p entry mesh)))
+                                (draw-mesh name)))
                 ((plusp count) (draw-instanced (second entry) (car entry) count))
                 (t nil)))))))
 
@@ -404,7 +444,7 @@ cost this client was measured carrying elsewhere."
                (bind-textures p program unit))
              (if fullscreen
                  (draw-fullscreen)
-                 (%draws-for name))))))
+                 (%draws-for p name program))))))
 
 (defun frame (canvas-width canvas-height seconds)
   "One frame: every pass, in the order the graph declared them.

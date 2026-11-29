@@ -51,4 +51,4 @@
                     (layout (oget rec "layout")))
                 (keep-rows key layout count bytes)
                 (add-instances key layout bytes)
-                (keep-draw key (oget rec "pass") (oget rec "mesh") count))))))))
+                (keep-draw key (oget rec "pass") (oget rec "mesh") count (oget parsed "textures")))))))))
