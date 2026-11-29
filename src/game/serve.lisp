@@ -233,7 +233,7 @@ building the frame is how the engine finds out whether the slot moved."
             (progn
               (setf (gethash key *held*) (list (gethash "seq" frame) floats ints (get-internal-real-time)))
               (sock:send-text-to id (%text made) :key (wire-uniforms:uniforms-key passes)))
-            (sock:send-to id (wire-uniforms:patch :passes passes :base (first base)
+            (sock:send-to id (wire-uniforms:patch :base (first base)
                                                   :at (coerce at (quote vector)) :floats (coerce changed (quote vector)))
                           :key (wire-uniforms:patch-key passes)))))))
 

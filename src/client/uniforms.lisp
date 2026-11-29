@@ -9,7 +9,7 @@
                 #:row-call #:row-matrix-p
                 #:uniforms-passes #:rows-passes #:rows-names
                 #:uniforms-block #:uniforms-seq
-                #:patch-passes #:patch-base #:patch-at #:patch-floats)
+                #:patch-base #:patch-at #:patch-floats)
   (:documentation "A game's own uniform values, held per pass and written.
 
 The registry is an alist of (pass . frame) rebuilt on write, the way *PROGRAMS*
@@ -87,9 +87,11 @@ legitimate answer here."
           ((eq held #j:null) nil)
           (t held))))
 
+(defvar *held-by-seq* (new #j:Object))
+
 (defun forget-uniforms ()
   (setf *held-at* (new #j:Object) *reads-at* (new #j:Object)
-        *rows-at* (new #j:Object)))
+        *rows-at* (new #j:Object) *held-by-seq* (new #j:Object)))
 
 (defun accept-rows (parsed)
   "The row table for one block, which stands until the shader is redeclared."
@@ -120,13 +122,16 @@ without resetting interpolation or requiring another values frame."
           (oget parsed "$seq") (uniforms-seq parsed)
           (oget parsed "$ints") (let ((ints (uniforms-ints parsed)))
                                   (if (null ints) nil (%signed ints))))
+    (let ((old (%at *held-at* block)))
+      (when old ((oget #j:Reflect "deleteProperty") *held-by-seq* (oget old "$seq"))))
+    (setf (oget *held-by-seq* (oget parsed "$seq")) block)
     (setf (oget *held-at* block) parsed)
     (dotimes (i (alen names) block)
       (setf (oget *reads-at* (aget names i)) block))))
 
 (defun patch-held (parsed clock)
-  (let* ((block ((oget (patch-passes parsed) "join") ","))
-         (held (%at *held-at* block)))
+  (let* ((block (%at *held-by-seq* (patch-base parsed)))
+         (held (and block (%at *held-at* block))))
     (when (and held (eql (oget held "$seq") (patch-base parsed)))
       (let* ((at (patch-at parsed))
              (floats (patch-floats parsed))

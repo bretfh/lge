@@ -25,7 +25,7 @@ written down.")
   (:export #:uniforms #:uniforms-passes #:uniforms-names #:uniforms-floats
            #:uniforms-ints #:uniforms-key #:uniforms-block
            #:rows #:rows-passes #:rows-names #:rows-key #:uniforms-seq
-           #:patch #:patch-passes #:patch-base #:patch-at #:patch-floats #:patch-key
+           #:patch #:patch-base #:patch-at #:patch-floats #:patch-key
            #:+types+ #:type-row #:row-of-glsl
            #:row-glsl #:row-components #:row-integer-p #:row-call
            #:row-matrix-p))
@@ -81,7 +81,6 @@ and the frame goes out fifty times a second."
   (seq :int))
 
 (defframe patch ()
-  (passes :vector)
   (base :int)
   (at :u32-blob)
   (floats :f32-blob))
