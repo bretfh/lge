@@ -9,7 +9,7 @@
                 #:row-call #:row-matrix-p
                 #:uniforms-passes #:rows-passes #:rows-names
                 #:uniforms-block #:uniforms-seq
-                #:patch-base #:patch-at #:patch-floats)
+                #:patch-seq #:patch-base #:patch-at #:patch-floats #:patch-ints)
   (:documentation "A game's own uniform values, held per pass and written.
 
 The registry is an alist of (pass . frame) rebuilt on write, the way *PROGRAMS*
@@ -142,7 +142,13 @@ without resetting interpolation or requiring another values frame."
             (dotimes (j (aget at (+ (* 2 i) 1)))
               (setf (oget out (+ from j)) (aget floats k))
               (setf k (+ k 1)))))
-        (setf (oget held "$at") clock
+        (let ((ints (patch-ints parsed)))
+          (unless (or (null ints) (absent-p ints)) (setf (oget held "$ints") (%signed ints))))
+        ((oget #j:Reflect "deleteProperty") *held-by-seq* (oget held "$seq"))
+        (setf (oget held "$seq") (patch-seq parsed)
+              (oget *held-by-seq* (patch-seq parsed)) block
+              (oget held "$at") clock
+              (oget held "$base") out
               (oget held "$floats") out)))))
 
 (defun %moved (values rates n seconds)
