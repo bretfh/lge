@@ -1,4 +1,4 @@
-(define-module (jscl)
+(define-module (lge2 packages jscl)
   #:use-module (guix packages)
   #:use-module (guix git-download)
   #:use-module (guix build-system copy)

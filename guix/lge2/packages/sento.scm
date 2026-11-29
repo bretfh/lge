@@ -1,12 +1,12 @@
-(define-module (sento)
+(define-module (lge2 packages sento)
   #:use-module (guix packages)
   #:use-module (guix git-download)
   #:use-module (guix build-system asdf)
   #:use-module ((guix licenses) #:prefix license:)
   #:use-module (gnu packages lisp-xyz)
-  #:use-module (timer-wheel)
-  #:use-module (local-time-duration)
-  #:use-module (pure-tls)
+  #:use-module (lge2 packages timer-wheel)
+  #:use-module (lge2 packages local-time-duration)
+  #:use-module (lge2 packages pure-tls)
   #:export (sbcl-sento))
 
 (define-public sbcl-sento

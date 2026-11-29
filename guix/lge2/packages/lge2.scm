@@ -1,14 +1,15 @@
-(define-module (lge2)
+(define-module (lge2 packages lge2)
   #:use-module (guix packages)
   #:use-module (guix gexp)
   #:use-module (guix build-system asdf)
   #:use-module ((guix licenses) #:prefix license:)
   #:use-module (gnu packages lisp-xyz)
-  #:use-module (sento)
+  #:use-module (lge2 packages sento)
   #:export (sbcl-lge2))
 
 (define %checkout
-  (dirname (dirname (canonicalize-path (or (current-filename) (search-path %load-path "lge2.scm"))))))
+  (dirname (dirname (dirname (dirname
+   (canonicalize-path (or (current-filename) (search-path %load-path "lge2/packages/lge2.scm"))))))))
 
 (define-public sbcl-lge2
   (package
@@ -24,7 +25,8 @@
     (inputs (list sbcl-alexandria sbcl-bordeaux-threads sbcl-clack sbcl-jzon
                   sbcl-fset sbcl-flexi-streams sbcl-hunchentoot sbcl-lack sbcl-lass
                   sbcl-opticl sbcl-sento sbcl-spinneret sbcl-usocket sbcl-websocket-driver))
-    (home-page "")
-    (synopsis "lge2")
-    (description "lge2")
+    (home-page "https://github.com/bretfh/lge")
+    (synopsis "Lisp game engine")
+    (description "A game engine: an SBCL server, a JSCL browser client and
+WebGL2.")
     (license license:gpl3+)))
