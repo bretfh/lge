@@ -1,8 +1,8 @@
 (defpackage #:lge2/client/sprite
-  (:use #:cl #:jscl/ffi)
-  (:import-from #:lge2/client/js #:+false+ #:aget #:alen)
-  (:import-from #:lge2/client/gl #:context #:constant #:use #:set-2f)
-  (:import-from #:lge2/shared/scalar #:sin* #:cos*)
+  (:use #:cl #+jscl-target #:jscl/ffi)
+  #+jscl-target (:import-from #:lge2/client/js #:+false+ #:aget #:alen)
+  #+jscl-target (:import-from #:lge2/client/gl #:context #:constant #:use #:set-2f)
+  (:import-from #:lge2/shared/scalar #:sin* #:cos* #:+pi+ #:+angle-scale+)
   (:documentation "The sprite path: packed rows in, triangles out, one draw call.
 
 KEPT WHOLE AND KEPT APART. This is the 2D path the engine started as, and the
@@ -15,13 +15,16 @@ be a file about quads.
 
 Its own vertex array and buffer, made on first use rather than at context
 creation, so a game that never draws a sprite never allocates them.")
-  (:export #:draw-quads #:shape-of #:+packed-per-instance+))
+  (:export #+jscl-target #:draw-quads #:expand #:shape-of #:+packed-per-instance+))
 (in-package #:lge2/client/sprite)
 
+#+jscl-target
 (defvar *buffer* nil)
+#+jscl-target
 (defvar *vao* nil)
 (defvar *scratch* nil)
 
+#+jscl-target
 (defun %ready ()
   (let ((gl (context)))
     (unless *vao*
@@ -51,6 +54,21 @@ looks like, and a square is not.")
         ((string= name "dart") +dart+)
         (t +quad+)))
 
+#-jscl-target
+(defun %ensure-scratch (floats)
+  (when (or (null *scratch*) (< (length *scratch*) floats))
+    (setf *scratch* (make-array floats :element-type 'single-float)))
+  *scratch*)
+
+#-jscl-target
+(defmacro aget (array index)
+  (list 'aref array index))
+
+#-jscl-target
+(defmacro oget (array index)
+  (list 'aref array index))
+
+#+jscl-target
 (defun %ensure-scratch (floats)
   (when (or (eq *scratch* nil)
             (< (alen *scratch*) floats))
@@ -85,7 +103,7 @@ of once per thing, plus the bytes to carry it."
       (let* ((base (* i +packed-per-instance+))
              (x (* (aget packed base) sx))
              (y (* (aget packed (+ base 1)) sy))
-             (angle (- (/ (aget packed (+ base 2)) 10430.0) 3.14159265))
+             (angle (- (/ (aget packed (+ base 2)) +angle-scale+) +pi+))
              (size (aget packed (+ base 3)))
              (colour (aget tints i))
              (r (/ (logand (ash colour -16) 255) 255.0))
@@ -101,6 +119,12 @@ of once per thing, plus the bytes to carry it."
                               (+ y (+ (* lx sn) (* ly cs)))
                               r g b))))))))
 
+(defun expand (packed tints count width height &optional shape-name)
+  "Return the reusable vertex buffer for COUNT sprites. Consume it before
+the next call. A quad uses thirty floats and a dart uses fifteen."
+  (%expand packed tints count (shape-of shape-name) width height))
+
+#+jscl-target
 (defun draw-quads (name packed tints count width height &optional shape-name)
   (when (plusp count)
     (let* ((gl (%ready))

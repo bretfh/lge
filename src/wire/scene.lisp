@@ -24,7 +24,7 @@ X and Y are the pointer's, in canvas pixels, and are zero for a key.")
            #:+config-key+))
 (in-package #:lge2/wire/scene)
 
-(defparameter +angle-scale+ 10430.0
+(defparameter +angle-scale+ lge2/shared/scalar:+angle-scale+
   "Radians to sixteen bits: 65536 / two pi, near enough. A tenth of a degree of
 resolution, which is finer than a triangle seven pixels across can show.")
 

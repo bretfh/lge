@@ -1,107 +1,4 @@
-(defpackage #:orrery
-  (:use #:cl #:lge2/ecs/component #:lge2/ecs/iterate)
-  (:local-nicknames (#:blob #:lge2/wire/blob)
-                    (#:knob #:lge2/game/knob)
-                    (#:game #:lge2/game/protocol)
-                    (#:frame #:lge2/wire/frame)
-                    (#:layout #:lge2/gl/layout)
-                    (#:target #:lge2/gl/target)
-                    (#:pass #:lge2/gl/pass)
-                    (#:geometry #:lge2/gl/mesh)
-                    (#:obj #:lge2/gl/obj)
-                    (#:program #:lge2/gl/program)
-                    (#:shader #:lge2/gl/shader)
-                    (#:font #:lge2/gl/font)
-                    (#:text #:lge2/gl/text)
-                    (#:sound #:lge2/audio/sound)
-                    (#:keymap #:lge2/game/keymap)
-                    (#:wid #:lge2/ui/widget)
-                    (#:uidraw #:lge2/ui/draw)
-                    (#:ui #:lge2/ui/screen)
-                    (#:world #:lge2/ecs/world)
-                    (#:store #:lge2/ecs/store)
-                    (#:sys #:lge2/ecs/system)
-                    (#:view #:lge2/wire/view)
-                    (#:scene #:lge2/wire/scene)
-                    (#:m #:lge2/shared/math)
-                    (#:s #:lge2/shared/scalar)
-                    (#:sock #:lge2/serve/socket))
-  (:documentation "Every part of the engine at once, in one picture.
-
-The other three examples each show one thing: bounce is the smallest game there
-is, flock is the ECS under load, stage is the 3D layer and the skin. This is the
-one to point at, and the only claim it makes is that the parts compose -- a
-simulation in component storage, drawn as instances of a mesh read off disk,
-with sound, lettering, a menu and a keymap over it, and not a line of client
-code anywhere.
-
-WHAT EACH PART CONTRIBUTES, SINCE THE POINT IS THAT THEY ARE SEPARABLE:
-
-  the ECS      three components and one system move the bodies. Nothing in
-               lge2 knows they exist: the tick reads columns and packs rows,
-               which is the only place the simulation touches the renderer.
-  the loader   the mesh is examples/orrery/body.obj, read at setup under a
-               declared layout. Every other mesh in this tree is generated,
-               and a renderer that can only draw what this image generated is
-               not a renderer.
-  instancing   one draw call for every body. The vertex buffer is the shape and
-               the instance row is what differs, which is the whole division.
-  the sound    a chime when a body passes in front, thrown per body so the
-               throttle counts them apart. The clip is a WAV this file builds
-               out of arithmetic -- no audio file exists on this disk -- and it
-               reaches the browser over HTTP because it is over the inline
-               limit. No audio byte has ever been on the socket.
-  the text     a HUD in the target's own pixels, wrapped by the engine, and a
-               world-space label centred on the sun by measuring it.
-  the widgets  a menu declared as data, laid out and hit-tested on the server.
-               A press changes the simulation and the menu redeclares itself.
-  the keymap   every key is bound to an action this file named. There is no
-               event.code below DECLARE-KEYS.
-
-THE SIMULATION IS SERVER-SIDE BECAUSE THIS GAME CHOSE THAT, AND THE ENGINE HAS
-NO OPINION. What crosses the wire is a view, a draw list and the rows behind it.
-A game that ran its bodies in the browser would send the same three things from
-somewhere else, and nothing under src/ would know the difference.
-
-Turn it while it runs:
-
-  (orrery:knob :bodies 96)       repopulate the world
-  (orrery:knob :rate 0.0)        stop time
-  (orrery:knob :tilt 0.9)        steepen the orbits
-  (orrery:chime)                 hear it on purpose
-  (orrery:fly-by \"esdf\")         the same actions, one row left
-  (orrery:reshade)               after editing a shader mixin")
-  (:export #:orrery #:knob #:reshade #:chime #:fly #:fly-by
-           #:populate #:advance #:rows-bytes #:body-count
-           #:hud-text #:menu-tree #:declare-menu #:pressed-at #:*last-press*
-           #:view-frame #:draws-frame #:label-draws-frame #:hud-draws-frame
-           #:wav-octets #:declare-sound #:frames
-           #:lit #:body #:present #:panel #:hud #:label
-           #:orbit #:place #:look))
 (in-package #:orrery)
-
-(defparameter *wide* 640
-  "The offscreen target, in its own pixels. Twice stage's, because this picture
-has more in it and a glyph is the same size either way.")
-(defparameter *high* 360)
-(defparameter *canvas-wide* 1280)
-(defparameter *canvas-high* 720)
-
-(defparameter *rate* 1.0
-  "How fast the orrery runs. Zero is a still picture and everything else keeps
-drawing, which is what a pause in a live engine should be.")
-(defparameter *bodies* 64)
-(defparameter *tilt* 0.42)
-(defparameter *distance* 15.0)
-(defparameter *eye-height* 5.5)
-(defparameter *orbit* 0.22)
-(defparameter *sun* 1.15
-  "How big the thing in the middle is. It is the same mesh as everything else.")
-
-(defvar *clock* 0.0)
-(defvar *spin* 0.0)
-(defvar *chimes* 0)
-(defvar *sounding* t)
 
 (knob:defknob :rate *rate*)
 (knob:defknob :tilt *tilt* :after (lambda () (populate)))
@@ -121,15 +18,7 @@ drawing, which is what a pause in a live engine should be.")
 (defcomponent place (x :f32) (y :f32) (z :f32) (size :f32))
 (defcomponent look (r :f32) (g :f32) (b :f32) (warm :f32))
 
-(defparameter +rings+ 5
-  "How many orbits the bodies are shared out between. Rings rather than a cloud,
-because a still picture of a cloud says nothing about whether it is moving and a
-still picture of rings says which way.")
-
-(defun %ring-radius (ring)
-  (+ 2.6 (* 2.1 ring)))
-
-(defun populate (&optional (n *bodies*))
+(defun populate (&optional (n *bodies*) (random-value #'random))
   "Fill a fresh world with N bodies in +RINGS+ rings, and the sun at the middle.
 
 ROUNDED HERE AS WELL AS BY THE KNOB, because this takes an argument and a REPL
@@ -145,38 +34,17 @@ makes it the sun is a radius of zero and a size the menu can turn."
   (ensure-orbit-store)
   (ensure-place-store)
   (ensure-look-store)
-  (let ((sun (world:spawn)))
-    (add-orbit sun :radius 0.0 :speed 0.0 :phase 0.0 :lean 0.0)
-    (add-place sun :x 0.0 :y 0.0 :z 0.0 :size *sun*)
-    (add-look sun :r 1.0 :g 0.86 :b 0.42 :warm 1.0))
-  (dotimes (i (max 0 (round n)))
-    (let* ((ring (mod i +rings+))
-           (radius (+ (%ring-radius ring) (random 0.5)))
-           (e (world:spawn)))
-      (add-orbit e :radius radius
-                   :speed (/ 1.7 (max 0.9 (* radius 0.42)))
-                   :phase (random s:+tau+)
-                   :ring ring
-                   :lean (* *tilt* (- (/ (float ring 1.0) +rings+) 0.4)))
-      (add-place e :x radius :y 0.0 :z 0.0
-                   :size (+ 0.16 (* 0.05 (mod i 3))))
-      (add-look e :r (+ 0.45 (* 0.10 (mod i 4)))
-                  :g (+ 0.62 (* 0.08 (mod i 3)))
-                  :b (+ 0.80 (* 0.06 (mod i 5)))
-                  :warm 0.0)))
+  (populate-rows
+   n (lambda (radius speed phase lean ring size r g b warm)
+       (let ((e (world:spawn)))
+         (add-orbit e :radius radius :speed speed :phase phase :lean lean :ring ring)
+         (add-place e :x radius :y 0.0 :z 0.0 :size size)
+         (add-look e :r r :g g :b b :warm warm)))
+   random-value)
   (body-count))
 
 (defun body-count ()
   (rows-of 'place))
-
-(defun %crossed-p (was now)
-  "Whether a body passed the near side of its orbit between two angles.
-
-The near side and not any side, so a chime lines up with something the eye can
-see happening. Compared on the wrapped angle rather than on a position, because
-a position crosses back and forth whenever the arithmetic jitters and an angle
-that has gone past a mark has gone past it."
-  (and (> was now) (< now 1.0) (> was 5.2)))
 
 (defun advance (seconds)
   "Move every body along its orbit, and answer which ones passed the mark.
@@ -192,25 +60,10 @@ WHOLE COLUMNS AND NOT ONE ENTITY AT A TIME. There is no per-entity work here
 worth the sparse lookup: every body has all three components, so the dense row
 is the whole address, which is the case LGE2/ECS/ITERATE:WITH-COLUMNS exists
 for."
-  (let ((crossed '())
-        (outer (float (1- +rings+) 1.0))
-        (step (float (* seconds *rate*) 1.0)))
-    (declare (type single-float step))
-    (with-columns ((radius orbit radius) (speed orbit speed)
-                   (phase orbit phase) (lean orbit lean) (ring orbit ring)
-                   (px place x) (py place y) (pz place z))
-      (dotimes (i (rows-of 'orbit) crossed)
-        (let* ((was (aref phase i))
-               (now (mod (+ was (* step (aref speed i))) s:+tau+))
-               (r (aref radius i)))
-          (setf (aref phase i) now
-                (aref px i) (* r (s:cos* now))
-                (aref py i) (* r (aref lean i) (s:sin* now))
-                (aref pz i) (* r (s:sin* now)))
-          (when (and (plusp r)
-                     (= (aref ring i) outer)
-                     (%crossed-p was now))
-            (push i crossed)))))))
+  (with-columns ((radius orbit radius) (speed orbit speed)
+                 (phase orbit phase) (lean orbit lean) (ring orbit ring)
+                 (px place x) (py place y) (pz place z))
+    (advance-columns seconds (rows-of 'orbit) radius speed phase lean ring px py pz)))
 
 (sys:defphase :orbits)
 
@@ -625,23 +478,7 @@ both the target and the pass that magnifies it, so the ratio is its to know."
   (ui:pressed (* x (/ (float *wide* 1.0) *canvas-wide*))
               (* y (/ (float *high* 1.0) *canvas-high*))))
 
-(defun %pressed (arg)
-  "What a button does. Every one of them is visible in a still picture, which is
-the only reason these four and not four others."
-  (cond ((string= arg "run")
-         (knob:knob :rate (if (plusp *rate*) 0.0 1.0)))
-        ((string= arg "sound")
-         (setf *sounding* (not *sounding*))
-         (when *sounding* (chime :source "menu")))
-        ((string= arg "more")
-         (knob:knob :bodies (min 512 (* 2 (max 4 *bodies*)))))
-        ((string= arg "fewer")
-         (knob:knob :bodies (max 4 (floor *bodies* 2)))))
-  (declare-menu))
-
 ;;; Keys. Nothing below this function names an event.code.
-
-(defparameter *step* 0.35)
 
 (defun declare-keys ()
   (keymap:defkeymap "wasd"
@@ -664,19 +501,6 @@ the only reason these four and not four others."
   "Make the map called NAME the live one. A browser already watching is rebound
 by the resend and never hears about it."
   (keymap:use name))
-
-(defun fly (action)
-  "Do whatever ACTION says, or nothing for an action nobody declared."
-  (case action
-    (:left (decf *spin* *step*))
-    (:right (incf *spin* *step*))
-    (:closer (knob:knob :distance (max 4.0 (- *distance* 1.0))))
-    (:further (knob:knob :distance (min 40.0 (+ *distance* 1.0))))
-    (:higher (knob:knob :eye-height (+ *eye-height* 0.6)))
-    (:lower (knob:knob :eye-height (- *eye-height* 0.6)))
-    (:run (%pressed "run"))
-    (:sound (%pressed "sound")))
-  action)
 
 ;;; What goes on the wire: a view, the instance rows, and the lettering.
 
@@ -716,14 +540,7 @@ wire."
   "A camera orbiting the middle, against the TARGET's aspect and not the
 canvas's: the world pass draws into 640 by 360, and a projection built from the
 window would stretch by whatever the window happened to be."
-  (let* ((angle (+ (* *clock* *orbit*) *spin*))
-         (eye (m:v3 (* *distance* (s:sin* angle))
-                    *eye-height*
-                    (* *distance* (s:cos* angle))))
-         (camera (m:m4look-at eye (m:v3 0.0 0.0 0.0) (m:v3 0.0 1.0 0.0)))
-         (projection (m:m4perspective (s:deg 48.0)
-                                      (/ (float *wide* 1.0) (float *high* 1.0))
-                                      0.1 200.0)))
+  (multiple-value-bind (camera projection eye) (view-matrices)
     (view:view :projection projection :camera camera :eye eye)))
 
 (defun frames ()
@@ -790,7 +607,7 @@ whatever it was bound to."
   (declare (ignore id))
   (let ((type (frame:frame-type what)))
     (cond ((string= "look" type)
-           (incf *spin* (* 0.004 (view:look-dx what))))
+           (turn (view:look-dx what)))
           ((not (string= "act" type)) nil)
           ((not (scene:act-down what)) nil)
           ((string= "pointer" (scene:act-name what))

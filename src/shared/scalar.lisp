@@ -11,7 +11,7 @@ server and 0.5 on the client. Divide by a float literal, or do not divide.
 
 No :LOCAL-NICKNAMES here or in any file the client loads: JSCL's DEFPACKAGE
 dispatches its options with ECASE, so a nickname is a compile error.")
-  (:export #:+pi+ #:+tau+
+  (:export #:+pi+ #:+tau+ #:+angle-scale+
            #:sin* #:cos* #:tan* #:asin* #:acos* #:atan* #:atan2* #:flo
            #:deg #:rad #:clamp #:lerp #:approach #:wrap-angle #:smoothstep))
 (in-package #:lge2/shared/scalar)
@@ -21,6 +21,9 @@ dispatches its options with ECASE, so a nickname is a compile error.")
 the trig functions.")
 
 (defconstant +tau+ (* 2 +pi+))
+
+(defconstant +angle-scale+ 10430.0
+  "Sprite angle units per radian in a packed unsigned 16-bit row.")
 
 #-jscl-target (declaim (inline flo))
 (defun flo (x)

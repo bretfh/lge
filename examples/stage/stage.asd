@@ -3,4 +3,4 @@
   :author "Bret Horne"
   :depends-on (#:lge2)
   :serial t
-  :components ((:file "game")))
+  :components ((:file "camera") (:file "game")))
