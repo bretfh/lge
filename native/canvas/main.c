@@ -21,6 +21,7 @@ static SDL_GLContext context;
 static GLuint texture,program,vao;
 static int seed=1,tick;
 static bool mute,quit,paused,pointer,keys[SDL_SCANCODE_COUNT];
+static bool clickTap;
 static int mx=CANVAS_W/2,my=CANVAS_H/2,mouse,taps;
 static FILE *record;
 
@@ -232,7 +233,7 @@ static void event(SDL_Event *e){
     switch(e->type){
         case SDL_EVENT_QUIT:quit=true;break;
         case SDL_EVENT_WINDOW_FOCUS_LOST:
-            memset(keys,0,sizeof keys);mouse=taps=0;paused=true;
+            memset(keys,0,sizeof keys);mouse=taps=0;clickTap=false;paused=true;
             if(stream)SDL_PauseAudioStreamDevice(stream);
             break;
         case SDL_EVENT_WINDOW_FOCUS_GAINED:
@@ -255,15 +256,17 @@ static void event(SDL_Event *e){
         case SDL_EVENT_MOUSE_BUTTON_UP:{
             int bit=e->button.button==SDL_BUTTON_LEFT?16:e->button.button==SDL_BUTTON_RIGHT?32:0;
             if(e->type==SDL_EVENT_MOUSE_BUTTON_UP)mouse&=~bit;
-            else if(aim(e->button.x,e->button.y)){mouse|=bit;taps|=bit;}
+            else if(aim(e->button.x,e->button.y)){mouse|=bit;taps|=bit;if(bit==16)clickTap=true;}
             break;
         }
     }
 }
 static int control(void){
-    int flags=taps|mouse|(pointer?1024:0);
+    int flags=taps|mouse;
     taps=0;
     for(int i=0;i<SDL_SCANCODE_COUNT;i++)if(keys[i])flags|=button((SDL_Scancode)i);
+    if(clickTap || (mouse&16) || (pointer&&!(flags&16)))flags|=1024;
+    clickTap=false;
     return mx+(my<<9)+(flags<<18);
 }
 static void play(bool smoke,bool standby){

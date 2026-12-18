@@ -70,6 +70,7 @@ ctrl 4
 type *speed*
 click 414 341
 shot inspector
+click 742 307
 key 41
 click 178 27
 click 519 178
@@ -79,6 +80,7 @@ type $folder/second.json
 click 410 699
 shot copied
 EOF
+test -s "$folder"/output/recordings/seed-1-*.txt
 grep -q 'RRRRRRRRRRRR' "$folder/project.workshop.json"
 cmp "$folder/project.workshop.json" "$folder/second.workshop.json"
 native/studio/ui-test "$folder/second.json" edit <<'EOF'

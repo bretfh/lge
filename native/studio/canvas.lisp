@@ -93,6 +93,14 @@
        (note (format nil "Reader check passed / ~D forms" (process-game-source (field req "text") "Draft" nil))))
       ((equal key "stop") (canvas-unload))
       ((not (equal *canvas-owner* *path*)) (error "First run trusted code"))
+      ((equal key "save-recording")
+       (let* ((base (uiop:pathname-directory-pathname *path*))
+              (file (merge-pathnames
+                     (format nil "output/recordings/seed-~D-~36R-~36R.txt" *canvas-seed*
+                             (get-universal-time) (random (ash 1 32) (make-random-state t))) base)))
+         (with-open-file (out (ensure-directories-exist file) :direction :output :if-exists :error)
+           (loop for row across *canvas-rows* do (format out "~D~%" row)))
+         (note (format nil "Saved ~D frames in ~A" (length *canvas-rows*) file))))
       ((equal key "inspect")
        (let* ((name (string-upcase (string-trim " " (field req "name"))))
               (symbol (find-symbol name :lge2/canvas))

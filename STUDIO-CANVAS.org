@@ -138,3 +138,10 @@ Use click X Y [button], move X Y, hold X Y [button], release X Y [button],
 wheel N, key SCANCODE, ctrl SCANCODE, down SCANCODE [ctrl], up SCANCODE,
 frames N, type TEXT, paste (multiline through a line of three slashes),
 and shot NAME. See [[file:native/studio/ui-check][the test trace]] for full examples.
+
+In the paused Game preview, Save recording writes the entire current
+timeline to a new file under output/recordings next to the project.
+The first number in its filename is the original seed. Load this file
+again with that seed or give it to the exported player's --test option.
+Mouse clicks and Space share a button bit. Both the editor and player
+keep the click flag independent of movement keys and pointer motion.

@@ -282,6 +282,7 @@ static void gameTab(Json *data){
     static int startFrame=-1;
     static char trace[1024]="inputs.txt";
     static int taps=0,last=-1;
+    static bool clicked=false;
     BeginDisabled(draft);
     if(Button(code?"Preview":"Edit Lisp")){code=!code;playing=false;}
     EndDisabled();
@@ -392,6 +393,10 @@ static void gameTab(Json *data){
             send("canvas","import");
             json_object_object_add(action,"path",json_object_new_string(trace));
         }
+        SameLine();BeginDisabled(!end);
+        if(Button("Save recording"))execute("save-recording");
+        EndDisabled();
+        hint("Save all inputs, including any branch, to a fresh file in output/recordings. The seed is in the filename.");
         SameLine();TextColored(muted,compare?"Left: edited    /    Right: original":"Use the seed from --record. Replaces timeline.");
         static char watch[101]="*tick*";
         SetNextItemWidth(166);InputText("##watch",watch,sizeof watch);
@@ -406,16 +411,16 @@ static void gameTab(Json *data){
     auto origin=GetCursorScreenPos();
     Image(ImTextureID(tex[0]),{w,w*270/480});
     if(compare&&!playing){SameLine();Image(ImTextureID(tex[1]),{w,w*270/480});}
-    if(!playing||lostFocus||GetIO().WantTextInput){playing=false;taps=0;return;}
+    if(!playing||lostFocus||GetIO().WantTextInput){playing=false;taps=0;clicked=false;return;}
     if(replaying){input=-2;return;}
     auto m=GetIO().MousePos;
     int x=std::clamp(int((m.x-origin.x)*480/w),0,479),y=std::clamp(int((m.y-origin.y)*480/w),0,269);
     if(IsItemHovered()&&(GetIO().MouseDelta.x||GetIO().MouseDelta.y))mouseMode=true;
-    if(tick!=last){last=tick;taps=0;}
+    if(tick!=last){last=tick;taps=0;clicked=false;}
     int flags=0;
     auto held=[&](ImGuiKey k,int mask){
-        if(IsKeyDown(k)){flags|=mask;mouseMode=false;}
-        if(down(k))taps|=mask;
+        if(IsKeyDown(k))flags|=mask;
+        if(down(k)){taps|=mask;mouseMode=false;}
     };
     held(ImGuiKey_UpArrow,1);held(ImGuiKey_RightArrow,2);held(ImGuiKey_DownArrow,4);held(ImGuiKey_LeftArrow,8);
     held(ImGuiKey_W,1);held(ImGuiKey_D,2);held(ImGuiKey_S,4);held(ImGuiKey_A,8);
@@ -424,9 +429,10 @@ static void gameTab(Json *data){
     held(ImGuiKey_C,256);held(ImGuiKey_V,512);held(ImGuiKey_Tab,64);
     held(ImGuiKey_Escape,128);held(ImGuiKey_Q,256);held(ImGuiKey_E,512);
     if(IsItemHovered())for(int i=0;i<2;i++)if(IsMouseDown(i)){
-        mouseMode=true;flags|=16<<i;if(IsMouseClicked(i))taps|=16<<i;
+        mouseMode=true;flags|=16<<i;if(!i)clicked=true;if(IsMouseClicked(i))taps|=16<<i;
     }
-    if(mouseMode)flags|=1024;
+    // Motion between a Space press and the simulation tick must not convert it to a click.
+    if(clicked || (mouseMode&&!((flags|taps)&16)))flags|=1024;
     input=x+(y<<9)+((flags|taps)<<18);
 
 }
