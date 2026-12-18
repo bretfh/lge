@@ -1,3 +1,4 @@
+(load (merge-pathnames "headless.lisp" *load-truename*))
 (defpackage #:lge2/test/live-harness
   (:use #:cl)
   (:local-nicknames (#:d #:lge2/data)
@@ -47,27 +48,12 @@ page has failed and should say what it could not read.")
 (defun sh (&rest words)
   (uiop:run-program words :output :string :ignore-error-status t))
 
-(defun launch (url port)
-  "Start a headless browser at URL with its debugger on PORT.
+(defvar *debug-port* nil)
 
-CHROME IS NOT ONE PROCESS and that is CLOSE-PAGE's problem, not this one's: it
-forks a zygote and a gpu process, and the one holding the debugger port is not
-the one launched here. Terminating the parent alone leaves a child still
-listening, and the next run of this harness then attaches to a browser that is
-already dying and is shown a page nobody asked for -- which reads as a game that
-never drew, and cost an afternoon of looking at the game."
-  (let ((profile (format nil "/tmp/lge2-live-~a" port)))
-    (ensure-directories-exist (format nil "~a/" profile))
-    (setf *chrome*
-          (uiop:launch-program
-           (list (or (uiop:getenv "CHROME") "google-chrome")
-                 "--headless=new" "--no-sandbox"
-                 "--use-angle=swiftshader" "--enable-unsafe-swiftshader"
-                 "--window-size=1280,720"
-                 (format nil "--user-data-dir=~a" profile)
-                 (format nil "--remote-debugging-port=~a" port)
-                 url)
-           :output nil :error-output nil))))
+(defun launch (url port)
+  (when *chrome* (error "Close the previous headless browser before launching another"))
+  (setf *chrome* (lge2/test/headless:start url port)
+        *debug-port* port))
 
 (defun page-socket (port)
   (loop :repeat 150
@@ -204,6 +190,17 @@ where the operating system's would."
         (write-sequence bytes s))
       bytes)))
 
+(defun close-page (&optional (port *debug-port*))
+  "Close this test's browser even if its DevTools connection has stalled."
+  (unwind-protect
+       (unwind-protect
+            (when *socket*
+              ;; Browser.close can close the socket before sending a reply.
+              (ignore-errors (wsd:send *socket* "{\"id\":0,\"method\":\"Browser.close\"}"))
+              (ignore-errors (wsd:close-connection *socket*)))
+         (lge2/test/headless:stop *chrome* port))
+    (setf *socket* nil *chrome* nil *debug-port* nil)))
+
 (defun open-page (url port &key (seconds 25.0))
   "Open URL in a real headless browser and wait until its client has a graph.
 
@@ -215,49 +212,15 @@ every other machine pays on every run."
   (setf *said* (d:box '())
         *answers* (d:table))
   (launch url port)
-  (connect (page-socket port))
-  (ask "Runtime.enable")
-  (let ((up (page-until "return L('(if (lge2/client/render:graph-p) 1 0)')"
-                        (lambda (v) (eql v 1))
-                        :seconds seconds)))
-    (eql up 1)))
-
-(defun %gone (port &key (seconds 5.0))
-  "Wait until nothing answers the debugger on PORT, or give up saying so.
-
-Answers whether the port went quiet. A caller that starts another browser on
-this port before it does gets the old one."
-  (loop :repeat (max 1 (round (/ seconds 0.1)))
-        :when (zerop (length (sh "curl" "-sf" "-m" "1"
-                                 (format nil "http://127.0.0.1:~a/json/version"
-                                         port))))
-          :do (return t)
-        :do (sleep 0.1)
-        :finally (return nil)))
-
-(defun close-page (&optional port)
-  "Close the page and take the whole browser down with it.
-
-ASKED TO CLOSE BEFORE IT IS KILLED, because the process this harness launched is
-not the process holding the debugger port -- so terminating it leaves a listener
-behind, and the next run of a bench attaches to a browser that is already dying.
-Browser.close is chrome shutting its own children down, which is the only thing
-that knows what they all are. The kill stays as what happens when it will not.
-
-NOT A SIGNAL TO A PROCESS GROUP, WHICH WAS TRIED AND WAS WORSE. Launching under
-setsid and calling KILLPG on the launched pid signals whatever group that pid is
-in by then, and once setsid has done its work that is this image's own group:
-the bench killed itself halfway through stopping a server and left a hunchentoot
-listener thread aborted, which is a failure that looks nothing like its cause.
-
-Given a PORT it also waits for the debugger to go quiet, which is what makes the
-number safe for the next row to reuse."
-  (when *socket*
-    (ignore-errors (ask "Browser.close"))
-    (ignore-errors (ask "Page.close"))
-    (ignore-errors (wsd:close-connection *socket*)))
-  (when *chrome*
-    (unless (and port (%gone port :seconds 2.0))
-      (ignore-errors (uiop:terminate-process *chrome* :urgent t))
-      (when port (%gone port))))
-  (setf *socket* nil *chrome* nil))
+  (let ((connected nil))
+    (unwind-protect
+         (progn
+           (connect (page-socket port))
+           (ask "Runtime.enable")
+           (let ((up (page-until "return L('(if (lge2/client/render:graph-p) 1 0)')"
+                                 (lambda (v) (eql v 1))
+                                 :seconds seconds)))
+             ;; Benchmarks may intentionally keep a slow page after a timeout.
+             (setf connected t)
+             (eql up 1)))
+      (unless connected (close-page port)))))

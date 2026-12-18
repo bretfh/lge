@@ -1,5 +1,6 @@
 (require :asdf)
 (asdf:load-system :lge2)
+(load (merge-pathnames "headless.lisp" *load-truename*))
 
 (defpackage #:lge2/test/shots
   (:use #:cl)
@@ -43,17 +44,6 @@ and the client says what it is doing.")
 
 (defun sh (&rest words)
   (uiop:run-program words :output :string :ignore-error-status t))
-
-(defun launch (url)
-  (setf *chrome*
-        (uiop:launch-program
-         (list (or (uiop:getenv "CHROME") "google-chrome")
-               "--headless=new" "--no-sandbox"
-               "--use-angle=swiftshader" "--enable-unsafe-swiftshader"
-               "--window-size=1280,720"
-               (format nil "--remote-debugging-port=~a" +port+)
-               url)
-         :output nil :error-output nil)))
 
 (defun page-socket ()
   "The debugger URL of the one page chrome opened, once it has one."
@@ -135,9 +125,9 @@ and the client says what it is doing.")
                      catch(e){return 'jscl not up: '+e}})()")))
 
 (defun main (url out)
-  (launch url)
   (unwind-protect
-       (progn (connect (page-socket))
+       (progn (setf *chrome* (lge2/test/headless:start url +port+))
+              (connect (page-socket))
               (ask 2 "Runtime.enable")
               (sleep +settle+)
               (let ((bytes (shoot out)))
@@ -150,8 +140,9 @@ and the client says what it is doing.")
                   (dolist (line (reverse (d:held *said*)))
                     (format *error-output* "        ~a~%" line))
                   (sb-ext:exit :code 1))))
-    (progn (when *socket* (ignore-errors (wsd:close-connection *socket*)))
-           (when *chrome* (uiop:terminate-process *chrome* :urgent t)))))
+    (unwind-protect
+         (when *socket* (ignore-errors (wsd:close-connection *socket*)))
+      (lge2/test/headless:stop *chrome* +port+))))
 
 (main (or (second sb-ext:*posix-argv*) "http://localhost:8090/")
       (or (third sb-ext:*posix-argv*) "output/shot.png"))
