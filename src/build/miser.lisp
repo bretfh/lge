@@ -10,7 +10,7 @@ compiler and the running game remain independent of the native toolchain.")
   (asdf:system-source-directory :lge2))
 
 (defun make-path-argument (variable path)
-  ;; Preserve literal dollar signs when Make evaluates the assignment.
+  "Pass a literal path to Make by doubling each dollar sign."
   (with-output-to-string (out)
     (format out "~A:=" variable)
     (loop for c across (namestring (truename path))

@@ -177,9 +177,9 @@ is no player, activate the first gate or switch. Other targets do nothing."
             ((is-kind subject "Gate") (toggle subject))))))
 
 (defun blocked-p (world player)
+  "Test the block vector directly for each movement axis and avoid rotating
+points against axis-aligned walls."
   (multiple-value-bind (x y z) (position-of player)
-    ;; Read the block vector directly. Movement tests each axis separately,
-    ;; often several times per frame, and most walls are axis aligned.
     (loop for box in (collision-shapes world)
           thereis
           (and (plusp (aref box 9))
@@ -201,8 +201,9 @@ is no player, activate the first gate or switch. Other targets do nothing."
             (setf (gethash key (actor-properties actor)) old)))))))
 
 (defun move-figure (world actor keys dt)
-  ;; Use accepted displacement so pushing against a solid gate cannot run
-  ;; the legs in place. The movement clock also slows when sliding along it.
+  "Advance the run clock by accepted displacement. A blocked player returns
+to idle and a sliding one advances more slowly. Turn along the shorter arc
+by at most half a revolution per 150 milliseconds."
   (let ((x (property actor "x")) (z (property actor "z")))
     (when keys (walk world actor keys dt))
     (let* ((dx (- (property actor "x") x)) (dz (- (property actor "z") z))
@@ -213,7 +214,6 @@ is no player, activate the first gate or switch. Other targets do nothing."
             (float (min 1 (max 0 (+ (state actor "moveWeight") (if moving step (- step))))) 1.0))
       (when moving
         (incf (state actor "moveTime") (/ length (property actor "speed")))
-        ;; Turn through the shorter arc, at most half a revolution in 150 ms.
         (let* ((yaw (property actor "yaw"))
                (goal (* (/ 180 pi) (atan (float dx 1d0) (float dz 1d0))))
                (delta (- (mod (+ 180 (- goal yaw)) 360) 180))
@@ -225,9 +225,9 @@ is no player, activate the first gate or switch. Other targets do nothing."
   "Advance WORLD in place by SECONDS and return it. Pass held physical
 key codes as a list of strings, for example '(\"KeyW\" \"KeyD\"). Each callback
 receives a time step of at most 1/120 second for nonnegative durations.
-Use TRIGGER for a single interaction such as pressing E."
-  ;; Match the duration's precision before CEILING. With a single-float
-  ;; 60 Hz tick and a rational divisor, Miser takes three steps, SBCL two.
+Use TRIGGER for a single interaction such as pressing E.
+Match the substep limit to the duration's precision so a 60 Hz tick takes
+two substeps on both SBCL and Miser."
   (let* ((limit (if (floatp seconds) (float 1/120 seconds) 1/120))
          (steps (max 1 (ceiling seconds limit))) (dt (/ seconds steps)))
     (dotimes (i steps)

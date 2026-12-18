@@ -146,8 +146,8 @@
     (when (plusp (length s)) (funcall emit "out" s))))
 
 (defun %eval-code (session code emit)
-  ;; Reader errors are evaluation results too. Keep READ and printing under the
-  ;; same handler as EVAL so every request receives a terminal status.
+  "Report reader and printer errors through the same terminal status as
+evaluation errors so every request completes."
   (let ((*package* (session-package session))
         (eof (list nil))
         (text (make-string-output-stream)))

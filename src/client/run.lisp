@@ -40,44 +40,15 @@
   (:import-from #:lge2/wire/scene #:config-width #:config-height #:config-clear
                 #:config-program #:config-shape #:scene-packed #:scene-tint
                 #:scene-count #:scene-time #:act)
-  (:documentation "The page: the socket's handlers, the frame loop, and the
-input.
+  (:documentation "Run the browser frame loop and dispatch server messages.
 
-TWO PATHS AND ONE LOOP. A game that declares a render graph gets its passes
-walked; a game that sends a config and a scene gets the sprite path it always
-had. Neither knows about the other and the loop chooses between them by asking
-whether a graph arrived. The sprite path is not a legacy: it is a game that
-declared no passes, and it stays exactly as fast as it was.
+Choose the graph renderer once a graph arrives. A config and scene
+alone drive the sprite renderer. Request depth when creating the context
+because future passes can enable depth testing after startup.
 
-A FRAME IS PARKED AND FLUSHED AND NOT APPLIED WHERE IT LANDS. A shaders or a
-render frame can beat the GL context -- a socket that opened before INIT
-returned, a context a browser refused and a page that carried on -- and a
-handler that reached for the context would throw inside the socket callback,
-which is a place nothing looks. Parked frames are applied the moment there is a
-context to apply them to and once a frame after that, so the order they arrived
-in is the order they take effect in.
-
-THE POINTER GOES UP AS ACCUMULATED DELTAS, ONCE A FRAME. A mousemove callback
-can fire many times between two frames, and one LOOK frame per event is a socket
-carrying a hundred messages a second to say what one could. unadjustedMovement
-asks the browser for raw counts: pointer acceleration is a desktop's idea about
-a cursor, and applying it to a camera makes a slow turn and a fast turn cover
-different angles for the same physical distance.
-
-HELD KEYS ARE RELEASED WHEN THE POINTER UNLOCKS. Escape leaves the lock and the
-browser sends no keyup for anything that was down, so a player holding forward
-when they alt-tab walks into a wall until they come back.
-
-THE CONTEXT IS ASKED FOR A DEPTH BUFFER, WHICH GL.LISP'S DEFAULT SAYS IT SHOULD
-NOT BE. That default is right about the sprite path and wrong about this file. A
-context's attributes are fixed for the life of the page and are chosen here,
-before a socket has opened; whether any pass depth-tests into the canvas is
-decided by a render frame that has not arrived yet and may never. Getting it
-wrong the other way is silent: depth testing against a buffer that is not there
-passes every fragment, so the world draws inside out and nothing anywhere says
-why. One depth buffer on the default framebuffer is the price of that not being
-possible, and the sprite path never turns the test on, so it pays for the memory
-and nothing else.")
+Queue frames that arrive before GL initialization. Flush them in order
+when a context is available and before drawing. The input module sends
+accumulated movement once per frame and handles focus changes.")
   (:export #:boot #:give-back #:*canvas* #:*packed* #:*count* #:*program*
            #:*readback*))
 (in-package #:lge2/client/run)

@@ -50,32 +50,15 @@ list's identity, and this reads the two fields it is made of."
         frame))
 
 (defun moved (present key what frame-of gone-of)
-  "Broadcast what a client should hold for a declaration that just changed:
-FRAME-OF when PRESENT, and GONE-OF when it is not.
-
-A FORGET IS A CHANGE AND NOBODY WAS SENDING IT. The registry says so in as many
-words -- a forget notifies with the same kind and name a declaration does, and
-the listener tells the two apart by looking the name up and finding nothing --
-and this file did not look. It asked for the frame of a name that was no longer
-there, the lookup raised, FAULT:ATTEMPT wrote it down, and nothing went. So
-LGE2/GL/MESH:UNMESH-FRAME and LGE2/GL/TEXTURE:UNTEXTURE-FRAME were built, tested,
-exported, and sent by nothing: dropping a mesh at a REPL deleted it here, left it
-on the card, and recorded a fault where the resend should have been.
-
-Both frames go under one key because they land in one slot. The client fills that
-slot from one and empties it from the other, so a drop and a redeclaration are
-two payloads under one name, and each differs from the last."
+  "Queue declarations and removals with draws for clients already drawing. A
+later declaration can replace a pending removal under the same key without
+overtaking earlier draws. Loading clients receive the current snapshot
+through GREET."
   (let ((frame (fault:attempt (lambda ()
                                 (funcall (if present frame-of gone-of)))
                               what)))
     (when frame
-      ;; Keep declarations and retirements in the same queue as draws. A
-      ;; separately queued UNMESH can otherwise precede an older draw retained
-      ;; by a later batch merge. Redeclarations must use this path too, so they
-      ;; can replace a pending retirement before the next tick.
       (dolist (id (sock:ids))
-        ;; Preserve BROADCAST's readiness guard. A loading client receives its
-        ;; ordered declaration snapshot from GREET, not registry churn.
         (when (sock:drawing-p id)
           (unless (lge2/serve/batch:gather id key frame nil (not present))
             (sock:send-to id frame :key key)

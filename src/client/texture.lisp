@@ -88,7 +88,9 @@ megabyte to hand the same bytes to the same call is the cost this transport
 exists to avoid.
 
 texImage3D for an array and texImage2D for a plain one, and no unpack alignment
-is set because RGBA8 rows are a multiple of four however wide they are."
+is set because RGBA8 rows are a multiple of four however wide they are.
+For FLOAT uploads, make a float view over the exact mip byte range,
+including the starting offset into a shared body."
   (let ((w width)
         (h height)
         (at 0))
@@ -98,8 +100,6 @@ is set because RGBA8 rows are a multiple of four however wide they are."
                        (let ((n (aget levels i)))
                          (setf at (+ at n))
                          ((oget body "subarray") (- at n) at)))))
-        ;; Wire bodies remain octets. FLOAT uploads require a float view over
-        ;; exactly this mip's byte range, including a nonzero body offset.
         (when (= element (constant :float))
           (setf bytes (new #j:Float32Array (oget bytes "buffer")
                            (oget bytes "byteOffset") (/ (oget bytes "byteLength") 4))))

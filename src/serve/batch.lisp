@@ -18,15 +18,14 @@
 (defvar *lock* (bordeaux-threads:make-lock "batch"))
 
 (defmethod sock:release-client-state :after ((id string))
-  ;; The final connection can leave while no further SEND-BATCH will run.
-  ;; Lazy pruning in %TAKE alone retains its complete last snapshot indefinitely.
+  "Release the last snapshot even if there is no subsequent batch."
   (bordeaux-threads:with-lock-held (*lock*)
     (remhash id *held*)
     (remhash id *queued*)))
 
 (defun gather (id key frame &optional force forget-echo)
-  ;; Retire echo state when this frame is encoded, not when it is gathered:
-  ;; queued declarations may still replace a deletion before the next tick.
+  "Defer echo retirement until encoding because a declaration can still
+replace a queued removal before the next tick."
   (bordeaux-threads:with-lock-held (*lock*)
     (multiple-value-bind (held batching) (gethash id *held*)
       (when (and batching *on* key)
@@ -43,12 +42,11 @@
     (prog1 (reverse (gethash id *held*))
       (setf (gethash id *held*) '()))))
 
-;; Explicit publication scope. Only the declared frames may be reused, and their
-;; complete reachable payload must remain read-only through delivery. The cache
-;; is thread-local via dynamic binding, bounded to this call, and never retains
-;; client IDs, echo state or previous ticks. Ordinary mutable frames bypass it.
 (defvar *shared-shapes* nil)
 (defmacro with-shared-frames ((pairs) &body body)
+  "Share encodings for PAIRS within this dynamic scope. Their reachable
+payloads must stay read-only through delivery. Mutable frames bypass the
+cache and no client or tick history survives this call."
  `(let ((*shared-shapes* (make-hash-table :test 'eq)))
    (dolist (pair ,pairs)
     (let ((frame (cdr pair)))
@@ -76,7 +74,8 @@ The table lives for this call only; no earlier tick, recipient or queued message
 is required to decode the result. Input blobs must stay read-only during assembly,
 as they must for the ordinary header/write path. OUT owns its copied bytes.
 The second value attributes each unique blob to its first frame, plus that
-frame's UTF-8 shape bytes. Header bookkeeping and padding remain batch overhead."
+frame's UTF-8 shape bytes. Header bookkeeping and padding remain batch overhead.
+Group blobs by length and bound comparisons within each bucket."
   (let* ((at 0)
          (offsets (make-hash-table :test 'eql))
          (chunks nil)
@@ -109,9 +108,6 @@ frame's UTF-8 shape bytes. Header bookkeeping and padding remain batch overhead.
                                            (setf (gethash o bucket) chunk)
                                            (progn
                                              (push chunk bucket)
-                                             ;; Small length buckets avoid hashing long unique
-                                             ;; blobs. Bound comparisons when many differ only
-                                             ;; in content but have the same byte length.
                                              (when (> (length bucket) 8)
                                                (let ((table (make-hash-table :test 'equalp)))
                                                  (dolist (item bucket)

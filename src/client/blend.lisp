@@ -35,10 +35,8 @@
 (defun %now () (/ ((oget #j:performance "now")) 1000.0))
 
 (defun %sample-time (local)
-  ;; TICK-AT remains a local time for clients. Store history relative
-  ;; to a fixed origin: translating both tick and playhead by this
-  ;; amount cancels offset changes between consecutive server stamps.
-  ;; A delayed batch draining after a stall can move OFFSET by seconds.
+  "Store history relative to a fixed origin. Moving both tick and playhead
+together cancels clock offset jumps when a delayed batch drains."
   (if *origin* (+ local (- *origin* *offset*)) local))
 
 (defun %how (field)
@@ -123,11 +121,9 @@
 (defvar *settled* (new #j:Object))
 
 (defun keep-rows (key layout count data)
+  "Record incoming rows and mark playback for refresh. An immediate GPU
+upload can displace the settled sample the camera still follows."
   (when (blended-p layout)
-    ;; Arrival uploads the raw instance buffer immediately. If playback
-    ;; still selects the same settled sample, ADVANCE must restore it
-    ;; before drawing. Otherwise the camera follows the old CPU rows
-    ;; while the GPU briefly renders the next packet.
     (setf (oget *settled* key) nil)
     (let* ((held (oget *row-at* key))
            (entry (if (eq held #j:undefined) nil held))
@@ -147,8 +143,7 @@
                                       (if projection (new #j:Float32Array projection) nil))))))
 
 (defun %pair (history at)
-  ;; Walk the existing list, skipping unstamped entries without copying it.
-  ;; The first eligible adjacent pair has exactly the old filtered-list order.
+  "Find adjacent stamped samples in history order without copying the list."
   (let ((newer nil) (oldest nil))
     (dolist (shot history (list oldest oldest))
       (unless (minusp (first shot))
@@ -279,9 +274,8 @@
         held)))
 
 (defun %run-mix-plan (out a b w stride plan)
-  ;; Constructor failure (for example CSP) still takes the Lisp fallback.
-  ;; Once compiled, the native kernel guards its own execution and reports
-  ;; success, avoiding a Lisp exception scope for every equipment row.
+  "Use the Lisp fallback if kernel construction fails. The native kernel
+reports execution failure without a per-row Lisp exception handler."
   (if *%mix-plan-compiled*
       (= 1 (%mix-plan out a b w stride plan))
       (handler-case (= 1 (%mix-plan out a b w stride plan))

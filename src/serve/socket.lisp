@@ -47,7 +47,7 @@ A writer can additionally hold one previously drained batch of this size.")
   (if (stringp payload) (* 4 (length payload)) (length payload)))
 
 (defun queue-pressure (queue payload)
-  ;; Called after removal of a superseded keyed row. No events are coalesced.
+  "Check budgets after keyed replacement. Event messages never coalesce."
   (cond ((> (1+ (length queue)) *max-queued-messages*) :message-limit)
         ((> (+ (payload-budget payload)
                (loop for entry in queue sum (payload-budget (cdr entry))))
@@ -127,16 +127,10 @@ and the parsed frame."
          :name (format nil "lge2 writer ~a" id))))
 
 (defun %write (client text &optional key)
-  "Queue TEXT for the one thread that writes this socket.
-
-Every socket has exactly one writer and it is never the caller. A websocket is a
-byte stream with framing on it, so two threads writing the same socket interleave
-and produce a frame that is not a frame; the peer's read side then goes quiet
-with no error at either end, which reads exactly like a server that stopped
-sending. A lock around the write is not enough, because the frame a caller hands
-to websocket-driver is not written by the time the call returns. A tick
-broadcasting while a join handler greets the same client is enough to do it, and
-that is the ordinary case rather than a rare one."
+  "Queue TEXT under the client lock. A single writer serializes greeting and
+tick traffic because socket writes can outlive the caller. When the queue
+exceeds its budget, schedule disconnection outside the world lock so a
+client cannot keep playing with missing events."
   (bordeaux-threads:with-lock-held ((client-lock client))
     (unless (and (client-open client) (not (d:at (d:all *pressured*) (client-session client))))
       (return-from %write nil))
@@ -145,8 +139,6 @@ that is the ordinary case rather than a rare one."
     (let ((pressure (queue-pressure (client-queue client) text)))
       (when pressure
         (d:keep! *pressured* (client-session client) pressure)
-        ;; Rejection means the session must close, never silent event loss while
-        ;; continuing play. The next sweep runs outside the game world lock.
         (return-from %write nil)))
     (meter:record (client-session client) text)
     (push (cons key text) (client-queue client))
@@ -171,22 +163,9 @@ that is the ordinary case rather than a rare one."
     (bordeaux-threads:condition-notify (client-ready client))))
 
 (defun send-to (id table &key (server *server*) key force)
-  "One frame to one client, whether or not it can draw yet.
-
-SERVER IS A KEYWORD AND USED TO BE AN OPTIONAL, because a lambda list with both
-is a trap that compiles: (SEND-TO id frame :key \"x\") against (id table
-&optional server &key ...) binds SERVER to :KEY and leaves a keyword with no
-value. SBCL says so as a style warning and another lisp need not. Nothing passed
-the server positionally, so nothing moved but the arity.
-
-KEY is what this frame is on the client, and naming one lets the send be skipped
-when that client is already holding exactly these bytes. Not naming one sends
-every time. LGE2/SERVE/ECHO says why that is the default and what a key may be;
-the short of it is that a key finer than the receiver's own slot is a lie.
-
-THE GREETING GOES THROUGH HERE AND IS WHAT MAKES THE FIRST TICK FREE. A game that
-greets and ticks with the same keys has the tick immediately after a greeting find
-nothing changed, which is the case a new client used to pay for twice."
+  "Send TABLE to ID even before the first draw. Use this for greetings. KEY
+identifies the client's replacement slot and suppresses identical updates
+unless FORCE is set. Use the same key on subsequent ticks."
   (send-text-to id (jzon:stringify table) :server server :key key :force force))
 
 (defun send-text-to (id text &key (server *server*) key force)
@@ -204,33 +183,9 @@ which is the arrangement BROADCAST has always had and SEND-TO could not offer."
   (%write client (jzon:stringify table)))
 
 (defun broadcast (table &key (server *server*) key force)
-  "One frame to everyone who has drawn. Stringified once: the JSON is the same for
-every socket, and building it per client is the commonest way a broadcast becomes
-the expensive part of a tick.
-
-STRINGIFIED ONCE AND COMPARED PER CLIENT, because what has already arrived is a
-question about one client and not about the game. Two browsers that joined a
-minute apart are holding different frames, and a broadcast that skipped for both
-on the strength of one of them would leave the other drawing a stale picture.
-KEY names what this frame is; without one it goes to everyone as it always did.
-
-A CLIENT THAT CANNOT DRAW IS NOT EVERYONE, and this used to wait for the wrong
-signal. It waited for GREETED, which is set when HELLO comes back and the schemas
-agree -- and hello is sent before a program is compiled or a mesh uploaded, so
-between it and the first drawn frame there is a client being broadcast at that
-can do nothing with any of it.
-
-MEASURED, BECAUSE THE FIRST GUESS WAS WRONG BY A FACTOR OF FIFTY. Reading the
-connect bench, this looked like it was most of examples/flock's megabyte. It is
-not: hello arrives after 54 bytes and ready after 20,263, so the window is four
-frames and twenty kilobytes, and the megabyte behind it is flock broadcasting
-twelve hundred boids at thirty a second to a page that can draw all of them. That
-is the sprite path costing what it costs, and *SEND-EVERY* is the knob for it.
-Twenty kilobytes a connection is still worth not sending, and greeted is still
-the wrong question; the number is just smaller than it looked.
-
-SEND-TO IS NOT GATED AND MUST NOT BE. The greeting is what lets a client start,
-so it goes to a client that cannot yet draw by definition. A tick does not."
+  "Send TABLE to clients that have drawn a frame. Encode once and check KEY
+against each client's own history. A handshake can complete before the
+first shader and mesh are ready. Use SEND-TO for startup traffic."
   (when server
     (let ((text (jzon:stringify table)))
       (d:do-map (id client (d:all (clients server)))
@@ -299,11 +254,11 @@ so it goes to a client that cannot yet draw by definition. A tick does not."
      (format t "~&; ~a connected~%" id))))
 
 (defun abort-client (server id reason)
+  "Wake both reader and writer. %CLOSE owns cleanup even if the peer also
+closes the connection."
   (let ((client (client-of id server)))
     (when client
       (format t "~&; ~a disconnected: ~a~%" id reason)
-      ;; Shutdown wakes both reader and writer; %CLOSE retains once-only ownership
-      ;; even if the peer callback races this explicit cleanup.
       (ignore-errors (tcp:abort-write (client-socket client)))
       (%close server id))))
 
@@ -328,9 +283,9 @@ sending a frame, or compete with the game's single *ON-LEAVE* callback.")
     (echo:forget id)))
 
 (defun %close (server id)
+  "Claim cleanup once under the client lock before notifying listeners."
   (let ((client (client-of id server)))
     (unless client (return-from %close nil))
-    ;; Exactly one caller owns cleanup, including racing close notifications.
     (bordeaux-threads:with-lock-held ((client-lock client))
       (unless (client-open client) (return-from %close nil))
       (setf (client-open client) nil (client-queue client) nil)
@@ -389,22 +344,10 @@ piece of JSON."
             (t (list 404 '(:content-type "text/plain") (list "not here")))))))
 
 (defun start (&key (port *port*) (address "127.0.0.1") (check-client t))
-  "Serve the page and the socket.
-
-ADDRESS is where to listen, and loopback is what it has always been: clack's own
-default, so a game that never said is reachable from this machine and nowhere
-else. \"0.0.0.0\" is every interface, for pointing a phone on the LAN at a
-checkout. NIL is not a value: hunchentoot takes it and the socket never answers.
-
-CHECK-CLIENT refuses to start against a bundle older than its sources, because
-that failure is silent on both sides and looks exactly like a broken renderer.
-It is the one thing worth being unable to start over.
-
-Refuses a port that is already answering, for the reason %REFUSE-A-TAKEN-PORT
-gives: the alternative is a second image printing the first one's URL.
-
-Answers only once the port is accepting, so that whatever the caller does next
-is dealing with a server that exists."
+  "Serve the page and socket on loopback by default. An explicit address of
+0.0.0.0 listens on every interface. Reject an occupied port. Check the
+client bundle for staleness when CHECK-CLIENT is enabled. Return once the
+port accepts connections."
   (when check-client (build:assert-current))
   (port:refuse-a-taken-port port)
   (setf hunchentoot:*catch-errors-p* t)

@@ -79,7 +79,7 @@
 (lge2/client/net:on "mouse" #'%accept)
 
 (defun %hide (held)
-  ;; Loose cursor between gestures; relative capture only while RMB steers.
+  "Leave the cursor loose between right-button steering gestures."
   (when (and *on* *loose*)
     (let ((canvas lge2/client/lock:*target*))
       (when canvas (setf (oget (oget canvas "style") "cursor") (jsstring "none"))))
@@ -107,12 +107,12 @@
  (lambda (event) (when *on* (%hide (logand (oget event "buttons") 3)) (%buttons event))))
 
 (defun %place (seconds)
+  "Handle a pending lock that resolves after release or a UI takeover."
   (declare (ignore seconds))
   (when (and *on* *loose*)
     (let ((canvas lge2/client/lock:*target*))
       (when canvas
         (setf (oget (oget canvas "style") "cursor") (jsstring "none"))))
-    ;; A request may resolve after release or after a UI takes the pointer.
     (unless (and *capturing* (logbitp 1 (buttons)) (lge2/client/input:may-lock-p))
       (setf *capturing* nil)
       (when (locked-p) (#j:document:exitPointerLock))))
@@ -146,9 +146,8 @@
  (lambda (event) (declare (ignore event)) (setf *pressed* '())))
 
 (defun %press-again ()
-  ;; A deliberate UI unlock must not replay the key that opened it. P or
-  ;; Enter can still be physically down when the server's GRAB arrives;
-  ;; replaying it closes the book or submits chat and grabs the mouse again.
+  "Do not replay the key that opened a UI on deliberate unlock. A delayed
+GRAB may arrive while the player still holds Enter or the menu key."
   (when (lge2/client/input:may-lock-p)
     (dolist (code *pressed*)
       (unless (or (string= code "Escape") (member code *held* :test #'string=))

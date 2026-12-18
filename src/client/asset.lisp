@@ -85,8 +85,8 @@ outstanding count back and forgetting to say what happened to the tally."
   (if (eq bytes nil) (drop) (land (oget bytes "length"))))
 
 (defun %failed (url then attempt message)
-  ;; Keep this logical asset outstanding while a transient transport failure
-  ;; retries. A dropped initial texture must not become a permanent black pass.
+  "Keep an asset outstanding across retries so transient failures can
+recover."
   (if (< attempt 2)
       (#j:setTimeout (lambda () (%request url then (1+ attempt)))
                      (* 200 (1+ attempt)))

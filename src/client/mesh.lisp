@@ -306,8 +306,6 @@ deleted buffer under it is worth an error."
   "This frame's six clipping planes, or NIL when there is no camera yet.")
 
 (define-kernel %box-visible (planes box)
-  ;; Same conservative positive-vertex test as SHARED/MATH:AABB-VISIBLE-P.
-  ;; Returning a number keeps native booleans out of Lisp truth tests.
   (dotimes (plane 6)
     (let* ((i (* plane 4))
            (a (aref planes i))
@@ -332,7 +330,9 @@ draw it saved.
 INSTANCED DRAWS ARE NOT ASKED. An instance layout puts the mesh somewhere its
 own box does not describe -- the shared unit quad is at the origin and its rows
 are all over the screen -- so testing those would cull the creature the moment it
-walked away from nought. See %DRAWS-FOR, which asks only for the other arm."
+walked away from nought. See %DRAWS-FOR, which asks only for the other arm.
+The kernel uses the same positive vertex as SHARED/MATH:AABB-VISIBLE-P and
+returns a number to avoid mixing JavaScript and Lisp booleans."
   (let ((box (mesh-box mesh)))
     (or (null *planes*)
         (null box)

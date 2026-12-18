@@ -9,22 +9,10 @@
                     (#:sock #:lge2/serve/socket))
   (:documentation "Generated octets, named, and reachable over HTTP.
 
-WHAT THIS IS FOR IS THE ONE TRANSPORT A BROWSER CACHE CANNOT HELP WITH. Every
-declaration in this engine goes down one websocket as JSON with base64 blobs,
-and src/serve/meter.lisp counted what that costs a connection to examples/stage:
-932,647 of 1,043,771 bytes were one tileset, in two frames, and every connect
-and every reconnect paid for it again. The same octets behind a URL are a
-request the browser answers out of its own cache the second time.
-
-THE URL IS CONTENT-ADDRESSED: /asset/<name>/<hash>, the hash over the octets. It
-is what makes an immutable Cache-Control honest rather than a promise the server
-would have to keep by hand -- the bytes at a URL cannot change, because changing
-them changes the URL. It is also what makes a browser reuse them across reloads,
-across reconnects and in a second tab, none of which a websocket frame can do.
-NOT SRC/SERVE/PAGE'S ASSET-URL, which busts on FILE-WRITE-DATE: for octets that
-were generated there is no file, PROBE-FILE fails, and it hands back the path
-unchanged and says nothing. That is the wrong hook and using it would be a bug
-that never announces itself.
+Large generated textures and meshes use /asset/<name>/<hash> so the
+browser can reuse a cached body across reconnects and tabs. Hash the
+octets directly because generated data has no file timestamp. A change
+to the bytes gives the declaration a new immutable URL.
 
 LIVE REDECLARATION IS THE POINT AND NOT AN EDGE CASE. This engine's whole
 authoring loop is redefining a texture at a REPL and watching the wall in front

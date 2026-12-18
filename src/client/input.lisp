@@ -10,63 +10,20 @@
   (:import-from #:lge2/wire/view #:look #:grab-lock)
   (:import-from #:lge2/client/view #:turn)
   (:import-from #:lge2/wire/scene #:act)
-  (:documentation "Keys, the pointer, and the lock that makes a mouse a mouse.
+  (:documentation "Translate keyboard and pointer events into actions for the game server.
 
-Its own file because RUN.LISP was two files: the frame loop and this. They share
-nothing but the socket -- the loop never reads a key and nothing here ever draws.
+Each ACT includes the physical code even if the keymap has no binding.
+The keys module tracks counts per action so HELD-P is a lookup.
+A press also unlocks audio when the browser requires a user gesture.
 
-THIS FILE HOLDS THE ONLY TABLE OF BINDINGS THERE IS AND IT DID NOT DECIDE ANY OF
-IT. A code arrives from the keymap frame paired with an action, everything
-downstream asks for the action, and rebinding is a redefinition on the server
-and a resend. The client never learns a new key; it is told one. horror-lge's
-client/input.lisp:5-8 states it and this is the same arrangement.
+REPORT-IN supplies the game's declared dimensions. Scale pointer
+coordinates from the element rectangle into that space for hit testing.
+GRAB controls whether a click can lock the pointer. Under capture,
+request raw movement and accumulate deltas until the next frame.
 
-BOTH GO UP AND THE CODE IS NOT DROPPED. An ACT carries the raw event.code as
-well as the action it resolved to, because a code is what a rebinding screen has
-to print, what a text field needs, and what a game asking about a key nobody
-bound has left. A key with no binding sends its code with no action rather than
-being swallowed: an unbound key is still a key somebody pressed, and a game that
-wants to hear about one should not have to add a binding to be told.
-
-HELD-P IS A LOOKUP AND NOT A WALK. horror-lge's ACT-DOWN-P maphashed every held
-code for every question and was asked about eight times a frame, once per thing
-the movement code wanted to know. What is kept here instead is a count per
-action, so the question is one property read whatever is on the keyboard, and
-the walk happens once when a map arrives rather than once per question.
-
-DELTAS ARE ACCUMULATED AND SENT ONCE A FRAME. A browser delivers several
-mousemove events between two frames, and one LOOK frame per event is a socket
-carrying a hundred messages a second to say what one could. UNADJUSTEDMOVEMENT
-asks for the raw delta: pointer acceleration is a setting about a cursor and
-there is no cursor here.
-
-AND IT IS THE ONE PLACE AUDIO IS ALLOWED TO START. An AudioContext is made
-suspended and only a user gesture may run it, so a sound started off an arriving
-frame silently never plays -- which is what lge does, with nothing in it saying
-so. UNLOCK-AUDIO is called on every press rather than the first, because it is a
-no-op once the context is running.
-
-EVERY HELD KEY IS RELEASED WHEN THE LOCK GOES. The browser sends no keyup for
-anything that was down when focus left, so a key held at that moment stays held
-forever and the player walks into a wall until they press it again.
-
-A PRESS IS REPORTED IN THE PIXELS THE SCREEN WAS DECLARED IN, and neither in CSS
-pixels nor in the framebuffer's. getBoundingClientRect answers where the element
-is on the page, at whatever size the page is drawing it; the framebuffer is a
-whole multiple of what the server declared, chosen by LGE2/CLIENT/RUN to fill
-the window; and the server hit-tests in the size it declared, which is the only
-one of the three it knows. So a press is divided by the rectangle and then by
-the multiple, and the server never learns what size the window was -- the
-failure the two divisions take away is silent and uniform: every press lands
-somewhere else by a constant factor, so a menu answers for the wrong button
-rather than for none. REPORT-IN is where RUN says what the declared size is.
-
-AND ONLY ONE OF THE TWO THINGS A CLICK USED TO DO. A click asked for pointer
-lock and sent a press, so a button in a widget tree grabbed the mouse every time
-it was pressed. Which of the two a click is cannot be decided here: what is
-under the pointer is known on the server. The GRAB frame is the server saying in
-advance, and it is a bit rather than a tree because the rule this client lives
-by is that it does not know what it is drawing.")
+Release held keys on focus loss or unexpected unlock. LOCK-FOR-DRAG
+and FINISH-DRAG allow deliberate short captures without interrupting
+movement between gestures.")
   (:export #:watch-input #:send-look #:send-hover #:release-held #:locked-p #:held
            #:pointer-dx #:pointer-dy #:buttons #:accept-grab #:may-lock-p
            #:lock-for-drag #:finish-drag
@@ -129,8 +86,6 @@ NIL before it has moved.")
 
 (defun cursor-at () *at*)
 
-;; Opt-in for games that alternate a native cursor and short relative
-;; drags. A deliberate end of a drag must not release movement keys.
 (defvar *drag-lock* nil)
 (defvar *finishing-drag* nil)
 
@@ -145,8 +100,8 @@ NIL before it has moved.")
     (#j:document:exitPointerLock)))
 
 (defun %warp-p (mx my)
-  ;; A browser can deliver a real delta first. Reject the displacement
-  ;; to the viewport centre only when it matches the previous cursor.
+  "Reject a drag delta only when it matches a warp to the viewport centre.
+The browser may deliver real movement first."
   (setf *warped* nil)
   (or (not *drag-lock*) (null *at*)
       (and (<= (abs (- (+ (car *at*) mx) (* .5 (oget #j:window "innerWidth")))) 1.)
@@ -199,13 +154,9 @@ in. See the package note on the two divisions."
 (defun buttons () *buttons*)
 
 (defun send-look ()
-  "The accumulated pointer movement, once, if there was any.
-
-Coalesced rather than sent per event: a browser delivers several mousemove
-events between two frames and one frame per event is a hundred messages a second
-saying what one could."
+  "Send accumulated pointer movement once per frame. UI ownership suppresses
+both local prediction and server updates."
   (when (or (/= *dx* 0.0) (/= *dy* 0.0))
-    ;; UI ownership suppresses prediction as well as authoritative LOOK frames.
     (when *may-lock*
       (send (look :dx *dx* :dy *dy* :buttons *buttons* :seq (turn *dx* *dy*))))
     (setf *dx* 0.0 *dy* 0.0)))

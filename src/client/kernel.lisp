@@ -5,6 +5,9 @@
 (in-package #:lge2/client/kernel)
 
 (defmacro define-kernel (name (&rest args) &body body)
+  "Compile a kernel using native strings even during hot reload. Only a
+catch-all ERROR clause is supported for HANDLER-CASE so the native loop
+can report failure without a Lisp handler per iteration."
   (labels ((js-name (s)
              (let ((out (make-string-output-stream)))
                (loop :for ch :across (string-downcase (symbol-name s))
@@ -89,9 +92,6 @@
                                 (js-name v) (expr from) (js-name v) (expr below) (js-name v) (expr by)
                                 (stmts forms))))
                      ((string= o "HANDLER-CASE")
-                      ;; Native kernels can fail without constructing a Lisp
-                      ;; condition scope on every successful row. Only the
-                      ;; catch-all ERROR () form is part of this small language.
                       (let ((handler (second r)))
                         (unless (and (= (length r) 2) (consp handler)
                                      (string= (op (first handler)) "ERROR")
@@ -110,7 +110,5 @@
          (defun ,name ,params
            (funcall (or ,holder
                         (setf ,holder
-                              ;; EVAL produces Lisp strings too; Function needs
-                              ;; native strings in both startup and hotloads.
                               (new #j:Function ,@(mapcar (lambda (n) `(jsstring ,n)) names)
                                    (jsstring ,source)))) ,@params))))))

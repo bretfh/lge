@@ -156,14 +156,13 @@ run of the numbers a uniform call wants."
 
 (defun %rows-frame (passes uniforms rates)
   "Immutable layout metadata. Class finalization supplies a new uniform list
-after a declaration changes; rate presence remains part of the cache key."
+after a declaration changes; rate presence remains part of the cache key.
+Keep the cache bounded when pass names are unique to retired avatars."
   (let* ((cache (or (gethash uniforms *row-frames*)
                     (setf (gethash uniforms *row-frames*) (make-hash-table :test 'equal))))
          (key (cons rates passes)))
     (or (gethash key cache)
         (let ((nf 0) (ni 0) (rows nil))
-          ;; Pass names can be instance-unique. Retired avatars must not grow
-          ;; the metadata cache for the entire lifetime of the server.
           (when (>= (hash-table-count cache) 64) (clrhash cache))
           (loop for u in uniforms for i from 0 do
             (let* ((type (wire:type-row (uniform-type u)))

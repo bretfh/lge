@@ -40,6 +40,7 @@ if state.lisp took the name, and then this would not exist.")
         (error "a pass names ~a, which is not a state this client knows" text))))
 
 (defun %resolve-plist (p)
+  "Retain wire strings for native registry and location lookups."
   (let ((face (oget p "cull"))
         (pair (oget p "blend"))
         (mask (oget p "clear-mask"))
@@ -67,16 +68,12 @@ if state.lisp took the name, and then this would not exist.")
                         (let ((out '()))
                           (dotimes (i (alen bounds) (nreverse out))
                             (let ((bound (aget bounds i)))
-                              ;; Registry/location lookups accept native keys.
-                              ;; Retain the wire strings instead of converting
-                              ;; them back from Lisp characters on every bind.
                               (push (cons (oget bound "texture")
                                           (oget bound "uniform"))
                                     out))))))))
 
 (defun %resolve (p)
-  ;; Resolve once into native property reads. GETF on a long plist dominated
-  ;; frame CPU with the authored world's many material passes.
+  "Cache native properties to avoid scanning the pass plist on every draw."
   (let ((out (new #j:Object)))
     (loop for (key value) on (%resolve-plist p) by #'cddr do
       (setf (oget out (symbol-name key)) value))
@@ -136,9 +133,8 @@ keeps the last one's depths."
         held)))
 
 (defun %target-plan (name target-name)
-  ;; Only active target samplers need binding. Keep original unit offsets so
-  ;; explicit sampler rows and the pass's own textures retain their contract.
-  ;; Relinking or replacing/resizing a target invalidates the plan.
+  "Bind active target samplers at their original unit offsets. Relinking or
+replacing a target invalidates this plan."
   (let* ((program (lge2/client/gl:program-named name))
          (targets (lge2/client/target:targets))
          (plans (oget program "$targetPlans")))

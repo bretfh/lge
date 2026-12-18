@@ -113,7 +113,9 @@ legitimate answer here."
 (defun hold (parsed clock)
   "PARSED is the last frame for its block, stamped with its receipt CLOCK.
 The epoch belongs to the values: row metadata may arrive later or be replayed
-without resetting interpolation or requiring another values frame."
+without resetting interpolation or requiring another values frame.
+A full frame without a numeric sequence replaces its block but cannot
+serve as a patch base. Only numeric sequences enter the lookup table."
   (let* ((names (uniforms-passes parsed))
          (block ((oget names "join") ",")))
     (setf (oget parsed "$at") clock
@@ -125,8 +127,6 @@ without resetting interpolation or requiring another values frame."
     (let ((old (%at *held-at* block)))
       (when (and old (numberp (oget old "$seq")))
         ((oget #j:Reflect "deleteProperty") *held-by-seq* (oget old "$seq"))))
-    ;; Full value frames may omit SEQ. They still replace their block, but
-    ;; cannot serve as a delta base. JSCL NIL is not a JavaScript property key.
     (when (numberp (oget parsed "$seq"))
       (setf (oget *held-by-seq* (oget parsed "$seq")) block))
     (setf (oget *held-at* block) parsed)
@@ -208,7 +208,8 @@ it as a Lisp string."
 
 (defun %write-plan (rows name)
   "Resolve row metadata and active locations once per linked program.
-Rows own their plans; replacing rows or relinking a shader invalidates them."
+Rows own their plans; replacing rows or relinking a shader invalidates them.
+Optimized-out samplers still reserve their assigned units."
   (let* ((plans (oget rows "$plans")) (program (program-named name)))
     (when (eq plans #j:undefined)
       (setf plans (new #j:Object) (oget rows "$plans") plans))
@@ -234,7 +235,6 @@ Rows own their plans; replacing rows or relinking a shader invalidates them."
                             (oget entry "rate") (oget row "rate")
                             (oget entry "sampler") samplers)
                       ((oget entries "push") entry)))
-                  ;; Even optimized-out samplers reserve their established unit.
                   (unless call (incf samplers))))))
           (setf (oget held "program") program (oget held "entries") entries
                 (oget held "samplers") samplers (oget plans name) held)))
@@ -253,6 +253,8 @@ Rows own their plans; replacing rows or relinking a shader invalidates them."
     (oset entry where "$serverEntry") (oset nil entry "dirty")))
 
 (defun %server-values (name pass unit clock)
+  "Upload each shared block once per program and frame. Explicit writes
+invalidate individual rows. Direct FFI calls avoid setter closures."
   (let* ((block (%at *reads-at* pass))
          (held (and block (%at *held-at* block))) (at unit))
     (when held
@@ -265,9 +267,6 @@ Rows own their plans; replacing rows or relinking a shader invalidates them."
             (when (eq dirty #j:undefined)
               (setf dirty (new #j:Array) (oget program "$serverDirty") dirty))
             (incf at (oget plan "samplers"))
-            ;; One upload per shared block/program/frame. Explicit GL writes
-            ;; dirty only the rows they overwrite: atmosphere page overrides
-            ;; must not force a repeat upload of every room/light array.
             (let* ((same (and *reuse-values* (not (eq cached #j:undefined)) cached
                               (eq plan (oget cached "plan"))
                               (eq floats (oget cached "floats")) (eq ints (oget cached "ints"))
@@ -280,7 +279,6 @@ Rows own their plans; replacing rows or relinking a shader invalidates them."
               (oset 0 dirty "length")
               (unless same
                 (when (or (null cached) (eq cached #j:undefined)) (setf cached (new #j:Object)))
-                ;; Direct FFI writes avoid per-field multiple-value setter closures.
                 (oset plan cached "plan") (oset floats cached "floats")
                 (oset ints cached "ints") (oset unit cached "unit")
                 (oset clock cached "clock") (oset (oget held "$at") cached "epoch")

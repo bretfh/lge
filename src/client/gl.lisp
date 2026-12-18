@@ -311,12 +311,10 @@ Both have to come back as NIL or a write lands at a location that is not one."
     (if (or (null found) (eq found #j:null)) nil found)))
 
 (defmacro %write (name uniform call &rest args)
-  "ARGS through CALL, if UNIFORM has a location in NAME. Every setter below is
-this, and a dozen copies of the guard is a dozen chances to miss it."
+  "Call the setter for an active location. Page overrides, builtins and
+samplers invalidate only the server row they touch."
   `(let ((where (%where ,name ,uniform)))
      (when where
-       ;; Page overrides/builtins/samplers invalidate just the server row they
-       ;; touch. A small override must not resend an entire lighting block.
        (let ((owner (oget where "$serverOwner")) (entry (oget where "$serverEntry")))
          (unless (or (eq owner #j:undefined) (eq entry #j:undefined))
            (let ((cached (oget owner "$serverValues")))

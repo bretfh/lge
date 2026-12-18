@@ -4,10 +4,10 @@
   (:export #:view-matrices #:emit-blocks #:emit-surfaces))
 (in-package #:lge2/scene/geometry)
 
-;; Both the wire encoder and the native player consume the same instance rows.
 (defun view-matrices (camera)
   "Return view, projection and eye for a scene camera vector of center X,
-center Z, span, yaw and elevation in radians."
+center Z, span, yaw and elevation in radians.
+The native player and wire encoder use the same projection and rows."
   (destructuring-bind (x z width yaw tilt) (coerce camera 'list)
     (let* ((h (/ width 3.2)) (w (/ width 2)) (r (* 60 (cos tilt)))
            (eye (math:v3 (+ x (* r (sin yaw))) (+ 1 (* 60 (sin tilt))) (+ z (* r (cos yaw))))))

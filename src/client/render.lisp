@@ -31,48 +31,16 @@
   (:import-from #:lge2/wire/view #:draws-pass #:draws-mesh #:draws-instances #:draws-layout
                 #:draws-data #:draws-key)
   (:import-from #:lge2/client/blend #:keep-rows #:advance #:forget-blends)
-  (:documentation "The frame: the declared graph, the tick's draws, and the walk
-that turns one into the other.
+  (:documentation "Render the declared graph in server order, sorted by priority and name.
+Each pass sets its own depth, culling, winding and blending state.
 
-A PASS RUNS IN THE ORDER IT ARRIVED. lge2/gl/pass sorts by priority and then by
-name before it puts the graph on the wire, so the order is decided once, on the
-side that can see every pass, and this file never sorts anything. Two images
-therefore agree about it and one image agrees with itself twice.
+LGE2/WIRE/VIEW:DRAWS-KEY identifies a retained slot by pass and mesh.
+New rows replace the previous contents. UNMESH removes the slot.
+Park draws while their mesh downloads and report unresolved names once.
 
-NOTHING IS INHERITED BETWEEN PASSES. Every pass states its whole state -- depth
-test, function and write mask, culling, winding, blending -- because a pass that
-draws correctly on its own and wrongly after another one ran is the worst kind
-of renderer bug: it is not in either pass.
-
-A DRAW NAMING A MESH OR A LAYOUT THIS CLIENT DOES NOT HOLD IS DROPPED WITH A
-COMPLAINT THAT NAMES IT. It is never drawn as nothing. A frame with nothing
-bound is a black screen with nothing anywhere saying why, and a black screen is
-the one failure that says nothing at all about its cause. The complaint is made
-once per name and not once per frame, because sixty identical lines a second is
-a log nobody reads.
-
-DRAWS ARE KEYED BY PASS AND MESH AND REPLACED, NOT ACCUMULATED. The wire has no
-mark for where a tick begins, so a list that only grew would draw the same mesh
-once per tick since the page opened. The name of that slot is
-LGE2/WIRE/VIEW:DRAWS-KEY and not a concatenation here: lge2/serve/echo names the
-same slot to ask whether a client already holds a draw list, and a name spelled
-twice can be spelled two ways. A draw goes when its mesh does, hence UNMESH.
-
-ONE TEXTURE UNIT COUNTER IS THREADED THROUGH THREE THINGS AND STARTED ONCE. A
-pass hands units out in this order and no other: the game's own sampler-typed
-uniforms first, then the other targets bound under their own names, then the
-textures the pass declared. Each stage answers the next free unit and the next
-one carries on from it. Restarting anywhere in that chain is two things bound to
-unit zero and one of them drawing the other's picture, which is the failure
-%SAMPLERS was already written to avoid and which a declared sampler uniform
-would have reintroduced.
-
-A TARGET'S COLOUR IS OFFERED TO EVERY PASS THAT IS NOT DRAWING INTO IT, under a
-sampler named for the target: a target called \"offscreen\" arrives as
-u_offscreen. That is how a present or a post-process reads what an earlier pass
-wrote, and it is why a pass needs no source of its own on the wire. The target
-being drawn into is skipped, because sampling the framebuffer you are writing is
-undefined and looks like corruption rather than like a mistake.")
+Assign texture units consecutively to sampler uniforms, other targets
+and declared textures. A pass can sample a previous target by its
+u_ name. Skip the current target to avoid framebuffer feedback.")
   (:export #:accept-graph #:accept-mesh #:accept-unmesh
            #:accept-draws #:accept-uniforms
            #:frame #:graph-p #:layout-named #:forget-all #:*on-frame* #:keep-draw #:*draw-visible*))
@@ -229,41 +197,11 @@ reverses it exactly once, which is why there is no REVERSE here."
           (%reindex-draws)))))
 
 (defun accept-draws (parsed)
-  "One pass's worth of one mesh, with the instance rows to draw it against.
-
-NO LAYOUT NAMED IS A PLAIN drawElements OF THE MESH ITSELF: NIL, and the count
-is not consulted, because there are no rows for it to count. A layout named is
-instanced and the count is real; zero rows is a draw list saying draw NOTHING,
-and it has to be kept rather than dropped, because the client is holding rows
-from last time and this is the frame that takes them off the screen.
-
-The rows go up here and not in the frame loop, because they change once a tick
-and a frame may be drawn more often or less often than a tick arrives.
-Re-uploading unchanged rows every frame is the cost the wire was shaped to
-avoid.
-
-NOT INSTANCED AND INSTANCED-WITH-NOTHING ARE TWO DIFFERENT DRAWS AND THEY USED
-TO BE ONE NUMBER. Both were kept as a count of zero, and %DRAWS-FOR read a zero
-as \"draw this mesh once, without instancing\" -- which is exactly right for a
-draw list that named no layout at all, the way a world chunk baked in world
-space does, and exactly wrong for a draw list that named a layout and then
-carried no rows.
-
-WHAT THAT COST WAS LGE2/UI/DRAW:EMPTY-FRAME, whose entire job it defeats. That
-function exists because \"the wire has no mark for a pass going away: a client
-keyed by pass and mesh goes on drawing the last rows it was given forever. A
-menu that was dismissed would stay on the screen.\" It sends instances 0 -- and
-zero meant draw once, so dismissing a menu drew the shared unit quad a single
-time against whatever instance attributes were last bound. On screen that is one
-stray coloured rectangle where the first widget used to be, which survives every
-assertion anybody thought to write, because the rows are all correct and there
-is simply one draw call too many.
-
-THE LAYOUT IS WHAT TELLS THEM APART, and it is already on the wire. A draw list
-that names no instance layout is not instanced; one that names a layout is, and
-then the count means what it says. NIL is kept for the first and 0 for the
-second, so the two arms of %DRAWS-FOR are reading a distinction the frame
-actually carries rather than inferring one from a number that cannot hold it."
+  "Replace the draw for one pass and mesh. Upload changed instance rows at
+arrival so multiple display frames can reuse them. An absent instance
+layout selects a plain mesh and stores NIL. With a layout, zero rows
+explicitly clear the previous draw. Keep that zero so dismissing a widget
+never draws a stray copy of its shared quad."
   (let* ((pass (draws-pass parsed))
          (name (draws-mesh parsed))
          (count (draws-instances parsed))
@@ -286,18 +224,8 @@ actually carries rather than inferring one from a number that cannot hold it."
              (keep-draw key pass name count textures)))))
 
 (defun accept-uniforms (parsed)
-  "One object's worth of a game's own uniform values, held for every pass that reads it.
-
-Held per pass and replaced rather than accumulated, the way a draw list is: the
-wire has no mark for where a tick begins. A game that sends a fog colour once
-keeps it, because the last frame for a pass is what that pass writes every frame
-after it until another arrives.
-
-A FRAME NAMING A PASS THIS CLIENT DOES NOT HOLD, OR ONE WHOSE PROGRAM IT HAS NOT
-COMPILED, IS REPORTED ONCE AND DROPPED. Keeping it would write names into
-whatever program happened to be bound, where every setter silently drops them,
-and the game would watch a value that never moved with nothing anywhere saying
-why."
+  "Retain the latest uniform values for a block across ticks. Report unknown
+passes or missing programs once and skip the update."
   (let* ((names (uniforms-passes parsed))
          (known (and (not (absent-p names))
                      (dotimes (i (alen names) nil)
@@ -312,8 +240,7 @@ why."
                            "rather than written to whatever was bound")))))
 
 (defun %draw-keys (entry)
-  ;; A retained draw slot keeps its names; KEEP-DRAW replaces the slot when
-  ;; either name changes. Resolve native registry keys once per slot.
+  "Cache native keys until KEEP-DRAW replaces the slot on a name change."
   (let ((keys (oget entry "$keys")))
     (when (eq keys #j:undefined)
       (setf keys (new #j:Object)
@@ -349,32 +276,11 @@ why."
                  ((oget gl "bindTexture") (oget held "target") (oget held "handle"))))))))
 
 (defun %draws-for (p pass program)
-  "Every draw list filed under PASS that this frame can see, drawn.
-
-THREE CASES AND NOT TWO. NIL is a draw list that named no instance layout, which
-is a plain mesh drawn once; a positive count is that many instances; and zero is
-a draw list that named a layout and carried no rows, which draws NOTHING. See
-ACCEPT-DRAWS: the last two used to share the value 0 and the zero arm fell
-through to DRAW-MESH, so an empty draw list drew one stray quad instead of
-clearing the pass -- which is LGE2/UI/DRAW:EMPTY-FRAME doing the opposite of what
-it exists for.
-
-AND THE FIRST OF THE THREE IS CULLED. LGE2/GL/MESH has refused to declare a mesh
-without a box since it was written, LGE2/WIRE/MESH has carried that box across,
-and LGE2/SHARED/MATH has had FRUSTUM-PLANES and AABB-VISIBLE-P the whole time
-with nothing anywhere calling either -- so a game that had walked past a building
-went on drawing its interiors through the back of it forever. Measured on
-horror's compound at the spawn: fourteen chunks and 311,519 triangles resident,
-of which between 45 and 100 per cent are in front of the camera depending on
-which way it is facing.
-
-AABB-VISIBLE-P's own docstring argues this belongs on the server, and the
-argument is about a wire and not about this loop: a draw list is keyed by pass
-and mesh and a keyed frame that is not sent leaves the client drawing the last
-one it got, so there is no way for a server to say NOT THIS FRAME without a mark
-the wire does not have. What it costs here is six planes against one corner for
-each of a dozen boxes, which is three orders of magnitude under the per-frame
-cost this client was measured carrying elsewhere."
+  "Draw retained entries for PASS. Cull plain meshes against the camera
+frustum. An instance can move beyond the mesh's own bounds, so only its
+count determines whether to draw it. A zero count clears the slot.
+Evaluate visibility locally each frame because a skipped network update
+would leave the previous draw in place."
   (let ((held (oget *by-pass* pass)) (swapped nil))
     (unless (eq held #j:undefined)
       (dolist (entry held)
@@ -402,8 +308,7 @@ cost this client was measured carrying elsewhere."
                 (t nil)))))))
 
 (defun %anything-p (pass)
-  ;; SOME's successful exit becomes a thrown BlockNLX in JSCL. This query runs
-  ;; for every draw pass each frame; use a terminating loop with no nonlocal exit.
+  "Stop at the first draw without a JSCL nonlocal exit in every pass."
   (let ((held (oget *by-pass* pass)) (found nil))
     (unless (eq held #j:undefined)
       (do ((tail held (cdr tail))) ((or found (null tail)))
@@ -412,17 +317,18 @@ cost this client was measured carrying elsewhere."
     found))
 
 (defun %names (p)
+  "Keep native names to avoid repeated joins of Lisp character arrays."
   (let ((held (oget p "$names")))
     (if (eq held #j:undefined)
         (setf (oget p "$names")
-              ;; Registry keys stay native; Lisp character arrays would be
-              ;; joined afresh at every sampler, uniform and mesh lookup.
               (list (oget p "name") (oget p "program")
                     (clstring (oget p "target"))
                     (string= "fullscreen" (clstring (oget p "kind")))))
         held)))
 
 (defun %pass (p canvas-width canvas-height)
+  "Skip texture checks for empty draw passes while preserving clears and
+fullscreen passes."
   (destructuring-bind (name program into fullscreen) (%names p)
     (cond ((null (program-named program))
            (once name (concatenate 'string "pass " (clstring name) " runs program "
@@ -431,8 +337,6 @@ cost this client was measured carrying elsewhere."
                                     "and has to arrive first; the pass was "
                                     "skipped rather than run with nothing "
                                     "bound")))
-          ;; Empty draw passes cannot sample a texture. Avoid visiting their
-          ;; samplers each frame, while retaining readiness for clears/fullscreen.
           ((and (not fullscreen) (not (clears-p p)) (not (%anything-p name))) nil)
           ((not (textures-ready-p p)) nil)
           ((null (bind into canvas-width canvas-height)) nil)

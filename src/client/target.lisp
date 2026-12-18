@@ -53,7 +53,6 @@ alist and then the name a character at a time.")
 
 (defun names ()
   "Read-only target names in declaration order, rebuilt with the registry."
-  ;; Registry writes replace the list. Avoid MAPCAR and REVERSE per pass/frame.
   (unless (eq *names-source* *targets*)
     (setf *names* (reverse (mapcar #'car *targets*))
           *names-source* *targets*))

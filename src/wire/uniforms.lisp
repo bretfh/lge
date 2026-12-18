@@ -39,10 +39,9 @@ class and not from any pass, so four passes reading one object were four copies
 of one frame under four keys, and a light flickering sent the block four times
 a tick. The passes that share an object name the block, on both sides, from the
 frame's own list; a game that rewires a pass to another object makes a new name
-and the page follows it."
-  ;; Retain the wire spelling, including the historical omission of leading
-  ;; empty names. Allocate once: growing OUT for every pass is quadratic for
-  ;; the thousands of passes sharing a world uniform block.
+and the page follows it.
+Allocate the joined name once and preserve the wire convention of omitting
+leading empty names."
   (let ((names passes) (size 0) (at 0))
     (do () ((or (null names) (plusp (length (car names)))))
       (setf names (cdr names)))
