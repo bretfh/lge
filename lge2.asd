@@ -91,3 +91,11 @@
                 :serial t
                 :components ((:file "protocol") (:file "knob") (:file "keymap")
                              (:file "looks") (:file "declare") (:file "resend") (:file "serve") (:file "repl")))))
+
+(asdf:defsystem #:lge2/scene
+  :description "Data-only scenes, reusable instances and an LGE game"
+  :depends-on (#:lge2)
+  :serial t :pathname "src/"
+  :components ((:module "scene" :serial t
+                :components ((:file "document") (:file "play") (:file "geometry") (:file "animation") (:file "display") (:file "rig")))
+               (:file "scene-api")))

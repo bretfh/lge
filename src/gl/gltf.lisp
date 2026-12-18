@@ -1,5 +1,8 @@
 (defpackage #:lge2/gl/gltf
   (:use #:cl)
+  (:documentation "Read binary glTF files. Use READ-GLB for a character with one
+skin and READ-SCENE for the original node hierarchy, cameras and materials.
+The two readers use different index spaces for animation tracks.")
   (:local-nicknames (#:jzon #:com.inuoe.jzon) (#:sample #:lge2/gl/sample)
                     (#:png #:lge2/gl/png))
   (:export #:read-glb #:model #:model-joints #:model-parents #:model-inverses
@@ -22,6 +25,26 @@
 (defstruct prim material positions normals uvs joints weights indices count)
 (defstruct anim name duration tracks)
 (defstruct track translate rotate scale)
+(setf (documentation 'model-joints 'function) "Vector of joint names in parent-first order."
+      (documentation 'model-parents 'function) "Parent joint indices, with -1 for each root."
+      (documentation 'model-inverses 'function) "Vector of inverse bind matrices, each 16 column-major elements."
+      (documentation 'model-rests 'function) "Local poses by joint, each a list of XYZ translation, XYZW quaternion and XYZ scale."
+      (documentation 'model-prims 'function) "Indexed primitives flattened across meshes in file order."
+      (documentation 'model-anims 'function) "List of clips in file order. Use ANIM-NAMED for lookup."
+      (documentation 'prim-material 'function) "Material name in a MODEL or material index in a SCENE."
+      (documentation 'prim-positions 'function) "Packed local XYZ coordinates, three floats per vertex."
+      (documentation 'prim-normals 'function) "Packed XYZ normals, or NIL if absent."
+      (documentation 'prim-uvs 'function) "Packed UV pairs from TEXCOORD_0, or NIL if absent."
+      (documentation 'prim-joints 'function) "Four joint indices per vertex, remapped by READ-GLB. NIL if absent."
+      (documentation 'prim-weights 'function) "Four weights per vertex in PRIM-JOINTS order, or NIL if absent."
+      (documentation 'prim-indices 'function) "Vertex indices in draw order. Use their length for an indexed draw."
+      (documentation 'prim-count 'function) "Number of vertices in the position attribute, including unused vertices."
+      (documentation 'anim-name 'function) "Source clip name, or NIL if unnamed."
+      (documentation 'anim-duration 'function) "Last imported key time in seconds, minimum 0.001. Playback speed is separate."
+      (documentation 'anim-tracks 'function) "Tracks by joint in a MODEL or node in a SCENE. Missing channels hold rest values. Cubic spline tangents are discarded."
+      (documentation 'track-translate 'function) "Local XYZ translation channel with key times in seconds."
+      (documentation 'track-rotate 'function) "Local XYZW quaternion channel with key times in seconds."
+      (documentation 'track-scale 'function) "Local XYZ scale channel with key times in seconds.")
 
 (defun %u32 (b at)
   (logior (aref b at) (ash (aref b (+ at 1)) 8) (ash (aref b (+ at 2)) 16) (ash (aref b (+ at 3)) 24)))
@@ -176,6 +199,9 @@
           (make-anim :name (gethash "name" a) :duration (max duration 1.0e-3) :tracks tracks))))
 
 (defun read-glb (path)
+  "Read a binary glTF character from PATH into a MODEL. Use the first
+skin, order joints parent first and remap the mesh and animation to match.
+Use JOINT-OF to find a joint after import. READ-SCENE preserves node indices."
   (let ((b (%slurp path)))
     (multiple-value-bind (json bin) (%chunks b)
       (let* ((skin (%get json "skins" 0))
@@ -203,14 +229,34 @@
                       :anims (%anims json b bin index-of rests)))))))
 
 (defun joint-of (model name)
+  "Return the zero-based joint index for NAME in MODEL, or NIL. Case matters."
   (position name (model-joints model) :test #'string=))
 
 (defun anim-named (model name)
+  "Return the first ANIM in MODEL with the exact clip NAME, or NIL."
   (find name (model-anims model) :key #'anim-name :test #'string=))
 
 (defstruct scene nodes meshes materials images cameras anims)
 (defstruct node name parent mesh camera extras local world)
 (defstruct material name colour texture emissive emissive-texture)
+(setf (documentation 'scene-nodes 'function) "Vector of nodes in file order. Use NODE-NAMED for lookup."
+      (documentation 'scene-meshes 'function) "Vector of primitive lists indexed by NODE-MESH. Nodes can share a mesh."
+      (documentation 'scene-materials 'function) "Material vector indexed by PRIM-MATERIAL from READ-SCENE."
+      (documentation 'scene-images 'function) "Vector of encoded embedded images. IMAGE-RGBA decodes a PNG by index."
+      (documentation 'scene-cameras 'function) "Source camera records indexed by NODE-CAMERA."
+      (documentation 'scene-anims 'function) "List of clips with one track per scene node."
+      (documentation 'node-name 'function) "Source node name, or NIL if unnamed. Names need not be unique."
+      (documentation 'node-parent 'function) "Index in SCENE-NODES, or NIL for a root."
+      (documentation 'node-mesh 'function) "Index in SCENE-MESHES, or NIL if the node has no geometry."
+      (documentation 'node-camera 'function) "Index in SCENE-CAMERAS, or NIL if no camera is attached."
+      (documentation 'node-extras 'function) "Source glTF extras value, or NIL if absent."
+      (documentation 'node-local 'function) "Local column-major 4 by 4 transform relative to the parent at import."
+      (documentation 'node-world 'function) "Accumulated column-major 4 by 4 transform at import. Use WORLD-POINT to include translation."
+      (documentation 'material-name 'function) "Source material name, or NIL if unnamed."
+      (documentation 'material-colour 'function) "Base colour factor as an RGBA list. Defaults to opaque white."
+      (documentation 'material-texture 'function) "Base colour image index in SCENE-IMAGES, or NIL."
+      (documentation 'material-emissive 'function) "Emissive RGB factor as a list. Defaults to black."
+      (documentation 'material-emissive-texture 'function) "Emissive image index in SCENE-IMAGES, or NIL.")
 
 (defun %local (node)
   (let ((m (gethash "matrix" node))
@@ -258,6 +304,9 @@
        (or (%get json "images") #())))
 
 (defun read-scene (path)
+  "Read all nodes of the binary glTF at PATH into a SCENE. Meshes,
+materials, cameras and embedded images retain their source indices.
+Look up a node with NODE-NAMED and index SCENE-NODES to get its transform."
   (let ((b (%slurp path)))
     (multiple-value-bind (json bin) (%chunks b)
       (let* ((raw (or (%get json "nodes") #()))
@@ -284,17 +333,21 @@
                                    (map 'vector (lambda (n) (%rest n)) raw)))))))
 
 (defun node-named (scene name)
+  "Return the first node index with the exact NAME in SCENE, or NIL."
   (position name (scene-nodes scene) :key #'node-name :test #'equal))
 
 (defun image-rgba (scene index)
+  "Decode embedded PNG image INDEX in SCENE. Return RGBA bytes, width and height as three values."
   (png:png-octets-of (svref (scene-images scene) index)))
 
 (defun world-point (m x y z)
+  "Transform a point by column-major matrix M, including translation. Return world X, Y and Z as three values."
   (values (+ (* (aref m 0) x) (* (aref m 4) y) (* (aref m 8) z) (aref m 12))
           (+ (* (aref m 1) x) (* (aref m 5) y) (* (aref m 9) z) (aref m 13))
           (+ (* (aref m 2) x) (* (aref m 6) y) (* (aref m 10) z) (aref m 14))))
 
 (defun world-direction (m x y z)
+  "Apply M without translation and normalize. Return X, Y and Z as three values, falling back to positive Y for zero length."
   (let* ((wx (+ (* (aref m 0) x) (* (aref m 4) y) (* (aref m 8) z)))
          (wy (+ (* (aref m 1) x) (* (aref m 5) y) (* (aref m 9) z)))
          (wz (+ (* (aref m 2) x) (* (aref m 6) y) (* (aref m 10) z)))

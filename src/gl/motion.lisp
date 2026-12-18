@@ -34,10 +34,7 @@
         (sample:vec3 (and track (lge2/gl/skin::track-scale track)) now out (+ at 7) 1.0)))))
 
 (defun q* (ax ay az aw bx by bz bw)
-  (values (+ (* aw bx) (* ax bw) (* ay bz) (- (* az by)))
-          (+ (* aw by) (- (* ax bz)) (* ay bw) (* az bx))
-          (+ (* aw bz) (* ax by) (- (* ay bx)) (* az bw))
-          (- (* aw bw) (* ax bx) (* ay by) (* az bz))))
+  (sample:q* ax ay az aw bx by bz bw))
 
 (defun q-inverse (x y z w) (values (- x) (- y) (- z) w))
 
@@ -60,13 +57,7 @@
           (values (* k x) (* k y) (* k z))))))
 
 (defun from-scaled-angle-axis (x y z)
-  (let* ((hx (* .5 x)) (hy (* .5 y)) (hz (* .5 z))
-         (half (sqrt (+ (* hx hx) (* hy hy) (* hz hz)))))
-    (if (< half 1.0e-8)
-        (let ((n (sqrt (+ 1.0 (* hx hx) (* hy hy) (* hz hz)))))
-          (values (/ hx n) (/ hy n) (/ hz n) (/ 1.0 n)))
-        (let ((s (/ (sin half) half)))
-          (values (* s hx) (* s hy) (* s hz) (cos half))))))
+  (sample:from-scaled-angle-axis x y z))
 
 (defun angle-axis (angle ax ay az)
   (let ((s (sin (* .5 angle))))

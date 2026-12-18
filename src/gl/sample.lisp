@@ -27,7 +27,7 @@ than in math.lisp because math.lisp has no quaternions at all and adding a
 representation to a file every image compiles is a bigger decision than one
 animation system should make on its own.")
   (:export #:channel #:channel-p #:channel-times #:channel-values #:channel-width
-           #:span #:slerp #:qslerp #:vec3 #:quat #:compose #:mul16 #:copy16))
+           #:q* #:from-scaled-angle-axis #:span #:slerp #:qslerp #:vec3 #:quat #:compose #:mul16 #:copy16))
 (in-package #:lge2/gl/sample)
 
 (defstruct (channel (:constructor channel (times values width)))
@@ -227,3 +227,20 @@ declaration or a test rather than running a tick."
            (float (elt b 2) 1.0) (float (elt b 3) 1.0)
            (float amount 1.0) out 0)
     (dotimes (i 4 r) (setf (svref r i) (aref out i)))))
+
+(defun q* (ax ay az aw bx by bz bw)
+  "Return the quaternion product A times B as four values in XYZW order."
+  (values (+ (* aw bx) (* ax bw) (* ay bz) (- (* az by)))
+          (+ (* aw by) (- (* ax bz)) (* ay bw) (* az bx))
+          (+ (* aw bz) (* ax by) (- (* ay bx)) (* az bw))
+          (- (* aw bw) (* ax bx) (* ay by) (* az bz))))
+
+(defun from-scaled-angle-axis (x y z)
+  "Convert a rotation vector in radians to four quaternion components."
+  (let* ((hx (* .5 x)) (hy (* .5 y)) (hz (* .5 z))
+         (half (sqrt (+ (* hx hx) (* hy hy) (* hz hz)))))
+    (if (< half 1.0e-8)
+        (let ((n (sqrt (+ 1.0 (* hx hx) (* hy hy) (* hz hz)))))
+          (values (/ hx n) (/ hy n) (/ hz n) (/ 1.0 n)))
+        (let ((s (/ (sin half) half)))
+          (values (* s hx) (* s hy) (* s hz) (cos half))))))
