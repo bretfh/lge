@@ -44,6 +44,7 @@ The Jester example reads the rig from the sibling Farreach checkout.
 It opens the same playable scene as =make miser-jester= with the hand
 selected. Ctrl+S saves to =output/studio-native/jester/project.json=.
 The example reopens that file on subsequent runs and ignores =LGE_PROJECT=.
+Set =LGE_JESTER_PROJECT= to give a second window its own project file.
 
 #+begin_src sh
 make studio-native-jester
@@ -53,9 +54,16 @@ LGE_PIPELINE=../3dpipeline make studio-native-jester
 - In any project with a rig, select the figure, press P for Pose and
   F to frame it. Choose a clip and click a joint or use the Joint menu.
   Q returns to the scene inspector.
-- Space plays the selected clip at source speed. Space again returns
-  to the saved starting phase. Preview leaves undo history unchanged.
-  Drag the timeline to set a starting phase. Gold diamonds mark keys
+- Space plays the selected clip at the figure's current tempo. Space
+  again returns to the authored starting phase. Preview alone leaves
+  undo history unchanged.
+- Change Tempo during playback with the minus and plus buttons in
+  steps of 0.25, drag the number, or Ctrl-click to type a value from
+  0 to 8. Zero holds the current pose. The 1x button restores source
+  speed. Release to commit or press Escape to cancel a drag. Tempo
+  edits the figure's Rate for both idle and movement clips, including
+  in packaged games. It leaves key positions unchanged.
+- Drag the timeline to set a starting phase. Gold diamonds mark keys
   for this joint in this clip. Click a diamond to jump to that key.
 - Drag X, Y or Z to preview a local rotation correction in degrees.
   Release to key it or press Escape to cancel. Ctrl-click a field to

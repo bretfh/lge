@@ -87,18 +87,54 @@ static void poseInspector(Json *p){
     if(component(review,0)>=0)button(component(review,2)?"Show all parts":"Isolate part","isolate");
 }
 
+static void tempoCommand(float rate,bool preview=false){
+    if(action)return;
+    send(preview?"preview-tempo":"tempo");
+    number("value",round(std::clamp(rate,0.f,8.f)*100)/100.);
+}
+
+static void tempoControl(Json *p){
+    float rate=float(json_object_get_double(get(p,"rate")));
+    AlignTextToFramePadding();TextUnformatted("Tempo");
+    SameLine();BeginDisabled(rate<=0);
+    if(Button("-",{26,0}))tempoCommand(rate-.25f);
+    EndDisabled();SameLine();SetNextItemWidth(77);
+    static bool cancelled;
+    bool changed=DragFloat("##tempo",&rate,.01f,0,8,"%.2f×",ImGuiSliderFlags_AlwaysClamp);
+    if(IsItemActivated())cancelled=false;
+    if((IsItemActive() || IsItemDeactivated()) && (lostFocus || down(ImGuiKey_Escape))){
+        cancelled=true;
+        send(lostFocus && num(p,"playing")?"preview-clip":"cancel-tempo");
+    }
+    if(!cancelled){
+        if(IsItemDeactivatedAfterEdit())tempoCommand(rate);
+        else if(changed)tempoCommand(rate,true);
+    }
+    hint("Drag or Ctrl-click to type. Changes the figure's saved Rate. 0 holds the pose.");
+    SameLine();BeginDisabled(rate>=8);
+    if(Button("+",{26,0}))tempoCommand(rate+.25f);
+    EndDisabled();SameLine();
+    if(Button("1×"))tempoCommand(1);
+    hint("Reset playback to source speed");
+}
+
 static bool scrubbing;
 static void timeline(Json *p){
     pane("timeline",view.x,view.y+view.w+1,view.z,94,true);
     bool playing=num(p,"playing"),source=num(p,"original");
     button(playing?"Stop clip":"Play clip","preview-clip","Preview without editing the starting phase",playing);
     SameLine();button(source?"Original":"Corrected","compare","Compare source and edited poses",source);
-    SameLine();AlignTextToFramePadding();
-    V clipStart=GetCursorScreenPos();
-    PushClipRect(clipStart,{view.x+view.z-180,clipStart.y+GetFrameHeight()},true);
-    TextColored(mint,"%s",str(p,"clip"));
-    PopClipRect();
-    SameLine(view.z-173);TextColored(muted,"%s",str(p,"time"));
+    bool showTime=view.z>=650;
+    float controls=view.z-(showTime?432:268);
+    if(controls>235){
+        SameLine();AlignTextToFramePadding();
+        V clipStart=GetCursorScreenPos();
+        PushClipRect(clipStart,{view.x+controls-8,clipStart.y+GetFrameHeight()},true);
+        TextColored(mint,"%s",str(p,"clip"));
+        PopClipRect();
+    }
+    SameLine(controls);tempoControl(p);
+    if(showTime){SameLine(view.z-158);TextColored(muted,"%s",str(p,"time"));}
     auto d=GetWindowDrawList();
     auto markers=get(p,"keys");
     V start=GetCursorScreenPos();float span=GetContentRegionAvail().x;

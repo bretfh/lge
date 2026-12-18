@@ -85,7 +85,9 @@
 
 (defun dispatch (req)
   (let ((op (field req "op")) (k (field req "key")))
-    (setf *refresh* t *problem* nil)
+    (setf *refresh* t *problem* nil *preview-rate* nil)
+    (when (member-of op '("tempo" "preview-tempo")) (return-from dispatch (set-tempo req)))
+    (when (equal op "cancel-tempo") (return-from dispatch))
     (when *preview-clip*
       (setf *preview-clip* nil)
       (install (edit-world))
@@ -117,7 +119,7 @@
                      ((nil) (studio-ui "" 0))
                      (t (studio-ui (json:stringify (ui-state)) 0))))))
     ;; Clip playback leaves the scene tree, property schema and history alone.
-    (setf *refresh* (when *preview-clip* :pose))
+    (setf *refresh* (when (and *preview-clip* (plusp (tempo))) :pose))
     (when (plusp (length action))
       (handler-case (dispatch (json:parse action))
         (error (e)
@@ -159,7 +161,7 @@
          (*work* (start-work (if (and jester (equal revision "new"))
                                  (lge2/scene/document::jester-project) (field boot "project")) revision))
          (*game* (make-instance 'scene-game :world (edit-world) :playing nil))
-         (*problem* nil) (*refresh* t) (*exit* nil) (*preview-clip* nil))
+         (*problem* nil) (*refresh* t) (*exit* nil) (*preview-clip* nil) (*preview-rate* nil))
     (install (s:live-world *game*))
     (when jester (focus-jester))
     (unless (plusp (studio-open (flag check) (host:alien-callable-function 'schedule)))

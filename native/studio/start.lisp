@@ -13,6 +13,7 @@
          (let ((args (uiop:command-line-arguments)))
            (cond ((member "--check" args :test #'equal) (load "native/studio/check.lisp"))
                  ((member "--jester" args :test #'equal)
-                  (lge2/studio/native:start :jester t :path "output/studio-native/jester/project.json"))
+                  (lge2/studio/native:start :jester t
+                    :path (or (uiop:getenv "LGE_JESTER_PROJECT") "output/studio-native/jester/project.json")))
                  (t (lge2/studio/native:start))))))
   (when *native-pipeline* (uiop:symbol-call :lge2/studio/pipeline :stop)))
