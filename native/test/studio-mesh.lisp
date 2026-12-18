@@ -1,0 +1,13 @@
+(in-package #:lge2/offline/studio)
+(lge2/offline:start)
+(let ((rows (copy-seq (surfaces))))
+  (assert (= 39 (length rows)))
+  (input "keydown" 26 0)
+  (lge2/offline:step-game 60)
+  (let ((z (property (locate *world* "player") "z")) (after (surfaces)))
+    (assert (< .45 z .52)) ; stopped by the rotated, scaled wall
+    (assert (< (abs (- z (aref after 2))) .00001))
+    (assert (equalp (subseq rows 13) (subseq after 13)))
+    (input "keydown" 21 0)
+    (assert (equalp rows (surfaces)))
+    (format t "~&PASS mesh follows parent, rotated collider stops player at z=~A, reset~%" z)))

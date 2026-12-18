@@ -1,0 +1,18 @@
+#!/bin/sh
+# The bridge calls the internal VM ABI. Build the VM and world from one revision.
+set -eu
+rev=bd780c860505283998e5b43f3e8892ef234556e7
+repo=${MISER_SRC:-../miser}
+dir=output/miser/toolchain
+if ! git -C "$repo" cat-file -e "$rev^{commit}" 2>/dev/null; then
+    echo "Need Miser $rev. Set MISER_SRC to a checkout of https://github.com/coalton-lang/miser" >&2
+    exit 1
+fi
+mkdir -p "$dir"
+git -C "$repo" archive "$rev" src tools Makefile LICENSE | tar -xf - -C "$dir"
+recipe="$PWD/native/lge.sexp"
+cd "$dir"
+exec guix shell gcc-toolchain make sbcl -- sh -ec '
+    make CC=gcc FFI=0 build/miser-vm
+    sbcl --script tools/build-world.lisp --implementation-subset "$1"
+' bootstrap "$recipe"

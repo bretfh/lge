@@ -1,0 +1,19 @@
+#!/bin/sh
+set -eu
+dir=output/miser/offline
+native/vm -l "$dir/$GAME/game.lisp" native/offline/save.lisp
+export LGE_AUDIO=$(cat "$dir/$GAME/game.audio")
+export LGE_RENDERER=$(cat "$dir/$GAME/game.renderer")
+if [ "$LGE_RENDERER" = graph ]; then
+    native/offline/toolchain sh -ec 'cat "$GUIX_ENVIRONMENT"/share/doc/json-c*/COPYING' >"$dir/$GAME/json-c-license"
+fi
+python3 - <<'PY'
+from pathlib import Path
+import json, os
+out=Path('output/miser')
+text='Miser\n'+(out/'toolchain/LICENSE').read_text()+'\nSDL3\n'+(out/'offline/sdl-source-tree/LICENSE.txt').read_text()
+if os.environ['LGE_RENDERER']=='graph':
+    text+='\njson-c\n'+(out/'offline'/os.environ['GAME']/'json-c-license').read_text()
+(out/'offline'/os.environ['GAME']/'credits.h').write_text('static const char credits[]='+json.dumps(text)+';\n')
+PY
+exec native/offline/toolchain native/offline/link

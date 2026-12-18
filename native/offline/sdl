@@ -1,0 +1,26 @@
+#!/bin/sh
+set -eu
+dir=output/miser/offline
+if [ "$1" = source ]; then
+    mkdir -p "$dir/sdl-source-tree"
+    guix build -S sdl3 --no-grafts >"$dir/sdl-source"
+    tar -xzf "$(cat "$dir/sdl-source")" --strip-components=1 -C "$dir/sdl-source-tree"
+    exit 0
+fi
+build=$dir/sdl-build
+audio=OFF
+if [ "${LGE_AUDIO:-no}" = yes ]; then
+    build=$dir/sdl-audio-build
+    audio=ON
+fi
+cmake -S "$dir/sdl-source-tree" -B "$build" -DCMAKE_BUILD_TYPE=MinSizeRel \
+  -DCMAKE_C_FLAGS="-ffunction-sections -fdata-sections" \
+  -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TEST_LIBRARY=OFF -DSDL_TESTS=OFF \
+  -DSDL_AUDIO=$audio -DSDL_DUMMYAUDIO=$audio -DSDL_DISKAUDIO=OFF -DSDL_JACK=OFF -DSDL_SNDIO=OFF \
+  -DSDL_PIPEWIRE=OFF -DSDL_PULSEAUDIO=$audio -DSDL_PULSEAUDIO_SHARED=$audio \
+  -DSDL_ALSA=$audio -DSDL_ALSA_SHARED=$audio \
+  -DSDL_JOYSTICK=OFF -DSDL_HAPTIC=OFF -DSDL_SENSOR=OFF -DSDL_CAMERA=OFF \
+  -DSDL_GPU=OFF -DSDL_RENDER=OFF -DSDL_VULKAN=OFF -DSDL_HIDAPI=OFF -DSDL_KMSDRM=OFF \
+  -DSDL_X11_XSCRNSAVER=OFF -DSDL_X11_XTEST=OFF -DSDL_X11=ON -DSDL_X11_SHARED=ON -DSDL_WAYLAND=ON -DSDL_WAYLAND_SHARED=ON \
+  -DSDL_WAYLAND_LIBDECOR=OFF -DSDL_OFFSCREEN=ON -DSDL_OPENGLES=ON
+cmake --build "$build" --target SDL3-static -j4

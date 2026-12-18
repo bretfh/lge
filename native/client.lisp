@@ -1,0 +1,23 @@
+(load "native/load.lisp")
+(load "native/graph.lisp")
+(load "native/save.lisp")
+(in-package :cl-user)
+(defvar *packed* (make-array 0 :element-type '(unsigned-byte 16)))
+(defvar *tints* (make-array 0 :element-type '(unsigned-byte 32)))
+(defun dispatch (op count width height)
+  ;; A buffer is borrowed until the next VM call. Keep ownership here.
+  (case op
+    (0 (when (< (length *packed*) (* count 4))
+         (setf *packed* (make-array (* count 4) :element-type '(unsigned-byte 16))))
+       *packed*)
+    (1 (when (< (length *tints*) count)
+         (setf *tints* (make-array count :element-type '(unsigned-byte 32))))
+       *tints*)
+    ((2 3) (lge2/client/sprite:expand *packed* *tints* count width height
+                                      (when (= op 3) "dart")))
+    (4 (reset-graph count))
+    (5 (register-draw count width))
+    (6 (render-plan))
+    (7 (pose-input count))
+    (8 (stage-columns count))))
+(save-embedded "output/miser/client" #'dispatch)

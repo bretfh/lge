@@ -1,0 +1,16 @@
+{
+  "version": 1, "name": "Baked surfaces", "entry": "test",
+  "scenes": [{"id":"test", "name":"Test", "nodes":[
+    {"id":"root", "name":"Room", "type":"Group", "props":{}},
+    {"id":"player", "name":"Player", "type":"Player", "parent":"root", "props":{"z":2}},
+    {"id":"flag", "name":"Triangle", "type":"Mesh", "parent":"player", "props":{"solid":0,"y":1.5,"yaw":45,"colour":"#ffaa22"},
+     "asset":{"recipe":{"operation":"triangle","version":1,"parameters":{}},
+       "output":"triangle-mesh/1","frame":"Y-up","implementation":"test","revision":"1","artifactHash":"fixture",
+       "artifact":{"positions":[0,0,0,1,0,0,0,1,0],"indices":[0,1,2]}}},
+    {"id":"wall", "name":"Wall", "type":"Mesh", "parent":"root", "props":{"scale":2,"yaw":90},
+     "asset":{"recipe":{"operation":"wall","version":1,"parameters":{}},
+       "output":"triangle-mesh/1","frame":"Y-up","implementation":"test","revision":"1","artifactHash":"fixture",
+       "artifact":{"positions":[0,0,-1,0,1,-1,0,1,1,0,0,1],"indices":[0,1,2,0,2,3],
+                   "colliders":[[0,0.5,0,0.2,1,2]]}}}
+  ]}]
+}

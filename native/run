@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+unset LD_LIBRARY_PATH
+exec native/env sh -ec '
+    export SDL_EGL_LIBRARY="$GUIX_ENVIRONMENT/lib/libEGL.so.1"
+    export SDL_OPENGL_LIBRARY="$GUIX_ENVIRONMENT/lib/libGLESv2.so.2"
+    exec ./output/miser/client "$@"
+' native "$@"

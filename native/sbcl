@@ -1,0 +1,9 @@
+#!/bin/sh
+# Keep native builds and tests independent of running development images.
+set -eu
+exec guix shell -m manifest.scm -- sh -ec '
+    export LD_LIBRARY_PATH="$GUIX_ENVIRONMENT/lib"
+    export CL_SOURCE_REGISTRY="$PWD/:$PWD/examples/bounce/:$PWD/examples/stage/:$PWD/examples/orrery/:$GUIX_ENVIRONMENT/share/common-lisp//"
+    export ASDF_OUTPUT_TRANSLATIONS="/:$PWD/output/miser/fasl/"
+    exec sbcl --noinform --no-userinit --no-sysinit --eval "(require :asdf)" "$@"
+' sbcl "$@"

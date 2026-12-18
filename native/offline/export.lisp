@@ -1,0 +1,8 @@
+(asdf:load-system :lge2/miser)
+(in-package #:lge2/build/export)
+(let* ((*game-root* (truename (uiop:ensure-directory-pathname (uiop:getenv "GAME_DIR"))))
+       (asdf:*central-registry* (cons *game-root* asdf:*central-registry*))
+       (*destination* (uiop:getenv "LGE_OUTPUT"))
+       (*exported* nil))
+  (load (merge-pathnames "offline.lisp" *game-root*))
+  (unless *exported* (error "offline.lisp did not call EXPORT-GAME")))

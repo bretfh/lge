@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+out=output/miser
+vm=$out/toolchain/src/vm
+set --
+for f in "$vm"/*.c; do
+    if [ "${f##*/}" != main.c ]; then set -- "$@" "$f"; fi
+done
+gcc -O2 -g -std=c11 -Wall -Wextra -fno-bit-tests -DMISER_NO_FFI -I"$vm" -I"$out" \
+    -DIMAGE_BYTES=$(wc -c < "$out/client.mir") "$@" native/host/*.c \
+    -lSDL3 $(pkg-config --cflags --libs glesv2 libsoup-3.0 json-c) -lm -ldl -lpthread -o "$out/client.new"
+cat "$out/client.mir" >>"$out/client.new"
+mv "$out/client.new" "$out/client"

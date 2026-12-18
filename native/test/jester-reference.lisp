@@ -1,0 +1,38 @@
+(asdf:load-system :lge2/scene)
+(in-package #:lge2/scene/rig)
+
+;; Use the Studio game, with its own key handling and full SBCL pose sampler.
+(load-rig (uiop:getenv "LGE_RIG"))
+(let* ((world (instantiate (load-project "output/miser/test/jester-project.json")))
+       (game (make-instance 'scene-game :world world))
+       (player (locate world "player"))
+       (joints (length (field (rig-info) "joints"))))
+  (assert (and (player-p player) (= 1 (length (figures world)))))
+  (with-open-file (out "output/miser/test/jester-reference.sexp"
+                       :direction :output :if-exists :supersede)
+    (let ((*print-pretty* nil) (*print-length* nil) (*print-level* nil))
+      (dotimes (i 210)
+        (case i
+          (0 (lge2/scene/display::key-change game "KeyW" t))
+          (68 (lge2/scene/display::key-change game "KeyW" nil)
+              (lge2/scene/display::key-change game "KeyE" t))
+          (69 (lge2/scene/display::key-change game "KeyE" nil))
+          (116 (lge2/scene/display::key-change game "KeyW" t))
+          (144 (lge2/scene/display::key-change game "KeyW" nil)
+               (lge2/scene/display::key-change game "KeyD" t))
+          (154 (lge2/scene/display::key-change game "KeyW" t))
+          (163 (setf (held-keys game) nil))
+          (168 (lge2/scene/display::key-change game "KeyA" t))
+          (180 (lge2/scene/display::key-change game "KeyA" nil)))
+        (advance world (/ 1.0 60) (held-keys game))
+        (print (list (property player "x") (property player "z") (property player "yaw")
+                     (state player "moveTime") (state player "moveWeight")
+                     (state (locate world "west") "amount")
+                     (state (locate world "lamps") "count")) out)
+        (when (zerop (mod i 3))
+          (let ((bytes (lge2/wire/blob:raw-octets
+                        (lge2/wire/frame:field-of (figure-frame game player "figure-a") "data"))))
+            (sb-sys:with-pinned-objects (bytes)
+              (print (loop for j below (length bytes) by 4
+                           collect (sb-sys:sap-ref-single (sb-sys:vector-sap bytes) j)) out)))
+          (print (coerce (pose:pack-palette (figure-palette player world) joints) 'list) out))))))

@@ -130,3 +130,11 @@
   :depends-on (#:lge2/studio)
   :pathname "src/studio/"
   :components ((:file "pipeline")))
+
+(asdf:defsystem #:lge2/miser
+  :description "Build and launch the optional native Miser player from SBCL"
+  :depends-on (#:lge2)
+  :serial t
+  :components ((:file "src/build/export")
+               (:file "native/offline/scene-export")
+               (:file "src/build/miser")))

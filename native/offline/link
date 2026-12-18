@@ -1,0 +1,49 @@
+#!/bin/sh
+set -eu
+sdl=output/miser/offline
+dir=$sdl/$GAME
+vm=output/miser/toolchain/src/vm
+set --
+for f in "$vm"/*.c; do
+    if [ "${f##*/}" != main.c ]; then set -- "$@" "$f"; fi
+done
+if [ "$LGE_RENDERER" = graph ]; then
+    set -- "$@" -DLGE_OFFLINE_GRAPH native/host/graph.c "$GUIX_ENVIRONMENT/lib/libjson-c.a"
+fi
+library=$sdl/sdl-build/libSDL3.a
+audio_libs=
+if [ "$LGE_AUDIO" = yes ]; then
+    set -- "$@" -DLGE_AUDIO
+    library=$sdl/sdl-audio-build/libSDL3.a
+    audio_libs="asound pulse"
+fi
+gcc -static-libgcc -Os -s -std=c11 -Wall -Wextra -Wno-unused-parameter -fno-bit-tests \
+    -ffunction-sections -fdata-sections -Wl,--gc-sections -DMISER_NO_FFI \
+    -I"$vm" -Inative/host -I"$dir" -I"$sdl/sdl-source-tree/include" \
+    -DIMAGE_BYTES=$(wc -c < "$dir/game.mir") "$@" native/host/spritevm.c native/offline/main.c \
+    "$library" -Wl,-rpath,"$GUIX_ENVIRONMENT/lib" \
+    -lGLESv2 -lm -ldl -lpthread -o "$dir/base"
+# Resolve Guix library directories instead of depending on the shell profile.
+paths=
+for lib in EGL GLESv2 wayland-client wayland-cursor wayland-egl xkbcommon X11 Xcursor Xext Xfixes Xi Xrandr $audio_libs; do
+    path=$(dirname "$(realpath "$GUIX_ENVIRONMENT/lib/lib$lib.so")")
+    case ":$paths:" in
+        *:"$path":*) ;;
+        *) paths="${paths:+$paths:}$path" ;;
+    esac
+done
+libc=$(dirname "$(patchelf --print-interpreter "$dir/base")")
+mkdir -p "$LGE_DIST"
+for name in "$GAME-guix" "$GAME-linux-x86_64"; do
+    cp "$dir/base" "$dir/$name.new"
+    if [ "$name" != "$GAME-guix" ]; then
+        patchelf --set-rpath "" "$dir/$name.new"
+        patchelf --set-interpreter /lib64/ld-linux-x86-64.so.2 --remove-rpath "$dir/$name.new"
+    else
+        patchelf --set-rpath "$libc:$paths" "$dir/$name.new"
+    fi
+    cat "$dir/game.mir" >>"$dir/$name.new"
+    mv "$dir/$name.new" "$LGE_DIST/$name"
+done
+wc -c "$LGE_DIST/$GAME-guix" "$LGE_DIST/$GAME-linux-x86_64"
+readelf -d "$LGE_DIST/$GAME-linux-x86_64" | grep -E 'NEEDED|PATH'

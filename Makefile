@@ -222,3 +222,5 @@ clean:
 
 stage: static/client.js
 	$(SBCL) --load examples/stage/run.lisp
+
+include native/targets.mk

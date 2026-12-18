@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+if [ "${LGE_RENDERER:-sprite}" = graph ]; then extra=json-c; else extra=; fi
+if [ "${LGE_AUDIO:-no}" = yes ]; then extra="$extra alsa-lib pulseaudio"; fi
+exec guix shell $extra gcc-toolchain pkg-config cmake make wayland wayland-protocols libxkbcommon libx11 libxext libxrandr libxcursor libxi libxfixes mesa patchelf -- "$@"

@@ -1,0 +1,35 @@
+(asdf:load-system :lge2/scene)
+(in-package #:lge2/scene/display)
+
+;; Read the live server's actual f32 wire buffers, including grid and tint.
+(defun wire-values (raw)
+  (let ((bytes (lge2/wire/blob:raw-octets raw)))
+    (sb-sys:with-pinned-objects (bytes)
+      (loop for i below (length bytes) by 4
+            collect (sb-sys:sap-ref-single (sb-sys:vector-sap bytes) i)))))
+
+(let* ((project (load-project "examples/courtyard/project.json"))
+       (g (make-instance 'scene-game :world (instantiate project)))
+       (*print-pretty* nil) (*print-length* nil) (*print-level* nil))
+  (with-open-file (out "output/miser/test/courtyard-reference.sexp"
+                       :direction :output :if-exists :supersede)
+    (dotimes (i 300)
+      (case i
+        (0 (key-change g "KeyW" t))
+        (60 (key-change g "KeyW" nil) (key-change g "KeyE" t))
+        (61 (key-change g "KeyE" nil))
+        (105 (key-change g "KeyW" t))
+        (135 (setf g (make-instance 'scene-game :world (instantiate project)))
+             (key-change g "KeyD" t))
+        (195 (key-change g "KeyD" nil) (key-change g "KeyE" t))
+        (196 (key-change g "KeyE" nil))
+        (230 (setf (camera g) (copy-seq (camera g))) (incf (aref (camera g) 3) (* 100 .007))))
+      (advance (live-world g) (/ 1.0 60) (held-keys g))
+      (let ((world (live-world g)) (v (view-frame g)))
+        (print (list (property (locate world "player") "x") (property (locate world "player") "z")
+                     (state (locate world "west") "amount") (state (locate world "east") "amount")
+                     (state (locate world "lamps") "count")) out)
+        (when (zerop (mod i 10))
+          (print (append (wire-values (lge2/wire/frame:field-of v "camera"))
+                         (wire-values (lge2/wire/frame:field-of v "projection"))
+                         (wire-values (lge2/wire/frame:field-of (draw-frame g) "data"))) out))))))

@@ -1,0 +1,492 @@
+#+title: LGE2 native player with Miser
+
+* Play and edit a running game
+
+From the engine checkout on x86-64 Linux with Guix, Git and Make, run
+one of these commands. The first build expects a Miser checkout at
+=../miser=. Set =MISER_SRC= to use another path. [[file:native/bootstrap][The bootstrap script]]
+extracts a pinned commit because the C bridge uses Miser's internal VM
+interface. It builds the VM and a MicroCL world under =output/miser/=.
+
+#+begin_src sh
+make miser-play GAME=bounce
+make miser-play GAME=orrery
+LGE_MISER_PORT=8521 make miser-play GAME=stage
+#+end_src
+
+Each command starts a fresh SBCL game server on loopback (default port
+8520), an SDL3 window and an SBCL prompt. Try =(bounce:spill 60)= and
+=(bounce:gravity -250.0)= while Bounce runs. Escape closes the window.
+Use =(lge2/game/serve:stop)= and =(uiop:quit)= to finish the session.
+
+To work from an existing LGE SBCL REPL, load the optional system.
+=play= starts a server only when the image has no active game. Use
+=launch= to reconnect to a running example on its own port. Both return
+a UIOP process handle. Launch only against a trusted local game, since
+the player loads resources and compiles shaders supplied by the server.
+
+#+begin_src lisp
+(asdf:load-system :lge2/miser)
+(lge2/build/miser:build)
+(lge2/build/miser:play :bounce :port 8520)
+;; After closing the first window, reopen the same game.
+(lge2/build/miser:launch :bounce :port 8520)
+(lge2/game/serve:stop)
+#+end_src
+
+=make miser= builds the live player alone. Its three profiles cover the
+features exercised by these examples. The Stage profile uses a fixed
+canvas and adapts the wire pose to Stage's shader. The browser editor and client use JSCL.
+[[file:STUDIO.org::*Native Studio][Native Studio]] uses SBCL with the same GLES renderer as the Miser player. The usual =make client=, =make example=
+and =make studio= paths have no Miser dependency.
+
+* Ship a game offline
+
+#+begin_src sh
+make miser-package GAME=bounce
+make miser-package GAME=flock
+make miser-package GAME=stage
+make miser-package GAME=orrery
+make miser-package GAME=courtyard
+./output/miser/dist/stage-guix
+#+end_src
+
+In Stage, click *Orbit* to stop or start the camera and *Arm* to
+toggle the elbow swing. The wrist has its own animation. Right-drag or
+press A/D to orbit, W/S to zoom and Q/E to raise or lower the camera.
+Arrow keys also work for orbit and zoom.
+
+In Flock, click to grow the flock and press Space or R to scatter it.
+The offline example starts with 96 birds in a V. It uses the example's
+array-based steering code, with a heading palette sampled by SBCL. Live
+SBCL Flock uses the ECS implementation and defaults to 1,200 birds.
+In Bounce, click to add a sprite, press Space to toggle gravity and R to
+shuffle. Escape exits any of the games.
+
+Each executable contains SDL, the VM, a stripped game image, shaders and
+the selected game resources. The game runs without a server, asset
+directory or network. It uses the host graphics stack, libc and Linux
+=/proc/self/exe=. Run with =--licenses= for the bundled licenses, including
+json-c in Stage, Orrery and exported Studio scenes.
+
+- =GAME-guix= uses the build machine's Guix store. Store collection can
+  invalidate those paths. Rebuild if necessary.
+- =GAME-linux-x86_64= targets the standard x86-64 Linux loader, glibc
+  2.38 or newer, EGL, OpenGL ES 3 and a Wayland or X11 desktop. It has
+  been tested in a Guix FHS container. Test on actual target distributions
+  before publishing.
+
+** Export a saved Studio project
+
+Build the [[file:examples/courtyard/project.json][Courtyard project]] directly from its saved JSON. The game starts
+in the document's entry scene. The build leaves the saved file and any
+running Studio session alone. Unsaved edits and private drafts stay out
+of the executable.
+
+#+begin_src sh
+make miser-package GAME=courtyard
+./output/miser/dist/courtyard-guix
+make miser-offline-check GAME=courtyard
+#+end_src
+
+Press E at the starting position to toggle the west switch. The orange
+gate rises and one counter lamp lights. Walk through with W. Press R to
+restart. Try walking before opening the gate to check collision. Use
+WASD to move, right-drag to orbit, Up/Down to zoom and Escape to quit.
+
+For another saved project, give it a unique lowercase output name.
+Rebuilding the same name replaces that game's generated files. Use
+=PROJECT= to select the engine's JSON importer explicitly. This works
+even when the project directory also contains Lisp code.
+
+#+begin_src sh
+make miser-package GAME=my-game PROJECT=/path/to/project.json
+make miser-offline-check GAME=my-game PROJECT=/path/to/project.json
+#+end_src
+
+From an SBCL image with LGE on the ASDF search path, use the same build
+without starting a game server. The exporter runs in a separate process.
+
+#+begin_src lisp
+(asdf:load-system :lge2/miser)
+(lge2/build/miser:build :game :courtyard
+  :project (asdf:system-relative-pathname :lge2 "examples/courtyard/project.json"))
+#+end_src
+
+Without =PROJECT= the build looks for a trusted =offline.lisp= recipe
+first, then =project.json= in the game directory. The [[file:native/offline/studio/offline.lisp][Studio recipe]]
+validates the document with SBCL and expands the entry scene. It saves
+actor paths, transforms, instance overrides, event links, baked triangle
+meshes and colliders in the Miser image. The =--assets= listing shows
+the separate render declarations. No mesh generator is needed to play.
+
+The [[file:native/offline/studio/player.lisp][offline player]] uses the same [[file:src/scene/play.lisp][simulation]] and [[file:src/scene/geometry.lisp][camera and instance rows]]
+as the live game. Supported nodes are Group, Instance, Box, Player,
+Gate, Switch, Counter, Mesh and registered animated figures. Custom node
+kinds need their own runtime support. The Studio editor and its authoring
+tools remain separate from the packaged game.
+
+To inspect the running simulation without a window, use
+=make miser-repl GAME=courtyard=. These forms activate the nearby
+switch, advance one second and read the counter. The result is 1.
+
+#+begin_src lisp
+(lge2/offline:start)
+(lge2/scene/play:trigger lge2/offline/studio:*world*)
+(lge2/offline:step-game 60)
+(lge2/scene/play:state
+ (lge2/scene/document:locate lge2/offline/studio:*world* "lamps") "count")
+#+end_src
+
+The Courtyard check compares both gates, movement and the counter over
+300 ticks and samples 30 frames of camera and block data from SBCL.
+Inspect =output/miser/test/courtyard-offline.png= for a zoomed-out view
+of the open gate.
+
+** Package animated Studio figures
+
+Supply the same trusted GLB you used to author the saved project.
+The project records a revision in each figure's kind. An error about
+an unregistered =Rig-= kind means the matching rig is missing or has
+changed. Check the file revision before reusing joint and clip indices.
+
+#+begin_src sh
+make miser-package GAME=cast PROJECT=output/character/project.json \
+  LGE_RIG=../farreach/assets/jester-rig.glb
+./output/miser/dist/cast-guix
+#+end_src
+
+Or supply the saved project and rig together from SBCL.
+
+#+begin_src lisp
+(asdf:load-system :lge2/miser)
+(lge2/build/miser:build :game :cast :project #p"output/character/project.json"
+                       :rig #p"../farreach/assets/jester-rig.glb")
+#+end_src
+
+The exporter accepts the same indexed, single-skin GLB as Studio. One
+project can place up to two figures from one rig. The build includes
+one weighted mesh, the clips selected by the entry scene and each
+figure's corrections for the clips it uses. The [[file:native/offline/studio/rig.lisp][player]] applies the
+[[file:src/scene/animation.lisp][shared timing and correction functions]] before composing skin matrices.
+Each figure keeps its own transform, tint, phase and playback rate.
+A rate of zero freezes the clip clocks. A moving parent also moves its figure.
+The original GLB and project file are only needed at build time.
+
+For a self-contained example with a local Farreach checkout, run the
+optional Jester test. It generates a separate Studio project at
+=output/miser/test/rig-project.json= and rebuilds the =rehearsal= binaries.
+
+#+begin_src sh
+make miser-rig-check
+./output/miser/dist/rehearsal-guix
+make miser-repl GAME=rehearsal PROJECT=output/miser/test/rig-project.json \
+  LGE_RIG=../farreach/assets/jester-rig.glb
+#+end_src
+
+The orange figure plays the run clip with edited forearm and hand
+rotations. The blue figure holds a corrected guard pose. The test
+checks both Linux executables without networking and compares the
+placement and each joint's three affine rows with SBCL at 61 instants.
+The captured frame is at =output/miser/test/rehearsal-offline.png=.
+In the REPL inspect the current figure's saved controls.
+
+#+begin_src lisp
+(lge2/offline:start)
+(lge2/offline:step-game 60)
+(let ((a (lge2/scene/document:locate lge2/offline/studio:*world* "runner")))
+  (list (lge2/scene/document:property a "rate")
+        (length (lge2/scene/document:property a "keys"))))
+#+end_src
+
+** Play the Jester in Courtyard
+
+With =../farreach/assets/jester-rig.glb= available, build a copy of
+Courtyard with a playable Jester and two extra walls at the floor edges.
+
+#+begin_src sh
+make miser-jester
+./output/miser/dist/jester-guix
+make miser-jester-check
+#+end_src
+
+Hold W against the closed gate. The Jester stops and eases back to idle
+even with the key down. Press R to reset, then E to open the gate and W
+to walk through. Use WASD to move, right-drag to orbit, Up/Down to zoom
+and Escape to quit. Each build replaces =output/miser/test/jester-project.json=.
+Copy that file elsewhere before editing it in Studio.
+
+In the Inspector, choose an idle animation under *Clip* and a run animation
+under *Move clip*. Set *Speed* in scene units per second. Choosing *None*
+for *Move clip* keeps the figure passive, the default for existing scenes.
+All controllable actors share WASD. E uses the first player's position.
+
+The figure faces +Z at zero yaw and turns toward travel. It blends between
+the two poses over 150 ms, applying each clip's joint corrections before
+blending. The run clock follows distance travelled after collision checks.
+The standard Player collider stays 0.54 units across and 1.21 units high
+at any mesh scale. The Jester build includes two of the rig's 149 clips.
+
+The check runs both Linux packages, compares 210 ticks and 70 sets of
+joint matrices with SBCL and exercises the Inspector in a private draft.
+To measure the packaged game without opening a window, run
+
+#+begin_src sh
+SDL_VIDEO_DRIVER=offscreen EGL_PLATFORM=surfaceless ./output/miser/dist/jester-guix --benchmark
+#+end_src
+
+The benchmark exercises idle, continuous movement and repeated starts
+and stops at 60 Hz. Each phase warms up for 60 frames and measures 300.
+CPU time includes driver threads, with 100% equal to one busy core.
+Resident memory is sampled every 30 frames. Late submissions count missed
+CPU deadlines. These measurements exclude desktop compositing and do
+not measure GPU power.
+
+** Inspect and debug resources
+
+#+begin_src sh
+./output/miser/dist/flock-guix --assets
+./output/miser/dist/flock-guix --asset flock/formation
+make miser-repl GAME=flock
+#+end_src
+
+The listing shows the LGE digest, byte count, content type and name.
+=--asset NAME= writes raw bytes to standard output. In the Miser REPL try
+
+#+begin_src lisp
+(lge2/offline:assets)
+(length (lge2/offline:asset "flock/heading.rgb"))
+(lge2/offline:start 15)
+(lge2/offline:step-game 60)
+(flock:count-of)
+#+end_src
+
+** Stage offline
+
+The [[file:examples/stage/offline.lisp][Stage recipe]] exports the same seven render passes, shaders, meshes,
+32-layer tileset, font and three-joint rig used by the live player. SBCL
+lays out the four possible menu states and records their hit rectangles.
+The package includes the wave keyframes and inverse binds. At 30 ticks
+per second [[file:examples/stage/player.lisp][the Miser player]] computes camera transforms and samples the
+animation using [[file:src/gl/sample.lisp][LGE's quaternion and matrix routines]]. The clock updates
+from packed glyph rows. The graph renderer gets the texture directly
+from the package by name, digest and length.
+
+#+begin_src sh
+make miser-offline-check GAME=stage
+./output/miser/dist/stage-guix --assets
+make miser-repl GAME=stage
+#+end_src
+
+In the REPL try these forms to step the simulation and inspect the pose.
+
+#+begin_src lisp
+(lge2/offline:start)
+(lge2/offline:step-game 15)
+(stage:fly :closer)
+(stage:input "pointer" 80 276)
+(subseq (stage:frame-matrices) 32 80)
+#+end_src
+
+The first 32 floats hold the view and projection. The last 48 hold three
+column-major skinning matrices. The check compares both parts to SBCL
+over 125 samples and saves a frame to =output/miser/test/stage-offline.png=.
+
+** Orrery offline
+
+#+begin_src sh
+./output/miser/dist/orrery-guix
+./output/miser/dist/orrery-guix --assets
+make miser-offline-check GAME=orrery
+make miser-repl GAME=orrery
+#+end_src
+
+Press Space to pause and M to toggle sound. Right-drag or use A/D to
+orbit, W/S to zoom and Q/E to change height. Click *More* or *Fewer*
+to change the number of planets from 4 to 512. The HUD includes the sun.
+
+The [[file:examples/orrery/simulation.lisp][orbit and crossing calculations]] run in both SBCL and Miser. Try
+these forms in the Miser REPL. With seed 15, four seconds of simulation
+give 65 bodies and four chime events. The REPL runs without audio.
+
+#+begin_src lisp
+(lge2/offline:start 15)
+(lge2/offline:step-game 120)
+(list (orrery:body-count) orrery:*chimes*)  ; (65 4)
+#+end_src
+
+The executable carries three WAV recordings. SDL loads the host's
+PulseAudio or ALSA library at runtime. The game can run silently if no
+device opens. The offline check uses SDL's dummy driver and checks for
+nonzero samples after mixing. It also compares the camera, sampled body
+data and every chime's tick and source against the SBCL game for 150 ticks.
+
+** Add your own render graph game
+
+Start with [[file:examples/orrery/offline.lisp][Orrery's recipe]] and [[file:examples/orrery/player.lisp][player]]. Load the game system in =offline.lisp=
+and pass =:graph #'export-scene= to =lge2/build/miser:export-game=.
+SBCL calls the function with the scene declarations. Call
+=lge2/build/export:bundle-graph= with those declarations and the initial
+draws, including an empty draw for any stream that starts with zero rows.
+Return a property list describing the scene.
+
+- Set =:width= and =:height= to the canvas size. List the game keymap
+  actions in =:actions=. The host recognizes letters, arrows and Space.
+  For held keys use =:physical-keys t= to receive ="keydown"= and
+  ="keyup"= with SDL scancodes. Release all keys on ="keyup"= with
+  scancode zero when the window loses focus.
+- Each =:streams= entry names a pass, mesh and row type, for example
+  =("world" "body" :f32)=. The draw layout determines the row stride.
+  The player can change the number of rows each frame.
+- For a rig, specify =:palettes= as a list of name and joint count
+  pairs. See [[file:examples/stage/offline.lisp][Stage]] for a three-joint example. Append =:affine= to
+  a pair when the shader reads three affine rows per joint like Studio.
+  The Lisp callback still returns four column-major columns per joint.
+- Use =bundle-menu= to precompute hit rectangles for each menu page
+  and =bundle-hud= to reserve numeric fields in monospaced text.
+  Omit the example-specific =:test= selector for the generic smoke test.
+- List registered one-shot WAV sounds in =:sounds= to include audio.
+  Games without sounds use the smaller SDL build.
+
+In the Miser sources, call =lge2/offline:install-graph= with the reset,
+advance and input callbacks described below. For input, ="action"= gives
+the zero-based action index in x, ="pointer"= gives canvas coordinates
+and ="look"= gives horizontal drag in x. The optional =:page= callback
+returns the current menu page index. Call =lge2/offline:button-at= with
+that index and the pointer coordinates to get the button tag.
+
+The =:matrices= callback returns a single-float vector with 16 floats
+each for view and projection followed by any joint matrices in palette
+order. Supply one callback per stream in the same order as =:streams=.
+Each returns a packed vector of single floats (=:f32=) or octets (=:u8=).
+Use =lge2/offline:hud-rows= to update the exported HUD fields.
+
+With audio enabled, call =(lge2/offline:play "chime" source-id)= using
+a registered name and an unsigned 32-bit source ID. The mixer rotates
+through the takes and applies the sound's per-source interval. It handles
+up to 64 queued events per frame and 16 voices. =(lge2/offline:silence)=
+clears pending sounds and stops playback when the host drains the queue.
+
+** Add your own sprite game
+
+Use [[file:examples/flock/offline.lisp][Flock's export recipe]] and [[file:examples/flock/player.lisp][player callbacks]] as a working example.
+The exporter runs trusted Lisp code in a fresh SBCL process. Put
+=offline.lisp= alongside your ASDF system. For a game outside this
+checkout use an explicit directory. Pick a unique lowercase build name
+starting with a letter. Rebuilding replaces that name's generated files.
+
+#+begin_src sh
+make miser-package GAME=my-game GAME_DIR=../my-game
+make miser-offline-check GAME=my-game GAME_DIR=../my-game
+#+end_src
+
+The same build is available from SBCL after loading =:lge2/miser=.
+
+#+begin_src lisp
+(lge2/build/miser:build :offline t :game :my-game :directory #p"../my-game/")
+#+end_src
+
+A minimal recipe for a game with an existing sprite CONFIG looks like this.
+
+#+begin_src lisp
+(asdf:load-system :my-game)
+(lge2/build/miser:export-game
+ (make-instance 'my-game:game)
+ :title "My Game" :initial 12
+ :sources '("simulation.lisp" "player.lisp")
+ :files '(("levels/start" "data/start.bin")
+          ("intro" "data/intro.txt" "text/plain")))
+#+end_src
+
+The [[file:src/build/export.lisp][exporter]] calls SETUP and DECLARED, then reads the sprite CONFIG,
+shader program and current LGE asset registry. It includes every current
+registration by default. Set =:registered '("texture/tiles")= to select
+specific names or =:registered nil= for none. The two GLSL resources
+always ship. Each =:files= entry has a logical name, relative filename and
+optional MIME type. Paths must resolve inside the game directory. Missing
+files or names and duplicate names fail the build. Equal bodies share a
+single octet vector. Treat returned vectors as read-only. The entire
+bundle lives in the VM image in memory. Anyone with the executable can
+read these bytes, so keep secrets out of it.
+
+The sources load in order under Miser. Call =lge2/offline:install= once
+with six functions. The [[file:native/offline/runtime.lisp][runtime]] calls them as follows.
+
+| Keyword | Function arguments and result |
+|---------+--------------------------------|
+| =:reset= | Initial sprite count and seed. Reset all game state. |
+| =:advance= | Fixed step in seconds. Update the simulation. |
+| =:input= | Event string and two integers. See below. |
+| =:count= | No arguments. Return 0 through 16,384 sprites. |
+| =:packed= | No arguments. Return four 16-bit values per sprite for x, y, angle and size. |
+| =:tints= | No arguments. Return one packed RGB integer per sprite. Called after PACKED. |
+
+Events are ="Space"= and ="KeyR"= on press, ="pointer"= with left-click
+canvas coordinates, and ="keydown"= or ="keyup"= with the SDL scancode
+and zero for other keys. Escape closes the window. Optional =:repl= in
+the recipe names a file to load only for interactive debugging.
+
+The sprite host renders one quad or dart sprite program with position and RGB
+attributes. Bundling arbitrary bytes does not supply a decoder or render
+passes for them. The graph host supports the passes used by Stage,
+Orrery and saved Studio scenes, plus one-shot WAV playback. Other graph
+features, looping and spatial audio and server-only Lisp features need
+further work.
+The offline exporter currently targets Linux.
+
+* Reproduce a bug
+
+Keep recordings under a fresh name. The game writes its seed, input
+commands and fixed tick counts to standard output with =--record=.
+
+#+begin_src sh
+file=$(mktemp output/miser/run-XXXXXX)
+echo "$file"
+./output/miser/dist/bounce-guix --record > "$file"
+make miser-repl
+#+end_src
+
+Use the printed path in place of the test recording below. The test
+recording is created by =make miser-offline-check=.
+
+#+begin_src lisp
+(bounce:replay "output/miser/test/self-test.replay" 60)
+(bounce:snapshot)
+(bounce:ticks 1)
+(bounce:gravity -250.0)
+(bounce:ticks 10)
+(bounce:bodies)
+#+end_src
+
+The unstripped Miser REPL runs the simulation separately with no window.
+=replay= starts over and applies recorded inputs up to the requested tick.
+Omit the limit to play to the end. =ticks= advances physics without reading
+further inputs. Keep the same simulation revision for repeatable results.
+
+* Where to extend the target
+
+- [[file:examples/bounce/simulation.lisp][Bounce's simulation]] runs on SBCL and Miser. =#+miser= selects a seeded
+  stream for replay. [[file:examples/bounce/game.lisp][The SBCL adapter]] owns game protocol and socket state.
+- [[file:src/client/sprite.lisp][Sprite expansion]] runs on JSCL and Miser. =#+jscl-target= selects the
+  browser bindings during cross-compilation. Keep shared math portable.
+- [[file:native/client.lisp][The live image]] owns sprite buffers and the draw plan. The SDL host
+  handles the window, input, transport and GPU. [[file:native/offline/game.lisp][The offline image]] also
+  runs the game loop. [[file:native/offline/export.lisp][The exporter]] gets shaders and reference physics
+  from SBCL. Inspect =output/miser/offline/bounce/game.stripping= for removed
+  packages, symbols and features.
+
+* Check the targets
+
+#+begin_src sh
+SDL_VIDEO_DRIVER=offscreen EGL_PLATFORM=surfaceless make miser-check
+#+end_src
+
+=miser-live-check= runs three native clients in sequence on loopback
+port 8522 (override with =LGE_MISER_PORT=). =miser-offline-check= builds
+both Linux variants for the selected GAME, isolates the network, checks
+rendering and compares every packaged asset byte for byte. Bounce also
+checks the SBCL trajectory and replays recorded input. =miser-examples-check=
+covers Bounce, Flock, Stage, Orrery, Courtyard, a baked mesh with a moving
+parent and a fixture that embeds Stage's texture under two names. It needs user namespaces and Guix container support. With WAYLAND_DISPLAY set Bounce briefly opens a Wayland window.
+=miser-browser-check= rebuilds JSCL in =output/miser/browser/= and runs
+the example tests without touching the running Studio's static files.
