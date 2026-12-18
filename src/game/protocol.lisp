@@ -44,6 +44,12 @@ leave it alone. It is an initarg only because a harness exercising the server
 half has no browser to be stale against, and being unable to test the lifecycle
 because somebody is mid-edit on a wire file is a worse failure than the one the
 gate exists to catch."))
+(setf (documentation 'name-of 'function) "Return the game's display name, defaulting to game."
+      (documentation 'port-of 'function) "Return the configured HTTP port of the game server."
+      (documentation 'address-of 'function) "Return the interface address used by the game server. The default listens on loopback."
+      (documentation 'rate-of 'function) "Return the target tick frequency in hertz. Restart the game to apply a new rate."
+      (documentation 'startedp 'function) "True while this instance has started and has not been stopped."
+      (documentation 'check-client-p 'function) "True when startup checks that compiled browser assets are current.")
 
 (defmethod print-object ((g game) stream)
   (print-unreadable-object (g stream :type t)

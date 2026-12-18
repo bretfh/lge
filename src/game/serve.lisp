@@ -59,7 +59,9 @@ carries layouts, targets and passes together, so any of the three resends it.")
   "The game this image is running, or NIL. One, because there is one socket and
 one actor system, and a second game would be a second engine.")
 
-(defun current () *game*)
+(defun current ()
+  "Return the active game instance in this image, or NIL when no game is running."
+  *game*)
 
 (defun %send-owned (id &optional force)
   "What the client called ID alone holds: its own keymap, its own emitters, and

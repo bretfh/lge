@@ -1,0 +1,375 @@
+#+title: LGE Studio development build
+
+* Native Studio
+
+From the checkout on Linux with Guix, run one of the following commands.
+The first build compiles Dear ImGui with SDL3 and OpenGL ES 3. Studio
+runs inside SBCL. It opens one native window and uses no network port.
+
+#+begin_src sh
+make studio-native
+LGE_RIG=../farreach/assets/jester-rig.glb make studio-native
+LGE_PROJECT=/absolute/path/to/garden/project.json make studio-native
+#+end_src
+
+A missing file opens a copy of Courtyard. Ctrl+S saves all scenes to
+=LGE_PROJECT=, which defaults to =output/studio-native/project.json=.
+The destination appears when hovering over Save. Choose a permanent path
+outside =output/= for real work. A save checks the file revision first.
+Use one writer at a time. The browser can open the same project with
+=LGE_PROJECT= after saving. The two editors have separate in-memory drafts.
+Native Studio works directly with project files. Use the browser for the
+revision store, proposal reviews, pose tools, generator and Lisp API panels.
+
+** Edit a scene
+
+- Pick a node in the scene tree or viewport. Use the scene menu to
+  switch scenes. Add a child under the selected node or duplicate it
+  with Ctrl+D. Delete removes the branch and Ctrl+Z restores it.
+- Use Q to select, W to move and R to rotate. Drag a move arrow to
+  constrain the axis. Escape cancels a gesture. Snap uses quarter units
+  and 15 degrees. Right-drag orbits, middle-drag pans and the wheel zooms.
+  F frames the selection and Home restores the initial camera.
+- Edit a field and press Enter to apply it. Escape cancels text entry.
+  The curved arrow restores inheritance or the default. Use Parent to
+  move a branch and Opened or Activated to connect a gate or switch.
+  Ctrl+Z undoes a change. Ctrl+Shift+Z redoes it.
+- With a rig loaded, add the GLB under the scene root. Set Clip to idle
+  and Move clip to run for a playable figure. All players share WASD.
+  Open that project with the same =LGE_RIG= revision on subsequent runs.
+
+** Play and package
+
+F6 plays the entry scene. Test scene runs the open scene. WASD moves
+and E uses a nearby switch or gate. Space pauses and resumes. While
+paused, use Previous, Step and Latest to examine the recording. F8 or
+Escape stops play and restores the draft. Play runs in the live SBCL
+process. To package a saved project for offline play in Miser, use a
+distinct output name and supply =LGE_RIG= as well for animated scenes.
+
+#+begin_src sh
+make miser-package GAME=garden PROJECT=output/studio-native/project.json
+./output/miser/dist/garden-guix
+#+end_src
+
+See the [[file:MISER.org][Miser guide]] for package requirements and platform limits.
+
+** Test native Studio
+
+=make studio-native-check= runs a hidden SDL window with an isolated
+Courtyard fixture, synthetic input, save and reload, and a screenshot
+in =output/studio-native/test/=. Supply the Farreach Jester with
+=LGE_RIG= to exercise animated play too. The test uses a fixed window
+size for the mouse coordinates. The editor itself is resizable.
+
+* Open a project
+
+Run from the LGE2 checkout in a fresh process. The first start may take
+a while to build the JSCL game client in =output/scene-client/= and the
+JSCL editor in =output/studio-client/=. Both directories are disposable.
+
+#+begin_src sh
+make studio
+#+end_src
+
+Open [[http://127.0.0.1:8390/studio][Studio]] in a desktop browser. Use one tab per server. The project
+defaults to =output/studio/project.json=. Missing files start with a copy
+of [[file:examples/courtyard/project.json][Courtyard]]. Save writes to the chosen workspace path. For a durable
+project choose an explicit path outside the ignored output directory.
+
+#+begin_src sh
+LGE_PROJECT=/absolute/path/to/garden/project.json make studio
+#+end_src
+
+For private drafts and restart recovery, try the [[file:STUDIO-DRAFTS.org][drafts and review guide]].
+Set =LGE_STORE= to a separate directory to enable the *Drafts* button.
+The first launch imports the project. Later launches resume Working.
+Save publishes Working in the store and leaves the original file alone.
+
+#+begin_src sh
+LGE_PROJECT=examples/courtyard/project.json LGE_STORE=output/my-courtyard make studio
+#+end_src
+
+Project opens actions for creating, importing, downloading and renaming.
+New and Import replace the draft in memory. They keep the workspace's save
+destination. Download a copy before saving over a project you want to keep.
+Without a store, Save validates every scene, checks the expected disk revision and renames
+a temporary file in the same directory. There is no automatic draft recovery.
+An external edit detected at save time requires downloading the draft and
+reloading. Use a single writer. The revision check cannot prevent a change
+racing the final rename.
+
+* Find a control or a Lisp function
+
+Press *F1* or click *Help* in the header. Start with *First scene* to add
+a box, move it and play the result. A button in a guide highlights the
+corresponding control without activating it. Follow the highlight to make
+the edit. Click *Current selection* to follow the selected node and tool.
+While playing, Help explains the running scene. Stop with *F8* to return
+to authoring. Press *F1* again to close Help.
+
+Hover over an Inspector field for its meaning, default and bounds.
+Open *Lisp API* for the running engine's package documentation, function
+arguments and docstrings. Search by name or words in the description.
+Try =lge2/game/protocol=, =load-rig= or =inverse bind=. Search is plain
+text. It shows up to 30 matches and never evaluates input. Press *Esc*
+to close the reference. See the [[file:README.org::*Explore the engine from Lisp][Courtyard REPL example]] for a working call.
+
+Try the [[file:STUDIO-OPERATIONS.org][Gate A walkthrough]] to preview and undo the same edit in Studio
+and Common Lisp. Numeric Inspector fields preview as you type. Press
+*Escape* to cancel or *Tab* to commit. In *Lisp API*, choose *Edits* to
+see the registered operations, required inputs and help.
+
+Press *Ctrl+K* to inspect your selection, preview an operation or turn
+recent edits into a reusable action. The [[file:STUDIO-AGENT.org][Actions and agents guide]] walks
+through recording, source navigation and reviewing a working example
+with =make studio-agent-demo=.
+
+* Build and play
+
+To inspect a running scene, pause and use the timeline. The
+[[file:STUDIO-REPLAY.org][replay and motion guide]] covers reverse seek, a side-by-side Farreach
+controller comparison and recording your own scenarios.
+
+- Use Project > New project and choose Group for a blank 3D root.
+- Use + Scene to create an Arch with a Gate root. Return to the first
+  scene and drag Arch from Files onto the root or into the viewport.
+  Duplicate with Ctrl+D. Change Speed on just one instance. Open the
+  shared scene to change the colour of both. The reset arrow restores an
+  inherited value. A scene has one root and a child can itself be an instance.
+- Add Player, Switch and Counter with the Scene + button. Select the switch
+  and connect Activated to a gate. Select the gate and connect Opened to
+  the counter. The counter counts opening events. Reopening a gate counts
+  again. The example uses physical indicators above the central pillar.
+- Q selects, W moves, R rotates and F frames. Drag the arrows for one
+  axis or drag the object along XZ. Snap uses quarter units or 15 degrees.
+  Right drag orbits, middle drag pans and the wheel zooms. Escape cancels
+  an active drag. Reparenting in the tree preserves local coordinates.
+  Ctrl+Z and Ctrl+Shift+Z traverse the last 100 changes.
+- F5 plays the entry scene. F6 plays the active scene. The game uses a
+  fixed orthographic camera. Focus the game for WASD and E. E activates
+  the nearest gate or switch in range. Pause, step, inspect live values
+  or trigger a gate in Running. F8 discards play state. The preview uses
+  a fresh world in the same Lisp image. Keep the server local.
+- Ctrl+S saves all scenes. Run the saved entry separately with the same
+  LGE_PROJECT and optional LGE_RIG settings.
+
+#+begin_src sh
+make play-project
+#+end_src
+
+Visit [[http://127.0.0.1:8391/][the standalone game]]. This starts =lge2/scene= without loading
+=lge2/studio=. It still needs the engine checkout and runtime dependencies.
+
+* Generate and reuse a mesh
+
+For two sibling checkouts, launch from LGE2 with the following settings.
+The external fin example is optional. Use only trusted ASDF files. The
+worker runs their Lisp code with your account's permissions.
+
+#+begin_src sh
+LGE_PIPELINE=../3dpipeline \
+LGE_PROVIDERS=../3dpipeline/examples/fin-provider/fin-provider.asd \
+LGE_PROJECT=output/garden/project.json make studio
+#+end_src
+
+1. Click Column with the plus sign in Files. Studio creates a reusable
+   scene and places one instance at the active scene's origin.
+2. Move it left with W. Duplicate it with Ctrl+D and move the copy right.
+   Change Sides under Shared recipe in the Inspector. Both columns update.
+   Change Scale or Colour on one copy. Those overrides stay local.
+3. Try Segmented fin. Change Bend or Segments. This generator comes from
+   the example ASDF system. Its bend changes the static mesh. It has no
+   skeleton or collision box. The column has one approximate box.
+4. Undo or redo to compare the previous and current geometry. Save.
+   Restart with the same LGE_PROJECT and no LGE_PIPELINE to check that
+   the mesh still renders and picks. Use make play-project with that
+   LGE_PROJECT to play the saved scene independently.
+
+The project stores the recipe, provider identity, revision, geometry,
+measurements and collider data on the shared root. Rebuild updates them
+together. A rejected build leaves the previous asset intact. If the
+provider changed, inspect the scene and use Migrate and rebuild explicitly.
+If it is absent the saved geometry remains usable. To recover from a
+worker timeout, save and restart Studio with the provider configured.
+
+LGE_PROVIDERS accepts colon-separated paths. Discovery and validation are
+described in [[file:../3dpipeline/docs/providers.org][the provider guide]]. Studio currently exposes pure Y-up
+triangle mesh generators with bounded numeric controls and no input assets.
+Geometry is embedded in JSON, so keep generated scenes small.
+
+* Inspect and correct a rig
+
+Supply a trusted GLB at launch. The server reads that one file. Projects
+cannot ask the server to open arbitrary asset paths. The example below
+uses a sibling game only as an input file.
+
+#+begin_src sh
+LGE_RIG=../farreach/assets/jester-rig.glb \
+LGE_PROJECT=output/studio-rig/project.json make studio
+#+end_src
+
+Click the GLB in Files to add a figure. For close inspection create a new
+scene with the GLB as root. Select a clip, set Scale and frame it with F.
+The timeline sets the normalized start phase and shows seconds. Rate
+scales source playback. Zero holds the pose. Two instances can use
+different clips, phases, rates and keys.
+
+Click a visible part in Select mode. Studio skins vertices from the same
+pose palette as LGE and compares triangle depth with the nearest box.
+Primitive indices belong to the pinned GLB revision. Mesh review can
+isolate a primitive or colour vertices by a joint's influence. Blue
+indicates zero weight and orange indicates full weight. Review controls
+are temporary. The shader uses a solid inspection tint and opaque geometry.
+
+Choose a joint under Pose correction. Enter a local rotation vector in
+degrees. Its direction is the axis and its length is the angle. Add key
+writes one correction at the displayed phase. The evaluator interpolates
+vectors linearly and composes the resulting rotation after the sampled
+local rotation. Unkeyed endpoints contribute zero. The diamond buttons
+jump to keys. Corrected / Original switches the preview of both figures.
+Play always uses saved or draft corrections. Ctrl+Z undoes a correction.
+An instance with its own keys overrides the entire inherited key list.
+Source meshes, weights and animation files remain unchanged.
+
+** Solve and key a wrist
+
+Start with both LGE_RIG and LGE_PIPELINE set. For example, from LGE2 run
+
+#+begin_src sh
+LGE_RIG=../farreach/assets/jester-rig.glb LGE_PIPELINE=../3dpipeline \
+LGE_PROJECT=output/studio-reach/project.json make studio
+#+end_src
+
+1. Add a figure or open a figure scene. Select a clip and phase, switch
+   to Corrected, frame it with F and click Pose in the viewport toolbar.
+2. Click a joint to select the wrist. Ctrl-click the elbow. You can also
+   use Pose correction and Wrist reach in the Inspector. Each elbow option
+   identifies its parent, the upper arm. For the Jester use hand.lead and
+   forearm.lead / arm.lead. Studio includes the complete intervening path,
+   including twist.lead. Use the Inspector when joints overlap.
+3. Drag the turquoise ring parallel to the screen. The arrows constrain
+   motion to a model axis. Orbit to expose an axis pointing into the
+   screen. Drag the amber diamond to steer the elbow around the line from
+   shoulder to wrist. The wrist stays in place during that bend.
+4. The cross marks the requested target. Red indicates the reach limit.
+   Each preview starts from the pose at mouse-down. Escape cancels.
+   Release commits one edit. For an exact displacement, enter X, Y and Z
+   in model units before instance yaw and scale, for example 0.04 for Y,
+   then click Solve and key arm.
+5. Check the motion around the keyed phase. Undo and redo cover all three
+   local rotation keys together. The editor keeps the elbow choice in
+   memory for that wrist. Save stores ordinary correction keys. Replaying
+   them requires the matching GLB and works without a provider. Pose lets
+   you inspect the skeleton and select joints offline. Click Select to
+   return to mesh picking.
+
+The solver preserves wrist orientation and leaves intermediate joints
+untouched. Studio checks the solved wrist position and orientation against
+the engine's sampled pose before committing. This operation accepts unit
+joint scales and handles one phase at a time. It does not maintain a
+continuous grip, apply joint limits or evaluate gameplay IK.
+
+** Rig input limits
+
+This path uses LGE's single-skin GLB reader. Use indexed triangles with
+four joint influences per vertex and named joints and clips. One registered
+file and two simultaneous figures are supported. The type name includes
+a content digest. After replacing the GLB, the old project needs its
+matching input bytes. Keep the original. Automatic remapping and reimport
+review are pending.
+
+* Extend and verify
+
+Load =lge2/scene= and register trusted Common Lisp node kinds before
+loading the project. The Inspector reads the registered fields. Numeric
+rows specify a default and bounds. Colour rows use six-digit hex.
+
+#+name: beacon-kind
+#+begin_src lisp
+(lge2/scene:register-kind
+ "Beacon" '(("height" 2 0.1 8) ("colour" "#e6a749"))
+ :documentation "A solid marker that rises from the ground."
+ :field-help '(("height" . "Distance from the base to the tip in scene units."))
+ :draw (lambda (actor)
+         (let ((h (lge2/scene:property actor "height")))
+           (list (lge2/scene:block-shape
+                  actor 0 (/ h 2) 0 0.4 h 0.4
+                  (lge2/scene:property actor "colour") t)))))
+#+end_src
+
+The description appears in Help under *Current selection*. Inspector
+tips combine field help with the default and limits from the schema.
+Use =(lge2/scene:kind-help "Beacon" "height")= to inspect the text.
+A misspelled field name in the help raises an error during registration.
+
+A step callback takes the actor and elapsed seconds. A receive callback
+takes a target actor. Load the same extensions in both images. Scene JSON
+is data. Never put executable code in scene fields.
+
+#+begin_src sh
+make documentation-check
+make scene-check
+make studio-check
+make studio-drafts-check
+make studio-revision-check
+make studio-pipeline-check
+LGE_RIG=../farreach/assets/jester-rig.glb make studio-check
+LGE_RIG=../farreach/assets/warrior-rig.glb make studio-check
+LGE_RIG=../farreach/assets/jester-rig.glb make studio-pipeline-check
+LGE_RIG=../farreach/assets/warrior-rig.glb make studio-pipeline-check
+#+end_src
+
+The browser check runs in SBCL and drives Chrome using the engine's
+Common Lisp test harness. It creates a temporary project and local server.
+Set CHROME to the executable if needed.
+It authors a fresh two-instance Gate scene, saves it and reloads it.
+The pipeline check requires the sibling checkout. It tests two generators,
+shared rebuilds, picking, rejection, history and offline play.
+The optional rig check exercises independent poses, key editing, palette
+differences and key validation. With both a pipeline and either reference
+rig, the browser also keys a reach through a twist joint and checks history.
+
+** Measure the reference fixtures
+
+Run =make studio-baseline= to reproduce the [[file:STUDIO-BASELINE.org][A01 experiments]]. It uses
+the sibling Farreach and 3dpipeline checkouts, SBCL wrappers and the same
+headless browser harness. Set =FARREACH= or =LGE_PIPELINE= to use other
+checkouts. The browser probes use loopback ports 8498 and 8499 in
+sequence across the rigs. Choose another free pair with =A01_PORT=.
+
+Each run prints its own =output/a01/run-*/= directory. Read =results.sexp=
+for the measurements, =sources.sha256= for the source list, and the
+per-process logs for failures. The coloured PNGs encode part and actor
+IDs. Each corresponding =*-picks.sexp= maps pixels to observed hits.
+These are local test artifacts, including copies of game assets.
+The target measures known discrepancies. A completed run can still
+report an incorrect pick, lost history or duplicate level draws.
+
+* Source and build
+
+Studio is Common Lisp throughout. The ASDF system loads the workspace,
+commands, picking and presentation code in SBCL. Spinneret generates
+HTML and SVG, and LASS generates the stylesheet. The browser entry point
+is [[file:src/studio/browser.lisp][browser.lisp]]. The JSCL compiler builds it separately from the game
+client. Only the compiler output and its runtime are served as scripts.
+There is no Node build or test step.
+
+The browser sends actions and input coordinates. A page reload reconnects
+to the draft. Restarting a server with a revision store restores Working
+and its history. File-only sessions reopen the last saved file. Use one
+editor tab per process.
+
+* Release boundary
+
+See the [[file:STUDIO-AUTHORING.org][shared authoring and review plan]] for proposed editor, REPL and
+agent workflows, the implementation tasks and their acceptance tests.
+
+This is development work under the full Studio plan. Standalone games
+use version 1 JSON. The optional generator connection
+requires the provider systems in 3dpipeline. Production asset creation,
+weight painting, continuous contact constraints, gameplay animation replay, GLB revision
+migration, game-specific level integration, 2D and UI tools, scripting,
+isolated play processes and distributable builds remain open. The current
+Courtyard is a scene test. Neither reference game has passed its full
+release scenario.

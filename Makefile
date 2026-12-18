@@ -7,6 +7,98 @@ CLIENT_SRC := $(wildcard src/client/*.lisp src/wire/*.lisp src/shared/*.lisp)
 check:
 	$(SBCL) --non-interactive --load test/check.lisp
 
+.PHONY: studio scene-check play-project studio-check documentation-check studio-baseline
+FARREACH ?= ../farreach
+studio-baseline:
+	@mkdir -p output/a01
+	@set -e; run=$$(mktemp -d "$(CURDIR)/output/a01/run-XXXXXX"); \
+	  echo "Studio evidence in $$run"; \
+	  LGE2="$(CURDIR)" PIPELINE3D="$$run/3dpipeline" LGE_BASELINE="$$run" \
+	  FARREACH="$(abspath $(FARREACH))" LGE_PIPELINE="$(abspath $(LGE_PIPELINE))" \
+	  ./lge2-sbcl --script test/a01/run.lisp
+
+studio:
+	./lge2-sbcl --script tools/studio.lisp
+
+.PHONY: studio-mcp studio-mcp-check studio-actions-check studio-live-check studio-agent-demo
+studio-agent-demo:
+	@mkdir -p output/a04
+	@set -e; export LGE_STORE=$$(mktemp -d "$(CURDIR)/output/a04/demo-XXXXXX")/store; \
+	  echo "Studio proposal example $$LGE_STORE"; \
+	  LGE_MCP_TEST="$$LGE_STORE" $(SBCL) --non-interactive --eval '(push :studio-example *features*)' --load test/studio-mcp.lisp; \
+	  ./lge2-sbcl --script tools/studio.lisp
+
+.PHONY: studio-replay-check studio-motion-check
+studio-replay-check:
+	@if test -n "$$LGE_BASELINE"; then \
+	  for model in jester-rig warrior-rig reordered; do \
+	    LGE_PICK_FIXTURE=$$model $(SBCL) --non-interactive --load test/studio-replay.lisp || exit 1; \
+	  done; \
+	else $(SBCL) --non-interactive --load test/studio-replay.lisp; fi
+
+studio-motion-check:
+	@mkdir -p output/a05
+	@set -e; export LGE_CHECK_OUTPUT=$$(mktemp -d "$(CURDIR)/output/a05/viewer-XXXXXX"); \
+	  echo "Motion review $$LGE_CHECK_OUTPUT"; \
+	  $(SBCL) --non-interactive --load test/studio-motion.lisp
+
+studio-live-check:
+	$(SBCL) --non-interactive --load test/studio-live.lisp
+
+studio-actions-check:
+	@mkdir -p output/a04
+	@set -e; export LGE_CHECK_OUTPUT=$$(mktemp -d "$(CURDIR)/output/a04/actions-XXXXXX"); \
+	  echo "Studio Actions check $$LGE_CHECK_OUTPUT"; \
+	  LGE_TEST_ACTIONS=1 $(SBCL) --non-interactive --load test/studio.lisp
+
+studio-mcp:
+	@./lge2-sbcl --script tools/studio-agent.lisp serve
+
+studio-mcp-check:
+	@mkdir -p output/a04
+	@set -e; export LGE_MCP_TEST=$$(mktemp -d "$(CURDIR)/output/a04/mcp-XXXXXX"); \
+	  echo "Studio MCP check $$LGE_MCP_TEST"; \
+	  $(SBCL) --non-interactive --load test/studio-mcp.lisp
+
+play-project:
+	LGE_MODE=play ./lge2-sbcl --script tools/studio.lisp
+
+documentation-check:
+	$(SBCL) --non-interactive --load test/documentation.lisp
+
+.PHONY: studio-operations-check
+studio-operations-check:
+	$(SBCL) --non-interactive --load test/operations.lisp
+
+.PHONY: studio-revision-check
+studio-revision-check:
+	@mkdir -p output/a03
+	@set -e; export LGE_REVISION_TEST=$$(mktemp -d "$(CURDIR)/output/a03/restart-XXXXXX"); \
+	  echo "Studio revision test $$LGE_REVISION_TEST"; \
+	  for mode in start before after restart; do \
+	    rc=0; LGE_REVISION_MODE=$$mode $(SBCL) --non-interactive --load test/revisions.lisp || rc=$$?; \
+	    case $$mode in before|after) test $$rc = 73 ;; *) test $$rc = 0 ;; esac; \
+	  done
+
+scene-check: documentation-check studio-operations-check
+	$(SBCL) --non-interactive --load test/scene.lisp
+
+studio-check: scene-check
+	$(SBCL) --non-interactive --load test/studio.lisp
+
+.PHONY: studio-drafts-check
+studio-drafts-check:
+	@mkdir -p output/a03
+	@set -e; export LGE_CHECK_OUTPUT=$$(mktemp -d "$(CURDIR)/output/a03/browser-XXXXXX"); \
+	  echo "Studio drafts test $$LGE_CHECK_OUTPUT"; \
+	  LGE_TEST_STORE="$$LGE_CHECK_OUTPUT/store" $(SBCL) --non-interactive --load test/studio.lisp
+
+.PHONY: studio-pipeline-check
+LGE_PIPELINE ?= ../3dpipeline
+studio-pipeline-check: scene-check
+	LGE_PIPELINE="$(LGE_PIPELINE)" LGE_PROVIDERS="$(LGE_PIPELINE)/examples/fin-provider/fin-provider.asd" \
+	  $(SBCL) --non-interactive --load test/studio.lisp
+
 fixes:
 	$(SBCL) --non-interactive --load test/fixes.lisp
 

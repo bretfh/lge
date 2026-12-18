@@ -214,6 +214,9 @@ way to reach one."
     out))
 
 (defun screenshot (&key path (patience *shot-patience*))
+  "Ask a connected game client for a PNG, write it to PATH and return its absolute filename.
+By default use a timestamped file under output/shots/. An existing file at PATH is replaced.
+Signal an error if no reply arrives within PATIENCE seconds or the reply is invalid."
   (let ((reply (ask "(lge2/client/snapshot:png)" :patience patience)))
     (when (eq reply :silence)
       (error "screenshot: no client answered within ~,1fs" patience))

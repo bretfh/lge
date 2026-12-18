@@ -1,0 +1,144 @@
+(defpackage #:lge2/studio/transport
+  (:use #:cl #:lge2/scene #:lge2/studio/model)
+  (:local-nicknames (#:m #:lge2/studio/model) (#:s #:lge2/scene/display)
+                    (#:doc #:lge2/scene/document) (#:rig #:lge2/scene/rig)
+                    (#:r #:lge2/studio/replay) (#:c #:lge2/studio/core))
+  (:documentation "Studio's scene adapter and bounded receipts for same-origin viewport picks.")
+  (:export #:begin #:observe #:step-run #:go-to #:resolve #:*palettes* #:scene-adapter))
+(in-package #:lge2/studio/transport)
+
+(defun snapshot (value)
+  (typecase value
+    (hash-table (let ((out (object)))
+                  (maphash (lambda (k v) (setf (gethash k out) (snapshot v))) value) out))
+    (string value)
+    (vector (map 'vector #'snapshot value))
+    (t value)))
+
+(defun save-world (world)
+  (cons (doc:world-clock world)
+        (loop for a in (world-actors world)
+              collect (cons (snapshot (actor-properties a)) (snapshot (actor-state a))))))
+
+(defun restore-world (create saved)
+  (let ((world (funcall create 0)))
+    (setf (doc:world-clock world) (car saved))
+    (loop for a in (world-actors world) for row in (cdr saved) do
+      (setf (doc:actor-properties a) (snapshot (car row)) (doc:actor-state a) (snapshot (cdr row))))
+    world))
+
+(defun observe-world (world)
+  (let ((actors (object)))
+    (dolist (a (world-actors world))
+      (let ((row (object "state" (snapshot (actor-state a))
+                         "transform" (coerce (multiple-value-list (position-of a)) 'vector))))
+        (when (rig::figure-p a)
+          (let* ((clip (property a "clip")) (length (aref (field (rig-info) "durations") clip))
+                 (time (lge2/scene/animation:clip-time a world length)))
+            (setf (gethash "clip" row) (aref (field (rig-info) "clips") clip)
+                  (gethash "seconds" row) time (gethash "phase" row) (/ time length))))
+        (setf (gethash (actor-path a) actors) row)))
+    (object "clock" (doc:world-clock world) "actors" actors)))
+
+(defun scene-adapter (project scene)
+  "Make a Courtyard-compatible scene adapter. Node callbacks must keep
+mutable state in JSON properties and state tables. Assets remain immutable."
+  (let* ((source (c::copy-data project))
+         (create (lambda (seed) (declare (ignore seed)) (instantiate source scene))))
+    (r:make-adapter scene (concatenate 'string "scene/1/" (if (rig-info) (field (rig-info) "revision") "plain"))
+      create
+      (lambda (world dt input)
+        (let ((target (field input "trigger")))
+          (when target (trigger world (unless (equal target "") target)))
+          (when (plusp dt) (advance world dt (coerce (field input "keys" #()) 'list)))))
+      #'observe-world :save #'save-world :restore (lambda (saved) (restore-world create saved)))))
+
+(defun begin (id)
+  "Start a new isolated preview for scene ID at the active draft revision."
+  (let ((run (r:start (scene-adapter (document *work*) id) (c:head (writer *work*)))))
+    (setf (m::replay *work*) run (m::samples *work*) nil)
+    (install (r:state run) t)
+    (setf (s:review *game*) (vector -1 -1 0))))
+
+(defun go-to (tick)
+  "Inspect a recorded tick without moving the camera or truncating later input."
+  (let ((run (m::replay *work*)))
+    (unless (paused *work*) (error "Pause before seeking"))
+    (r:seek run tick)
+    (setf (s:live-world *game*) (r:state run) (s:held-keys *game*) nil (s:dirty *game*) t)))
+
+(defun step-run (work game dt &optional event)
+  "Record one simulation interval or one explicit interaction at the tail."
+  (let ((run (m::replay work)))
+    (if (< (r:cursor run) (r:duration run))
+        (if event (error "Go to Live before interacting with the game")
+            (go-to (1+ (r:cursor run))))
+        (progn
+          (r:append-step run dt (if event (object "trigger" event)
+                                    (object "keys" (coerce (s:held-keys game) 'vector))))
+          (setf (s:dirty game) (or (s:dirty game) (not (s:playing game))))
+          (when (>= (r:duration run) (r::run-limit run))
+            (setf (s:playing game) nil (paused work) t (s:dirty game) t))))))
+
+(defstruct receipt id world run tick head camera original selection review rig palettes)
+(defvar *palettes* nil "Displayed skin matrices by actor path during a validated pick.")
+
+(defun capture (work game)
+  (let* ((run (m::replay work))
+         (row (make-receipt :id (c::token) :world (sb-ext:make-weak-pointer (s:live-world game))
+                            :run (and run (r::run-id run)) :tick (and run (r:cursor run))
+                            :head (c:head (writer work)) :camera (copy-seq (s:camera game))
+                            :original (s:original game) :selection (s:selection game)
+                            :review (copy-seq (s:review game)) :rig s:*rig*)))
+    (push row (m::samples work))
+    (let ((last (nthcdr 31 (m::samples work)))) (when last (setf (cdr last) nil)))
+    (receipt-id row)))
+
+(defun observe (work game action value)
+  "Scene-lock callback. Record input and the exact skin buffers used by the wire encoder."
+  (ecase action
+    (:advance (step-run work game value))
+    (:trigger (step-run work game 0 ""))
+    (:sample (capture work game))
+    (:palette (push (cons (car value) (copy-seq (cdr value)))
+                    (receipt-palettes (first (m::samples work)))))))
+
+(defun expired ()
+  (c::reject "expired-frame" "frame" "The viewport changed. Wait for the image to settle and pick again."))
+
+(defun recover (work id)
+  (or (find id (m::samples work) :key #'receipt-id :test #'equal) (expired)))
+
+(defun resolve (work game frame)
+  "Validate camera, placements, revision and simulation tick before resolving
+the exact Float32 palette pair displayed by each actor. Never guess on expiry."
+  (unless (hash-table-p frame) (expired))
+  (let* ((id (field frame "objects")) (row (recover work id)) (run (m::replay work))
+         (world (s:live-world game)))
+    (unless (and (equal id (field frame "camera")) (equal id (field frame "surfaces"))
+                 (eq world (sb-ext:weak-pointer-value (receipt-world row)))
+                 (equal (receipt-tick row) (and run (r:cursor run)))
+                 (equal (receipt-run row) (and run (r::run-id run)))
+                 (equal (receipt-head row) (c:head (writer work)))
+                 (equalp (receipt-camera row) (s:camera game))
+                 (equalp (receipt-review row) (s:review game))
+                 (equal (receipt-selection row) (s:selection game))
+                 (eql (receipt-original row) (s:original game)) (eq s:*rig* (receipt-rig row)))
+      (expired))
+    (loop for actor in (rig:figures world) for slot in rig::*slots*
+          for pair = (field frame (concatenate 'string "pose/" slot))
+          for mix = (and (hash-table-p pair) (field pair "mix"))
+          for new = (cdr (assoc slot (receipt-palettes row) :test #'equal))
+          do (unless (and new (equal id (field frame slot)) (realp mix) (<= 0 mix 1)
+                          (equal id (field pair "to"))) (expired))
+          collect
+          (cons (actor-path actor)
+                (if (= mix 1) new
+                    (let* ((prior (recover work (field pair "from")))
+                           (old (cdr (assoc slot (receipt-palettes prior) :test #'equal))))
+                      (unless (and old (eq (receipt-rig prior) s:*rig*) (= (length old) (length new))) (expired))
+                      (let ((out (copy-seq old)))
+                        (loop for i below (length out) do
+                          (setf (aref out i)
+                                (float (+ (* (aref old i) (- 1d0 mix)) (* (aref new i) (float mix 1d0))) 1f0)))
+                        out)))))))

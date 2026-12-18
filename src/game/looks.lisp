@@ -18,22 +18,27 @@ look the server has seen, and a page reconciling against this number drops the
 guess it made for that look, which is the correction it is owed.")
 
 (defun acked (id)
+  "Return the last look sequence received from ID, or zero before the first look."
   (or (d:at (d:all *acked*) id) 0))
 
 (defun note-look (id frame)
+  "Record the sequence number of a look frame received from ID when present."
   (let ((seq (wire-view:look-seq frame)))
     (when seq (d:keep! *acked* id seq))))
 
 (defvar *acted* (d:table))
 
 (defun acked-act (id)
+  "Return the last action sequence received from ID, or zero before the first action."
   (or (d:at (d:all *acted*) id) 0))
 
 (defun note-act (id frame)
+  "Record the sequence number of an action frame received from ID when present."
   (let ((seq (wire-scene:act-seq frame)))
     (when seq (d:keep! *acted* id seq))))
 
 (defun forget-acked ()
+  "Drop stored action and look sequences for viewers that have disconnected."
   (let ((here (sock:ids)))
     (dolist (id (d:keys (d:all *acked*)))
       (unless (member id here :test #'equal) (d:drop! *acked* id)))

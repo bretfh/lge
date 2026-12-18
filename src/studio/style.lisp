@@ -1,0 +1,188 @@
+(defpackage #:lge2/studio/style
+  (:use #:cl)
+  (:export #:styles))
+(in-package #:lge2/studio/style)
+
+(defun styles ()
+  "Compile the Studio layout and interactive control styles to CSS using LASS."
+  (let ((bg "#171b23")
+        (panel "#222832")
+        (hover "#333d4b")
+        (line "#141820")
+        (muted "#a0adbe")
+        (blue "#89bfff")
+        (active "#304c69"))
+    (lass:compile-and-write
+      '("*" :box-sizing "border-box")
+      '(":root" :color-scheme "dark")
+      `("body" :margin "0" :background ,line :font "13px/1.45 system-ui,sans-serif" :color "#dde5ed"
+       :height "100vh" :min-width "1010px" :display "flex" :flex-direction "column"
+       :user-select "none")
+      '("header, .bar, #tabs, strong, footer" :display "flex" :align-items "center" :gap "3px")
+      '("header" :height "49px" :flex "none" :background "#1b2029" :padding "0 10px"
+       :border-bottom "2px solid #141820")
+      '("strong" :font-size "15px" :gap "5px" :margin-right "15px" :letter-spacing "-.25px")
+      '("strong svg" :color "#72b3ff" :margin-right "4px")
+      `("strong span" :font-weight "450" :color ,muted)
+      '(".fill" :flex "1")
+      '("#title" :color "#bdcbdb" :max-width "23vw" :white-space "nowrap" :overflow "hidden"
+       :text-overflow "ellipsis")
+      '("button, input, select" :font "inherit" :color "inherit" :border "1px solid transparent"
+       :border-radius "4px" :padding "5px 9px" :min-width "0")
+      '("button" :background "none" :cursor "pointer" :white-space "nowrap")
+      '("button:disabled" :opacity ".4" :cursor "default")
+      `("button:not(:disabled):hover" :background ,hover)
+      `("button.active,button.active:hover" :background ,active :color "#daedff")
+      '("button:focus-visible, input:focus, select:focus" :outline "1px solid #89bfff")
+      `("input,select" :background ,bg :padding "5px 7px" :user-select "auto" :width "100%")
+      '("input[type=color]" :height "32px" :padding "1px 3px")
+      '("#run,#confirm" :color "#89edc0" :background "#233b38")
+      '("#stop:enabled,.bad" :color "#ff958c")
+      '("#undo,#redo,#add,#copy,#remove" :font-size "18px" :line-height "1.2" :padding "3px 7px")
+      '("main" :flex "1" :min-height "0" :display "grid"
+       :grid-template-columns "clamp(206px,17.5vw,340px) 1fr clamp(247px,20vw,360px)" :gap "3px")
+      `("aside,section" :display "flex" :flex-direction "column" :min-height "0" :min-width "0"
+       :background ,panel)
+      '(".bar,#tabs" :min-height "37px" :padding "3px 7px" :border-bottom "1px solid #141820"
+       :background "#262e3a" :flex "none")
+      '(".bar b" :font-weight "600" :margin-left "6px")
+      '(".bar button" :padding "4px 7px")
+      '("i" :height "20px" :border-right "1px solid #435063" :margin "0 5px")
+      '(".scroll" :overflow "auto" :scrollbar-width "thin" :scrollbar-color "#455062 transparent")
+      '("#tree,#files" :padding "7px 6px")
+      '("#tree" :flex "1")
+      '("#files" :height "29%" :border-top "1px solid #141820")
+      '(".row" :width "100%" :display "flex" :align-items "center" :gap "7px" :padding "5px 7px"
+       :text-align "left" :overflow "hidden" :text-overflow "ellipsis")
+      `(".row span:first-child" :color ,blue :width "14px" :text-align "center" :flex "none")
+      '(".row .fold" :cursor "pointer" :font-size "11px" :color "#95a3b6")
+      '(".row .instance" :color "#80dbbc !important")
+      `("small,#hint,#mode,#notice" :font-size "12px" :color ,muted)
+      '("small" :margin-left "auto")
+      '("#tabs" :background "#1c212a" :overflow-x "auto" :padding "4px 5px 0" :scrollbar-width "thin"
+       :border "0")
+      '("#tabs button" :padding "6px 13px" :border-radius "4px 4px 0 0"
+       :border-top "2px solid transparent")
+      '("#tabs button.active" :background "#262e3a" :border-top-color "#83bfff")
+      '("#viewport" :flex "1" :position "relative" :display "grid" :place-items "center"
+       :background "#171e28" :min-height "0" :container-type "size")
+      '("#surface" :width "min(100cqw,160cqh)" :aspect-ratio "1.6" :position "relative")
+      '("iframe,#mouse" :border "none" :position "absolute" :inset "0" :width "100%" :height "100%"
+       :outline "0")
+      '("#mouse" :overflow "hidden" :touch-action "none")
+      '("#axes" :position "absolute" :pointer-events "none" :filter "drop-shadow(0 1px 2px #151923)")
+      '("#mode" :position "absolute" :left "13px" :top "11px" :pointer-events "none"
+       :background "#131923bd" :padding "4px 9px" :border-radius "4px")
+      '("#mode.live" :color "#8fecc6")
+      `("#hint" :min-height "29px" :background ,bg :padding-left "13px" :white-space "nowrap"
+       :overflow "hidden")
+      '("#notice" :overflow "hidden" :white-space "nowrap" :text-overflow "ellipsis" :padding "0 6px")
+      '("#notice.bad" :color "#ff958c")
+      '("#log" :height "100px" :background "#191e27" :padding "7px 13px" :font "12px/1.8 monospace"
+       :white-space "pre-wrap" :user-select "text")
+      '("#log:empty" :display "none")
+      '("#guide,header [data-act=reference]" :color "#a1cdff")
+      '("#help-panel:empty" :display "none")
+      '("#help-panel" :height "clamp(155px,24vh,238px)" :display "grid"
+        :grid-template-columns "minmax(132px,20%) 1fr" :border-top "1px solid #42516a"
+        :flex "none" :background "#1c232e" :user-select "text")
+      '("#help-panel nav" :display "flex" :flex-direction "column" :padding "6px"
+        :border-right "1px solid #344155")
+      '("#help-panel nav button" :text-align "left" :padding "5px 7px" :white-space "normal")
+      '(".instructions" :padding "10px 15px 12px" :color "#d4deed" :line-height "1.5")
+      '(".instructions h3" :margin "2px 0 6px" :font-size "15px" :color "#f2f6ff")
+      '(".instructions p" :margin "3px 0 9px" :color "#acbcd3" :overflow-wrap "anywhere")
+      '(".instruction" :margin "5px 0" :overflow-wrap "anywhere")
+      '(".guide-tools" :float "right")
+      '(".instructions button,.queries button" :font-size "12px" :color "#a5d4ff" :padding "2px 6px"
+        :background "#2b3c50" :margin-right "3px")
+      '("[data-glow]" :outline "3px solid #ffcc7c !important" :outline-offset "-2px")
+      '("#axes [data-glow]" :stroke "#ffcc7c" :stroke-width "5")
+      '("#reference" :width "min(780px,90vw)" :height "min(725px,87vh)" :padding "0"
+        :color "#e5edf9" :overflow "hidden")
+      '("#reference[open]" :display "flex" :flex-direction "column")
+      '("#search-bar" :padding "14px 16px 4px")
+      '(".queries" :margin-top "10px")
+      '("#results" :padding "0 16px 18px" :user-select "text")
+      '("#results p,#results small" :color "#aabbd1")
+      '("#results small" :float "right")
+      '("#results details" :border-top "1px solid #374459")
+      '("#results summary" :padding "9px 4px" :cursor "pointer")
+      '("#results summary:hover" :background "#2a3748")
+      '("#results pre" :white-space "pre-wrap" :overflow-wrap "anywhere" :margin "0 0 12px"
+        :font "13px/1.6 system-ui,sans-serif")
+      '("#results .signature" :background "#161d27" :padding "10px" :border-radius "4px"
+        :font "13px/1.6 monospace" :color "#97e1cb")
+      '("#inspector" :padding "12px")
+      '("#inspector h3" :font-size "12px" :font-weight "550" :background "#2c3543"
+       :margin "13px -6px 6px" :padding "6px 8px" :border-radius "3px")
+      '("#inspector label, #content label" :display "grid" :grid-template-columns "37% 1fr 25px"
+       :gap "4px" :align-items "center" :min-height "35px" :color "#bac8db")
+      `("#inspector label button" :color ,blue :padding "3px")
+      '("#inspector label input,#inspector label select" :color "#e4ebf3")
+      '("#inspector>button,#content>button" :display "block" :width "100%" :background "#303b4a"
+       :margin-top "7px" :text-align "left")
+      '("#inspector>button:hover,#content>button:hover" :background "#3a4d62")
+      `("#inspector p" :color ,muted :margin "7px 0" :overflow-wrap "anywhere")
+      '("#inspector pre" :user-select "text" :white-space "pre-wrap" :color "#96d9c2")
+      `("dialog" :width "370px" :color "inherit" :background ,panel :border "1px solid #43516a"
+       :border-radius "7px" :box-shadow "0 15px 80px #0008")
+      '("dialog::backdrop" :background "#0c10186b")
+      '("#modal:has(.drafts)" :width "min(840px,90vw)" :max-height "82vh" :padding "22px")
+      '(".drafts p,.drafts small" :color "#a9bbd1" :overflow-wrap "anywhere")
+      '(".drafts table" :width "100%" :border-collapse "collapse" :table-layout "fixed" :text-align "left")
+      '(".drafts td,.drafts th" :border-bottom "1px solid #394452" :padding "10px 6px" :overflow-wrap "anywhere")
+      '(".drafts th" :color "#9bacbf" :font-weight "500")
+      '(".drafts th:first-child" :width "28%")
+      '(".drafts th:last-child" :width "21%")
+      '(".drafts .conflict" :color "#ffbf85" :background "#46352a")
+      '(".drafts button" :background "#354355" :margin "2px")
+      '(".drafts button.apply" :background "#22614e" :color "#bbf5de")
+      '(".drafts form" :display "flex" :gap "8px" :margin-top "16px")
+      '(".drafts form button" :flex "none")
+      '(".drafts td input" :margin-top "5px")
+      '(".drafts td:not(:has(option[value=edit]:checked)) input" :display "none")
+      '(".drafts code" :font-size "12px" :color "#b4d4fb" :user-select "text")
+      '(".palette pre,.palette textarea" :background "#161d27" :color "#c3e3f9" :font "13px/1.55 monospace"
+        :padding "12px" :white-space "pre-wrap" :overflow-wrap "anywhere" :user-select "text"
+        :width "100%" :border "1px solid #445267" :border-radius "4px" :max-height "42vh" :overflow "auto")
+      '(".palette label" :display "block" :margin "12px 0")
+      '(".palette .action-list" :height "42vh" :margin-top "10px")
+      '(".palette .action-list button" :display "grid" :grid-template-columns "200px 1fr"
+        :background "none" :text-align "left" :padding "10px" :width "100%" :gap "6px"
+        :border-bottom "1px solid #344052" :white-space "normal" :margin 0)
+      '(".palette .action-list button:hover" :background "#304c69")
+      '(".palette .action-list button[hidden]" :display "none")
+      '(".palette .action-list span" :color "#bfccda")
+      '("h2" :margin "3px 0 15px" :font-size "16px")
+      '("footer" :margin-top "15px" :justify-content "flex-end")
+      '("#content label" :grid-template-columns "30% 1fr")
+      '("#content" :overflow-wrap "anywhere")
+      '("[hidden]" :display "none !important")
+      '("#timeline" :gap "13px" :white-space "nowrap" :padding "4px 14px")
+      `("#timeline input" :accent-color ,blue :flex "1")
+      '("#inspector label select" :grid-column "2 / -1")
+      '("#inspector label select:has(+button)" :grid-column "2")
+      '(".row span.instance" :color "#80dbbc")
+      `(".row:hover" :background ,hover)
+      '(".rotation" :display "flex" :gap "4px")
+      '(".keys" :display "flex" :flex-wrap "wrap" :color "#f3c16c" :font-size "12px")
+      '("#axes" :width "100%" :height "100%" :inset 0 :overflow "hidden")
+      '("#axes [data-axis],#axes [data-handle]" :pointer-events "auto" :cursor "grab")
+      '("#axes .bones,#axes .chain,#axes .guide" :fill "none" :stroke-width "2" :pointer-events "none")
+      '("#axes .bones" :stroke "#b9d5ee" :opacity ".45" :stroke-width "1.5")
+      '("#axes .chain" :stroke "#6de9e3" :stroke-width "3")
+      '("#axes [data-joint]" :pointer-events "auto" :cursor "pointer" :stroke "#d4e5fc"
+        :stroke-width "1.5" :fill "#192537")
+      '("#axes .helper" :fill "#75ede1" :stroke "#184644")
+      '("#axes .selected-joint" :stroke "#ffcc73" :stroke-width "4")
+      '("#axes .axis-handle" :stroke "transparent" :stroke-width "6")
+      '("#axes .wrist" :fill "#12293ed9" :stroke "#64fff1" :stroke-width "4")
+      '("#axes .pole" :fill "#ffc265" :stroke "#312617" :stroke-width "2")
+      '("#axes [data-handle]:hover,#axes [data-joint]:hover" :fill "#fff")
+      '("#tree .fold" :width "11px")
+      '("#timeline:empty" :display "none")
+      '("#content a" :color "inherit" :display "block" :padding "8px")
+      '("#inspector .axis-x" :color "#f09898")
+      '("#inspector .axis-y" :color "#97d9a7")
+      '("#inspector .axis-z" :color "#92baff"))))

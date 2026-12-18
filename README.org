@@ -1,0 +1,116 @@
+#+title: Lisp Game Engine 2
+
+LGE2 runs game logic in Common Lisp. Studio has a native SDL3 editor
+and a browser editor. Both use the same scene commands and project files.
+The editor is in development. See [[file:STUDIO.org::*Release boundary][what still needs work]].
+
+* Start native Studio on Linux
+
+#+begin_src sh
+make studio-native
+#+end_src
+
+Select Gate A, edit Speed and press Enter. Press F6 to play, E to
+open the gate and F8 to return to your draft. Ctrl+S saves the whole
+project to =output/studio-native/project.json= by default. See
+[[file:STUDIO.org::*Native Studio][Native Studio]] for controls, character rigs and packaging a game.
+
+* Try the browser editor in five minutes
+
+From this checkout, run the following command. The wrapper uses Guix
+and the repository manifest to start SBCL. Leave the terminal running.
+
+#+begin_src sh
+make studio
+#+end_src
+
+Open [[http://127.0.0.1:8390/studio][Studio]] in one desktop browser tab. A fresh workspace opens Courtyard.
+
+1. Press *F1* and choose *First scene*. Click a step's button in Help
+   to highlight its control. Use the highlighted control to do the step.
+2. In *Scene*, select the top row. Click *+*, choose *Box* and click
+   *Add*. Press *F* to center it. Right-drag to orbit and scroll to zoom.
+3. Press *W* and drag an arrow. Change Height and Colour in the Inspector.
+   Hover over a field to see what it does. *Ctrl+Z* undoes an edit.
+4. Press *F6*, click the game and move with *WASD*. Press *E* near a
+   switch. *F8* returns to the draft. Play state is discarded.
+5. Open *Project* to check the destination before saving. *Save* writes
+   all scenes to that file. The default =output/studio/project.json= is
+   ignored by Git. Use Download for a separate copy.
+
+For a character session, use a different project. This example assumes
+Farreach and 3dpipeline are checked out alongside LGE2. Use your own
+compatible GLB by changing =LGE_RIG=. Choose a free port if 8390 is busy.
+
+#+begin_src sh
+LGE_PORT=8391 LGE_PROJECT=output/character/project.json \
+  LGE_RIG=../farreach/assets/jester-rig.glb LGE_PIPELINE=../3dpipeline make studio
+#+end_src
+
+Open [[http://127.0.0.1:8391/studio][the character session]]. Click the GLB in *Files*, press *F* and open
+*F1 → Pose an arm*. For the Jester, pick =hand.lead= and Ctrl-click
+=forearm.lead=. Drag the turquoise ring and release to key the reach.
+The amber diamond controls the elbow. *Escape* cancels a drag. The
+project stores corrections separately from the source GLB.
+
+The [[file:STUDIO.org][Studio handbook]] covers project paths, instancing, mesh generators,
+rig requirements, correction keys, standalone play and extension hooks.
+The [[file:STUDIO-OPERATIONS.org][Studio operations guide]] shows how to preview and undo the same edit
+in the Inspector and a headless Lisp image.
+The [[file:STUDIO-DRAFTS.org][private drafts guide]] covers recovery, proposal review and publishing.
+Try =make studio-agent-demo= for a [[file:STUDIO-AGENT.org][guided proposal, action recorder and local MCP setup]].
+The [[file:STUDIO-REPLAY.org][motion and replay guide]] covers paused inspection, controller comparisons and scenario adapters.
+The [[file:STUDIO-AUTHORING.org][shared authoring plan]] describes future collaboration, replay and
+asset editing features.
+
+* Play a native example on Linux
+
+Run =make miser-play GAME=bounce= with a Miser checkout in =../miser=.
+The game runs in SBCL with a native SDL window.
+
+To turn a saved Studio scene into a standalone game, run
+=make miser-package GAME=courtyard= and launch
+=./output/miser/dist/courtyard-guix=. For a project with animated
+figures, pass =PROJECT= and the matching =LGE_RIG= file to the build.
+See [[file:MISER.org][the Miser guide]] for the Jester example, packaging other games and
+replay debugging.
+
+With the Farreach Jester rig available, run =make miser-jester= and
+=./output/miser/dist/jester-guix= to [[file:MISER.org::*Play the Jester in Courtyard][play Courtyard as the Jester]].
+Press E at the starting switch, then walk through the gate with W.
+
+* Explore the engine from Lisp
+
+Click *Lisp API* in Studio. Search for =lge2/scene= to see a package
+overview, =instantiate= for its arguments or =wrist= to find related
+functions. The reference reads the running Lisp image. You can inspect
+the same docstrings in a REPL. Start one here with =make repl=.
+
+#+name: courtyard-repl
+#+begin_src lisp
+(require :asdf)
+(asdf:load-system :lge2/studio)
+(documentation 'lge2/scene:instantiate 'function)
+(let* ((file (asdf:system-relative-pathname :lge2 "examples/courtyard/project.json"))
+       (project (lge2/scene:load-project file))
+       (world (lge2/scene:instantiate project))
+       (gate (lge2/scene:locate world "west")))
+  (lge2/scene:trigger world "west")
+  (lge2/scene:advance world 1.0)
+  (gethash "amount" (lge2/scene:actor-state gate)))
+#+end_src
+
+The first value is 1, meaning the west gate is fully open. The project
+describes the authored scene. A world holds one running copy. Calling
+=instantiate= again starts with fresh state. This example writes no files.
+
+| To work on                         | Start with |
+|------------------------------------+------------|
+| Project data, worlds and actors    | [[file:src/scene-api.lisp][lge2/scene]] |
+| Game lifecycle and simulation      | [[file:src/game/protocol.lisp][lge2/game/protocol]] |
+| Loading a rig or a scene from GLB  | [[file:src/gl/gltf.lisp][lge2/gl/gltf]] |
+| Adding a node with Inspector help  | [[file:STUDIO.org::*Extend and verify][register-kind example]] |
+| Editor commands and help           | [[file:src/studio/server.lisp][lge2/studio]] and [[file:src/studio/guide.lisp][the task guides]] |
+
+Run =make documentation-check= to exercise the Lisp examples and check
+public docstrings, or =make studio-check= to include a browser session.

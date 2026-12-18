@@ -98,14 +98,16 @@ anything to do with the client."
                       :do (eval form)))
           (error (e) (error "syntax error in ~a:~%  ~a" f e)))))))
 
-(defun compile-client (&key force)
+(defun compile-client (&key force (files (client:sources)))
+  "Compile a Lisp entry point and its dependencies in load order.
+The default is the engine client. Other applications bind CLIENT:*ROOT*
+to a separate output directory and supply their own ordered FILES."
   (when force
     (setf *loaded* nil
           *environment* nil))
   (ensure-environment)
   (restore-environment)
-  (let ((files (client:sources))
-        (out (client:output-path))
+  (let ((out (client:output-path))
         (runtime (merge-pathnames "static/jscl.js" (client:root))))
     (unless (probe-file runtime)
       (ensure-directories-exist runtime)

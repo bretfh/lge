@@ -1,0 +1,174 @@
+#+title: LGE Studio — Replay and motion inspection
+#+date: 2026-12-17
+#+options: toc:2 num:nil
+#+property: header-args :eval never :exports code
+
+* Inspect a moving cut
+
+Open [[http://127.0.0.1:8405/studio][the local motion viewer]]. To launch your own instance, run the following
+in the engine checkout with the Farreach and 3dpipeline checkouts beside it.
+Choose a free port. The first launch creates a separate Courtyard store.
+
+#+begin_src sh
+LGE_PORT=8405 LGE_STORE="$PWD/output/motion-review" make -C ../farreach studio-motion
+#+end_src
+
+1. Click *Motion*. The viewer starts on the eighth tick of =moving-cut=,
+   125 ms into the attack. *Joint* initially selects =hand.lead=.
+2. Set *Stage* to =follow-through= and *Compare* to =blend=. The blue
+   figure on the left shows the final skin pose. The amber figure on the
+   right shows the pose before the stance and gesture controllers. Both
+   use the same recorded tick. Use =stance= or =gesture= to narrow down
+   which controller moved the wrist.
+3. Drag the slider, use *Back*, or click the step button beside Stop.
+   *End* returns to the last recorded tick. Orbit with the two buttons
+   beside the slider. The wheel zooms. Click a visible mesh part to
+   read its name in the status bar. Change *Joint* separately.
+4. Read the local translation, rotation quaternion in XYZW order and
+   scale. The delta is the largest absolute channel difference against
+   the comparison or final stage. It combines different channel types.
+   Use the actual channels for measurements in model units or degrees.
+5. Choose =moving-lunge=, =grip= or =hem= under *Scenario*. The inspector
+   shows layers present at that tick. If a layer ends, Stage falls back
+   to the final pose and an unavailable comparison closes.
+6. Press *F8* to return to your draft. No edit, key or game save is made.
+
+*What you see.* The viewer displays the installed rig at a fixed position
+and review scale. It uses the same LGE skin shader and joint matrices as
+the Studio viewport. Each sampled layer shows source seconds, normalized
+phase and its blend weight. A masked layer can affect individual joints
+by different amounts. Gameplay lists the input, actual step interval,
+measured elapsed work and the hero's position, health and attack clock.
+The attack beat runs from 0 through 1 at contact to 2 in recovery.
+
+The [[file:../farreach/tools/studio-replay.lisp][Farreach adapter]] runs the paired opening and the hero's actual motion,
+contact, cloth and socket code. It records cloth hashes and socket samples
+for verification. The viewer shows skeletal deformation. It omits the
+game's cloth shader, trails, arena, opponent and weapon draws. A visible
+gap in this view needs confirmation in Farreach before changing a garment.
+The grip check covers the local attachment transform. Finger contact and
+weapon clearance remain separate checks.
+
+* Rewind a scene you are editing
+
+1. In a regular Studio session, open Courtyard. Run with *F5*, click the
+   game and press *E* near the gate. Pick the lamps in the running tree.
+2. Click *Pause*. The timeline shows the selected tick and the recording
+   length. Use *Back* to rewind or drag to an earlier tick. An interaction
+   can occupy a separate zero-duration tick. The Inspector shows runtime
+   state, recorded input and measured step costs.
+3. Use *Orbit* to change viewpoint without advancing time. Click a
+   visible actor in the paused image. For figures, toggle *Source* and
+   *Corrected* to inspect keys at the same time.
+4. Step follows recorded input until the end, then advances 1/60 second
+   per click. *Live* selects the latest sample. Resume returns to the
+   end before allowing new input. *F8* discards the in-memory recording.
+
+At 3,600 steps Studio pauses the recording. Stop and run again for
+another take. The selected mode appears beside the timeline.
+
+| Mode | Guarantee |
+|------+-----------|
+| Capture | Select stored samples. The Motion viewer uses this for instant stage changes. |
+| Replay | Recreate the opening, then apply each input and interval in sequence. |
+| Seek | Restore a checkpoint and verify replay against the recorded observations. |
+
+The scene adapter saves actor properties, state and clock every 30 steps.
+It keeps the eight latest snapshots and verifies the restored sample and
+each step to the requested tick. A failed checkpoint disables the cache
+and retries from the opening. A second mismatch preserves the old
+selection and reports the divergent tick. Farreach reconstructs from
+the paired opening each time. The previous cloth positions, animation
+controllers and socket history all influence later results.
+
+* Compare two runs from Lisp
+
+The following example changes only the input at step 22. It checks that
+the first divergent observation occurs at that step. The original run
+is still available for comparison.
+
+#+name: replay-gates
+#+begin_src lisp
+(asdf:load-system :lge2/studio)
+(let* ((project (lge2/scene:load-project
+                 (asdf:system-relative-pathname :lge2 "examples/courtyard/project.json")))
+       (adapter (lge2/studio/transport:scene-adapter project "main"))
+       (run (lge2/studio/replay:start adapter
+              (lge2/studio/objects:content-id project) :stride 10)))
+  (dotimes (i 60)
+    (lge2/studio/replay:append-step run (/ 1.0 120)
+      (if (zerop i) (lge2/scene:object "trigger" "west") (lge2/scene:object))))
+  (let ((other (lge2/studio/replay:branch run 22 (lge2/scene:object "trigger" "east"))))
+    (lge2/studio/replay:seek other 41)
+    (lge2/scene:field (lge2/studio/replay:compare-runs run other) "firstDivergence")))
+#+end_src
+
+=branch= reuses only checkpoints strictly before the changed input.
+=compare-runs= compares step lengths and deterministic observations by
+tick, excluding execution costs. Zero means the recorded states match.
+=fixed-pose= evaluates a supplied function on a detached observation.
+The selected world stays untouched. A scene recording includes a seed,
+run ID, scene, build label, revision, input log, elapsed time and process
+allocation estimates. The estimates include work in other threads.
+
+** Write a project adapter
+
+Load =lge2/studio-core=. Call [[file:src/studio/replay.lisp][make-adapter]] with a scenario name, build
+identity, seeded constructor, step function and observer. Own every
+mutable object in that world. Record external events as explicit inputs.
+The observer returns detached deterministic JSON data. Include everything
+you want the comparison to check. Private fields absent from observations
+cannot be verified by the engine. Supply both save and restore callbacks
+only if they can reproduce the entire state. Both callbacks must return
+independent copies. Scene nodes with state outside their actor tables
+need a dedicated adapter.
+
+Use =recording= for a detached report and =sample= for a single tick.
+The report supports inspection. Re-execution requires a matching adapter,
+assets and numeric precision. For a rigged viewer, load =lge2/studio=
+and register a finished run with [[file:src/studio/takes.lisp][register-take]] before opening the editor.
+See [[file:../farreach/tools/studio-motion.lisp][the Farreach launcher]] for an example. Load trusted code explicitly.
+Project files carry no executable code.
+
+For [[file:STUDIO-AGENT.org][local agents]], call =seek_frame= on a completed =run_scenario= job.
+It checks the draft root and repeats the terminal observation, then
+returns the requested simulation tick for the recorded actor paths.
+It cannot fetch another process's camera or Motion recordings.
+
+* Verification and current boundaries
+
+- =make studio-replay-check= runs the checkpoint, fallback, capture,
+  branching and divergence checks. Supply =LGE_BASELINE= pointing to
+  a completed [[file:STUDIO-BASELINE.org][A01 run]] with both GLBs, the reordered GLB and GPU picks
+  to check interpolated skin hits as well.
+- =make studio-check= drives the live Courtyard browser. Use
+  =make studio-motion-check= with a dedicated Motion server on 8405.
+  This test changes that viewer's selection and returns it to moving cut.
+- =make -C ../farreach studio-replay-check= runs the four scenarios.
+  Set =LGE_REPLAY_OUTPUT= to a new absolute directory to keep JSON reports.
+  The [[file:../farreach/test/studio-replay.lisp][test]] also compares position, attack beat and the cloth position
+  buffer against every step of the independent [[file:../farreach/tools/exercise-hem.lisp][hem exercise]].
+- =make studio-mcp-check= verifies a mid-scenario query after reconnecting,
+  and rejection beyond the end of the job.
+
+The browser records camera and draw sample IDs and the two pose samples
+and interpolation fraction used for each upload. The server keeps a
+32-sample window and validates world, camera, revision, selection, rig
+and tick before picking. An expired or incomplete frame requests a retry.
+It does not save pixels. Live gameplay must be paused before picking.
+
+On 2026-12-17, the archived midpoint fixtures matched 53/53 Jester,
+32/32 Warrior and 53/53 reordered Jester interior pixels. Mean CPU pick
+times including projection were 47.62, 32.63 and 48.45 ms respectively.
+The two 70-joint fixture actors required 8,960 matrix bytes per sample,
+280 KiB for a full window, excluding metadata. A separate browser click
+selected =Bodice / 5.0= on the installed 73-joint rig. This leaves edge
+pixels, independent shader deformation and precise live gameplay capture
+open for further verification.
+
+Moving cut retained eight samples through 0.125 s. Moving lunge used
+ten intervals through 0.161 s. The 48-step grip sequence and 168-step
+hem sequence agreed with repeat runs, including out-of-order seeks.
+The observed grip transform varied by less than 0.000001 per channel.
+Durable visual pins, shared captures and cross-session review belong to
+[[file:STUDIO-AUTHORING.org::#A06][A06]].

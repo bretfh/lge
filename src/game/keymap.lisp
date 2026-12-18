@@ -88,6 +88,9 @@ is a few hundred bytes and a texture's is capped at sixty-four kilobytes, so
 saving the encoding is not the reason here; the reason is the other one: a resend must not be able to disagree with what was checked,
 and a frame assembled at send time is assembled from slots that could have been
 written to since."))
+(setf (documentation 'name 'function) "Return the registered name of this keymap."
+      (documentation 'bindings 'function) "Return the key and action pairs in declaration order. Use KEYMAP to replace the bindings."
+      (documentation 'payload 'function) "Return the pre-encoded frame sent to a viewer using this keymap.")
 
 (defmethod print-object ((map keymap) stream)
   (print-unreadable-object (map stream :type t)
@@ -95,9 +98,13 @@ written to since."))
             (name map) (length (bindings map))
             (equal (name map) (d:held *current*)))))
 
-(defun named (name) (d:at (d:all *keymaps*) name))
+(defun named (name)
+  "Find a registered keymap by name, or return NIL."
+  (d:at (d:all *keymaps*) name))
 
-(defun keymaps () (sort (d:vals (d:all *keymaps*)) #'string< :key #'name))
+(defun keymaps ()
+  "List the registered keymaps sorted by name."
+  (sort (d:vals (d:all *keymaps*)) #'string< :key #'name))
 
 (defun action-name (action)
   "The string ACTION travels as. A keyword is a symbol in a package and the wire
@@ -286,6 +293,7 @@ that was valid."
     name))
 
 (defmacro defkeymap (name &body bindings)
+  "Define a named keymap with literal binding pairs. Use KEYMAP for computed bindings."
   `(keymap ,name :bindings ',bindings))
 
 (defun frame (&optional owner)

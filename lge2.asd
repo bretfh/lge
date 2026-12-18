@@ -113,3 +113,20 @@
   :depends-on (#:lge2/studio-core)
   :pathname "src/studio/" :serial t
   :components ((:file "evaluation") (:file "tools") (:file "mcp")))
+
+(asdf:defsystem #:lge2/studio
+  :description "Local scene editor and preview controls"
+  :depends-on (#:lge2/studio-core #:sb-introspect)
+  :pathname "src/studio/"
+  :serial t
+  :components ((:file "build") (:static-file "browser.lisp")
+               (:file "reach") (:file "recipes") (:file "transport") (:file "picking")
+               (:file "pose") (:file "viewport")
+               (:file "style") (:file "live") (:file "reference") (:file "guide") (:file "palette")
+               (:file "page") (:file "takes") (:file "inspector") (:file "drafts") (:file "server")))
+
+(asdf:defsystem #:lge2/studio-pipeline
+  :description "Optional local provider client for Studio"
+  :depends-on (#:lge2/studio)
+  :pathname "src/studio/"
+  :components ((:file "pipeline")))

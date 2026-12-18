@@ -1,0 +1,16 @@
+(require :asdf)
+(defparameter *play* (equal "play" (uiop:getenv "LGE_MODE")))
+(defparameter *pipeline* (and (not *play*) (uiop:getenv "LGE_PIPELINE")))
+(asdf:load-system (cond (*play* :lge2/scene) (*pipeline* :lge2/studio-pipeline) (t :lge2/studio)))
+(when (uiop:getenv "LGE_RIG") (lge2/scene:load-rig (uiop:getenv "LGE_RIG")))
+(unwind-protect
+     (let ((path (or (uiop:getenv "LGE_PROJECT")
+                     (asdf:system-relative-pathname :lge2 "output/studio/project.json"))))
+       (when *pipeline* (uiop:symbol-call :lge2/studio/pipeline :start-configured))
+       (if *play*
+           (lge2/scene:run-project path)
+           (uiop:symbol-call :lge2/studio :start :path path :store (uiop:getenv "LGE_STORE")
+                             :port (parse-integer (or (uiop:getenv "LGE_PORT") "8390"))))
+       (loop (sleep 60)))
+  (when (lge2/game/serve:current) (lge2/game/serve:stop))
+  (when *pipeline* (uiop:symbol-call :lge2/studio/pipeline :stop)))

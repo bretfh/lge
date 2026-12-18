@@ -1,0 +1,657 @@
+#+title: LGE Studio — Shared authoring and review
+#+subtitle: Implementation plan for the editor, Common Lisp API and local tools
+#+date: 2026-12-17
+#+startup: overview
+#+options: toc:2 num:nil
+#+todo: TODO(t) ACTIVE(a) BLOCKED(b@) VERIFY(v) | DONE(d!)
+#+tags: core(c) editor(e) pipeline(p) runtime(r) tools(t) qa(q)
+#+property: header-args :eval never :exports code
+
+* Decision and scope
+:PROPERTIES:
+:CUSTOM_ID: scope
+:END:
+
+*Status* — In progress. A01 through A05 are under review. The
+[[file:STUDIO.org][handbook]] describes what works today. The [[file:../lge2-studio-plan.org][cross-repository Studio plan]]
+defines the whole product and its release criteria. Its selection, rigging,
+playback, level and revision tests still apply.
+
+A developer can point at something in a running game, explain what should
+change, and continue working while an agent prepares alternatives. Both can
+inspect the same moment, make the same edits and check the result. The
+developer decides which changes enter the project. A saved game still
+runs independently of the editor, agent and authoring providers.
+
+Every authored change has a documented Common Lisp operation.
+A gesture, a REPL form, a recorded tool and an MCP request can invoke that
+operation. Every resulting change can be inspected, compared and undone
+visually. Camera navigation and other private view state stay with the user.
+A trusted Lisp image can also do things outside the authoring protocol.
+Only changes submitted through that protocol have these guarantees.
+
+Start with the [[#walkthrough][worked example]], inspect the [[#contracts][contracts]], then follow the
+[[#work][work breakdown]]. The [[#qualification][qualification matrix]] makes one release decision.
+Engineering order expresses dependencies. A working demo closes one test.
+
+*Next working session* — Extend the [[file:STUDIO-REPLAY.org][A05 replay checks]] to shader-deformed
+surfaces and live frame boundaries. Carry the displayed frame, camera
+and subject into the first durable [[#A06][A06 visual pin]].
+
+* A complete editing session
+:PROPERTIES:
+:CUSTOM_ID: walkthrough
+:END:
+
+** Farreach / Moving cut / Lead wrist
+
+1. Play the recorded attack. Pause on the presented frame. Click the glove
+   and inspect its part, influencing joints and owning character instance.
+   Switch to the lead wrist control. Drag a range on the timeline through
+   recovery. Studio keeps the selected surface and the control distinct.
+2. In Review, circle the elbow and pin a note.
+
+   #+begin_quote
+   Soften the elbow through the swing. Keep the blade aligned with the
+   grip, preserve the twist and leave the opening pose alone.
+   #+end_quote
+
+3. Mark grip contact, the opening pose and the twist channel as protected.
+   Choose whether the change applies to this instance or the shared action.
+   See every affected use before choosing the latter. Free text expresses
+   intent. Only explicit, measurable constraints appear as automatic checks.
+4. The agent opens the pin in a separate draft. It can reproduce the exact
+   camera and interval without changing the developer's camera, selection,
+   playback or uncommitted gesture. It inspects the source clip, gameplay
+   blend, IK, socket and final pose to locate the cause before editing.
+5. The agent submits two alternatives, for example a moving elbow target
+   and a change to the IK influence curve. Each includes a change list,
+   affected uses, aligned before/after playback, failed checks and costs.
+   If the problem lies elsewhere, submit a diagnosis with evidence instead.
+6. The developer loops both candidates at gameplay speed, steps through
+   contact and orbits the paused pose. Pick one, adjust its curve by hand
+   and rerun the affected checks. Keep unrelated costume work. Undo the
+   whole acceptance once, redo, save, reopen and play outside Studio.
+
+Use the existing [[file:../farreach/tools/review-skins.lisp][Farreach scenario]] to seed this test. It advances the moving
+cut by 0.125 seconds after the attack input and preserves intermediate
+socket and cloth history. That time alone cannot identify a rendered frame.
+Capture a fresh run with the complete input and presentation record.
+
+** Where this lives in the editor
+
+| Place | Developer action | Result visible there |
+|-------+------------------+----------------------|
+| Scene and Files | Pick an instance or its source | Stable identity, revision, dependencies and affected uses |
+| 3D viewport | Select, draw, pin, drag a handle | Surface highlight, protected features, ghost and live preview |
+| Inspector | Inspect a value or ask where it came from | Authored value, override, evaluated value, units and owning operation |
+| Timeline | Loop an interval, scrub or step | Source time, game ticks, blend, contacts, events and correction layers |
+| Review dock | Open a pin, compare proposals, accept groups | Synchronized views, changed values, checks and conflicts |
+| History and Output | Inspect a transaction or job | Inputs, code versions, logs, recovery and undo |
+| Script and Lisp API | Find a method, inspect a caller, record a tool | Source, signature, examples, effects and live evaluation status |
+
+Keep the scene, viewport and Inspector in place when opening Review.
+Use a compact viewport pin and a timeline range as two routes to the
+same record. Show whose draft is being viewed, its base and whether the
+preview is current. Returning from a proposal restores the developer's
+prior view. A project can be edited entirely with the agent disconnected.
+
+* Starting point and ownership
+:PROPERTIES:
+:CUSTOM_ID: baseline
+:END:
+
+| Existing implementation | Keep | Change required |
+|-------------------------+------+-----------------|
+| [[file:src/studio/server.lisp][Studio server]] | Local editor commands and scene lock | Separate request handling, view state and project operations. Booting a second view must leave play intact. |
+| [[file:src/studio/model.lisp][Workspace]] | Validated edits, rollback and grouped undo | Split the single workspace. Replace session-only snapshots as the sole history with durable transactions. |
+| [[file:src/scene/document.lisp][Scene document]] | Version 1 JSON, instances, validation and kind help | Add stable resource and subelement identity, migration and source references. |
+| [[file:src/studio/recipes.lisp][Provider bridge]] | Prepare under lock, compute outside, check before publishing | Check explicit input revisions per draft. An unrelated selection change must not invalidate a background proposal. |
+| [[file:src/studio/reach.lisp][Reach]] and [[file:src/studio/pose.lisp][Pose]] | Sampled reach, preserved twist and one undo per gesture | Add persistent targets, limits, time ranges and evaluated game poses. |
+| [[file:src/scene/rig.lisp][Rig loading]] | Digest-bound input and inspectable corrections | Support multiple assets and reviewed revision transfer. Retain original bytes. |
+| [[file:src/studio/guide.lisp][Help]] and [[file:src/studio/reference.lisp][Lisp API]] | Contextual guidance and live docstrings | Expose units, effects, examples and availability from operation definitions. |
+| [[file:../3dpipeline/src/provider/provider.lisp][Provider registry]] and [[file:../3dpipeline/src/authoring/session.lisp][authoring sessions]] | Discovery, validation, evidence and resumable work | Extend typed inputs, correspondence and diagnostics. Reuse working solvers. |
+
+The system names below are proposed except where already declared in
+[[file:lge2.asd][lge2.asd]]. Keep the dependency graph one-way.
+
+#+begin_example
+Studio GUI (Spinneret, LASS, JSCL)    REPL    Local MCP client
+                |                      |           |
+             lge2/studio               |    lge2/studio-mcp
+                +----------------------+-----------+
+                                       |
+                             lge2/studio-core
+                       /               |                \
+                 lge2/scene      project store       adapter protocols
+                     |                                 /          \
+                    lge2                lge2/studio-pipeline    game adapters
+                                                 |
+                                     3dpipeline worker process
+#+end_example
+
+- *LGE* owns game execution, frame identity, rendering, timing and inspection
+  hooks. Runtime packages must load without any Studio system.
+- *Studio core* owns typed changes, drafts, review records, history and job
+  coordination. It is usable headlessly. The server owns the active store.
+  A separate client connects to that authority or works on an isolated copy.
+- *Studio UI* renders server data and captures input. Author all HTML, CSS,
+  browser logic and browser tests in Lisp. Keep generated scripts disposable.
+- *3dpipeline* owns reusable asset operations, evidence and provider discovery.
+  It must work from Lisp and headless workers without LGE. No required human
+  skeleton, Jester names, game units, GPU or renderer in the base protocol.
+  Operations declare any particular hardware or format they require.
+- *Project adapters* own game-specific timing, scenarios, shader data,
+  coordinate conversions and acceptance tolerances. Register them through
+  trusted ASDF systems. Imported project data cannot load executable code.
+
+* Contracts to implement
+:PROPERTIES:
+:CUSTOM_ID: contracts
+:END:
+
+** Identity and persistence
+
+| Record | Required identity and contents |
+|--------+--------------------------------|
+| Project | Stable project ID, schema version, entry scene, roots, pinned providers and accepted revision |
+| Revision | Parent IDs, canonical document hashes, input and artifact hashes, tool versions and change ID |
+| Subject | Document ID, persistent object ID, instance path, optional part, joint, track or surface anchor, source revision |
+| Frame | Run and build IDs, scenario, seed, input/event log, tick, displayed sample pair and interpolation fraction, camera and layers |
+| Pin | Subject, frame, interval with time domain, note, stroke coordinates, optional surface anchors, protections and status |
+| Draft | Owner, immutable base revision, current head, private changes, generation counter and outstanding jobs |
+| Proposal | Base and candidate heads, grouped changes, dependencies, affected uses, evidence, author and review outcome |
+| Finding | Check ID and version, severity, subject, interval, measured value, units, tolerance, provenance and evidence |
+
+Names and array indices are display conveniences. Give every imported
+revision a correspondence table from source part to packed primitive,
+draw range and picked triangle. Include topology fingerprint, triangle
+identity and barycentric coordinates for a surface mark. Store screen
+strokes separately with the original viewport dimensions. A screen mark
+remains viewable when a surface cannot be resolved. Flag detached anchors.
+
+Keep authored documents diffable. Store immutable large inputs, outputs
+and evidence once by content hash. Define canonical encoding, key order,
+number representation and schema versions before computing hashes.
+Normalize each input to its declared type before comparing edits. A
+single-float Lisp literal and a double-float JSON value can print alike
+and compare unequal. Use exact normalized values for revision checks
+and explicit tolerances for derived simulation measurements.
+Repeated saves of unchanged content must produce the same content ID.
+Keep a monotonic draft generation to detect edit/undo races even then.
+
+Open v1 projects unchanged. Migrate into a separate destination on request.
+Compare expanded scenes, instance overrides, keys and rendered poses before
+switching. Unknown extensions retain their original data and explain which
+operations are unavailable. Reopening requires no automatic download.
+
+Publish by staging and verifying all referenced objects, then atomically
+switching one manifest pointer. Keep the prior root reachable. On restart
+recover the last complete root and offer recoverable drafts. Test interruption
+before and after the pointer change, disk-full errors and missing blobs.
+Keep accepted history, open proposals, pins and failed evidence reachable
+during cleanup. Runtime export contains only the game and required assets.
+
+** One operation, several callers
+
+An operation declares its namespaced ID, schema version, typed inputs and
+outputs, units, coordinate space, defaults, bounds, capabilities, read and
+write sets, effects, validation, preview cost, cancellation, help and examples.
+Register a domain operation once. A custom gizmo may submit a sequence of
+previews which resolves to one authored edit on release.
+
+#+caption: Proposed data for a single instance override. Values are illustrative.
+#+begin_example
+(:operation "scene/set-property" :version 1
+ :request "edit-42" :draft "gate-study" :expected-generation 7
+ :base "rev-A" :expected-head "rev-B"
+ :target (:scene "main" :node "west" :scope :instance)
+ :property "speed" :unit "fraction/s" :expected-value 1.6 :value 2.0)
+#+end_example
+
+The example uses the actual [[file:examples/courtyard/project.json][Courtyard]] west gate. Resolve the project
+from the authenticated session. Return the resolved target, old and new
+values, affected uses, invalidations, validation findings and next head.
+A preview also returns a disposable preview ID. Transport records are
+schema-checked data. Never invoke the Lisp reader on remote input.
+
+1. Resolve IDs and permissions. Check request identity, schema, head,
+   generation and expected prior values. Distinguish absent from inherited
+   and explicitly overridden fields.
+2. Evaluate a preview against an immutable snapshot. Do slow computation
+   outside the scene lock. Cancel superseded previews on a new gesture.
+3. Validate the full candidate. At publication recheck the draft, inputs,
+   provider versions and dependency hashes under the writer lock. Publish
+   one complete transaction or return a structured conflict.
+4. Repeating an identical committed request returns its recorded result.
+   Reusing its ID with different content fails. Errors include a stable
+   code, failing field, expected and actual value and a suggested recovery.
+5. Undo restores all affected authored documents, references and overrides
+   together. Redo restores the recorded result without rerunning inference.
+   Selection, private cameras and simulation state stay outside shared undo.
+
+** Collaboration and authority
+
+Create private drafts from a named immutable revision, including a checkpoint
+of unsaved work when the developer shares it. An active drag stays private.
+Inspection defaults to the last completed edit. A pin can retain its exact
+displayed preview as evidence without committing the gesture.
+
+Compare base, current and candidate by stable IDs and typed fields. Preserve
+unrelated edits. Report overlapping writes, deleted targets, changed
+parents, incompatible time mappings and topology changes. A dependency
+change requires revalidation even when writing a different field. Show
+the affected values and offer keep, take or edit a resolution.
+
+Accept a subset only when its dependency set is complete. Rebuild and check
+the actual combined result, then apply it to the developer's working draft
+as one undoable change. Saving is a separate developer action. Rejecting a
+proposal keeps its evidence and leaves the project unchanged.
+
+** Local MCP and live Lisp
+
+Implement a local Common Lisp stdio bridge with an explicit editor session
+and project scope. Use a per-session credential and revocable permissions.
+Keep the bridge separate from browser endpoints that return HTML. These
+are proposed tool groups, each backed by the same public Lisp operations.
+
+| Group | Representative tools | Contract |
+|-------+----------------------+----------|
+| Discover | describe_session, list_operations, describe_operation | Versioned schemas, capabilities, blocked reasons and limits |
+| Inspect | inspect_subject, list_uses, read_pin, capture_view | Explicit revision and camera, paged data, bounded artifact handles |
+| Draft | create_draft, preview_change, apply_change, diff_draft | Private draft, explicit target and expected generation |
+| Evaluate | run_scenario, seek_frame, run_checks, job_status, cancel_job | Isolated run, progress, resource limits and durable results |
+| Review | compare_revisions, submit_proposal, list_findings | Reproducible evidence and linked change groups |
+
+Default agent permissions allow shared inspection, private edits, isolated
+evaluation and submission. Keep acceptance, publishing, installation and
+unrestricted evaluation outside that default. Enforce scope at the writer.
+Reject cross-project references, arbitrary paths and unbounded captures.
+Disconnecting an agent must not close the editor or destroy its drafts.
+
+The trusted developer REPL can inspect objects, jump to definitions and
+callers, trace methods, redefine behaviour and promote a tested operation
+sequence into a parameterized tool. Record semantic edits with explicit
+inputs, omitting mouse positions, credentials and incidental navigation.
+Show which changes exist only in the image. Rebuild in a fresh process to
+verify saved source. On an incompatible redefinition, invalidate dependent
+previews and offer a restart from the saved draft.
+
+* What the tools must let us do
+:PROPERTIES:
+:CUSTOM_ID: capabilities
+:END:
+
+** Edit construction history without losing hand work
+
+Expose a dependency graph of source documents, operations and immutable
+results. Show it as an ordered construction history for an ordinary
+selection. Open the graph when the developer needs to inspect sharing or
+dependencies. Reject cycles and show the path that would close one.
+
+For a garment, expose profile curves, seam attachments, cut, pleats,
+thickness, material, sculpt deltas, binding and cloth constraints. Pin the
+waist. Change the hem. Preview only affected panels and their dependents.
+Check the full rebuild against the incremental result before accepting.
+Keep body, clothing, hair and equipment as independent layers. Reuse the
+same model for a prop, terrain, building or generated level assembly.
+
+Each step names its source hash, operation version, parameters, seed where
+applicable and effective provider build. Record the worker's loaded digest
+and the requested code digest, including local edits. If they disagree,
+show the mismatch before the job, allow inspection of older evidence and
+block claims of current verification. Restart a compatible isolated worker
+and rerun affected checks. Preserve model revision, references and failed
+runs. Honour the pipeline's existing GPU lock and cancellation rules.
+
+Anchor manual edits to construction coordinates when available. For paint,
+weights and sculpt edits record topology and source correspondence. A
+reimport reports separately what changed in geometry, bind pose, weights,
+materials and animation. Show transferred, ambiguous and orphaned edits,
+coverage, error and posed comparisons. Keep unresolved areas selectable.
+Never silently transfer by vertex order or drop work on regeneration.
+
+** Rig, animate and inspect evaluated motion
+
+- Place, orient, rename and parent joints. Show rest, bind and current pose.
+  Edit weights with brush, smooth, mirror, normalize and influence locks.
+  Expose joint limits, helper policies, IK/FK matching and retarget maps.
+- Key layered transforms, curves and contact intervals. Edit tangents,
+  interpolation, easing, loop seams and time mappings. Compare motion
+  trails, reference poses and onion skins. Reuse an action on another rig
+  with a report of unmapped joints and lost channels.
+- Store a grip in socket space and a foot plant in world or platform space.
+  Solve the full interval including entry and release. Show residuals,
+  unreachable spans and joint-limit conflicts. Preserve animated twist
+  unless the author explicitly selects another policy.
+- Display source seconds, normalized phase, game tick, blend weights and the
+  final presented pose together. Inspect the pose before and after each
+  registered controller. A clip duration provides no gameplay timing rule.
+- Declare source and destination units, handedness, axes, quaternion order
+  and spaces at every boundary. Test translations and rotations on a known
+  fixture. Bake to a candidate, reimport and report error at keys and
+  between keys. Preserve original channels when exact editing is unsupported.
+
+** Replay, diagnose and edit levels
+
+A scenario adapter declares one of three capabilities. Surface the
+capability beside the transport controls and in headless results.
+
+| Capability | What the developer may rely on |
+|------------+--------------------------------|
+| Capture | Inspect recorded frames and state. No resimulation guarantee. |
+| Replay | Reconstruct from a fresh world, recorded inputs, step sizes, seeds and external events. |
+| Seek | Resume a compatible checkpoint and replay the remaining steps, verified against sequential playback. |
+
+Checkpoint controller state, contacts, socket history, animation clocks,
+cloth and any adapter-specific state. Record presentation sampling separately
+from simulation. On a seek restore the latest compatible checkpoint before
+the target. Changing an input invalidates dependent checkpoints from the
+earliest affected tick. A paused orbit must leave simulation unchanged.
+
+Expose input, entity state, events, collision, visibility, shader parameters,
+draws, frame costs and allocations at the selected moment where supported.
+Report the first divergent tick during A/B replay. Offer a fixed-pose
+comparison when a change alters the course of play. Preserve both results.
+
+A level edit has a single owner for each authored placement. Derive render
+geometry, collision, visibility, fade and shading from one revision. While
+rebuilding, keep showing the last coherent preview with a pending indicator.
+An adapter must reject publication if a required consumer still uses old
+data. Verify two ruins at equal X and a non-arena example in clzero.
+
+** Turn findings into selectable work
+
+| Check family | Evidence to keep |
+|--------------+------------------|
+| Surface and materials | Invalid faces, intersections, normal errors, seams, missing images and affected triangles |
+| Rig and deformation | Weight sums, influence discontinuities, penetration, stretch and volume under stress poses |
+| Motion | Contact displacement, angular jumps, sliding, timing drift and limit violations over an interval |
+| Level and gameplay | Collision, visibility, reachability, triggers and agreement of derived data |
+| Runtime costs | Build time, frame-time distribution, draw calls, allocations, memory and hardware context |
+| Revision | Dependency changes, transfer losses, visual differences and changed provider builds |
+
+Each finding jumps to its subject and time. Show units, baseline revision,
+threshold owner and a reproduction action. Distinguish passed, failed,
+blocked, skipped and unavailable checks. Missing evidence cannot count as
+success. A project declares required checks. Keep visual sign-off separate.
+Compare the same camera, lighting and action at full speed and frame by
+frame. Preserve old baselines until a developer explicitly replaces them.
+
+* Implementation work
+:PROPERTIES:
+:CUSTOM_ID: work
+:END:
+
+Use the task IDs in changes and test reports. The =DEPENDS_ON= properties
+record design dependencies for readers. Org does not enforce them. Start
+the riskiest experiments with fixtures while developing the shared core.
+Move a task to VERIFY with a runnable test and a linked evidence record.
+Mark it DONE after the result survives a clean restart and review.
+
+** VERIFY A01 Record the baseline and prove the four risky assumptions :qa:
+:PROPERTIES:
+:CUSTOM_ID: A01
+:END:
+
+- [X] Capture the current Courtyard, dressed characters, same-material
+  parts, nonhuman chain, rigid prop and level fixtures in isolated roots.
+- [X] Measure whether the displayed deformed hit resolves to the right
+  source after packing, interpolation and joint remapping.
+- [X] Compare a partial rebuild to a clean rebuild. Force a topology change.
+- [X] Replay the moving cut sequentially and by seek. Identify missing state.
+- [X] Load an outside provider in a fresh worker using only public APIs.
+- [X] Record setup steps, retries, latency and memory before optimizing.
+  Publish failures as design inputs. A failed experiment stays open.
+
+Run =make studio-baseline=. See the [[file:STUDIO-BASELINE.org][evidence and open findings]]. The
+measurements are complete. Review remains open on frame identity,
+motion history, topology transfer and same-X level placement.
+
+** VERIFY A02 Extract a headless operation registry and writer :core:
+:PROPERTIES:
+:CUSTOM_ID: A02
+:DEPENDS_ON: A01
+:END:
+
+- [X] Inventory existing commands. Classify view changes, inspections,
+  authored transactions, runtime commands and provider jobs.
+- [X] Separate view state from the project and the game under test. Move
+  domain mutation out of the browser request dispatcher. Keep its existing
+  UI working through an adapter during migration.
+- [X] Implement describe, resolve, preview, validate, commit, undo and redo.
+  Generate field help, operation search and test inputs from the registry.
+- [X] Execute the [[#gate-test][west gate test]] through Lisp and the browser. Require
+  equivalent changes, structured errors and headless results.
+
+See the [[file:STUDIO-OPERATIONS.org][operation inventory and executable guide]], [[file:test/operations.lisp][headless checks]] and
+[[file:test/studio.lisp][browser comparison]]. The first two callers agree on the normalized west
+gate change, error code, saved project and opening event. The registry
+covers 18 scene edits. Transform and pose drags and provider results still
+use internal writer callbacks. Separate durable drafts, acceptance, merge
+and restart belong to A03. MCP parity belongs to A04.
+
+** VERIFY A03 Add revision storage, migration and private drafts :core:
+:PROPERTIES:
+:CUSTOM_ID: A03
+:DEPENDS_ON: A02
+:END:
+
+- [X] Implement durable roots, stable subject IDs, v1 import, evidence
+  handles and a crash recovery journal. Keep standalone play working.
+- [X] Separate published, working and preview heads. Add grouped changes,
+  three-way comparison, partial acceptance and conflict resolution.
+- [X] Exercise concurrent edits, cancellation, stale results after undo,
+  interrupted multi-document save and restart with no warm cache.
+
+See the [[file:STUDIO-DRAFTS.org][drafts guide and verification record]], [[file:test/revisions.lisp][restart and conflict checks]]
+and [[file:test/studio.lisp][browser exercise]]. Revision storage is opt-in. File-only sessions
+still use v1. Recovery covers a local filesystem and process interruption.
+Authorization, transport and live client sessions belong to A04.
+
+** VERIFY A04 Connect the local agent and the developer's Lisp tools :tools:
+:PROPERTIES:
+:CUSTOM_ID: A04
+:DEPENDS_ON: A02 A03
+:END:
+
+- [X] Implement scoped local sessions and the five tool groups. Run the
+  west gate test over the actual MCP transport in a separate process.
+- [X] Add an operation palette, Lisp inspection, definition and caller
+  navigation, live method replacement and a recorder for reusable tools.
+- [X] Generate docs and examples for each operation. Display unavailable
+  tools and reasons. Prove rejected permissions and stale tool schemas.
+- [X] Disconnect a client during work. Reconnect and inspect the same
+  draft without altering developer input, selection or active play.
+
+Run =make studio-live-check studio-actions-check studio-mcp-check=.
+The [[file:test/studio-live.lisp][Lisp checks]] cover grouped replay, failure rollback and invalidation.
+The [[file:test/studio-mcp.lisp][stdio test]] runs two clients while the developer's game stays paused.
+Try [[file:STUDIO-AGENT.org][the interactive example]] to inspect the submitted change and check report.
+Simulation seek is available. Read pin and shared capture remain A06 work.
+Live redefinition tracking is limited to the developer helper.
+
+** VERIFY A05 Capture the presented frame and implement replay :runtime:
+:PROPERTIES:
+:CUSTOM_ID: A05
+:DEPENDS_ON: A01 A02 A03
+:END:
+
+- [X] Add a frame token, exact pick mapping, isolated run, recording,
+  checkpoints and capability reporting. Implement the Farreach adapter.
+- [X] Expose per-stage poses, game state and timings on one timeline.
+  Implement synchronized comparison, divergence and fixed-pose inspection.
+- [X] Run the [[file:../farreach/tools/review-hem.lisp][hem sequence]], moving cut, moving lunge and grip scenarios.
+  Prove pause, orbit, reverse seek, checkpoint invalidation and fallback.
+- [ ] Verify live frame boundaries and silhouette hits with independent
+  Farreach shader deformation before certifying exact surface identity.
+
+The [[file:STUDIO-REPLAY.org][replay guide and measurements]] distinguish scene checkpoints,
+Farreach replay from the opening and captured controller poses. The
+[[file:test/studio-replay.lisp][picker test]] resolved all 138 archived interior samples. The
+[[file:../farreach/test/studio-replay.lisp][Farreach test]] matched 168 steps of the independent hem exercise.
+The viewer renders skin poses. The cloth and socket checks are headless.
+
+** TODO A06 Implement visual pins, proposals and the Review dock :editor:
+:PROPERTIES:
+:CUSTOM_ID: A06
+:DEPENDS_ON: A03 A04 A05
+:END:
+
+- [ ] Store annotated strokes, surface anchors, ranges, camera and
+  protections. Reopen the same issue in another session and after reload.
+- [ ] Compare alternatives in sync. Show affected uses, conflicts and
+  dependencies. Link findings to the viewport, timeline and Inspector.
+- [ ] Accept a compatible group, reject another and undo the acceptance.
+  Check that an unrelated developer edit and both original proposals survive.
+
+** TODO A07 Generalize construction, revision transfer and providers :pipeline:
+:PROPERTIES:
+:CUSTOM_ID: A07
+:DEPENDS_ON: A01 A02 A03
+:END:
+
+- [ ] Extend the provider registry with typed resource inputs, diagnostics,
+  correspondence and incremental evaluation. Keep the existing mesh and
+  reach operations compatible. Record exact worker and source identities.
+- [ ] Build editable garment and static prop histories. Transfer hand edits
+  across a compatible rebuild and require review for a changed topology.
+- [ ] Extend the [[file:../3dpipeline/examples/fin-provider/fin.lisp][external fin example]] with a control, a diagnostic and a
+  custom Studio handle. Run it headlessly without LGE and interactively
+  without changing either core dispatch table.
+
+** TODO A08 Deliver full rig, motion and deformation authoring :pipeline:editor:
+:PROPERTIES:
+:CUSTOM_ID: A08
+:DEPENDS_ON: A05 A07
+:END:
+
+- [ ] Implement the skeleton, brush, layer, curve, retarget, constraints
+  and bake tools. Make every authored action available through the registry.
+- [ ] Run the lead-wrist review through the real game controller. Test the
+  Warrior with a different grip and the nonhuman chain with no arm mapping.
+- [ ] Verify source and evaluated poses, protected twist, contact throughout
+  the interval and a clean export/reimport with quantified loss.
+
+** TODO A09 Integrate level changes and diagnostics :runtime:qa:
+:PROPERTIES:
+:CUSTOM_ID: A09
+:DEPENDS_ON: A05 A07
+:END:
+
+- [ ] Register derived consumers and make the Farreach and clzero adapters
+  publish a coherent revision. Test a failed rebuild and a moving parent.
+- [ ] Expose validators, issue navigation and reusable scenario sweeps.
+  Check a defect intentionally injected in each supported check family.
+- [ ] Attach measurements and before/after evidence to proposals. Mark
+  results stale when a relevant dependency changes.
+
+** TODO A10 Qualify the integrated editor :qa:
+:PROPERTIES:
+:CUSTOM_ID: A10
+:DEPENDS_ON: A04 A06 A08 A09
+:END:
+
+- [ ] Complete every row in the matrix below and the parent release plan.
+- [ ] Run the continuous multi-document edit, recovery drill, fresh build,
+  standalone export and observed first-use exercise. Attach the results.
+- [ ] Record unresolved failures and visual decisions against the candidate
+  revision. Recheck the actual accepted combination before release.
+
+* Verification and release decision
+:PROPERTIES:
+:CUSTOM_ID: qualification
+:END:
+
+** The west gate test
+:PROPERTIES:
+:CUSTOM_ID: gate-test
+:END:
+
+Use a disposable copy of Courtyard. Repeat each path from an identical
+base through the GUI, public Lisp calls and local MCP. Compare normalized
+changes and resulting game state, excluding actor names in the audit log,
+timestamps and generated request IDs.
+
+1. Read =main/west=, =main/east= and their shared =gate= source. The two
+   speed overrides are 1.6 and 0.65 fractions of full travel per second.
+2. Preview west at 2.0. Cancel. The project hash and undo length stay
+   unchanged. Commit once in a private draft and repeat the same request.
+   Observe one transaction. The developer's draft remains unchanged.
+3. Accept it. In a fresh world trigger west, advance 0.5 seconds and check
+   that the amount is 1. The original reaches approximately 0.8. Compare
+   the simulated fractions with absolute tolerance 0.00001 for this fixture.
+   East stays closed and its override remains 0.65. Undo once and redo,
+   save, restart and verify the accepted result in standalone play.
+4. Repeat from the original base. While the agent works, edit east.
+   Accept west and confirm both changes. Undo acceptance and retain east.
+5. Repeat with a competing west speed of 1.8. Present base 1.6, current
+   1.8 and proposed 2.0. Reject the proposal and keep 1.8. Deliver a
+   late result from the old draft and verify no active head changes.
+
+*Baseline verified on 2026-12-17* — Loaded the v1 sample through
+=lge2/scene= and changed only the west override in an in-memory copy.
+After the half-second step the original west amount was 0.8000000417
+and the candidate reached 1. East remained closed in both runs. This
+establishes the expected simulation result. A03 verified persistence and conflicts through Lisp and the browser.
+The A04 MCP client measured west 1, east 0 and one lamp event after 60
+ticks. It reconnected and retried the edit without duplicating it.
+Accepting west preserved an independent east edit. Conflict rejection
+and late writes are tested separately by the A03 fixtures. The full
+three-caller comparison still belongs to release qualification.
+
+** Required evidence
+
+| ID | Exercise | Passing observation |
+|----+----------+---------------------|
+| C1 | West gate, three callers | Same typed change and runtime effect. Retries, conflicts and undo behave as specified. |
+| C2 | Moving cut, developer and agent | A second session reproduces the exact pin. Two candidates can be reviewed without disturbing live work. |
+| C3 | Surface identity and revision transfer | Shared materials still permit individual picks. A weight-only revision is visible. Ambiguous anchors block automatic transfer. |
+| C4 | Continuous grip and retiming | Contact and helper limits hold across the declared range. Game playback and fixed-pose results are labelled separately. |
+| C5 | Mixed level and character change | Move a ruin, change a garment, glove weights and contact timing. Play, compare, undo together, reopen and check all consumers. |
+| C6 | Independent extensions | A clean external provider and game adapter work from public docs. An offline baked prop plays without the provider. |
+| C7 | Live programming | Record and reuse a tool, change a method, handle an incompatible change and reproduce the intended result from saved source. |
+| C8 | Isolation and recovery | Kill a worker, interrupt save, revoke a session and inject stale builds. No lost accepted work or mutation of normal game saves. |
+| C9 | Standalone games | Build Courtyard and Switchboard from empty projects. Play exported builds without Studio, MCP or authoring data. |
+| C10 | Usability | A first-time developer edits a scene, corrects a pose and reopens the result with built-in help alone. Record each point of confusion. |
+
+Start with the existing checks in [[file:test/documentation.lisp][documentation]], [[file:test/scene.lisp][scenes]], [[file:test/studio.lisp][browser interaction]],
+[[file:../3dpipeline/tests/provider.lisp][provider discovery]], [[file:../3dpipeline/tests/authoring.lisp][pipeline authoring]] and [[file:../3dpipeline/tests/mcp.lisp][pipeline MCP]]. Retain
+the engine, adapter and asset validation suites in the parent plan.
+Run browser tests on separate ports or serialize them. Use isolated
+projects, game saves, worker directories and candidate outputs.
+
+#+caption: Existing LGE2 commands from the engine checkout
+#+begin_src sh
+make documentation-check
+make studio-check
+LGE_RIG=../farreach/assets/jester-rig.glb make studio-pipeline-check
+#+end_src
+
+Proposed new Make targets are =studio-operations-check= for parity and
+transactions, =studio-collaboration-check= for two sessions and failure
+injection, and =studio-replay-check= for scenario comparisons. Add each
+with its implementation and document its prerequisites in the handbook.
+
+Measure p50 and p95 local manipulation and warm seek latency with two
+dressed actors. The parent plan proposes p95 below 50 ms for manipulation
+and 100 ms for warm seeks. These remain targets to test. Report cold start,
+full rebuild, GPU work, memory growth and human effort separately. Compare
+against A01 using the same hardware, scenarios and sample counts.
+
+** Evidence template for each run
+
+#+begin_example
+Case and task IDs
+Candidate revision / baseline revision / actual worker and runtime builds
+Fixture hashes / hardware / camera / scenario / seed / reproduction command
+Expected result / observed result / measurements and tolerances
+Screens, motion captures, transaction diff and logs
+Missing checks, failures and recovery result
+Reviewer, visual decision and remaining work
+#+end_example
+
+Release requires evidence for every applicable parent test and every
+row above on the accepted combination. Keep blocked checks visible. If
+the workflow still needs private symbols, manual file surgery or repeated
+explanation to complete the demonstrations, reopen the responsible task.

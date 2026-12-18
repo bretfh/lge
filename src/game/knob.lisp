@@ -42,15 +42,18 @@ what a game bakes."
   name)
 
 (defmacro defknob (name place &body options)
+  "Expose a variable named by PLACE as a live knob. The optional :AFTER hook runs on changes."
   `(turn ,name ',place ,@options))
 
 (defun forget-knob (name)
+  "Remove NAME from the knob registry, leaving its variable untouched."
   (d:drop! *knobs* name))
 
 (defun knob-after (name)
   (cdr (d:at (d:all *knobs*) name)))
 
 (defun knob-value (name)
+  "Read the current value of the variable registered under NAME."
   (symbol-value (knob-of name)))
 
 (defun knobs ()

@@ -1,0 +1,58 @@
+(require :asdf)
+(load (merge-pathnames "common.lisp" *load-truename*))
+(asdf:load-system :lge2/scene)
+(defpackage #:lge2/test/baseline/remap
+  (:use #:cl #:lge2/test/baseline)
+  (:local-nicknames (#:glb #:lge2/gl/gltf) (#:json #:com.inuoe.jzon)))
+(in-package #:lge2/test/baseline/remap)
+
+(defun write-le (bytes start width value)
+  (dotimes (k width)
+    (setf (aref bytes (+ start k)) (ldb (byte 8 (* k 8)) value))))
+
+(defun rows (doc bin index width fn)
+  (let* ((a (glb::%get doc "accessors" index))
+         (view (glb::%get doc "bufferViews" (gethash "bufferView" a)))
+         (size (glb::%size (gethash "componentType" a)))
+         (stride (or (gethash "byteStride" view) (* width size)))
+         (start (+ bin (gethash "byteOffset" view 0) (gethash "byteOffset" a 0))))
+    (assert (and (not (gethash "sparse" a)) (>= stride (* width size))))
+    (dotimes (i (gethash "count" a)) (funcall fn (+ start (* i stride)) size i))))
+
+(defun permutation (file out)
+  "Reverse the fixture skin order, carrying inverse binds and all JOINTS_0 indices with it."
+  (let ((bytes (glb::%slurp file)))
+    (multiple-value-bind (doc bin) (glb::%chunks bytes)
+      (let* ((skin (glb::%get doc "skins" 0)) (joints (gethash "joints" skin))
+             (n (length joints)) (bind (gethash "inverseBindMatrices" skin))
+             (offsets (make-array n)) (seen (make-hash-table)) (old (copy-seq bytes)))
+        (assert (= 1 (length (gethash "skins" doc))))
+        (assert (= n (glb::%get doc "accessors" bind "count")))
+        (setf (gethash "joints" skin) (reverse joints))
+        (rows doc bin bind 16 (lambda (at size i)
+                                (assert (= size 4)) (setf (aref offsets i) at)))
+        (loop for at across offsets for src across (reverse offsets)
+              do (replace bytes old :start1 at :end1 (+ at 64) :start2 src))
+        (loop for m across (gethash "meshes" doc) do
+          (loop for p across (gethash "primitives" m) for a = (glb::%get p "attributes" "JOINTS_0")
+                unless (gethash a seen) do
+            (setf (gethash a seen) t)
+            (rows doc bin a 4
+              (lambda (at size i)
+                (declare (ignore i))
+                (assert (member size '(1 2)))
+                (loop for k from at by size repeat 4
+                      for j = (if (= size 1) (aref old k) (glb::%u16 old k))
+                      do (assert (< j n)) (write-le bytes k size (- n j 1)))))))
+        (let* ((text (sb-ext:string-to-octets (json:stringify doc) :external-format :utf-8))
+               (len (* 4 (ceiling (length text) 4))) (size (+ 28 len (- (length bytes) bin))))
+          (write-le bytes 8 4 size)
+          (write-le bytes 12 4 len)
+          (with-open-file (s out :direction :output :element-type '(unsigned-byte 8) :if-exists :error)
+            (write-sequence bytes s :end 20)
+            (write-sequence text s)
+            (loop repeat (- len (length text)) do (write-byte 32 s))
+            (write-sequence bytes s :start (- bin 8))))
+        (record :permutation :joints n :sha256 (digest out))))))
+
+(permutation (path "jester-rig.glb") (path "reordered.glb"))

@@ -1,0 +1,168 @@
+#+title: LGE Studio A01 — What the editor must preserve
+#+date: 2026-12-17
+#+options: toc:2 num:nil
+
+* Decision
+
+Carry the *displayed frame*, *source revision* and *instance ID* through
+the shared authoring API. A click needs all three. A character pose alone
+cannot recover a moving garment. A generated anchor can keep its name
+while changing its meaning. Two level objects can have the same coordinate.
+
+The [[file:STUDIO-AUTHORING.org::#A01][A01 measurements]] are development evidence. The tests expose current
+failures and check alternatives in isolation. The production editor still
+uses its existing picking, playback and history code.
+
+* Repeat the run
+
+From this checkout with adjacent =farreach= and =3dpipeline= repositories,
+run the following command. See the [[file:STUDIO.org::*Measure the reference fixtures][handbook]] for path and port options.
+
+#+begin_src sh
+make studio-baseline
+#+end_src
+
+The [[file:test/a01/run.lisp][runner]] stages the inputs, Farreach sources and 3dpipeline worker
+in a fresh directory. It prints that path before starting the tests. The
+original asset paths are read only. Use =results.sexp= to identify each
+input by SHA-256 and =sources.sha256= to inspect the individual source
+hashes. A final =:COMPLETE= record means the measurements finished and
+the source list passed its final comparison. Review findings separately.
+
+** Why there are isolated copies
+
+An early run encountered a 70-joint Jester without =bob=, =cap.lead= or
+=cap.off=. The game required them for follow-through. Rebuilding a private
+candidate from the game's binding recipe gave a compatible 73-joint rig.
+Both checkout rigs changed during this work. The later Jester had exactly
+the candidate's SHA-256. A fresh run used that installed revision directly.
+
+Two full attempts were excluded when source hashes changed, first in
+Farreach combat and skin code and later in pipeline appearance code.
+Another attempt caught ASDF resolving the live game instead of its copy.
+The runner now checks source directories and uses a private provider
+checkout. A missing attachment joint triggers an explicitly labelled
+candidate build for replay only. The selection probe always uses the
+staged input. Keep failed run directories for diagnosis.
+
+* Selection at a displayed frame
+
+[[file:test/a01/picking.lisp][Picking experiment]] uses the engine's indexed figure mesh, skinning vertex
+shader and depth test in headless Chrome. A test shader encodes the actor
+and part as colour. A fixed camera shows two copies of each character.
+Their phases start at 0.29 and 0.43. Advance one thirtieth of a second
+and mix both palettes at 50% with the client's shared interpolation
+arithmetic. Send that midpoint as a frozen sample. Leave the server at
+the later time. This controls the exact pose being tested without relying
+on network scheduling.
+
+For each visible actor and part with a solid 5 by 5 pixel interior, take
+one pixel. Decode its expected identity from the captured PNG. Compare
+the current picker with the same projection and triangle tests using
+the retained matrices. A miss or a different instance or part counts
+as a mismatch. These are deliberately selected interior hits. This
+experiment leaves silhouettes, camera motion, live frame synchronization
+and Farreach-specific cloth displacements for A05.
+
+| Fixture | Parts | Materials | GPU samples | Latest pose matches | Retained pose matches |
+|---------+-------+-----------+-------------+---------------------+-----------------------|
+| Jester / lunge | 80 | 3 | 53 | 50 | 53 |
+| Warrior / drive | 16 | 1 | 32 | 22 | 32 |
+| Reordered Jester / lunge | 80 | 3 | 53 | 50 | 53 |
+
+The two distinct rigs gave 13 mismatches in 85 samples using the latest
+pose. The retained sample resolved all 85. The third row is a control.
+[[file:test/a01/remap.lisp][The permutation fixture]] reverses the skin's joint list, carrying inverse
+binds and vertex influences with it. Check every packed part, index and
+joint against the source, resolving joints by name. The reordered Jester
+exercised 360,091 changed joint slots including unused influences. Its
+part-ID screenshot matched the original byte for byte.
+
+*Open in A05.* Identify displayed samples by a frame token. Bind a pick to
+the camera, instances, deformation inputs, draw ranges and revision for
+that frame. Reject expired tokens or offer a captured view. Measure memory
+and latency before retaining more than a bounded window of poses.
+
+* Gameplay replay and levels
+
+The [[file:test/a01/replay.lisp][replay probe]] uses the moving-cut input from Farreach's review script.
+It advances a paired world through the warm-up, starts a moving attack,
+and evaluates the hero's palette, weapon sockets and cloth at each step.
+Seven 60 Hz steps and a fractional step reach 0.125 seconds.
+
+Two sequential passes agreed at all eight samples. Seeking to samples
+8, 2, 6, 1, 5, 7, 3 and 4 by restarting the scenario and replaying every
+intermediate step also agreed. This is a short headless replay over
+selected state. No checkpoint cache or reverse simulation was used.
+
+Sampling the final step alone after the same game advances reproduced
+the bone palette. It kept one socket sample instead of eight. The maximum
+absolute difference in the cloth output was 0.084205195 in a single
+component. A05 must preserve solver and trail history or replay from a
+compatible earlier state. Validate the displayed game frame separately.
+
+For two ruins with X = 2 and different Z coordinates, one opaque and one
+faded, the game emitted four nonempty draws. Two were expected. A09 must
+join placement data by stable ID and check the other consumers after
+reordering. This probe exercised the draw encoder only.
+
+* Construction history and independent providers
+
+The [[file:test/a01/providers.lisp][provider experiment]] loads a separate fin ASDF system via the public
+provider protocol. Two fresh workers advertised the staged implementation
+hash. A rigid column retained its baked resource while the fin changed.
+The first run changed bend to 80 degrees then increased segments from
+8 to 10. A fresh project applied the edits in reverse order. Both the
+column and fin results matched, including the provider's artifact hashes.
+Returning to eight segments reproduced the bent fin. A saved scene
+instantiated offline after the provider disconnected. This tests reuse
+between resources. It does not measure incremental work inside a generator.
+
+A test-only adapter built nine- and eleven-joint nonhuman skeletons from
+the two ordered anchor sets. The rest palettes were identity. Turning
+the middle joint moved the tip and preserved all upstream transforms.
+The fin provider itself still produces a mesh and guides.
+
+The old tip =segment-8= survived by name in the new mesh. Its new position
+was interior and the actual tip became =segment-10=. A07 must preserve
+semantic anchors or mark uncertain transfers for review. Never recover a
+paint or attachment target by matching this name alone.
+
+The Courtyard control also ran from the staged project. Half a second
+after triggering west, the original gate was about 80% open. The 2.0
+speed override opened it fully. East remained closed at its original
+speed. A02 should require the same result across callers.
+
+* Recorded run and limits
+
+Run =run-jxBPcQ= completed on 2026-12-17 with SBCL 2.6.4 on x86-64.
+The six serial subprocesses took 58.025 seconds together including worker
+and browser startup. This excludes initial staging. No retries were
+needed within this run. The earlier =run-iKub2i= gave the same hit counts
+and replay discrepancy before the added nonhuman chain tests.
+
+| Operation | Samples | Median ms | p95 ms | Allocated over all samples, bytes | Process peak KiB |
+|-----------+---------+-----------+--------+----------------------------------+------------------|
+| Jester live pick | 53 | 47.485 | 51.741 | 2528605248 | 500092 |
+| Warrior live pick | 32 | 32.978 | 40.692 | 1103938944 | 422872 |
+| Reordered live pick | 53 | 59.436 | 77.889 | 2528617680 | 524400 |
+| Replay from start | 8 | 17.239 | 25.685 | 4526416 | 429520 |
+
+The timed pick includes both actors in the same process. Allocation is
+cumulative SBCL allocation, including background activity. Peak resident
+memory covers the entire Lisp process up to the measurement. Browser and
+child worker memory are separate. The two provider startups took 3.60
+and 3.17 seconds. Each parameter edit took under two milliseconds in one
+trial. These are small samples. The editor's end-to-end manipulation
+latency and warm checkpoint seek targets still need separate tests.
+
+*Local evidence* lives under =output/a01/run-jxBPcQ/= in the originating
+checkout. Generated copies and logs stay outside version control.
+Compare these SHA-256 values before comparing timing or appearance.
+
+#+begin_example
+sources.sha256  8e94ad45e24165173934519d8dee98085cb8d2ec9313e47bd7fdfa3d31e0fae1
+jester-rig.glb  0f4bf68d5bcee432a3a3210194d74ca6942359dd9a46f1df5ace6fa58bb09644
+warrior-rig.glb d1d26f56f99d0bf887cb5741d40cc4a6123d3e06d20ae112cb75eacabb3fba80
+Jester IDs PNG  6063e7d8734d835ed53f48d48428cf3a06eabc5cecce3ce0f3a56c9467badcaa
+#+end_example
