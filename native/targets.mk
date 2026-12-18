@@ -99,3 +99,14 @@ miser-jester-check: miser-jester-project
 	native/sbcl --non-interactive --load native/test/jester-reference.lisp
 	native/vm -l output/miser/offline/jester/game.lisp native/test/jester-miser.lisp
 	native/sbcl --non-interactive --load native/test/jester-inspector.lisp
+
+# Native Studio uses SBCL directly. It shares the GLES renderer with Miser.
+.PHONY: studio-native studio-native-check
+output/studio-native/build/studio.so: $(wildcard native/studio/*.cpp native/studio/*.h) native/studio/build native/host/graph.c native/host/graph.h native/host/texture.inc native/offline/decode.h
+	sh native/studio/build
+
+studio-native: output/studio-native/build/studio.so
+	native/sbcl --script native/studio/start.lisp
+
+studio-native-check: output/studio-native/build/studio.so
+	SDL_VIDEO_DRIVER=offscreen EGL_PLATFORM=surfaceless LP_NUM_THREADS=3 native/sbcl --script native/studio/start.lisp --check
