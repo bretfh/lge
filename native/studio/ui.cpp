@@ -26,7 +26,9 @@ static bool eq(const char *a,const char *b){return !strcmp(a,b);}
 ImVec4 view;
 bool quitRequested,lostFocus;
 static Json *model,*action;
-void free_model(){json_object_put(model);model=nullptr;}
+static void freeStudioArt();
+static void freeStudioSound();
+void free_model(){freeStudioArt();freeStudioSound();json_object_put(model);model=nullptr;}
 static std::string response;
 static const C mint(.40f,.89f,.76f,1),ink(.06f,.13f,.14f,1),muted(.60f,.68f,.77f,1);
 static const C panel(.109f,.132f,.17f,1),stroke(.18f,.215f,.27f,1),active(.14f,.30f,.31f,1);
@@ -82,6 +84,9 @@ static bool button(const char *label,const char *op,const char *tip="",int level
     hint(tip);
     return hit;
 }
+#include "art.inc"
+#include "take.inc"
+#include "workshop.inc"
 #include "workspace.inc"
 static void header(float w,bool run,bool pause){
     pane("top",0,0,w,top-1,true);
@@ -133,6 +138,8 @@ static void toolbar(bool run){
         button("Rotate","rotate","R",eq(t,"rotate"));SameLine();
         if(num(model,"rig")){button("Pose","pose","P",eq(t,"pose"));SameLine();}
         button("Snap","snap","Quarter units / 15 degrees",num(model,"snap"));
+        SameLine();if(Button("Workshop"))pending=Workshop;
+        hint("Art, sound, game rules and playtest recordings    /    Ctrl+W");
         SameLine(view.z-202);
         button("Frame","frame","F");SameLine();button("Top","top");SameLine();button("Home","home");
     }
@@ -363,6 +370,7 @@ static void shortcuts(bool run){
         if(down(ImGuiKey_N))startFiles(1);
         if(down(ImGuiKey_L))pending=Lisp;
         if(down(ImGuiKey_B))pending=Export;
+        if(down(ImGuiKey_W))pending=Workshop;
         if(down(ImGuiKey_D))send("copy");
     }else{
         if(down(ImGuiKey_F6))send("run");
@@ -411,7 +419,9 @@ extern "C" const char *studio_ui(const char *state,int poseOnly){
         viewport(run);
         shortcuts(run);
     }else if(pose)skeleton(pose,false,0,0);
+    workshopVisible=false;
     workspacePanels();
+    if(!workshopVisible)stopStudioSound();
     if(quitRequested){
         if(num(model,"dirty"))OpenPopup("Unsaved changes");
         else send("quit");

@@ -3,7 +3,7 @@
 #include <filesystem>
 #include <vector>
 namespace fs=std::filesystem;
-enum Panel { NoneOpen, Projects, Export, Lisp };
+enum Panel { NoneOpen, Projects, Export, Lisp, Workshop };
 static Panel pending;
 static int fileMode,openedAt;
 static bool discardDraft;
@@ -184,7 +184,7 @@ static void lispPanel(){
     EndChild();
 }
 static void workspacePanels(){
-    static const char *titles[]={"","Projects","Export game","Live Lisp"};
+    static const char *titles[]={"","Projects","Export game","Live Lisp","Production workshop"};
     if(pending){
         if(pending==Projects){
             openedAt=num(model,"sequence");
@@ -196,10 +196,10 @@ static void workspacePanels(){
         OpenPopup(titles[pending]);
         pending=NoneOpen;
     }
-    for(int i=Projects;i<=Lisp;i++){
+    for(int i=Projects;i<=Workshop;i++){
         if(!IsPopupOpen(titles[i]))continue;
         bool open=true;
-        SetNextWindowSize({835,std::min(i==Export?540.f:650.f,GetIO().DisplaySize.y-24)});
+        SetNextWindowSize({i==Workshop?std::min(1040.f,GetIO().DisplaySize.x-24):835.f,std::min(i==Workshop?730.f:i==Export?540.f:650.f,GetIO().DisplaySize.y-24)});
         SetNextWindowPos(GetMainViewport()->GetCenter(),ImGuiCond_Appearing,{.5,.5});
         if(BeginPopupModal(titles[i],&open,ImGuiWindowFlags_NoResize|ImGuiWindowFlags_NoSavedSettings)){
             if(down(ImGuiKey_Escape) && !GetIO().WantTextInput)CloseCurrentPopup();
@@ -207,6 +207,7 @@ static void workspacePanels(){
                 if(openedAt!=num(model,"sequence"))CloseCurrentPopup();
                 projectPanel();
             }else if(i==Export)exportPanel();
+            else if(i==Workshop)workshopPanel();
             else lispPanel();
             if(num(model,"error")){
                 PushStyleColor(ImGuiCol_Text,C(1,.62,.5,1));

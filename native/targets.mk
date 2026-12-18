@@ -102,7 +102,7 @@ miser-jester-check: miser-jester-project
 
 # Native Studio uses SBCL directly. It shares the GLES renderer with Miser.
 .PHONY: studio-native studio-native-check studio-native-jester
-output/studio-native/build/studio.so: $(wildcard native/studio/*.cpp native/studio/*.h native/studio/*.inc) native/studio/build native/host/graph.c native/host/graph.h native/host/texture.inc native/offline/decode.h
+output/studio-native/build/studio.so: $(wildcard native/studio/*.cpp native/studio/*.h native/studio/*.inc) native/studio/build native/host/graph.c native/host/graph.h native/host/texture.inc native/host/score.h native/offline/decode.h
 	sh native/studio/build
 
 studio-native: output/studio-native/build/studio.so
@@ -112,7 +112,8 @@ studio-native-jester: output/studio-native/build/studio.so
 	native/sbcl --script native/studio/start.lisp --jester
 
 studio-native-check: output/studio-native/build/studio.so
-	SDL_VIDEO_DRIVER=offscreen EGL_PLATFORM=surfaceless LP_NUM_THREADS=3 native/sbcl --script native/studio/start.lisp --check
+	native/sbcl --script native/studio/take-check.lisp
+	SDL_AUDIO_DRIVER=dummy SDL_VIDEO_DRIVER=offscreen EGL_PLATFORM=surfaceless LP_NUM_THREADS=3 native/sbcl --script native/studio/start.lisp --check
 
 .PHONY: studio-native-package studio-native-package-check
 studio-native-package: output/studio-native/build/studio.so
@@ -124,7 +125,7 @@ studio-native-package-check: studio-native-package
 	cd output/studio-native/empty && env -i HOME="$$PWD" SDL_VIDEO_DRIVER=offscreen EGL_PLATFORM=surfaceless LP_NUM_THREADS=3 MESA_SHADER_CACHE_DISABLE=true ../dist/lge-studio-guix --self-test
 
 output/studio-native/sdl-build/libSDL3.a: $(MISER_SDL_SRC) native/offline/sdl native/offline/toolchain
-	LGE_AUDIO=no native/offline/toolchain native/offline/sdl studio
+	LGE_AUDIO=yes native/offline/toolchain native/offline/sdl studio
 
 .PHONY: studio-linux-package studio-linux-package-check
 studio-linux-package: output/studio-native/build/studio.so output/studio-native/sdl-build/libSDL3.a

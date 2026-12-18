@@ -103,7 +103,10 @@ static void event(SDL_Event &e){
     if(e.type==SDL_EVENT_QUIT || e.type==SDL_EVENT_WINDOW_CLOSE_REQUESTED)quitRequested=true;
     if(e.type==SDL_EVENT_WINDOW_FOCUS_LOST)lostFocus=true;
 }
+extern "C" int studio_art_playing();
+extern "C" int studio_sound_playing();
 float studio_begin(int running){
+    running |= studio_art_playing() || studio_sound_playing();
     SDL_Event e;
     // Sleep once tooltips and hover feedback have settled. An SDL event
     // wakes the editor immediately. No idle redraw, even on a fast display.

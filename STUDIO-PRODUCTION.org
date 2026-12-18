@@ -1,0 +1,80 @@
+* Production workshop
+In native Studio open Workshop or press Ctrl+W. Studio keeps the board beside
+the scene document, e.g. project.workshop.json. The first edit creates it.
+Each edit saves atomically with a disk revision check. Workshop Undo and Redo
+are independent of scene history. Reload picks up external changes and clears
+the workshop history. A scene Save As leaves the original workshop in place.
+A trusted project can select a different board file.
+
+** Art direction
+Add a reference inside the board directory. Use a relative path, a subject
+and a note about what you want to test in the image. PNG and BMP use SDL's
+image loader. A square raw RGBA8 atlas works too. For a rectangular one give
+the entry width and height in pixels. For animation set the frame count,
+columns and FPS. In JSON, rows and a zero-based start select part of a sheet.
+Use Pin A and select a second entry to compare at the same phase. Drag to
+pan, scroll to zoom and double click for fit. Turn Sheet on for the source.
+The sampled palette comes from opaque pixels. For an explicit palette give
+the entry a palette array of #RRGGBB strings. Click a swatch to copy it.
+
+** Sound and events
+A named cue has 32 eighth notes and a tempo in the range 40 to 240 BPM.
+New cues start with four parts. Select a row to edit its notes. Pick a MIDI
+pitch and click cells to write it. Click it again to rest or right click
+a cell to pick its pitch. Listen auditions one voice. Play loop auditions
+the mix. Mute and Solo affect audition only. Switching tabs stops playback.
+Gain, instrument, notes and tempo persist. The six voices in native/host/score.h
+can be shared with a native player. A track has name, bpm and parts. Each
+part has name, voice (0 to 5), gain (0 to 100) and notes (0 for rest or MIDI
+24 to 96). Populate an LgeScore and pass it to lge_sample at 48 kHz. Choose
+the cue from the game's own events, or use lge_note for individual effects.
+
+** Encounters and rules
+Make a named group for a character, scene, effect or ability, and add parameters.
+Each field has a name, value, min, max and optional note. A group can also
+have a note. Integer sliders commit once on release. Use the same group
+in the project's preview, replay and packer to compare changes consistently.
+Place actors in the scene editor. A project's adapter can associate their
+stable IDs or instance sources with groups. The workshop does not infer
+gameplay semantics from labels. A scene-only project can use the board for
+design and audition. Its default player only understands standard LGE actors.
+
+** Trusted game adapter
+Set LGE_STUDIO_PLUGIN to an explicitly trusted Lisp file when launching native
+Studio. This is arbitrary local SBCL code. Studio never loads code named by
+a project or board. Hooks apply only while the registered project is open.
+
+#+begin_src lisp
+(lge2/studio/native:register-production
+ :project (truename "path/to/project.json")
+ :play #'launch-preview :build #'build-command :publish #'publish-edit
+ :take #'recording)
+#+end_src
+
+All hooks are optional. The keyword :file selects the board. The keyword
+:art adds trusted references with absolute paths, in a vector of JSON objects.
+Each entry needs name and path. Code runs relative to the launcher directory.
+Use absolute paths or resolve paths relative to the plugin's *load-truename*.
+
+- :play receives the live scene document, NIL for F6 or the current scene
+  ID for Test scene, and the workshop object. Treat the inputs as read-only.
+  Return a UIOP process or NIL for a synchronous test.
+- :publish receives the changed workshop object after save, undo and redo.
+  The project can publish a new tuning snapshot to a running player. A
+  failed callback does not undo a successful disk write.
+- :build receives a fresh absolute output directory and validated game name.
+  Studio has saved project.json and workshop.json there. Return a list
+  of command arguments to run in the project directory. Package any external
+  assets as well. Write NAME-guix and NAME-linux-x86_64 in that directory.
+  Studio handles background execution, build.log, status and Run Guix build.
+- :take returns a fresh populated lge2/studio/replay run plus an optional
+  vector of input presets. Preserve a private snapshot of the tuning used
+  by each adapter. Replay shows inputs, before and after state, changes and
+  first divergence. Try another JSON input on a rewindable run and restore
+  the original, or rebuild after a tuning edit and compare. See
+  native/studio/take-check.lisp and STUDIO-REPLAY.org.
+
+Use production-data for the current validated board. Dispatch workshop
+requests with production-command, passing an lge2/scene:object. See
+native/studio/workshop-check.lisp for programmatic authoring and UI tests.
+Run make studio-native-check for the editor, isolated replay and input tests.

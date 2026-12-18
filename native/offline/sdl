@@ -14,6 +14,7 @@ if [ "${LGE_AUDIO:-no}" = yes ]; then
     audio=ON
 fi
 if [ "$1" = studio ]; then
+    audio=ON
     build=output/studio-native/sdl-build
     pic=ON
 fi

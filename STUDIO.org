@@ -491,3 +491,6 @@ migration, game-specific level integration, 2D and UI tools, scripting,
 isolated play processes and production distribution remain open. The current
 Courtyard is a scene test. Neither reference game has passed its full
 release scenario.
+
+* Production workshop
+See [[file:STUDIO-PRODUCTION.org][art direction, music, game parameters, replay and trusted project hooks]].

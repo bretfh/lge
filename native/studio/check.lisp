@@ -154,6 +154,7 @@
     (when (lge2/studio/recipes:reach-enabled-p) (test-reach hand))))
 
 (load "native/studio/workflow-check.lisp")
+(load "native/studio/workshop-check.lisp")
 
 (defun exercise ()
   (frame) (frame)
@@ -235,6 +236,7 @@
   (assert (> (property (actor-at "player") "z") 2))
   (format t "~&PASS play, switch, gate, movement, focus loss, pause, stop and draft restoration~%")
   (test-workflow)
+  (test-workshop)
   (when (rig-info)
     (dispatch (object "op" "open" "key" "main"))
     (dispatch (object "op" "choose" "key" "player"))

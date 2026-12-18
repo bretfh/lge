@@ -12,6 +12,9 @@
     (unwind-protect
          (progn
            (when pipeline (lge2/studio/pipeline:start-configured))
+           (let ((plugin (uiop:getenv "LGE_STUDIO_PLUGIN")))
+             (when (and plugin (plusp (length plugin)))
+               (load (truename plugin))))
            (sb-int:with-float-traps-masked (:invalid :divide-by-zero :overflow :underflow :inexact)
              (cond ((member "--check" args :test #'equal) (load "native/studio/check.lisp"))
                    ((member "--jester" args :test #'equal)
