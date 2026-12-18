@@ -113,3 +113,22 @@ studio-native-jester: output/studio-native/build/studio.so
 
 studio-native-check: output/studio-native/build/studio.so
 	SDL_VIDEO_DRIVER=offscreen EGL_PLATFORM=surfaceless LP_NUM_THREADS=3 native/sbcl --script native/studio/start.lisp --check
+
+.PHONY: studio-native-package studio-native-package-check
+studio-native-package: output/studio-native/build/studio.so
+	@mkdir -p output/studio-native/dist
+	native/sbcl --script native/studio/start.lisp --package
+
+studio-native-package-check: studio-native-package
+	@mkdir -p output/studio-native/empty
+	cd output/studio-native/empty && env -i HOME="$$PWD" SDL_VIDEO_DRIVER=offscreen EGL_PLATFORM=surfaceless LP_NUM_THREADS=3 MESA_SHADER_CACHE_DISABLE=true ../dist/lge-studio-guix --self-test
+
+output/studio-native/sdl-build/libSDL3.a: $(MISER_SDL_SRC) native/offline/sdl native/offline/toolchain
+	LGE_AUDIO=no native/offline/toolchain native/offline/sdl studio
+
+.PHONY: studio-linux-package studio-linux-package-check
+studio-linux-package: output/studio-native/build/studio.so output/studio-native/sdl-build/libSDL3.a
+	sh native/studio/portable
+
+studio-linux-package-check: studio-linux-package
+	guix shell -CF --no-cwd --expose="$(CURDIR)/output/studio-native/dist/lge-studio-linux-x86_64=/opt/studio" mesa gcc-toolchain zstd:lib bash-minimal coreutils -- env -i HOME=/tmp SDL_VIDEO_DRIVER=offscreen EGL_PLATFORM=surfaceless LP_NUM_THREADS=3 MESA_SHADER_CACHE_DISABLE=true /opt/studio --self-test

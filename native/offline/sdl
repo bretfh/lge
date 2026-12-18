@@ -13,8 +13,12 @@ if [ "${LGE_AUDIO:-no}" = yes ]; then
     build=$dir/sdl-audio-build
     audio=ON
 fi
+if [ "$1" = studio ]; then
+    build=output/studio-native/sdl-build
+    pic=ON
+fi
 cmake -S "$dir/sdl-source-tree" -B "$build" -DCMAKE_BUILD_TYPE=MinSizeRel \
-  -DCMAKE_C_FLAGS="-ffunction-sections -fdata-sections" \
+  -DCMAKE_POSITION_INDEPENDENT_CODE=${pic:-OFF} -DCMAKE_C_FLAGS="-ffunction-sections -fdata-sections" \
   -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TEST_LIBRARY=OFF -DSDL_TESTS=OFF \
   -DSDL_AUDIO=$audio -DSDL_DUMMYAUDIO=$audio -DSDL_DISKAUDIO=OFF -DSDL_JACK=OFF -DSDL_SNDIO=OFF \
   -DSDL_PIPEWIRE=OFF -DSDL_PULSEAUDIO=$audio -DSDL_PULSEAUDIO_SHARED=$audio \

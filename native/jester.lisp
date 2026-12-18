@@ -1,13 +1,12 @@
 (in-package #:lge2/scene/document)
 
-(defun jester-project ()
+(defun jester-project (&optional (project (load-project "examples/courtyard/project.json")))
   "Build a private Courtyard variant with the registered Jester rig."
   (let* ((info (lge2/scene:rig-info))
          (kind (field info "kind"))
          (idle (position "idle" (field info "clips") :test #'equal))
          (run (position "run" (field info "clips") :test #'equal))
          (hand (position "hand.lead" (field info "joints") :test #'equal))
-         (project (load-project "examples/courtyard/project.json"))
          (scene (find-scene project (field project "entry")))
          (nodes (field scene "nodes"))
          (player (find "player" nodes :test #'equal :key (lambda (a) (field a "id")))))

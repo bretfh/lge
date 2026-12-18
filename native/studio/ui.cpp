@@ -82,6 +82,7 @@ static bool button(const char *label,const char *op,const char *tip="",int level
     hint(tip);
     return hit;
 }
+#include "workspace.inc"
 static void header(float w,bool run,bool pause){
     pane("top",0,0,w,top-1,true);
     auto d=GetWindowDrawList();
@@ -90,17 +91,29 @@ static void header(float w,bool run,bool pause){
         d->AddLine({16,y},{29,y+6},GetColorU32(mint),3);
         d->AddLine({29,y+6},{42,y},GetColorU32(mint),3);
     }
-    SetCursorPos({55,17});bold(19);TextUnformatted("LGE Studio");PopFont();
-    SetCursorPos({left+12,19});TextColored(muted,"%s",str(model,"project"));
-    SameLine();TextColored(mint,"%s",num(model,"dirty")?"  /  Unsaved":"  /  Saved");
-    SetCursorPos({w*.5f-72,15});
+    SetCursorPos({51,17});bold(17);TextUnformatted("LGE Studio");PopFont();
+    SetCursorPos({157,15});
+    BeginDisabled(run);
+    if(Button("Projects"))startFiles(0);
+    hint("Open, create or save a copy");
+    EndDisabled();
+    SetCursorPos({left+12,19});
+    float play=w*.5f-(run?72:125);
+    PushClipRect({left,0},{play-10,top},true);
+    TextColored(muted,"%s%s",num(model,"dirty")?"*  ":"",str(model,"project"));
+    PopClipRect();
+    hint(str(model,"path"));
+    SetCursorPos({play,15});
     if(run){
         button(" Stop  F8 ","stop");SameLine();
         button(pause?" Resume ":" Pause ","pause","Space");
         if(pause){SameLine();button("Step","step");}
     }else{
         button("  Play   F6  ","run","Play the entry scene",2);SameLine();
-        button("Test scene","test","Play the open scene");
+        button("Test scene","test","Play the open scene");SameLine();
+        if(Button("Lisp"))pending=Lisp;
+        SameLine();
+        if(Button(num(model,"building")?"Building...":"Export"))pending=Export;
     }
     SetCursorPos({w-right+14,15});
     BeginDisabled(run || !num(model,"undo"));button("Undo","undo","Ctrl+Z");EndDisabled();
@@ -143,6 +156,15 @@ static void tree(float height,bool run){
     }
     if(Button("+ Add child",{-1,0}))OpenPopup("new child");
     if(BeginPopup("new child")){
+        auto generators=get(model,"generators");
+        if(count(generators)){
+            heading("GENERATE MESH");
+            for(size_t i=0;i<count(generators);i++){
+                auto op=at(generators,i);
+                if(Selectable(str(op,"label")))send("generate",str(op,"id"));
+            }
+            Separator();
+        }
         Json *a=get(model,"kinds");
         for(size_t i=0;i<count(a);i++){PushID((int)i);choice(at(a,i),"child");PopID();}
         EndPopup();
@@ -229,6 +251,23 @@ static void inspector(float x,float h,bool run){
         }
         TextColored(mint,"%s",str(model,"kind"));
         if(*str(model,"source") && Button("Edit shared scene"))send("open",str(model,"source"));
+        if(auto mesh=get(model,"mesh")){
+            Spacing();heading("SHARED MESH");
+            TextWrapped("%s   /   %d triangles",str(mesh,"operation"),num(mesh,"triangles"));
+            TextWrapped("Shared by %d instance%s. Edits apply to all.",num(mesh,"uses"),num(mesh,"uses")==1?"":"s");
+            auto fields=get(mesh,"fields");
+            for(size_t i=0;i<count(fields);i++){
+                auto row=at(fields,i);
+                char val[64];snprintf(val,sizeof val,"%s",str(row,"value"));
+                PushID(str(row,"key"));
+                TextUnformatted(str(row,"label"));hint(str(row,"tip"));SameLine(158);SetNextItemWidth(-1);
+                if(InputText("##parameter",val,sizeof val,ImGuiInputTextFlags_AutoSelectAll|ImGuiInputTextFlags_EnterReturnsTrue))
+                    send("parameter",str(row,"key"),val);
+                PopID();
+            }
+            if(num(mesh,"available"))button(num(mesh,"same")?"Rebuild mesh":"Migrate and rebuild","rebuild");
+            else TextWrapped("Baked mesh. Connect its provider to edit the recipe.");
+        }
         Json *a=get(model,"properties");
         for(size_t i=0;i<count(a);i++){
             if(i==1 || i==5){Spacing();Separator();Spacing();heading(i==1?"TRANSFORM":"PROPERTIES");}
@@ -316,7 +355,14 @@ static void shortcuts(bool run){
     }else if(GetIO().KeyCtrl){
         if(down(ImGuiKey_Z))send(GetIO().KeyShift?"redo":"undo");
         if(down(ImGuiKey_Y))send("redo");
-        if(down(ImGuiKey_S))send("save");
+        if(down(ImGuiKey_S)){
+            if(GetIO().KeyShift)startFiles(2);
+            else send("save");
+        }
+        if(down(ImGuiKey_O))startFiles(0);
+        if(down(ImGuiKey_N))startFiles(1);
+        if(down(ImGuiKey_L))pending=Lisp;
+        if(down(ImGuiKey_B))pending=Export;
         if(down(ImGuiKey_D))send("copy");
     }else{
         if(down(ImGuiKey_F6))send("run");
@@ -361,8 +407,11 @@ extern "C" const char *studio_ui(const char *state,int poseOnly){
         TextColored(muted,pose?"Space   Play clip      F   Frame      W   Move":"Right drag   Orbit      Middle drag   Pan      Wheel   Zoom");
     }
     End();PopStyleVar();
-    viewport(run);
-    shortcuts(run);
+    if(!IsPopupOpen("",ImGuiPopupFlags_AnyPopupId)){
+        viewport(run);
+        shortcuts(run);
+    }else if(pose)skeleton(pose,false,0,0);
+    workspacePanels();
     if(quitRequested){
         if(num(model,"dirty"))OpenPopup("Unsaved changes");
         else send("quit");

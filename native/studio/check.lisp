@@ -153,6 +153,8 @@
     (format t "~&PASS preview, scrub, cancel, joint picking, key, undo, redo, compare and delete~%")
     (when (lge2/studio/recipes:reach-enabled-p) (test-reach hand))))
 
+(load "native/studio/workflow-check.lisp")
+
 (defun exercise ()
   (frame) (frame)
   (click 84 246)
@@ -232,6 +234,7 @@
   (assert (not (dirty-p)))
   (assert (> (property (actor-at "player") "z") 2))
   (format t "~&PASS play, switch, gate, movement, focus loss, pause, stop and draft restoration~%")
+  (test-workflow)
   (when (rig-info)
     (dispatch (object "op" "open" "key" "main"))
     (dispatch (object "op" "choose" "key" "player"))
@@ -250,4 +253,5 @@
 
 (ensure-directories-exist "output/studio-native/test/")
 ;; Reuse this one generated test fixture across runs, separate from LGE_PROJECT.
-(start :path "output/studio-native/test/saved-courtyard.json" :check #'exercise)
+(let ((*studio-dir* (merge-pathnames "output/studio-native/test/")))
+  (start :path "output/studio-native/test/saved-courtyard.json" :check #'exercise))

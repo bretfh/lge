@@ -15,6 +15,12 @@ open the gate and F8 to return to your draft. Ctrl+S saves the whole
 project to =output/studio-native/project.json= by default. See
 [[file:STUDIO.org::*Native Studio][Native Studio]] for controls, character rigs and packaging a game.
 
+Use *Projects* to create, open or save a copy. *Lisp* opens a local SBCL
+console and API search. *Export* builds offline games from saved projects.
+To build the [[file:STUDIO.org::*Package the editor][single-file editor]], use =make studio-native-package-check=
+on Guix or =make studio-linux-package-check= for an x86-64 Linux build
+tested in a Guix FHS container.
+
 With the Farreach rig available, =make studio-native-jester= opens
 Jester Courtyard in Pose mode. Press Space to preview an animation,
 then drag a joint rotation to key it. See [[file:STUDIO.org::*Pose a figure][Pose a figure]] for wrist controls.

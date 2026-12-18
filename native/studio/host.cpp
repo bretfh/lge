@@ -20,6 +20,10 @@ static int (*planner)(int,int,unsigned*);
 static unsigned plan[321];
 
 extern "C" {
+#ifdef LGE_EMBED_FONTS
+extern unsigned char _binary_DejaVuSans_ttf_start[],_binary_DejaVuSans_ttf_end[];
+extern unsigned char _binary_DejaVuSans_Bold_ttf_start[],_binary_DejaVuSans_Bold_ttf_end[];
+#endif
 bool plan_reset(int passes){ return planner(-1,passes,plan)==0; }
 int plan_slot(int pass,int mesh){ return planner(pass,mesh,plan); }
 const uint32_t *render_plan(){ return plan; }
@@ -66,8 +70,17 @@ int studio_open(int test,int (*schedule)(int,int,unsigned*)){
     ImGui::CreateContext();
     auto &io=ImGui::GetIO();
     io.IniFilename=io.LogFilename=nullptr;
+#ifdef LGE_EMBED_FONTS
+    ImFontConfig font;
+    font.FontDataOwnedByAtlas=false;
+    io.Fonts->AddFontFromMemoryTTF(_binary_DejaVuSans_ttf_start,
+        int(_binary_DejaVuSans_ttf_end-_binary_DejaVuSans_ttf_start),15,&font);
+    io.Fonts->AddFontFromMemoryTTF(_binary_DejaVuSans_Bold_ttf_start,
+        int(_binary_DejaVuSans_Bold_ttf_end-_binary_DejaVuSans_Bold_ttf_start),15,&font);
+#else
     io.Fonts->AddFontFromFileTTF(FONT_DIR "DejaVuSans.ttf",15);
     io.Fonts->AddFontFromFileTTF(FONT_DIR "DejaVuSans-Bold.ttf",15);
+#endif
     style();
     if(!ImGui_ImplSDL3_InitForOpenGL(window,context) || !ImGui_ImplOpenGL3_Init("#version 300 es"))return 0;
     fprintf(stderr,"LGE Studio / %s / %s\n",SDL_GetCurrentVideoDriver(),glGetString(GL_RENDERER));

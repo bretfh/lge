@@ -19,7 +19,43 @@ outside =output/= for real work. A save checks the file revision first.
 Use one writer at a time. The browser can open the same project with
 =LGE_PROJECT= after saving. The two editors have separate in-memory drafts.
 Native Studio works directly with project files. Use the browser for the
-revision store, proposal reviews, generator and Lisp API panels.
+revision store, proposal reviews and the game-specific motion viewer.
+
+** Projects
+
+Use *Projects* or Ctrl+O to browse folders, enter a path or choose one
+of eight recent files. Ctrl+N creates a project with a single Group root.
+Enter a name and choose an unused JSON path. Ctrl+Shift+S saves a copy
+and makes it the active file. Save As preserves undo history. Opening or
+creating a project starts a new history. A star marks an unsaved draft.
+
+New and Save As require a fresh filename. Open and New ask before
+discarding unsaved changes. Validation happens before the workspace
+switch. If another writer saved your project, use Save As to preserve
+your own changes before reopening it. The local recent-file list lives
+in =.lge-recent.cache= beside the default project.
+
+** Live Lisp and generators
+
+Open *Lisp* with Ctrl+L. Enter a form and use Evaluate or Ctrl+Enter.
+The console runs trusted Common Lisp with full access to the editor
+process in the =lge2/studio/native= package. Long evaluations block the
+editor. Use =act= for validated edits with undo. Arbitrary Lisp effects
+are outside the project history. Projects supply data only.
+
+#+begin_src lisp
+(list (selected *work*) (length (nodes)))
+(act "child" "kind" "Box" "name" "Block")
+(act "property" "key" "x" "value" 2)
+(act "undo")
+#+end_src
+
+Use Search to find documented Lisp symbols and Studio operations.
+For procedural assets, start with =LGE_PIPELINE= pointing to a trusted
+3dpipeline checkout. Choose a generator under *Add child*. Edit a shared
+recipe in the Inspector and press Enter to rebuild all instances. Undo
+restores the previous asset. Baked geometry travels with the project.
+Rebuilding or migrating a recipe requires the matching provider.
 
 ** Edit a scene
 
@@ -82,8 +118,21 @@ F6 plays the entry scene. Test scene runs the open scene. WASD moves
 and E uses a nearby switch or gate. Space pauses and resumes. While
 paused, use Previous, Step and Latest to examine the recording. F8 or
 Escape stops play and restores the draft. Play runs in the live SBCL
-process. To package a saved project for offline play in Miser, use a
-distinct output name and supply =LGE_RIG= as well for animated scenes.
+process.
+
+Choose *Export* or Ctrl+B, save the project and enter a game name.
+*Build game* starts a background Miser build from a checked snapshot.
+Close the panel to keep editing. Reopen Export for the result, build
+log path and *Run Guix build*. A later edit does not affect the snapshot.
+Each build creates a fresh directory under =output/studio-native/exports/=
+in the engine checkout. The folder contains the JSON snapshot, build log,
+a =studio-NAME-guix= player and a =studio-NAME-linux-x86_64= player.
+Use the latter for testing on conventional Linux desktops. The game
+contains its selected assets and runs offline.
+
+Export requires a trusted LGE checkout, Guix, Make, flock and the
+[[file:MISER.org][Miser build prerequisites]]. The editor can also use the command-line
+builder. Supply =LGE_RIG= as well for animated scenes.
 
 #+begin_src sh
 make miser-package GAME=garden PROJECT=output/studio-native/project.json
@@ -91,6 +140,32 @@ make miser-package GAME=garden PROJECT=output/studio-native/project.json
 #+end_src
 
 See the [[file:MISER.org][Miser guide]] for package requirements and platform limits.
+
+** Package the editor
+
+#+begin_src sh
+make studio-native-package-check
+./output/studio-native/dist/lge-studio-guix
+make studio-linux-package-check
+#+end_src
+
+The Guix binary uses local store paths. The Linux target writes
+=output/studio-native/dist/lge-studio-linux-x86_64=. It embeds the
+SBCL image, native host, SDL3, ImGui, json-c, fonts and Courtyard.
+Both builds load the native code through Linux memfd and =/proc=.
+Editing, Lisp and play mode work without a checkout. The Linux target
+uses the x86-64 system loader, glibc, libgcc_s, libzstd and the desktop
+EGL/GLES 3 stack. Its offscreen test runs in a Guix FHS container.
+Test on actual target desktops and review third-party licensing before
+redistributing these development builds.
+
+The packaged default is =~/LGE/project.json=. Use =LGE_PROJECT= to
+select a project at startup. An animated project needs its matching
+=LGE_RIG=. The optional =--jester= example uses that rig and defaults to
+=~/LGE/jester/project.json=. Generators and wrist solving still require
+=LGE_PIPELINE=. For export, select trusted build tools in the Export
+panel or set =LGE_ENGINE= to an absolute path to the checkout at launch.
+No build scripts are loaded from a project file.
 
 ** Test native Studio
 
@@ -100,6 +175,8 @@ in =output/studio-native/test/=. Supply the Farreach Jester with
 =LGE_RIG= to exercise animated play, preview, picking and correction
 keys. Add =LGE_PIPELINE= to test wrist dragging and undo. The test uses
 a fixed window size for the mouse coordinates. The editor itself is resizable.
+Set ~LGE_TEST_EXPORT=1~ to also build and run the saved Courtyard fixture
+through the Export panel. Test projects and logs use =output/studio-native/workflow/=.
 
 * Open a project
 
@@ -387,7 +464,9 @@ report an incorrect pick, lost history or duplicate level draws.
 
 * Source and build
 
-Studio is Common Lisp throughout. The ASDF system loads the workspace,
+The native editor uses [[file:native/studio/editor.lisp][SBCL]] for authoring and a [[file:native/studio/ui.cpp][C++ SDL3 and ImGui host]]
+for input and presentation. Both editors share the Lisp operations.
+The browser ASDF system loads the workspace,
 commands, picking and presentation code in SBCL. Spinneret generates
 HTML and SVG, and LASS generates the stylesheet. The browser entry point
 is [[file:src/studio/browser.lisp][browser.lisp]]. The JSCL compiler builds it separately from the game
@@ -409,6 +488,6 @@ use version 1 JSON. The optional generator connection
 requires the provider systems in 3dpipeline. Production asset creation,
 weight painting, continuous contact constraints, gameplay animation replay, GLB revision
 migration, game-specific level integration, 2D and UI tools, scripting,
-isolated play processes and distributable builds remain open. The current
+isolated play processes and production distribution remain open. The current
 Courtyard is a scene test. Neither reference game has passed its full
 release scenario.
