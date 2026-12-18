@@ -1,0 +1,318 @@
+(defpackage #:lge2/studio/model
+  (:use #:cl #:lge2/scene)
+  (:local-nicknames (#:json #:com.inuoe.jzon) (#:s #:lge2/scene/display) (#:core #:lge2/studio/core))
+  (:export #:workspace #:writer #:document #:scene-id #:selected #:camera #:review
+           #:original #:joint #:elbows #:tool #:snapping #:folded #:tabs #:past #:future
+           #:run-id #:subject #:paused #:panel #:topic #:messages #:revision #:saved #:gesture
+           #:start-work #:open-scene #:select-node #:nodes #:node #:root #:active
+           #:identity-of #:label-of #:kind #:kind-name #:props #:value #:branch #:actor-at
+           #:note #:commit #:undo #:redo #:edit #:dirty-p #:num #:edit-world #:install
+           #:add-instance #:add-mesh #:initial #:choice #:member-of #:*work* #:*game* #:*path*))
+(in-package #:lge2/studio/model)
+
+(defvar *work* nil "Workspace dynamically bound during one editor request.")
+(defvar *game* nil "Scene game serving the active editor request. Its scene lock protects edits.")
+(defvar *path* nil "Save destination selected by the launcher, independent of imported project names.")
+(defun initial ()
+  "Create a fresh orthographic camera vector for the default 3D view."
+  (vector 0 0 15 .55 .63))
+
+(defstruct (workspace (:conc-name nil))
+  "One editor session. Only its document is written to the project file."
+  writer candidate store private-name comparison decisions pending-operation replay samples motion
+  scene-id selected (camera (initial)) (review (vector -1 -1 0))
+  original (joint 0) (elbows (make-hash-table)) (tool "move") snapping folded tabs
+  run-id subject paused panel messages revision saved gesture (topic "here"))
+(defun document (workspace)
+  (or (candidate workspace) (core::draft-document (writer workspace))))
+(defun past (workspace) (core::draft-past (writer workspace)))
+(defun future (workspace) (core::draft-future (writer workspace)))
+
+(setf (documentation 'writer 'function) "The workspace's draft writer. Browser and game state remain separate."
+      (documentation 'document 'function) "The editable JSON-compatible project. Use COMMIT when changing it."
+      (documentation 'scene-id 'function) "Stable ID of the open scene being edited."
+      (documentation 'selected 'function) "ID of the selected node in the active scene."
+      (documentation 'camera 'function) "Editor view stored separately from the camera used for play."
+      (documentation 'review 'function) "Per-session part, joint weight and isolation selections for the rig inspector."
+      (documentation 'original 'function) "True when the viewport is comparing uncorrected source animation."
+      (documentation 'joint 'function) "Zero-based joint index selected for pose correction."
+      (documentation 'elbows 'function) "Map selected wrist indices to explicitly chosen elbow indices for this rig."
+      (documentation 'tool 'function) "Current viewport action, one of select, move, rotate or pose."
+      (documentation 'snapping 'function) "Enable quarter-unit translation and fifteen-degree yaw increments."
+      (documentation 'folded 'function) "Node IDs with collapsed branches in the Scene dock."
+      (documentation 'tabs 'function) "Open scene IDs with their saved selections and cameras."
+      (documentation 'past 'function) "Undo snapshots ordered newest first. COMMIT keeps the most recent hundred."
+      (documentation 'future 'function) "Snapshots available for redo until the next committed edit."
+      (documentation 'run-id 'function) "ID of the scene being played, or NIL in edit mode."
+      (documentation 'subject 'function) "Path selected in the running world for live inspection."
+      (documentation 'paused 'function) "True while preview simulation waits for a step or resume command."
+      (documentation 'panel 'function) "Active bottom panel name, or NIL when the panel is collapsed."
+      (documentation 'messages 'function) "Most recent editor output lines in reverse chronological order."
+      (documentation 'revision 'function) "Disk digest expected by the next save, or the string new for a missing file."
+      (documentation 'saved 'function) "Serialized document at the last successful load or save. NIL denotes an unsaved example."
+      (documentation 'gesture 'function) "In-progress viewport interaction. Release commits the result and Escape discards the preview."
+      (documentation 'topic 'function) "Selected Help topic. The here topic follows the current selection and play state.")
+
+(defun identity-of (obj)
+  "Return the stable ID used by selection, parenting and scene references."
+  (field obj "id"))
+(defun label-of (obj)
+  "Read the display name of a scene or node. Labels need not be unique."
+  (field obj "name"))
+(defun props (n)
+  "Return the node's authored property table. An instance stores only its local overrides here."
+  (field n "props"))
+(defun member-of (key list)
+  "Return the matching tail of a list using EQUAL, or NIL when absent."
+  (member key list :test #'equal))
+(defun active ()
+  "Return the scene record currently open in the workspace."
+  (find-scene (document *work*) (scene-id *work*)))
+(defun nodes ()
+  "Return the active scene's node vector. Index zero is its root."
+  (field (active) "nodes"))
+(defun root (id)
+  "Look up the root node of the scene with ID in the draft."
+  (aref (field (find-scene (document *work*) id) "nodes") 0))
+(defun node (&optional (key (selected *work*)))
+  "Find a node in the active scene, defaulting to the selection. Signal an error on an unknown ID."
+  (or (find key (nodes) :key #'identity-of :test #'equal) (error "Unknown node ~A" key)))
+(defun kind (n)
+  "Return the effective kind of node N, following its shared scene reference if present."
+  (field (if (field n "source") (root (field n "source")) n) "type"))
+(defun kind-name (type)
+  "Turn a kind ID into the user-facing name, including the registered GLB filename."
+  (if (and (rig-info) (equal type (field (rig-info) "kind"))) (field (rig-info) "name") type))
+(defun actor-at (&optional (key (selected *work*)))
+  "Find the live actor at KEY, defaulting to the selected node. Preview actors change during a drag."
+  (locate (s:live-world *game*) key))
+(defun value (n key)
+  "Read a resolved live property, including a shared scene's inherited values."
+  (if *game* (property (actor-at (identity-of n)) key)
+      (field (core::resolved (document *work*) (scene-id *work*) (identity-of n) key) "value")))
+(defun dirty-p ()
+  "Return true when the current document differs from its last saved form."
+  (if (store *work*)
+      (and (not (private-name *work*)) (not (equal (saved *work*) (core:head (writer *work*)))))
+      (not (equal (saved *work*) (json:stringify (document *work*))))))
+(defun note (text)
+  "Prepend TEXT to the output panel and keep at most one hundred messages."
+  (push text (messages *work*))
+  (when (> (length (messages *work*)) 100) (setf (cdr (nthcdr 99 (messages *work*))) nil)))
+(defun num (v)
+  "Parse a bounded numeric input from the browser. Reject expressions and nonnumeric JSON."
+  (let ((x (if (stringp v) (json:parse v) v)))
+    (unless (and (realp x) (< (abs x) 1000000)) (error "Expected a number"))
+    x))
+
+(defun edit-world ()
+  "Validate the entire draft and instantiate the active scene for editing."
+  (instantiate (validate (document *work*)) (scene-id *work*)))
+
+(defun install (world &optional play)
+  "Show WORLD in the editor or, with PLAY true, as a fresh game preview.
+Clear held input and update the camera, selection and render state."
+  (setf (s:live-world *game*) world (s:held-keys *game*) nil (s:playing *game*) play
+        (s:camera *game*) (if play (initial) (camera *work*))
+        (s:selection *game*) (if play "" (selected *work*))
+        (s:original *game*) (and (not play) (original *work*))
+        (s:review *game*) (review *work*) (s:dirty *game*) t))
+
+(defun select-node (key)
+  "Select KEY and unfold its ancestors so the tree can reveal it."
+  (setf (selected *work*) (identity-of (node key)))
+  (loop for parent = (field (node key) "parent") then (field (node parent) "parent")
+        while parent do (setf (folded *work*) (remove parent (folded *work*) :test #'equal))))
+
+(defun open-scene (id)
+  "Switch the workspace to scene ID and restore its selection and camera.
+Call INSTALL with EDIT-WORLD to refresh the viewport after switching."
+  (let* ((w *work*) (old (assoc (scene-id w) (tabs w) :test #'equal))
+         (tab (assoc id (tabs w) :test #'equal)) (root (root id)))
+    (when old (setf (cdr old) (list (selected w) (camera w))))
+    (unless tab (setf (tabs w) (append (tabs w) (list (list id)))))
+    (setf (scene-id w) id (camera w) (or (third tab) (initial)))
+    (select-node (if (find (second tab) (nodes) :key #'identity-of :test #'equal)
+                     (second tab) (identity-of root)))))
+
+(defun replace-project (doc)
+  (setf (candidate *work*) (validate doc) (tabs *work*) nil (folded *work*) nil)
+  (open-scene (field doc "entry")))
+
+(defun start-work (doc revision)
+  "Open PROJECT at its entry scene. REVISION is its disk digest or the
+string new for an example that has never been saved."
+  (let ((*work* (make-workspace :writer (core:open-draft doc) :revision revision)))
+    (open-scene (field doc "entry"))
+    (unless (equal revision "new") (setf (saved *work*) (json:stringify (document *work*))))
+    (note (if (saved *work*) (format nil "Loaded ~A" (label-of doc))
+              "Example loaded. Save to create a project."))
+    *work*))
+
+(defun refresh-view ()
+  "Recover a valid view after history changes without rewinding the user's camera."
+  (let* ((w *work*) (doc (document w)) (scenes (field doc "scenes")))
+    (flet ((exists (id) (find id scenes :key #'identity-of :test #'equal)))
+      (setf (tabs w) (remove-if-not (lambda (tab) (exists (first tab))) (tabs w)))
+      (unless (exists (scene-id w)) (open-scene (field doc "entry")))
+      (unless (find (selected w) (nodes) :key #'identity-of :test #'equal)
+        (select-node (identity-of (aref (nodes) 0))))
+      (install (edit-world)))))
+
+(defun commit (description fn)
+  "Commit a trusted gesture or provider callback through the shared writer.
+The candidate and its navigation changes are discarded on validation failure."
+  (let* ((w *work*) (draft (writer w)) (trial (copy-workspace w)))
+    (bordeaux-threads:with-lock-held ((core::draft-lock draft))
+      (let ((*work* trial))
+        (setf (candidate trial) (core::copy-data (document w))
+              (tabs trial) (copy-tree (tabs w)))
+        (funcall fn)
+        (validate (candidate trial))
+        (core::publish draft (candidate trial) (object "label" description)))
+      (setf (tabs w) (tabs trial) (scene-id w) (scene-id trial)
+            (selected w) (selected trial) (folded w) (folded trial)))
+    (refresh-view)
+    (note description)))
+
+(defun undo (&optional context)
+  "Undo an authored change, keeping the current selection whenever it still exists."
+  (let ((change (core:undo (writer *work*) context)))
+    (when change (refresh-view) (note (format nil "Undo ~A" (field change "label"))))))
+
+(defun redo (&optional context)
+  "Reapply a recorded change, leaving private camera navigation alone."
+  (let ((change (core:redo (writer *work*) context)))
+    (when change (refresh-view) (note (format nil "Redo ~A" (field change "label"))))))
+
+(defvar *id-sequence* 0)
+
+(defun fresh-id ()
+  (loop for id = (if core::*request-id*
+                     (concatenate 'string "n" (core::fingerprint
+                       (format nil "~A/~D" core::*request-id* (incf *id-sequence*))))
+                     (format nil "n~36R" (random (ash 1 100))))
+        unless (or (find id (field (document *work*) "scenes") :key #'identity-of :test #'equal)
+                   (find id (nodes) :key #'identity-of :test #'equal)) return id))
+
+(defun make-node (type name)
+  (object "id" (fresh-id) "type" type "name" name "props" (object)))
+
+(defun append-nodes (v)
+  (setf (gethash "nodes" (active)) (concatenate 'vector (nodes) v)))
+
+(defun add-child (n parent)
+  (setf (gethash "parent" n) parent)
+  (append-nodes (list n))
+  (select-node (identity-of n)))
+
+(defun add-instance (id parent &optional (props (object)) name)
+  "Insert a reference to scene ID under PARENT with optional local overrides.
+Call inside COMMIT so that invalid references and cycles roll back."
+  (let* ((source (find-scene (document *work*) id))
+         (n (make-node "Instance" (or name (label-of source)))))
+    (setf (gethash "source" n) id (gethash "props" n) props)
+    (add-child n parent)))
+
+(defun add-mesh (label asset)
+  "Create a reusable mesh scene and a reference in the active scene as one edit."
+  (let* ((mesh (make-node "Mesh" label)) (id (fresh-id))
+         (scene (object "id" id "name" label "nodes" (vector mesh))))
+    (setf (gethash "asset" mesh) asset
+          (gethash "scenes" (document *work*))
+          (concatenate 'vector (field (document *work*) "scenes") (list scene)))
+    (add-instance id (identity-of (aref (nodes) 0)))))
+
+(defun branch (key)
+  "List the node with KEY and all its descendants in document order."
+  (let ((ids (list key)))
+    (loop for n across (nodes) when (or (equal key (identity-of n))
+                                        (member-of (field n "parent") ids))
+          do (push (identity-of n) ids) and collect n)))
+
+(defun reparent (key parent)
+  (let ((moved (branch key)))
+    (unless (and (field (node key) "parent") (not (member (node parent) moved)))
+      (error "Cannot move the root or parent a node to its descendant"))
+    (setf (gethash "parent" (node key)) parent
+          (gethash "nodes" (active)) (concatenate 'vector (remove-if (lambda (n) (member n moved)) (nodes)) moved))
+    (select-node key)))
+
+(defun copy-branch ()
+  (unless (field (node) "parent") (error "The root cannot be duplicated"))
+  (let* ((old (branch (selected *work*))) (x (value (node) "x"))
+         (copies (json:parse (json:stringify (coerce old 'vector))))
+         (ids (loop for n in old collect (cons (identity-of n) (fresh-id))))
+         (root (aref copies 0)))
+    (loop for n across copies do
+      (dolist (key '("id" "parent" "target"))
+        (let ((pair (assoc (field n key) ids :test #'equal)))
+          (when pair (setf (gethash key n) (cdr pair))))))
+    (setf (gethash "name" root) (concatenate 'string (label-of root) " copy")
+          (gethash "x" (props root)) (+ x 1))
+    (append-nodes copies)
+    (select-node (identity-of root))))
+
+(defun delete-branch ()
+  (let* ((parent (field (node) "parent"))
+         (removed (branch (selected *work*))) (ids (mapcar #'identity-of removed)))
+    (unless parent (error "The root cannot be removed"))
+    (setf (gethash "nodes" (active)) (remove-if (lambda (n) (member n removed)) (nodes)))
+    (loop for n across (nodes) when (member-of (field n "target") ids) do (remhash "target" n))
+    (select-node parent)))
+
+(defun choice (keys clip joint phase)
+  "Find a correction key at CLIP, JOINT and normalized PHASE within one millionth."
+  (find-if (lambda (row) (and (= clip (aref row 0)) (= joint (aref row 1))
+                              (< (abs (- phase (aref row 2))) .000001))) keys))
+
+(defun write-key (req)
+  (let* ((n (node)) (clip (value n "clip")) (joint (joint *work*)) (phase (value n "phase"))
+         (keys (value n "keys")) (remaining (remove (choice keys clip joint phase) keys)))
+    (setf (original *work*) nil
+          (gethash "keys" (props n))
+          (if (equal "key" (field req "op"))
+              (concatenate 'vector remaining
+                           (list (vector clip joint phase (num (field req "x"))
+                                         (num (field req "y")) (num (field req "z")))))
+              remaining))))
+
+(defun edit (op request)
+  "Apply a document command to the draft inside COMMIT. OP names the action
+and REQUEST supplies its JSON fields. Play and navigation use separate commands."
+  (let ((n (node)) (k (field request "key")) (v (field request "value"))
+        (name (field request "name")) (type (field request "kind")))
+    (cond
+      ((equal op "import") (replace-project (parse-project v)))
+      ((member-of op '("create" "blank"))
+       (let ((s (object "id" (fresh-id) "name" name "nodes" (vector (make-node type name)))))
+         (if (equal op "blank")
+             (replace-project (object "version" 1 "name" name "entry" (identity-of s) "scenes" (vector s)))
+             (progn
+               (setf (gethash "scenes" (document *work*))
+                     (concatenate 'vector (field (document *work*) "scenes") (list s)))
+               (open-scene (identity-of s))))))
+      ((equal op "rename") (setf (gethash "name" (active)) name))
+      ((equal op "entry") (setf (gethash "entry" (document *work*)) (scene-id *work*)))
+      ((equal op "child")
+       (if (uiop:string-prefix-p "@" type)
+           (add-instance (subseq type 1) (identity-of n) (object) name)
+           (add-child (make-node type name) (identity-of n))))
+      ((equal op "figure")
+       (add-child (make-node (field (rig-info) "kind") (field (rig-info) "name"))
+                  (identity-of (aref (nodes) 0))))
+      ((equal op "copy") (copy-branch))
+      ((equal op "remove") (delete-branch))
+      ((equal op "parent") (reparent (identity-of n) v))
+      ((equal op "drop")
+       (if (uiop:string-prefix-p "@" k)
+           (add-instance (subseq k 1) v (field request "props" (object)))
+           (reparent k v)))
+      ((equal op "name") (setf (gethash "name" n) v))
+      ((equal op "target") (if (equal v "") (remhash "target" n) (setf (gethash "target" n) v)))
+      ((equal op "revert") (remhash k (props n)))
+      ((equal op "property")
+       (setf (gethash k (props n)) (if (numberp (value n k)) (num v) v)))
+      ((equal op "jump") (setf (gethash "phase" (props n)) (num k)))
+      ((member-of op '("key" "unkey")) (write-key request))
+      (t (error "Unknown edit ~A" op)))))

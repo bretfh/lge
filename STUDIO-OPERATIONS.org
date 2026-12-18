@@ -1,0 +1,202 @@
+#+title: Editing a scene from Studio and Common Lisp
+#+options: toc:2 num:nil
+
+* Try a change without saving
+
+Open a fresh copy of [[file:examples/courtyard/project.json][Courtyard]] with the [[file:STUDIO.org][Studio handbook]]. Select *Gate A* in
+the scene tree. It is the =west= instance in =main=. The other gate uses
+the same source scene but has its own speed.
+
+1. Change *Width* to see the preview in the viewport. Press *Escape*
+   while the field still has focus. The old width returns. History stays
+   unchanged.
+2. Set *Speed* to =2= and press *Tab*. This commits one change. At two
+   full openings per second, the gate takes half a second to open.
+   Gate B still moves at 0.65. Undo restores 1.6 on Gate A. Redo restores 2.
+3. Enter =-1=. The Inspector reports the permitted range. The failed edit
+   adds no history. Use *Save* only if you want this draft on disk.
+4. Open *Lisp API* and choose *Edits*. Search for =set-property= to see
+   the inputs behind that field. Search for =resolve-property= to find
+   the Lisp function that reads the value, its origin and its schema.
+
+* Run the same edit in a fresh REPL
+
+Start =./lge2-sbcl= from the engine checkout. This example opens an
+independent in-memory draft. It leaves both the file and a running Studio
+session untouched. The final value is the number of opening events the
+lamps received after half a second.
+
+#+name: gate-operation
+#+begin_src lisp
+(require :asdf)
+(asdf:load-system :lge2/studio-core)
+(let* ((file (asdf:system-relative-pathname
+              :lge2 "examples/courtyard/project.json"))
+       (draft (lge2/studio/core:open-draft (lge2/scene:load-project file)))
+       (speed (lge2/studio/core:resolve-property draft "main" "west" "speed"))
+       (request
+         (lge2/studio/core:make-request
+          draft "scene/set-property" "main" "west"
+          (lge2/scene:object "key" "speed" "value" 2 "unit" "fraction/s"
+                             "expected" (lge2/scene:field speed "value")))))
+  (assert (equal "override" (lge2/scene:field speed "origin")))
+  (multiple-value-bind (proposal candidate)
+      (lge2/studio/core:preview draft request)
+    (assert (zerop (length (lge2/studio/core:history draft))))
+    (let ((receipt (lge2/studio/core:commit draft request)))
+      (assert (equalp (lge2/scene:field proposal "change")
+                      (lge2/scene:field receipt "change")))
+      (assert (equalp candidate (lge2/studio/core:project draft)))
+      (assert (equalp receipt (lge2/studio/core:commit draft request)))))
+  (lge2/studio/core:undo draft)
+  (lge2/studio/core:redo draft)
+  (let ((world (lge2/scene:instantiate (lge2/studio/core:project draft))))
+    (lge2/scene:trigger world "west")
+    (lge2/scene:advance world .5)
+    (flet ((state (id key)
+             (lge2/scene:field
+              (lge2/scene:actor-state (lge2/scene:locate world id)) key)))
+      (assert (= 1 (state "west" "amount")))
+      (assert (zerop (state "east" "amount")))
+      (state "lamps" "count"))))
+#+end_src
+
+To cancel a preview, discard both return values. To check an edit without
+signaling a condition, call =validate-request=. It returns two values,
+a success flag and either the proposal or a problem with =code=, =field=,
+=message= and =recovery=. A failed =commit= signals =operation-error=.
+Pass the condition to =error-data= to read the same problem.
+
+* How requests work
+
+Use the package =lge2/studio/core=. Projects and request objects use
+string keys. Read them with =lge2/scene:field= and build them with
+=lge2/scene:object=. Node and scene IDs stay stable across label changes.
+
+- =operations= searches names and help text. =describe-operation= gives
+  one versioned signature. =property-schema= looks up units, limits,
+  default and help on a node kind. =resolve-property= also distinguishes
+  a default, an authored value, an inherited value and an override.
+- =make-request= binds the draft ID, generation, document fingerprint,
+  scene, node, scope, operation version, request ID and inputs. Pass
+  =:context= from an earlier call to =context= when editing a value you
+  read earlier. If another edit intervenes, refresh and review the result.
+- =preview= and =commit= execute the same operation on a detached copy.
+  A property change reports =old=, =new=, =oldOrigin=, =newOrigin= and
+  =uses=. Source edits skip instances with their own override. Use
+  =scene/revert-property= on an instance to remove its local value.
+- Retry by resubmitting the exact request. The last 100 successful request
+  IDs retain receipts. Older requests fail the generation check. Even
+  undoing back to the same document advances the generation. =history=
+  returns the latest 100 changes, newest first. A new edit clears redo.
+- =project= returns a detached copy suitable for =instantiate=. A head
+  identifies canonical content. See [[file:STUDIO-DRAFTS.org][private drafts and review]] for
+  durable revision storage and merging changes.
+
+* Add a game-specific operation
+
+Register trusted code once at startup with =register-operation=. Use a
+namespaced ID, input declarations, help and a function of four arguments.
+The callback runs under the draft lock. Work only on the supplied project.
+Avoid I/O, calls back into the writer and dependence on current selection.
+Preview can run repeatedly. Return the project and a JSON change object.
+The writer validates all scenes before publishing.
+
+#+name: title-operation
+#+begin_src lisp
+(lge2/studio/core:register-operation
+ "garden/title" '(("name" :string)) "Change the garden project title."
+ (lambda (project scene node inputs)
+   (declare (ignore scene node))
+   (let ((old (gethash "name" project))
+         (new (gethash "name" inputs)))
+     (setf (gethash "name" project) new)
+     (values project (lge2/scene:object "label" "Change title"
+                                        "old" old "new" new)))))
+#+end_src
+
+Find it with =(lge2/studio/core:operations "garden/")=. Use =make-request=
+with an existing scene and node and an input object containing =name=.
+Registration adds search and validation metadata. A dedicated Inspector
+control still needs an editor binding. For a game-specific node kind,
+see [[file:STUDIO.org][the handbook]] and pass =:field-help= and =:field-units= to =register-kind=.
+
+* Which commands change the project?
+
+The [[file:src/studio/commands.lisp][editor adapter]] translates the following actions to registered =scene/=
+operations. The right column omits that prefix. Names on each row match
+in order.
+
+| Editor actions                 | Operation names                                   |
+|--------------------------------+---------------------------------------------------|
+| property, revert               | set-property, revert-property                     |
+| name, target, parent           | rename-node, set-target, reparent                 |
+| copy, remove, child, drop      | duplicate, delete, add-child, place               |
+| entry, rename, create          | set-entry, rename, create                         |
+| blank, import                  | new-project, import                               |
+| figure, jump, key, unkey       | add-figure, set-phase, key-joint, unkey-joint     |
+
+The [[file:src/studio/server.lisp][dispatcher]] handles the other commands according to their lifetime.
+
+| Lifetime                | Commands                                                              |
+|-------------------------+-----------------------------------------------------------------------|
+| View and navigation     | boot, open, choose, fold, select, move, rotate, snap, zoom, home, top, frame |
+| Pose tool settings      | pose, bend, pick-bend                                                 |
+| Inspection and help     | guide, topic, output, history, doc-search, joint, part, weights, compare, isolate |
+| Dialogs                 | project, new-project, rename-scene, new, add                          |
+| Temporary preview       | preview-property, cancel-property, scrub                              |
+| Viewport gesture        | press, drag, release, cancel                                          |
+| Pose gesture            | pose-start, pose-preview, pose-end, cancel                            |
+| Play session            | run, test, subject, poll, trigger, pause, step, stop                  |
+| Provider jobs           | generate, parameter, rebuild, reach                                   |
+| Writer and storage      | undo, redo, save                                                      |
+
+Camera moves and inspection leave history alone. A completed transform,
+pose or provider edit uses the same writer and undo stack through an
+internal callback. These callbacks still need public operation bindings.
+Provider results are checked against the originating draft generation
+and selection. A play session owns a separate world. Reloading the page
+keeps that world and its pause state. Stop discards it.
+
+* Check the implementation
+
+- =make studio-operations-check= runs the [[file:test/operations.lisp][headless tests]] in a fresh Lisp image.
+- =make documentation-check= runs the two Lisp blocks in this guide.
+- =make studio-check= compares a real browser edit and a separate Lisp
+  draft, including cancellation, errors, undo, redo, save and simulation.
+- =make studio-pipeline-check= adds a connected provider. Supply =LGE_RIG=
+  as described in the handbook for pose controls.
+
+Use one editor tab per process. File-only sessions save a version 1 project.
+The registry is an in-process Lisp API. [[file:STUDIO-AGENT.org][Actions and agents]] covers
+the Ctrl+K palette and scoped access through a separate MCP process.
+
+** A02 verification record, 2026-12-17
+
+The [[file:test/studio.lisp][browser test]] and [[file:test/operations.lisp][headless test]] used the same Courtyard file. The
+comparison below covers the two callers available in A02.
+
+| Action                         | Observed result                                             |
+|--------------------------------+-------------------------------------------------------------|
+| Preview west at 2, then cancel | Head unchanged, zero undo entries, speed returns to 1.6     |
+| Enter -1                       | Both paths report =out-of-range= and keep the original head |
+| Commit 2                       | Equal normalized changes and projects, one undo entry       |
+| Save and simulate 0.5 seconds  | West reaches 1, lamps receive one event, east retains 0.65  |
+| Retry the Lisp request         | Same receipt, no new transaction                            |
+| Race two commits               | One succeeds, the other receives =stale-draft=              |
+| Edit and undo during a build   | The older result is rejected even at the original head     |
+
+In a separate check, a fresh SBCL process loaded only =lge2/scene= and
+read the serialized result from the first process. With Studio absent,
+the half-second test gave west 1, east 0 and one opening event.
+
+The first timing check exposed a difference between integer and floating
+point inputs. With integer speed 2, the gate stopped at 0.9999997 and
+sent its event late. [[file:src/scene/play.lisp][Gate stepping]] now accumulates in double precision.
+The tests check the event count as well as the position. The [[file:test/scene.lisp][scene
+tests]] also cover stale selection, paused play and navigation across undo.
+The [[file:test/documentation.lisp][documentation check]] runs the examples and checks public functions
+and macros in the loaded packages for docstrings.
+
+The [[file:STUDIO-DRAFTS.org][A03 checks]] add merging and crash recovery. Run =make studio-mcp-check=
+for the separate client in the [[file:STUDIO-AUTHORING.org::#gate-test][west gate test]].

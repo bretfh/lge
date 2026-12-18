@@ -99,3 +99,17 @@
   :components ((:module "scene" :serial t
                 :components ((:file "document") (:file "play") (:file "geometry") (:file "animation") (:file "display") (:file "rig")))
                (:file "scene-api")))
+
+(asdf:defsystem #:lge2/studio-core
+  :description "Headless authoring, durable Studio drafts and three-way review"
+  :depends-on (#:lge2/scene #:ironclad #:sb-posix #:cffi)
+  :pathname "src/studio/"
+  :serial t
+  :components ((:file "registry") (:file "objects") (:file "core") (:file "model") (:file "commands")
+               (:file "store") (:file "review") (:file "sessions") (:file "replay")))
+
+(asdf:defsystem #:lge2/studio-mcp
+  :description "Local scoped Studio tools over MCP stdio"
+  :depends-on (#:lge2/studio-core)
+  :pathname "src/studio/" :serial t
+  :components ((:file "evaluation") (:file "tools") (:file "mcp")))
