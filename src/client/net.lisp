@@ -4,13 +4,14 @@
   (:import-from #:lge2/wire/handshake #:hello #:welcome-schema #:fault-about
                 #:fault-detail)
   (:export #:connect #:on #:send #:socket #:connected-p #:*url* #:url #:hang-up
-           #:*after-hello* #:act-seq #:*on-send* #:*said* #:*said-ms* #:*before-batch*))
+           #:*after-hello* #:act-seq #:*on-send* #:*said* #:*said-ms* #:*before-batch* #:*in-batch*))
 (in-package #:lge2/client/net)
 
 (defvar *socket* nil)
 (defvar *handlers* '())
 (defvar *handler-at* (new #j:Object))
 (defvar *before-batch* nil)
+(defvar *in-batch* nil "True only while dispatching the members of one binary tick.")
 (defvar *connected* nil)
 (defvar *url* nil)
 (defvar *quiet* nil
@@ -151,8 +152,9 @@ a host written into it is a bundle that only works on one machine."
         (complain "this browser refused the Function constructor, so a binary tick could not be read")
         (let ((frames (lge2/client/trace:span ("expand") (funcall expander buffer))))
           (when *before-batch* (funcall *before-batch* (oget frames "t")))
-          (dotimes (i (oget frames "length"))
-            (%dispatch (aget frames i)))))))
+          (let ((*in-batch* t))
+            (dotimes (i (oget frames "length"))
+              (%dispatch (aget frames i))))))))
 
 (defun %deliver (text)
   (%dispatch (#j:JSON:parse text)))

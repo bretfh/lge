@@ -6,6 +6,8 @@
                 #:hold-texture)
   (:import-from #:lge2/wire/frame #:absent-p)
   (:import-from #:lge2/shared/mix #:mix-floats)
+  (:import-from #:lge2/client/blend #:keep-sample #:frame-samples)
+  (:import-from #:lge2/client/kernel #:define-kernel)
   (:import-from #:lge2/wire/pose #:pose-skeleton #:pose-joints #:pose-palette
                 #:skeleton-name #:skeleton-joints #:palette-texture #:pose-fault
                 #:+palette-columns+ #:+palette-floats+)
@@ -53,6 +55,7 @@ to a point.")
 (in-package #:lge2/client/skin)
 
 (defvar *skeletons* '())
+(defvar *poses* '() "Per-texture stream history and interpolation scratch.")
 
 (defvar *said* '())
 
@@ -79,7 +82,7 @@ undefined row samples as a bone of zeroes: that limb folds to the origin.")
   (cdr (assoc name *skeletons* :test #'string=)))
 
 (defun forget-skeletons ()
-  (setf *skeletons* '() *said* '()))
+  (setf *skeletons* '() *said* '() *poses* '()))
 
 (defun accept-skeleton (parsed)
   "A rig this client is being told about: its name and how many joints it has.
@@ -177,13 +180,24 @@ written over."
      (constant :rgba) (constant :float) floats))
   name)
 
+(defvar *streams* nil)
+
+(defun note-stream (parsed)
+  "Track tagged draw and camera messages until the next successful page draw."
+  (unless (absent-p (oget parsed "sample"))
+    (unless *streams* (setf *streams* (new #j:Object)))
+    (setf (oget *streams* (clstring (oget parsed "stream"))) (oget parsed "sample"))))
+
+(defun present-streams ()
+  "Publish a detached frame receipt for the same-origin Studio viewport."
+  (when *streams*
+    (setf (oget #j:window "lgePresented") (#j:JSON:stringify *streams*))))
+
 (defun accept-pose (parsed)
   "One rig's bone palette, on the card under the name its skeleton derives.
 
-Sixteen floats a joint arrive already multiplied through the inverse bind. This
-file holds no keyframes, does not know what a clip is, and never asks what any
-of the numbers mean: the palette goes up as four texels a row and a shader reads
-them."
+Each joint arrives as three affine rows, already multiplied through
+the inverse bind. The shader reads three RGBA texels per joint."
   (let* ((name (pose-skeleton parsed))
          (joints (pose-joints parsed))
          (palette (pose-palette parsed))
@@ -193,16 +207,13 @@ them."
         (%refused name fault)
         (let* ((texture (palette-texture name))
                (handle (%refillable texture joints)))
+          (unless (absent-p (oget parsed "sample"))
+            (setf (oget palette "sample") (oget parsed "sample")
+                  (oget palette "stream") (oget parsed "stream")))
           (if handle
               (%note-pose texture palette)
               (progn (%fresh texture joints palette)
                      (%note-pose texture palette)))))))
-
-(defvar *poses* '()
-  "Palette texture name to what is known about its last two poses: WAS and NOW,
-the palettes; AT, when NOW arrived; GAP, the arrival before that to AT; MIX,
-the scratch the frame between them is written into; DONE, whether NOW has been
-shown whole.")
 
 (defun %now () ((oget #j:performance "now")))
 
@@ -210,6 +221,7 @@ shown whole.")
   (or (cdr (assoc name *poses* :test #'string=))
       (let ((state (new #j:Object)))
         (setf (oget state "was") #j:null
+              (oget state "history") nil
               (oget state "now") #j:null
               (oget state "at") 0
               (oget state "gap") 0
@@ -219,12 +231,16 @@ shown whole.")
         state)))
 
 (defun %note-pose (name palette)
-  "Remember PALETTE as the newest pose for NAME, and the one before it."
+  "Queue PALETTE for batched playback or retain a pair for standalone playback."
   (let* ((state (%pose-state name))
          (now (%now))
          (had (oget state "now")))
-    (unless (absent-p had) (setf (oget state "gap") (- now (oget state "at"))))
-    (setf (oget state "was") (if (absent-p had) palette had)
+    (let ((compatible (and (not (absent-p had)) (= (alen had) (alen palette)))))
+      (setf (oget state "gap") (if compatible (- now (oget state "at")) 0)
+            (oget state "was") (if compatible had palette)))
+    (setf (oget state "history")
+          (when (and lge2/client/net:*in-batch* lge2/client/blend:*tick-at*)
+            (keep-sample (oget state "history") palette))
           (oget state "now") palette
           (oget state "at") now
           (oget state "done") +false+)
@@ -235,32 +251,44 @@ shown whole.")
 
 (defparameter +stream-gap+ 250)
 
-(defun advance-poses ()
-  "Every palette with a newer pose than the one on the card: the frame between
-the last two, uploaded, until the newest has been shown whole.
+(define-kernel %mix-palette ((out :f32s) (a :f32s) (b :f32s) (w :num))
+  (let* ((keep (- 1.0 w)))
+    (dotimes (i (length b))
+      (setf (aref out i) (+ (* (aref a i) keep) (* (aref b i) w)))))
+  (return out))
 
-ONE ARRIVAL BEHIND, LIKE THE EYE. A rig posed twenty or thirty times a second
-and drawn sixty would step; drawn from the previous pose towards the latest over
-the time the latest took to arrive, it moves every frame and reaches each pose
-exactly when the next one is due. Nothing is uploaded once a pose has been shown
-whole, so a rig that stopped costs nothing a frame."
+(defun %shown-pose (state now)
+  "A batched pose shares the instance playhead. Standalone messages still
+use the last arrival interval, including streams without a view."
+  (let ((history (oget state "history")) (gap (oget state "gap")))
+    (if history
+        (frame-samples history)
+        (values (oget state "was") (oget state "now")
+                (if (< 0 gap +stream-gap+)
+                    (min 1.0 (max 0.0 (/ (- now (oget state "at")) gap)))
+                    1.0)))))
+
+(defun advance-poses ()
+  "Upload each stream until its newest sample has been drawn in full."
   (let ((now (%now)))
     (dolist (entry *poses*)
       (let* ((name (car entry))
              (state (cdr entry)))
         (unless (clbool (oget state "done"))
-          (let* ((gap (oget state "gap"))
-                 (amount (if (< 0 gap +stream-gap+)
-                             (min 1.0 (max 0.0 (/ (- now (oget state "at")) gap)))
-                             1.0))
-                 (palette (oget state "now"))
-                 (joints (/ (alen palette) +palette-floats+))
-                 (handle (%refillable name joints)))
-            (when handle
-              (when (>= amount 1.0) (setf (oget state "done") +true+))
-              (%refill name handle joints
-                       (if (>= amount 1.0)
-                           palette
-                           (mix-floats (oget state "mix") (oget state "was")
-                                       palette amount (alen palette)))))))))))
+          (multiple-value-bind (was palette amount) (%shown-pose state now)
+            (let* ((joints (/ (alen palette) +palette-floats+))
+                   (handle (%refillable name joints)))
+              (when handle
+                (when (and *streams* (not (absent-p (oget palette "sample"))))
+                  (let ((row (new #j:Object)))
+                    (setf (oget row "from") (oget was "sample")
+                          (oget row "to") (oget palette "sample")
+                          (oget row "mix") amount
+                          (oget *streams* (concatenate 'string "pose/" (clstring (oget palette "stream")))) row)))
+                (when (and (>= amount 1.0) (eq palette (oget state "now")))
+                  (setf (oget state "done") +true+))
+                (%refill name handle joints
+                         (if (>= amount 1.0) palette
+                             (handler-case (%mix-palette (oget state "mix") was palette amount)
+                               (error () (mix-floats (oget state "mix") was palette amount (alen palette))))))))))))))
 

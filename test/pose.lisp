@@ -58,9 +58,11 @@ palette."
         (* sign (scale-float (float (logior fraction (ash 1 23)) 1.0)
                              (- exponent 150))))))
 
-(defun f32s (text)
+(defun f32s (payload)
   "The floats a palette field carries, read back off the wire."
-  (let* ((bytes (unbase64 text))
+  (let* ((bytes (etypecase payload
+                  (blob:raw (blob:raw-octets payload))
+                  (string (unbase64 payload))))
          (n (floor (length bytes) 4)))
     (loop :for i :below n
           :collect (single-of (+ (aref bytes (* i 4))
@@ -139,16 +141,21 @@ each joint's palette entry is its own world matrix and nothing else.")
        (same (f32s (gethash "palette" *frame*))
              (packed-list (skin:palette *still* 0.0) 2)))
 
-(check "the palette travels as floats and not as a JSON array of them"
+(check "binary batches carry packed float octets"
        (and (eq :f32-blob (cdr (assoc "palette" (frame:frame-fields "pose")
                                       :test #'string=)))
-            (stringp (gethash "palette" *frame*))
-            (string= (gethash "palette" *frame*)
-                     (blob:f32-blob (pose:pack-palette (skin:palette *still* 0.0) 2)))))
+            (blob:raw-p (gethash "palette" *frame*))))
+
+(check "standalone JSON preserves the same palette as a base64 string"
+       (let* ((text (com.inuoe.jzon:stringify *frame*))
+              (field (gethash "palette" (com.inuoe.jzon:parse text))))
+         (and (stringp field)
+              (string= field (blob:f32-blob (pose:pack-palette (skin:palette *still* 0.0) 2)))
+              (same (f32s field) (packed-list *known* 2)))))
 
 (check "a palette is four octets a float and twelve floats a joint"
        (eql (* 4 pose:+palette-floats+ 2)
-            (length (unbase64 (gethash "palette" *frame*)))))
+            (length (blob:raw-octets (gethash "palette" *frame*)))))
 
 (check "the wire carries the three rows of what the skinning layer composes in sixteen"
        (and (eql 16 skin:+matrix-floats+)

@@ -237,7 +237,8 @@ follow it. Nothing to do before a graph has arrived."
 (defun %view (parsed)
   "Where it is seen from and where the ears are: the eye is already on this one."
   (%flush)
-  (accept-whole-view parsed))
+  (accept-whole-view parsed)
+  (lge2/client/skin::note-stream parsed))
 
 (defun %uniforms-frame (parsed)
   (%flush)
@@ -253,7 +254,8 @@ follow it. Nothing to do before a graph has arrived."
 
 (defun %draws (parsed)
   (%flush)
-  (lge2/client/arrive:arrive-draws parsed))
+  (lge2/client/arrive:arrive-draws parsed)
+  (lge2/client/skin::note-stream parsed))
 
 (defun %config (parsed)
   (let ((box (config-clear parsed)))
@@ -334,7 +336,9 @@ early would restore exactly the thing this removes."
       (send (ready :frames *drawn*)))))
 
 (defun %tick (stamp)
-  (handler-case (progn (note-start) (%flush) (lge2/client/trace:span ("frame") (draw (%seconds stamp))) (note-frame stamp)
+  (handler-case (progn (note-start) (%flush) (lge2/client/trace:span ("frame") (draw (%seconds stamp)))
+                       (lge2/client/skin::present-streams)
+                       (note-frame stamp)
                        (send-look) (send-hover) (%say-ready) (%say-progress))
     (error (e) (complain (concatenate 'string "the frame threw: "
                                       (princ-to-string e)))))

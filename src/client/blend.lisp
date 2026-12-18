@@ -10,7 +10,7 @@
   (:import-from #:lge2/client/mesh #:add-instances)
   (:import-from #:lge2/client/view #:*camera* #:*eye* #:*projection*)
   (:export #:blended-p #:keep-rows #:accept-whole-view #:advance #:forget-blends #:*delay*
-           #:*rows-from* #:*tick-at* #:spread))
+           #:*rows-from* #:*tick-at* #:*frame-at* #:spread #:keep-sample #:frame-samples))
 (in-package #:lge2/client/blend)
 
 (defparameter +history+ 10)
@@ -23,14 +23,23 @@
 (defvar *spread* 0.003)
 (defvar *last-arrival* nil)
 (defvar *tick-at* nil)
+(defvar *frame-at* nil "The common presentation time of this frame, in seconds.")
 (defvar *delay* 0.03)
 (defvar *rows-from* nil)
 (defvar *batched* nil)
 (defvar *offsets* '())
 (defvar *offset* nil)
+(defvar *origin* nil)
 (defvar *last-stamp* nil)
 
 (defun %now () (/ ((oget #j:performance "now")) 1000.0))
+
+(defun %sample-time (local)
+  ;; TICK-AT remains a local time for clients. Store history relative
+  ;; to a fixed origin: translating both tick and playhead by this
+  ;; amount cancels offset changes between consecutive server stamps.
+  ;; A delayed batch draining after a stall can move OFFSET by seconds.
+  (if *origin* (+ local (- *origin* *offset*)) local))
 
 (defun %how (field)
   (let ((how (oget field "blend")))
@@ -62,6 +71,7 @@
         (push e kept)
         (setf wanted (min wanted (cdr e)))))
     (setf *offsets* kept)
+    (unless *origin* (setf *origin* wanted))
     (if (or (null *offset*) (> (abs (- wanted *offset*)) 0.25))
         (setf *offset* wanted)
         (let ((room (* 0.02 (max 0.0 (- now (or *last-arrival* now))))))
@@ -82,7 +92,7 @@
     (dolist (entry *rows*)
       (let ((newest (third entry)))
         (when (and newest (minusp (first newest)))
-          (setf (first newest) *tick-at*)))))
+          (setf (first newest) (%sample-time *tick-at*))))))
   (let ((camera (view-camera parsed)))
     (unless (or (absent-p (view-blend parsed)) (absent-p camera))
       (keep-camera camera (%or-nil (view-eye parsed)) (%or-nil (view-projection parsed))))))
@@ -110,12 +120,18 @@
     (if (> (length out) +history+) (subseq out 0 +history+) out)))
 
 (defvar *row-at* (new #j:Object))
+(defvar *settled* (new #j:Object))
 
 (defun keep-rows (key layout count data)
   (when (blended-p layout)
+    ;; Arrival uploads the raw instance buffer immediately. If playback
+    ;; still selects the same settled sample, ADVANCE must restore it
+    ;; before drawing. Otherwise the camera follows the old CPU rows
+    ;; while the GPU briefly renders the next packet.
+    (setf (oget *settled* key) nil)
     (let* ((held (oget *row-at* key))
            (entry (if (eq held #j:undefined) nil held))
-           (shot (list (if *batched* *tick-at* -1.0) count (%floats data))))
+           (shot (list (if *batched* (%sample-time *tick-at*) -1.0) count (%floats data))))
       (if entry
           (setf (cdr entry) (list* layout (%push (cddr entry) shot)))
           (let ((fresh (list* key layout (list shot))))
@@ -124,7 +140,7 @@
       t)))
 
 (defun keep-camera (camera eye projection)
-  (let ((now *tick-at*))
+  (let ((now (%sample-time *tick-at*)))
     (setf *camera-shots* (%push *camera-shots*
                                 (list now 0 (new #j:Float32Array camera)
                                       (if eye (new #j:Float32Array eye) nil)
@@ -143,6 +159,20 @@
 (defun %weight (older newer at)
   (let ((span (- (first newer) (first older))))
     (if (<= span 0.0) 1.0 (max 0.0 (min 1.0 (/ (- at (first older)) span))))))
+
+(defun keep-sample (history data)
+  "Keep a typed array from this batch on the same timeline as instance rows."
+  (let ((n (alen data)) (at (%sample-time *tick-at*)))
+    (%push (when (and history (= n (second (first history)))
+                      (<= 0 (- at (caar history)) .25))
+             history)
+           (list at n data))))
+
+(defun frame-samples (history)
+  "Return the two arrays bracketing the last ADVANCE and the fraction drawn."
+  (destructuring-bind (older newer) (%pair history (or *frame-at* (caar history)))
+    (values (third older) (third newer)
+            (%weight older newer (or *frame-at* (caar history))))))
 
 (defun %angle (a b w)
   (let ((d (- b a)))
@@ -231,7 +261,6 @@
           (setf (oget layout "$flat") flat))
         held)))
 (defvar *outs* (new #j:Object))
-(defvar *settled* (new #j:Object))
 (defvar *spreads* (new #j:Object))
 
 (defun spread (key fn)
@@ -290,7 +319,8 @@
       (setf (oget out i) (+ (aget a i) (* (- (aget b i) (aget a i)) w))))))
 
 (defun advance ()
-  (let ((at (- (%now) *delay*)))
+  (let ((at (- (%sample-time (%now)) *delay*)))
+    (setf *frame-at* at)
     (dolist (entry *rows*)
       (destructuring-bind (key layout &rest history) entry
         (destructuring-bind (older newer) (%pair history at)
@@ -317,5 +347,7 @@
             (setf *projection* (%mix-array (fifth older) (fifth newer) w))))))))
 
 (defun forget-blends ()
-  (setf *rows* '() *camera-shots* '() *last-arrival* nil *outs* (new #j:Object) *settled* (new #j:Object)
+  (setf *origin* nil *offset* nil *offsets* nil *last-stamp* nil
+        *tick-at* nil *batched* nil *gap* .0167 *spread* .003)
+  (setf *frame-at* nil *rows* '() *camera-shots* '() *last-arrival* nil *outs* (new #j:Object) *settled* (new #j:Object)
         *row-at* (new #j:Object) *spreads* (new #j:Object)))
