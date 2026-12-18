@@ -4,6 +4,7 @@
 (defvar *problem* nil)
 (defvar *exit* nil)
 (defun flag (x) (if x 1 0))
+(load "native/studio/pose.lisp")
 (defun item (id label &optional active)
   (object "id" id "label" label "active" (flag active)))
 
@@ -64,6 +65,7 @@
      "dirty" (flag (dirty-p)) "undo" (flag (past w)) "redo" (flag (future w))
      "error" (flag *problem*) "status" (or *problem* (first (messages w)) "Ready")
      "run" (flag (run-id w)) "pause" (flag (paused w)) "tool" (tool w) "snap" (flag (snapping w))
+     "rig" (flag (pose:available-p)) "pose" (when (pose:active-p) (pose-state))
      "axes" (coerce axes 'vector) "tree" (scene-tree)
      "scenes" (map 'vector (lambda (s) (item (identity-of s) (label-of s) (eq s (active)))) scenes)
      "kinds" (coerce (append
@@ -84,7 +86,17 @@
 (defun dispatch (req)
   (let ((op (field req "op")) (k (field req "key")))
     (setf *refresh* t *problem* nil)
+    (when *preview-clip*
+      (setf *preview-clip* nil)
+      (install (edit-world))
+      (when (equal op "preview-clip") (return-from dispatch)))
     (cond
+      ((equal op "preview-clip")
+       (assert (pose:active-p))
+       (install (edit-world))
+       (setf *preview-clip* t))
+      ((member-of op '("pose-preview" "pose-end")) (pose:update-drag req))
+      ((equal op "preview-key") (preview-key req))
       ((equal op "quit") (setf *exit* t))
       ((equal op "use") (tr:step-run *work* *game* 0 ""))
       (t
@@ -97,13 +109,21 @@
 
 (defun frame (&optional (capture ""))
   (let* ((dt (studio-begin (flag (or *refresh* (s:playing *game*)))))
-         (action (if (minusp dt) (return-from frame "")
-                     (studio-ui (if *refresh* (json:stringify (ui-state)) "")))))
-    (setf *refresh* nil)
+         (action (progn
+                   (when (minusp dt) (return-from frame ""))
+                   (when *preview-clip* (preview-step dt))
+                   (case *refresh*
+                     (:pose (studio-ui (json:stringify (pose-state)) 1))
+                     ((nil) (studio-ui "" 0))
+                     (t (studio-ui (json:stringify (ui-state)) 0))))))
+    ;; Clip playback leaves the scene tree, property schema and history alone.
+    (setf *refresh* (when *preview-clip* :pose))
     (when (plusp (length action))
       (handler-case (dispatch (json:parse action))
         (error (e)
-          (when (gesture *work*) (lge2/studio/viewport:handle "cancel" (object)))
+          (cond ((pose:dragging-p) (pose:cancel))
+                ((gesture *work*) (lge2/studio/viewport:handle "cancel" (object)))
+                ((and (pose:active-p) (not (run-id *work*))) (install (edit-world))))
           (setf *problem* (princ-to-string e) *refresh* t))))
     (when (s:playing *game*)
       (setf (s:held-keys *game*)
@@ -116,15 +136,32 @@
     (unless (plusp (studio-end capture)) (error "Studio render failed ~A" (studio-error)))
     action))
 
-(defun start (&key (path (or (uiop:getenv "LGE_PROJECT") "output/studio-native/project.json")) check)
+(defun focus-jester ()
+  (when (find "player" (nodes) :key #'identity-of :test #'equal)
+    (dispatch (object "op" "choose" "key" "player"))
+    (when (pose:available-p)
+      (dispatch (object "op" "pose"))
+      (dispatch (object "op" "frame"))
+      (let* ((names (field (rig-info) "joints"))
+             (hand (position "hand.lead" names :test #'equal))
+             (elbow (position "forearm.lead" names :test #'equal)))
+        (when hand
+          (setf (joint *work*) hand)
+          (when (and elbow (lge2/studio/recipes:reach-enabled-p))
+            (dispatch (object "op" "bend" "value" (princ-to-string elbow)))))))))
+
+(defun start (&key (path (or (uiop:getenv "LGE_PROJECT") "output/studio-native/project.json")) check jester)
   "Run native Studio on the main thread of a fresh SBCL image."
   (let ((rig (uiop:getenv "LGE_RIG")))
     (when (and rig (plusp (length rig))) (load-rig rig)))
   (let* ((*path* (merge-pathnames path)) (boot (lge2/studio::boot *path*))
-         (*work* (start-work (field boot "project") (field boot "revision")))
+         (revision (field boot "revision"))
+         (*work* (start-work (if (and jester (equal revision "new"))
+                                 (lge2/scene/document::jester-project) (field boot "project")) revision))
          (*game* (make-instance 'scene-game :world (edit-world) :playing nil))
-         (*problem* nil) (*refresh* t) (*exit* nil))
+         (*problem* nil) (*refresh* t) (*exit* nil) (*preview-clip* nil))
     (install (s:live-world *game*))
+    (when jester (focus-jester))
     (unless (plusp (studio-open (flag check) (host:alien-callable-function 'schedule)))
       (error "Cannot open SDL Studio ~A" (studio-error)))
     (unwind-protect

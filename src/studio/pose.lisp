@@ -3,7 +3,7 @@
   (:local-nicknames (#:display #:lge2/scene/display) (#:rig #:lge2/scene/rig)
                     (#:motion #:lge2/gl/motion) (#:reach #:lge2/studio/reach)
                     (#:recipes #:lge2/studio/recipes))
-  (:export #:available-p #:active-p #:overlay #:hint #:begin #:update-drag #:dragging-p #:cancel))
+  (:export #:available-p #:active-p #:projected-joints #:overlay #:hint #:begin #:update-drag #:dragging-p #:cancel))
 (in-package #:lge2/studio/pose)
 
 (defun available-p ()
@@ -162,27 +162,32 @@
       (:path :class "pole" :data-handle "pole" :id "pole-handle"
              :transform (at-point e) :d "M0 -10 L10 0 0 10 -10 0Z"))))
 
+(defun projected-joints (actor)
+  "Project the sampled skeleton into the shared 1000 by 625 editor view.
+The origin is top left. Scale offsets from the center by viewport width."
+  (multiple-value-bind (pose skeleton) (rig:figure-pose actor (original *work*))
+    (map 'vector (lambda (k) (project actor pose skeleton k))
+         (loop for i below (length (field (rig-info) "joints")) collect i))))
+
 (defun overlay ()
   "Generate SVG joint targets and any enabled arm handles from the sampled pose."
   (let* ((actor (actor-at)) (names (field (rig-info) "joints"))
          (parents (field (rig-info) "parents")) (wrist (joint *work*)) (bend (bend))
-         (chain (when bend (member bend (reach:path-to wrist)))))
-    (multiple-value-bind (pose skeleton) (rig:figure-pose actor (original *work*))
-      (let ((points (map 'vector (lambda (k) (project actor pose skeleton k))
-                         (loop for i below (length names) collect i))))
-        (spinneret:with-html-string
-          (when chain
-            (:g :class "chain"
-              (dolist (k chain)
-                (:path :d (line-between (aref points (aref parents k)) (aref points k))))))
-          (:g :class "bones"
-            (loop for p across points for parent across parents for k from 0
-                  when (and (>= parent 0) (not (member k chain))) do
-                    (:path :d (line-between (aref points parent) p))))
-          (loop for p across points for name across names for k from 0
-                unless (and bend (or (= k wrist) (= k bend))) do
-            (:path :data-joint k :aria-label name :transform (at-point p)
-                   :class (cond ((= k wrist) "selected-joint") ((member k chain) "helper") (t "joint"))
-                   :d "M-4 0 A4 4 0 1 1 4 0 A4 4 0 1 1 -4 0Z"
-                   (:title name)))
-          (when bend (handles points actor wrist bend)))))))
+         (chain (when bend (member bend (reach:path-to wrist))))
+         (points (projected-joints actor)))
+    (spinneret:with-html-string
+      (when chain
+        (:g :class "chain"
+          (dolist (k chain)
+            (:path :d (line-between (aref points (aref parents k)) (aref points k))))))
+      (:g :class "bones"
+        (loop for p across points for parent across parents for k from 0
+              when (and (>= parent 0) (not (member k chain))) do
+                (:path :d (line-between (aref points parent) p))))
+      (loop for p across points for name across names for k from 0
+            unless (and bend (or (= k wrist) (= k bend))) do
+        (:path :data-joint k :aria-label name :transform (at-point p)
+               :class (cond ((= k wrist) "selected-joint") ((member k chain) "helper") (t "joint"))
+               :d "M-4 0 A4 4 0 1 1 4 0 A4 4 0 1 1 -4 0Z"
+               (:title name)))
+      (when bend (handles points actor wrist bend)))))

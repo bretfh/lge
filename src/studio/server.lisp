@@ -164,7 +164,7 @@ the LGE2 checkout. Set an explicit project path for long-lived work."
        (if (equal v "") (remhash (joint w) (elbows w))
            (setf (gethash (joint w) (elbows w)) (lge2/studio/reach:elbow (object "bend" v))))
        (setf (tool w) "pose")
-       (when (equal op "bend")
+       (when (and render (equal op "bend"))
          (let ((out (page:draw nil)))
            (setf (gethash "rig" out) 1)
            (return-from command out))))
@@ -193,7 +193,7 @@ the LGE2 checkout. Set an explicit project path for long-lived work."
          (unless (and (ui:rig-p) (<= 0 phase 1)) (error "Invalid timeline position"))
          (setf (gethash "phase" (actor-properties (locate preview (selected w)))) phase)
          (install preview)
-         (return-from command (object "time" (ui:stamp phase) "axes" (or (view:axes) "")))))
+         (when render (return-from command (object "time" (ui:stamp phase) "axes" (or (view:axes) ""))))))
       (t
        (when (equal op "drop") (view:drop-location req))
        (let ((receipt (submit-edit req)))

@@ -3,7 +3,7 @@
   (:import-from #:spinneret #:with-html #:with-html-string)
   (:local-nicknames (#:s #:lge2/scene/display) (#:doc #:lge2/scene/document)
                     (#:json #:com.inuoe.jzon) (#:r #:lge2/studio/replay))
-  (:export #:render #:runtime #:stamp #:rig-p))
+  (:export #:render #:runtime #:stamp #:rig-p #:track-values))
 (in-package #:lge2/studio/inspector)
 
 (defun rig-p ()
@@ -40,7 +40,9 @@
             (when (field (props n) key)
               (button "revert" (glyph #x21b6) :key key :title "Revert value"))))))))
 
-(defun track-tools (n)
+(defun track-values (n)
+  "Return the current correction key, ordered joint keys and interpolated
+rotation vector in degrees. Missing endpoints have zero correction."
   (let* ((clip (value n "clip")) (phase (value n "phase")) (joint (joint *work*))
          (keys (value n "keys")) (at (choice keys clip joint phase))
          (rows (sort (loop for row across keys when (and (= clip (aref row 0)) (= joint (aref row 1)))
@@ -48,18 +50,23 @@
          (a (or (find-if (lambda (row) (<= (aref row 2) phase)) rows :from-end t) #(0 0 0 0 0 0)))
          (b (or (find-if (lambda (row) (>= (aref row 2) phase)) rows) #(0 0 1 0 0 0)))
          (span (- (aref b 2) (aref a 2))) (mix (if (zerop span) 0 (/ (- phase (aref a 2)) span))))
+    (values at rows
+            (map 'vector (lambda (i) (+ (* (- 1 mix) (aref a i)) (* mix (aref b i)))) '(3 4 5)))))
+
+(defun track-tools (n)
+  (multiple-value-bind (at rows rotation) (track-values n)
     (with-html
       (:h3 "Pose correction")
-      (menu "Joint" "joint" (numbered "joints") joint)
+      (menu "Joint" "joint" (numbered "joints") (joint *work*))
       (when (lge2/studio/recipes:reach-enabled-p)
-        (let ((choices (lge2/studio/reach:bends joint)))
+        (let ((choices (lge2/studio/reach:bends (joint *work*))))
           (when choices
             (with-html
               (:h3 "Wrist reach")
               (:p "In Pose, click the wrist and Ctrl-click the elbow. Or choose the elbow and upper arm below.")
               (:label "Elbow" (:select :id "bend" :data-edit "bend"
                                (:option :value "" "Select chain")
-                               (options choices (gethash joint (elbows *work*)))))
+                               (options choices (gethash (joint *work*) (elbows *work*)))))
               (:p "Wrist offset / X, Y, Z in model units")
               (:div :class "rotation"
                 (dolist (id '("dx" "dy" "dz"))
@@ -68,8 +75,7 @@
               (:h3 "Joint rotation")))))
       (:p "Local rotation vector / X, Y, Z in degrees")
       (:div :class "rotation"
-        (loop for id in '("rx" "ry" "rz") for i from 3
-              for v = (+ (* (- 1 mix) (aref a i)) (* mix (aref b i))) do
+        (loop for id in '("rx" "ry" "rz") for v across rotation do
           (:input :id id :type "number" :min "-180" :max "180" :step "any"
                   :value (format nil "~,3F" v))))
       (button "key" (if at "Update key" "Add key"))

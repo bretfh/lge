@@ -15,6 +15,10 @@ open the gate and F8 to return to your draft. Ctrl+S saves the whole
 project to =output/studio-native/project.json= by default. See
 [[file:STUDIO.org::*Native Studio][Native Studio]] for controls, character rigs and packaging a game.
 
+With the Farreach rig available, =make studio-native-jester= opens
+Jester Courtyard in Pose mode. Press Space to preview an animation,
+then drag a joint rotation to key it. See [[file:STUDIO.org::*Pose a figure][Pose a figure]] for wrist controls.
+
 * Try the browser editor in five minutes
 
 From this checkout, run the following command. The wrapper uses Guix

@@ -1,6 +1,6 @@
 (defpackage #:lge2/studio/native
   (:use #:cl #:lge2/scene #:lge2/studio/model)
-  (:local-nicknames (#:s #:lge2/scene/display) (#:ui #:lge2/studio/inspector)
+  (:local-nicknames (#:pose #:lge2/studio/pose) (#:s #:lge2/scene/display) (#:ui #:lge2/studio/inspector)
                     (#:geo #:lge2/scene/geometry) (#:rig #:lge2/scene/rig)
                     (#:json #:com.inuoe.jzon) (#:host #:sb-alien) (#:sys #:sb-sys)
                     (#:tr #:lge2/studio/transport) (#:game #:lge2/game/protocol))
@@ -22,7 +22,7 @@
 (host:define-alien-routine "studio_error" host:c-string)
 (host:define-alien-routine "studio_begin" host:float (running host:int))
 (host:define-alien-routine "studio_end" host:int (capture host:c-string))
-(host:define-alien-routine "studio_ui" host:c-string (state host:c-string))
+(host:define-alien-routine "studio_ui" host:c-string (state host:c-string) (pose-only host:int))
 (host:define-alien-routine "studio_keys" host:int)
 (host:define-alien-routine "studio_aspect" host:float)
 (host:define-alien-routine "studio_declare" host:int (frame host:c-string))
@@ -69,9 +69,10 @@
 
 (defun update-world ()
   (let* ((world (s:live-world *game*)) (selection (s:selection *game*)))
-    (rows "objects" "unit" (lambda (emit) (geo:emit-blocks (shapes world) selection emit)))
-    (when (or (s::surface-changed-p *game*) (s:dirty *game*))
-      (rows "surfaces" "facet" (lambda (emit) (geo:emit-surfaces world selection emit))))
+    (unless (eq :pose (s:dirty *game*))
+      (rows "objects" "unit" (lambda (emit) (geo:emit-blocks (shapes world) selection emit)))
+      (when (or (s::surface-changed-p *game*) (s:dirty *game*))
+        (rows "surfaces" "facet" (lambda (emit) (geo:emit-surfaces world selection emit)))))
     (when (rig-info)
       (loop with figures = (rig:figures world)
             for slot in rig::*slots* for a = (pop figures) do

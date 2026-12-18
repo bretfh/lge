@@ -19,7 +19,7 @@ outside =output/= for real work. A save checks the file revision first.
 Use one writer at a time. The browser can open the same project with
 =LGE_PROJECT= after saving. The two editors have separate in-memory drafts.
 Native Studio works directly with project files. Use the browser for the
-revision store, proposal reviews, pose tools, generator and Lisp API panels.
+revision store, proposal reviews, generator and Lisp API panels.
 
 ** Edit a scene
 
@@ -37,6 +37,36 @@ revision store, proposal reviews, pose tools, generator and Lisp API panels.
 - With a rig loaded, add the GLB under the scene root. Set Clip to idle
   and Move clip to run for a playable figure. All players share WASD.
   Open that project with the same =LGE_RIG= revision on subsequent runs.
+
+** Pose a figure
+
+The Jester example reads the rig from the sibling Farreach checkout.
+It opens the same playable scene as =make miser-jester= with the hand
+selected. Ctrl+S saves to =output/studio-native/jester/project.json=.
+The example reopens that file on subsequent runs and ignores =LGE_PROJECT=.
+
+#+begin_src sh
+make studio-native-jester
+LGE_PIPELINE=../3dpipeline make studio-native-jester
+#+end_src
+
+- In any project with a rig, select the figure, press P for Pose and
+  F to frame it. Choose a clip and click a joint or use the Joint menu.
+  Q returns to the scene inspector.
+- Space plays the selected clip at source speed. Space again returns
+  to the saved starting phase. Preview leaves undo history unchanged.
+  Drag the timeline to set a starting phase. Gold diamonds mark keys
+  for this joint in this clip. Click a diamond to jump to that key.
+- Drag X, Y or Z to preview a local rotation correction in degrees.
+  Release to key it or press Escape to cancel. Ctrl-click a field to
+  type a value. Delete key removes the correction at this phase.
+  Toggle Corrected to compare against the original animation.
+- Part and Weights show the selected mesh part and joint influences.
+  Use Isolate part to hide the other parts.
+- With =LGE_PIPELINE= set, select a wrist and Ctrl-click the elbow or
+  choose it under Wrist reach. Drag the ring to reach, an arrow to
+  constrain the axis, or the diamond to adjust the elbow. One undo
+  restores the whole arm. The solver runs in a local worker.
 
 ** Play and package
 
@@ -59,8 +89,9 @@ See the [[file:MISER.org][Miser guide]] for package requirements and platform li
 =make studio-native-check= runs a hidden SDL window with an isolated
 Courtyard fixture, synthetic input, save and reload, and a screenshot
 in =output/studio-native/test/=. Supply the Farreach Jester with
-=LGE_RIG= to exercise animated play too. The test uses a fixed window
-size for the mouse coordinates. The editor itself is resizable.
+=LGE_RIG= to exercise animated play, preview, picking and correction
+keys. Add =LGE_PIPELINE= to test wrist dragging and undo. The test uses
+a fixed window size for the mouse coordinates. The editor itself is resizable.
 
 * Open a project
 

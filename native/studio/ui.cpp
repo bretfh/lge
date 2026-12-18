@@ -10,7 +10,11 @@ using namespace ImGui;
 using Json=json_object;
 using V=ImVec2;
 using C=ImVec4;
-static auto get=json_object_object_get;
+// Jzon represents absent optional fields (Lisp NIL) as JSON false.
+static Json *get(Json *o,const char *key){
+    auto v=json_object_object_get(o,key);
+    return json_object_is_type(v,json_type_boolean) && !json_object_get_boolean(v) ? nullptr : v;
+}
 static auto at=json_object_array_get_idx;
 static auto count=json_object_array_length;
 static const char *str(Json *o,const char *k){
@@ -114,6 +118,7 @@ static void toolbar(bool run){
         button("Select","select","Q",eq(t,"select"));SameLine();
         button("Move","move","W",eq(t,"move"));SameLine();
         button("Rotate","rotate","R",eq(t,"rotate"));SameLine();
+        if(num(model,"rig")){button("Pose","pose","P",eq(t,"pose"));SameLine();}
         button("Snap","snap","Quarter units / 15 degrees",num(model,"snap"));
         SameLine(view.z-202);
         button("Frame","frame","F");SameLine();button("Top","top");SameLine();button("Home","home");
@@ -205,6 +210,8 @@ static void property(Json *row){
     }
     PopID();
 }
+#include "pose.inc"
+
 static void inspector(float x,float h,bool run){
     pane("details",x,top,right,h);
     heading("INSPECTOR");Spacing();
@@ -217,6 +224,9 @@ static void inspector(float x,float h,bool run){
     }else{
         PushID(str(model,"selection"));
         bold(18);TextUnformatted(str(model,"node"));PopFont();
+        if(auto pose=get(model,"pose")){
+            Spacing();poseInspector(pose);PopID();End();return;
+        }
         TextColored(mint,"%s",str(model,"kind"));
         if(*str(model,"source") && Button("Edit shared scene"))send("open",str(model,"source"));
         Json *a=get(model,"properties");
@@ -271,18 +281,20 @@ static void viewport(bool run){
     V m=io.MousePos;
     float x=(m.x-view.x)/view.z-.5f,y=(m.y-view.y-view.w*.5f)/view.z;
     bool inside=fabsf(x)<.5f && fabsf(y)*view.z<view.w*.5f;
+    if(auto pose=get(model,"pose"))skeleton(pose,inside && !io.WantCaptureMouse,x,y);
     const char *axis=gizmo();
     if(lostFocus || down(ImGuiKey_Escape)){
-        if(dragging>=0){send("cancel");dragging=-1;}
+        if(dragging>=0){send("cancel");dragging=-1;reaching=false;}
         else if(run && !lostFocus)send("stop");
+        else if(auto p=get(model,"pose");p && num(p,"playing"))send("preview-clip");
         return;
     }
     if(dragging>=0){
         bool finished=!IsMouseDown(dragging);
         if(finished || io.MouseDelta.x || io.MouseDelta.y){
-            send(finished?"release":"drag");number("x",x);number("y",y);
+            send(reaching?(finished?"pose-end":"pose-preview"):(finished?"release":"drag"));number("x",x);number("y",y);
         }
-        if(finished)dragging=-1;
+        if(finished){dragging=-1;reaching=false;}
         return;
     }
     if(run || !inside || io.WantCaptureMouse || action)return;
@@ -308,6 +320,8 @@ static void shortcuts(bool run){
         if(down(ImGuiKey_D))send("copy");
     }else{
         if(down(ImGuiKey_F6))send("run");
+        if(num(model,"rig") && down(ImGuiKey_P))send("pose");
+        if(get(model,"pose") && down(ImGuiKey_Space))send("preview-clip");
         if(down(ImGuiKey_Q))send("select");
         if(down(ImGuiKey_W))send("move");
         if(down(ImGuiKey_R))send("rotate");
@@ -321,15 +335,19 @@ extern "C" int studio_keys(){
     return IsKeyDown(ImGuiKey_W)+2*IsKeyDown(ImGuiKey_A)+4*IsKeyDown(ImGuiKey_S)+8*IsKeyDown(ImGuiKey_D);
 }
 extern "C" float studio_aspect(){return view.z/view.w;}
-extern "C" const char *studio_ui(const char *state){
-    if(*state){
+extern "C" const char *studio_ui(const char *state,int poseOnly){
+    if(poseOnly){
+        json_object_object_add(model,"pose",json_tokener_parse(state));
+    }else if(*state){
         json_object_put(model);
         model=json_tokener_parse(state);
     }
     auto size=GetIO().DisplaySize;
     float w=std::max(size.x,1090.f),h=std::max(size.y,640.f);
     bool run=num(model,"run");
-    view={left,top+tools,w-left-right-1,h-top-tools-bottom};
+    auto pose=get(model,"pose");
+    view={left,top+tools,w-left-right-1,h-top-tools-bottom-(pose?95:0)};
+    if(pose)timeline(pose);
     header(w,run,num(model,"pause"));
     tree(h-top-bottom,run);
     inspector(w-right,h-top-bottom,run);
@@ -340,7 +358,7 @@ extern "C" const char *studio_ui(const char *state){
     hint(str(model,"status"));
     if(!run && CalcTextSize(str(model,"status")).x<w-525){
         SameLine(w-495);
-        TextColored(muted,"Right drag   Orbit      Middle drag   Pan      Wheel   Zoom");
+        TextColored(muted,pose?"Space   Play clip      F   Frame      W   Move":"Right drag   Orbit      Middle drag   Pan      Wheel   Zoom");
     }
     End();PopStyleVar();
     viewport(run);
