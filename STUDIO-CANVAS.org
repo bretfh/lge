@@ -1,0 +1,104 @@
+#+title: Build a 2D game in native LGE Studio
+
+* Where the game lives
+Open a saved project with =make studio-native LGE_PROJECT=/absolute/path/project.json=.
+Keep =project.json= and =project.workshop.json= together in version control.
+The second file contains the game. The native 3D scene and its test
+controls remain available separately. The Canvas player uses the Workshop
+sprites, stages, settings, scores, effects and Lisp scripts.
+
+Ctrl+W opens the Workshop. Committed Workshop edits save immediately and
+have their own Undo and Redo. Reload discards that history. Save script
+commits a code draft. Do this before switching scripts or closing Studio.
+
+* First playable
+1. In [[file:STUDIO-PIXEL.org][Pixels]], draw a sprite named Pip. Clone a frame, change the expression
+   and set the speed. The same sprite can be a stage brush or a moving actor.
+2. In Stages choose + New, name it and create a grid. Pick a sprite on
+   the left and drag to paint. Right drag erases. Layer 1 is the bottom
+   layer. Solo layer isolates the current one. The first stroke with a
+   new sprite assigns its character key. A dot means empty space.
+3. In Effects, name and audition a voice, then save it as Hop.
+4. In Game choose Edit Lisp, + New, and name the script Main. Enter the
+   following, then choose Save script and Preview.
+
+#+begin_src lisp
+(defvar *x* 40)
+(defun boot (seed)
+  (declare (ignore seed))
+  (setf *x* 40))
+(defun update ()
+  (when (pressed 2)
+    (setf *x* (mod (+ *x* 16) 448))
+    (effect "Hop")))
+(defun draw ()
+  (box 0 0 480 270 #x152141)
+  (stage 0)
+  (sprite "Pip" *x* 80)
+  (text "RIGHT TO MOVE" 12 8 #xffd684))
+#+end_src
+
+5. Run trusted Lisp starts the game. Press Right. F7 pauses. Try changing
+   16 to 32, saving and using Apply saved code live. Play resumes the
+   state. Restart calls boot and clears the timeline. F6 opens Game for
+   a project with scripts.
+
+Only run, apply or build code you trust. These actions execute local
+Lisp with your privileges. Merely opening a document does not evaluate
+its scripts. The editor evaluates definitions in a shared SBCL package.
+After removing globals or changing a structure, use a fresh editor
+process to check the result. Export compiles a fresh Miser image.
+Use portable definitions supported by both implementations.
+
+* Drawing and sound
+Tick rate is 30 Hz, size is 480 by 270. Draw should be side-effect free.
+Reset all simulation state in boot so that scrubbing is reproducible.
+The [[file:native/studio/canvas-api.lisp][Lisp API]] includes sprite, box, line, text, stage, stage-rows, cell,
+setting, music, tone, effect, held and pressed. Indices start at zero.
+An omitted frame animates at the sprite's own fps. Sprite flip flags
+1 and 2 mirror horizontally and vertically. Text uses a small ASCII
+font. Each draw has a 65,536 byte command budget. Stages can have eight
+layers. Use cell on an actor layer and draw only the terrain layer when
+actors move. Rename references in scripts when renaming a sprite.
+
+Use Sound to edit tracker patterns. Music takes a track index or -1 for
+silence. One effect starts per update. Tune game parameters in Game
+systems and read them by name with setting. Restart to pick up values
+copied into state at boot. Apply saved code live preserves current state
+and does not replay past turns.
+
+* Replay a report
+Run the exported player with =--seed 1649 --record inputs.txt=. Select
+the same seed in Game, run, pause and load the file by absolute path or
+relative to the project. Load recording replaces the timeline and seeks
+to the end. Replay watches it from there or from a scrubbed frame. Play
+takes over and records new inputs. Step advances with neutral input.
+The preview holds up to 54,000 inputs.
+
+Seek to the frame of interest, select a replacement under Input or enter
+a packed integer, then choose Branch input. Scrub forward to compare the
+edited outcome on the left to the original on the right. The original
+frame number stays visible when taking over. Restore recovers the first
+timeline. Seeking reconstructs game state, not the audio waveform.
+
+* Build and automate
+Export trusted game takes a snapshot and calls =native/studio/bake= in
+the engine checkout. Configure the engine path in packaged Studio.
+The player embeds sprites, music, game image and SDL. See the
+[[file:native/canvas/README.md][player notes]] for Linux dependencies, input masks and capture options.
+
+=make studio-canvas-check= runs a small authoring, hot change, comparison
+and packaging test. For trusted automation, build
+=output/studio-native/build/studio.so= and run from the engine checkout.
+
+#+begin_src sh
+native/studio/session-locked /path/to/project.json < edits.lisp
+#+end_src
+
+The optional second argument names a new project and requires a fresh
+file path. Sessions serialize on the project's output/author.lock and
+run the native editor offscreen with dummy audio. An interactive editor
+does not hold that lock. Reload after external edits. See
+[[file:native/studio/canvas-check.lisp][the example session]] for SDL events, authored pixel rows, Workshop edit
+commands and trusted Lisp. A script-block form reads subsequent lines
+through END-SCRIPT. These commands are code and can access local files.

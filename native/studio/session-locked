@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+mkdir -p "$(dirname "$1")/output"
+exec flock "$(dirname "$1")/output/author.lock" native/studio/session "$@"

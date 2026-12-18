@@ -1,0 +1,35 @@
+#!/bin/sh
+# Invoked only by package, inside native/offline/toolchain.
+set -eu
+root=$1 build=$2 out=$3 name=$4
+vm=$root/output/miser/toolchain/src/vm
+sdl=$root/output/miser/offline
+set --
+for f in "$vm"/*.c; do
+    if [ "${f##*/}" != main.c ]; then set -- "$@" "$f"; fi
+done
+gcc -std=c11 -O2 -s -Wall -Wextra -Wno-unused-parameter -static-libgcc \
+    -DMISER_NO_FFI -DIMAGE_BYTES=$(wc -c <"$build/game.mir") \
+    -fno-bit-tests -ffunction-sections -fdata-sections -Wl,--gc-sections \
+    -I"$vm" -I"$root/native/host" -I"$build" -I"$sdl/sdl-source-tree/include" \
+    "$@" "$root/native/host/spritevm.c" "$root/native/canvas/main.c" \
+    "$sdl/sdl-audio-build/libSDL3.a" -Wl,-rpath,"$GUIX_ENVIRONMENT/lib" \
+    -lGLESv2 -lm -ldl -lpthread -o "$build/canvas-base"
+paths=$(dirname "$(patchelf --print-interpreter "$build/canvas-base")")
+for lib in EGL GLESv2 wayland-client wayland-cursor wayland-egl xkbcommon X11 Xcursor Xext Xfixes Xi Xrandr asound pulse; do
+    path=$(dirname "$(realpath "$GUIX_ENVIRONMENT/lib/lib$lib.so")")
+    case ":$paths:" in *:"$path":*) ;; *) paths=$paths:$path;; esac
+done
+for target in guix linux-x86_64; do
+    file=$out/$name-$target
+    cp "$build/canvas-base" "$file.new"
+    if [ "$target" = guix ]; then
+        patchelf --set-rpath "$paths" "$file.new"
+    else
+        patchelf --set-rpath "" "$file.new"
+        patchelf --set-interpreter /lib64/ld-linux-x86-64.so.2 --remove-rpath "$file.new"
+    fi
+    cat "$build/game.mir" >>"$file.new"
+    mv "$file.new" "$file"
+    wc -c "$file"
+done

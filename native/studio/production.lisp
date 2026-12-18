@@ -19,6 +19,7 @@
   (when (and *production* (probe-file *path*) (equal (truename *path*) (getf *production* :project)))
     (getf *production* key)))
 
+(load "native/studio/canvas-data.lisp")
 (defun empty-workshop ()
   (object "version" 1 "groups" #() "art" #() "tracks" #()))
 (defun checked-workshop (doc)
@@ -50,6 +51,7 @@
                      (typep (field part "gain") '(integer 0 100))
                      (vectorp (field part "notes")) (= 32 (length (field part "notes")))
                      (every (lambda (n) (or (eql n 0) (typep n '(integer 24 96)))) (field part "notes"))))))
+  (check-canvas-data doc)
   doc))
 
 (defun workshop-file ()
@@ -86,6 +88,8 @@
                         collect copy)))
         (object "serial" *workshop-serial* "file" (namestring *workshop-path*)
                 "undo" (flag *workshop-undo*) "redo" (flag *workshop-redo*)
+                "sprites" (canvas-list data "sprites") "stages" (canvas-list data "stages")
+                "scripts" (canvas-list data "scripts") "effects" (canvas-list data "effects")
                 "groups" (field data "groups") "tracks" (field data "tracks")
                 "art" (concatenate 'vector art (production-hook :art))
                 "live" (flag (production-hook :publish))))
@@ -97,6 +101,9 @@
     (flet ((append-row (name row)
              (setf (gethash name doc) (concatenate 'vector (field doc name) (vector row)))))
       (cond
+        ((member key '("sprite" "stage" "script" "effect") :test #'equal) (canvas-edit doc req))
+        ((equal key "earlier")
+         (let ((scripts (field doc "scripts"))) (rotatef (aref scripts i) (aref scripts (1- i)))))
         ((equal key "art")
          (let ((item (object "name" (or (field req "name") (file-namestring v)) "path" v
                              "frames" (round (or (field req "frames") 1))
@@ -109,10 +116,15 @@
          (let ((group (aref (field doc "groups") i)))
            (setf (gethash "fields" group)
                  (concatenate 'vector (field group "fields")
-                              (vector (object "name" v "value" 0 "min" -1000 "max" 1000))))))
+                              (vector (object "name" v "value" (field req "initial" 0)
+                                     "min" (field req "min" -1000) "max" (field req "max" 1000)
+                                     "note" (field req "note" "")))))))
         ((equal key "tune")
          (let ((row (aref (field (aref (field doc "groups") i) "fields") j)))
            (setf (gethash "value" row) (round v))))
+        ((equal key "cue")
+         (let ((row (json:parse v)) (tracks (field doc "tracks")))
+           (if (= i (length tracks)) (append-row "tracks" row) (setf (aref tracks i) row))))
         ((equal key "track")
          (append-row "tracks"
            (object "name" v "bpm" 96 "parts"
@@ -158,7 +170,7 @@
                           (when test-scene (scene-id *work*)) (production-data)))
   (note "Launched project preview"))
 
-(defun build-production (text)
+(defun build-production (text &optional (builder (production-hook :build)))
   (when (or *job* (run-id *work*)) (error "Finish the current build or play session"))
   (when (dirty-p) (error "Save changes before exporting"))
   (let* ((name (export-name text))
@@ -176,7 +188,7 @@
                (write-string contents out))))
       (snapshot "project.json" project)
       (snapshot "workshop.json" (json:stringify data :pretty t)))
-    (let ((cmd (funcall (production-hook :build) dir name)))
+    (let ((cmd (funcall builder dir name)))
       (assert (and (consp cmd) (every #'stringp cmd)) () "Build adapter must return an argument list")
       (setf *export* (object "state" "Failed" "project" (label-of (document *work*)) "game" name
                              "folder" (namestring dir) "log" (namestring log) "revision" (revision *work*))

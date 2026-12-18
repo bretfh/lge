@@ -1,0 +1,17 @@
+#!/bin/sh
+# Run from the engine or a project. Keep intermediates next to the supplied image.
+set -eu
+[ "$#" -eq 3 ] || { echo "usage: native/canvas/package BUILD-DIR OUTPUT-DIR NAME" >&2; exit 2; }
+root=$(cd "$(dirname "$0")"/../.. && pwd)
+build=$(cd "$1" && pwd)
+name=$3
+case "$name" in ""|[!a-zA-Z0-9]*|*[!a-zA-Z0-9_-]*) echo "Invalid player name" >&2; exit 2;; esac
+[ -s "$build/game.mir" ] && [ -s "$build/assets.h" ] || { echo "Expected game.mir and assets.h in $build" >&2; exit 2; }
+mkdir -p "$2"
+out=$(cd "$2" && pwd)
+sdl=$root/output/miser/offline
+if [ ! -f "$sdl/sdl-audio-build/libSDL3.a" ]; then
+    make -C "$root" output/miser/offline/sdl-audio-build/libSDL3.a
+fi
+export LGE_AUDIO=yes
+exec "$root/native/offline/toolchain" "$root/native/canvas/link" "$root" "$build" "$out" "$name"

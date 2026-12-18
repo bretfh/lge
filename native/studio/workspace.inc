@@ -126,7 +126,10 @@ static void exportPanel(){
         button("Save project","save");SameLine();TextColored(muted,"Save before building.");
     }
     BeginDisabled(num(model,"building") || num(model,"dirty") || !num(model,"builder"));
-    if(Button("Build game",{145,32}))send("export",nullptr,gameName);
+    if(canvasProject()){
+        TextWrapped("This project includes Lisp scripts. Building runs local code. Only export games you trust.");
+        if(Button("Build trusted game",{182,32}))send("canvas-export",nullptr,gameName);
+    }else if(Button("Build game",{145,32}))send("export",nullptr,gameName);
     EndDisabled();
     Spacing();Separator();Spacing();
     if(!get(model,"export")){
@@ -202,7 +205,7 @@ static void workspacePanels(){
         SetNextWindowSize({i==Workshop?std::min(1040.f,GetIO().DisplaySize.x-24):835.f,std::min(i==Workshop?730.f:i==Export?540.f:650.f,GetIO().DisplaySize.y-24)});
         SetNextWindowPos(GetMainViewport()->GetCenter(),ImGuiCond_Appearing,{.5,.5});
         if(BeginPopupModal(titles[i],&open,ImGuiWindowFlags_NoResize|ImGuiWindowFlags_NoSavedSettings)){
-            if(down(ImGuiKey_Escape) && !GetIO().WantTextInput)CloseCurrentPopup();
+            if(down(ImGuiKey_Escape) && !GetIO().WantTextInput && !(i==Workshop && preview::playing))CloseCurrentPopup();
             if(i==Projects){
                 if(openedAt!=num(model,"sequence"))CloseCurrentPopup();
                 projectPanel();

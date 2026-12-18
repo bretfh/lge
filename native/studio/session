@@ -1,0 +1,5 @@
+#!/bin/sh
+# Trusted Lisp over stdin, driven through a hidden native editor with real SDL events.
+set -eu
+export SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy EGL_PLATFORM=surfaceless LP_NUM_THREADS=3
+exec native/sbcl --script native/studio/session.lisp "$@"

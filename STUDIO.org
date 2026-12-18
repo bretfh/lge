@@ -2,6 +2,8 @@
 
 * Native Studio
 
+For native 2D games see [[file:STUDIO-CANVAS.org][Canvas]] and [[file:STUDIO-PIXEL.org][pixel animation]].
+
 From the checkout on Linux with Guix, run one of the following commands.
 The first build compiles Dear ImGui with SDL3 and OpenGL ES 3. Studio
 runs inside SBCL. It opens one native window and uses no network port.

@@ -102,7 +102,7 @@ miser-jester-check: miser-jester-project
 
 # Native Studio uses SBCL directly. It shares the GLES renderer with Miser.
 .PHONY: studio-native studio-native-check studio-native-jester
-output/studio-native/build/studio.so: $(wildcard native/studio/*.cpp native/studio/*.h native/studio/*.inc) native/studio/build native/host/graph.c native/host/graph.h native/host/texture.inc native/host/score.h native/offline/decode.h
+output/studio-native/build/studio.so: $(wildcard native/studio/*.cpp native/studio/*.h native/studio/*.inc native/canvas/*.h) native/studio/build native/host/graph.c native/host/graph.h native/host/texture.inc native/host/score.h native/offline/decode.h
 	sh native/studio/build
 
 studio-native: output/studio-native/build/studio.so
@@ -133,3 +133,7 @@ studio-linux-package: output/studio-native/build/studio.so output/studio-native/
 
 studio-linux-package-check: studio-linux-package
 	guix shell -CF --no-cwd --expose="$(CURDIR)/output/studio-native/dist/lge-studio-linux-x86_64=/opt/studio" mesa gcc-toolchain zstd:lib bash-minimal coreutils -- env -i HOME=/tmp SDL_VIDEO_DRIVER=offscreen EGL_PLATFORM=surfaceless LP_NUM_THREADS=3 MESA_SHADER_CACHE_DISABLE=true /opt/studio --self-test
+
+.PHONY: studio-canvas-check
+studio-canvas-check: output/studio-native/build/studio.so
+	native/studio/session output/studio-native/canvas/check-$$(date +%s)/project.json Sample <native/studio/canvas-check.lisp

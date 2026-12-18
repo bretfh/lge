@@ -1,0 +1,5 @@
+(in-package #:lge2/canvas)
+(lge2/offline:install :reset (lambda (scene seed) (declare (ignore scene)) (reset-canvas seed))
+                      :advance #'identity :count (lambda () 0)
+                      :input (lambda (kind code arg) (declare (ignore kind arg)) (advance-canvas code))
+                      :graph (lambda (op n x y) (declare (ignore op n x y)) (render-canvas)))

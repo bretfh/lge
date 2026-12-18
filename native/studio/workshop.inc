@@ -192,13 +192,18 @@ static void addArt(){
     }
     EndDisabled();SameLine();if(Button("Cancel"))addingArt=false;
 }
+#include "canvas.inc"
+static bool selectGame=false;
+static bool canvasProject(){
+    auto a=get(get(model,"workshop"),"scripts");return a && count(a);
+}
 static void workshopPanel(){
     auto data=get(model,"workshop");
     BeginDisabled(!num(data,"undo"));if(Button("Undo##work"))send("workshop","undo");EndDisabled();
     SameLine();BeginDisabled(!num(data,"redo"));if(Button("Redo##work"))send("workshop","redo");EndDisabled();
     SameLine();if(Button("Reload##workshop"))send("workshop","reload");
     hint("Reload from disk and reset workshop history");
-    SameLine();TextColored(muted,"Edits save immediately   /   %s",num(data,"live")?"Live project":"Project data");
+    SameLine();TextColored(muted,"Workshop data   /   %s",num(data,"live")?"Live project":"Project data");
     hint(str(data,"file"));
     if(*str(data,"error")){TextWrapped("%s",str(data,"error"));return;}
     if(num(model,"error"))TextColored(C(1,.61,.54,1),"%s",str(model,"status"));
@@ -220,6 +225,11 @@ static void workshopPanel(){
         if(BeginTabItem("Replay")){
             studioTake(get(model,"take"));EndTabItem();
         }
+        if(BeginTabItem("Pixels")){pixelTab(data);EndTabItem();}
+        if(BeginTabItem("Stages")){stageTab(data);EndTabItem();}
+        if(BeginTabItem("Effects")){workshopVisible=true;effectTab(data);EndTabItem();}
+        if(BeginTabItem("Game",nullptr,selectGame?ImGuiTabItemFlags_SetSelected:0)){gameTab(data);EndTabItem();}
+        selectGame=false;
         EndTabBar();
     }
 }

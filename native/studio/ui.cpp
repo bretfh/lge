@@ -27,8 +27,10 @@ ImVec4 view;
 bool quitRequested,lostFocus;
 static Json *model,*action;
 static void freeStudioArt();
+static void freePixel();
+static void freeCanvas();
 static void freeStudioSound();
-void free_model(){freeStudioArt();freeStudioSound();json_object_put(model);model=nullptr;}
+void free_model(){freePixel();freeCanvas();freeStudioArt();freeStudioSound();json_object_put(model);model=nullptr;}
 static std::string response;
 static const C mint(.40f,.89f,.76f,1),ink(.06f,.13f,.14f,1),muted(.60f,.68f,.77f,1);
 static const C panel(.109f,.132f,.17f,1),stroke(.18f,.215f,.27f,1),active(.14f,.30f,.31f,1);
@@ -86,6 +88,7 @@ static bool button(const char *label,const char *op,const char *tip="",int level
 }
 #include "art.inc"
 #include "take.inc"
+#include "pixel.inc"
 #include "workshop.inc"
 #include "workspace.inc"
 static void header(float w,bool run,bool pause){
@@ -114,7 +117,10 @@ static void header(float w,bool run,bool pause){
         button(pause?" Resume ":" Pause ","pause","Space");
         if(pause){SameLine();button("Step","step");}
     }else{
-        button("  Play   F6  ","run","Play the entry scene",2);SameLine();
+        if(canvasProject()){
+            if(Button("Game    F6")){selectGame=true;pending=Workshop;}
+        }else button("  Play   F6  ","run","Play the entry scene",2);
+        SameLine();
         button("Test scene","test","Play the open scene");SameLine();
         if(Button("Lisp"))pending=Lisp;
         SameLine();
@@ -373,7 +379,7 @@ static void shortcuts(bool run){
         if(down(ImGuiKey_W))pending=Workshop;
         if(down(ImGuiKey_D))send("copy");
     }else{
-        if(down(ImGuiKey_F6))send("run");
+        if(down(ImGuiKey_F6)){if(canvasProject()){selectGame=true;pending=Workshop;}else send("run");}
         if(num(model,"rig") && down(ImGuiKey_P))send("pose");
         if(get(model,"pose") && down(ImGuiKey_Space))send("preview-clip");
         if(down(ImGuiKey_Q))send("select");
