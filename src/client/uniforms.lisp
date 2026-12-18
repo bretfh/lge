@@ -123,14 +123,19 @@ without resetting interpolation or requiring another values frame."
           (oget parsed "$ints") (let ((ints (uniforms-ints parsed)))
                                   (if (null ints) nil (%signed ints))))
     (let ((old (%at *held-at* block)))
-      (when old ((oget #j:Reflect "deleteProperty") *held-by-seq* (oget old "$seq"))))
-    (setf (oget *held-by-seq* (oget parsed "$seq")) block)
+      (when (and old (numberp (oget old "$seq")))
+        ((oget #j:Reflect "deleteProperty") *held-by-seq* (oget old "$seq"))))
+    ;; Full value frames may omit SEQ. They still replace their block, but
+    ;; cannot serve as a delta base. JSCL NIL is not a JavaScript property key.
+    (when (numberp (oget parsed "$seq"))
+      (setf (oget *held-by-seq* (oget parsed "$seq")) block))
     (setf (oget *held-at* block) parsed)
     (dotimes (i (alen names) block)
       (setf (oget *reads-at* (aget names i)) block))))
 
 (defun patch-held (parsed clock)
-  (let* ((block (%at *held-by-seq* (patch-base parsed)))
+  (let* ((block (and (numberp (patch-base parsed))
+                     (%at *held-by-seq* (patch-base parsed))))
          (held (and block (%at *held-at* block))))
     (when (and held (eql (oget held "$seq") (patch-base parsed)))
       (let* ((at (patch-at parsed))
@@ -146,10 +151,11 @@ without resetting interpolation or requiring another values frame."
           (unless (or (null ints) (absent-p ints)) (setf (oget held "$ints") (%signed ints))))
         ((oget #j:Reflect "deleteProperty") *held-by-seq* (oget held "$seq"))
         (setf (oget held "$seq") (patch-seq parsed)
-              (oget *held-by-seq* (patch-seq parsed)) block
               (oget held "$at") clock
               (oget held "$base") out
-              (oget held "$floats") out)))))
+              (oget held "$floats") out)
+        (when (numberp (patch-seq parsed))
+          (setf (oget *held-by-seq* (patch-seq parsed)) block))))))
 
 (defun %moved (values rates n seconds)
   "VALUES carried SECONDS along at RATES, as a fresh Float32Array of N."

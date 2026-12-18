@@ -69,6 +69,7 @@ advance, and it is a bit rather than a tree because the rule this client lives
 by is that it does not know what it is drawing.")
   (:export #:watch-input #:send-look #:send-hover #:release-held #:locked-p #:held
            #:pointer-dx #:pointer-dy #:buttons #:accept-grab #:may-lock-p
+           #:lock-for-drag #:finish-drag
            #:report-in
            #:accept-keymap #:action-of #:held-p #:keymap-of
            #:virtual-action #:send-key #:release-virtual #:nudge-look
@@ -127,6 +128,29 @@ NIL before it has moved.")
 (defvar *free-cursor* nil)
 
 (defun cursor-at () *at*)
+
+;; Opt-in for games that alternate a native cursor and short relative
+;; drags. A deliberate end of a drag must not release movement keys.
+(defvar *drag-lock* nil)
+(defvar *finishing-drag* nil)
+
+(defun lock-for-drag ()
+  (when (and *may-lock* (not (locked-p)))
+    (setf *drag-lock* t)
+    (let ((lge2/client/lock:*inhibit-lock* nil)) (ask-for-lock))))
+
+(defun finish-drag ()
+  (when (locked-p)
+    (setf *finishing-drag* t)
+    (#j:document:exitPointerLock)))
+
+(defun %warp-p (mx my)
+  ;; A browser can deliver a real delta first. Reject the displacement
+  ;; to the viewport centre only when it matches the previous cursor.
+  (setf *warped* nil)
+  (or (not *drag-lock*) (null *at*)
+      (and (<= (abs (- (+ (car *at*) mx) (* .5 (oget #j:window "innerWidth")))) 1.)
+           (<= (abs (- (+ (cdr *at*) my) (* .5 (oget #j:window "innerHeight")))) 1.))))
 
 (defun %nudge-cursor (dx dy)
   (let* ((box ((oget *canvas* "getBoundingClientRect")))
@@ -270,14 +294,21 @@ nobody bound arrives with its code and no action rather than being swallowed. A
 new frame type would move the schema hash and make every built client older
 than this one refuse to talk.
 
-The gaining edge resets the deltas, the reset it never had. See *WARPED*."
+For LOCK-FOR-DRAG, flush motion accumulated before capture and discard
+only a matching cursor warp. FINISH-DRAG keeps held keys across release.
+Ordinary capture still resets the deltas on gain. See *WARPED*."
   ((oget #j:document "addEventListener") "pointerlockchange"
    (lambda (event)
      (declare (ignore event))
      (setf *locked* (locked-p))
-     (if *locked*
-         (setf *warped* t *dx* 0.0 *dy* 0.0)
-         (%release-input))))
+     (cond (*locked*
+            (when *drag-lock* (send-look))
+            (setf *warped* t *dx* 0.0 *dy* 0.0))
+           (*finishing-drag*
+            (setf *finishing-drag* nil *warped* nil *drag-lock* nil))
+           (t
+            (setf *drag-lock* nil)
+            (%release-input)))))
   ((oget *canvas* "addEventListener") "click"
    (lambda (event)
      (declare (ignore event))
@@ -311,7 +342,7 @@ stated. It states it."
      (if *locked*
          (let ((mx (oget event "movementX"))
                (my (oget event "movementY")))
-           (cond (*warped* (setf *warped* nil))
+           (cond ((and *warped* (%warp-p mx my)) nil)
                  ((or (> (abs mx) +bolt+) (> (abs my) +bolt+)) nil)
                  ((and *free-cursor* (zerop (logand (logior *buttons* (oget event "buttons")) 3)))
                   (%nudge-cursor mx my))
