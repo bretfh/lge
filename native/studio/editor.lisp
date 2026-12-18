@@ -68,7 +68,7 @@
     (object
      "project" (label-of doc) "scene" (label-of (active)) "path" (namestring *path*)
      "home" (namestring (user-homedir-pathname)) "recent" *recent* "sequence" *project-sequence* "console" *console* "help" *help*
-     "workshop" (workshop-state) "take" (take-state)
+     "workshop" (workshop-state) "recovery" *recovery* "take" (take-state)
      "builder" (flag (or (production-hook :build) (export-ready-p))) "export" *export* "building" (flag *job*) "player" (flag *player*)
      "generators" (lge2/studio/recipes:operations) "mesh" (unless (run-id w) (mesh-info))
      "dirty" (flag (dirty-p)) "undo" (flag (past w)) "redo" (flag (future w))
@@ -113,6 +113,9 @@
       ((equal op "workshop")
        (production-command req)
        (when (and *canvas-owner* (not (equal k "script"))) (canvas-bind (production-data))))
+      ((equal op "review-recovery") (review-recovery))
+      ((equal op "restore-workshop")
+       (restore-workshop k) (canvas-unload) (reset-take))
       ((equal op "take") (take-command req))
       ((and (member-of op '("run" "test")) (production-hook :play))
        (play-production (equal op "test")))

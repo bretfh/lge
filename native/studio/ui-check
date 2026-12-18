@@ -1,0 +1,108 @@
+#!/bin/sh
+# Only UI events edit the test projects. Check both copies on disk afterward.
+set -eu
+mkdir -p output/studio-native/ui-finish
+folder=$(mktemp -d "$PWD/output/studio-native/ui-finish/ui-XXXXXXXX")
+project=$folder/project.json
+native/studio/ui-test "$project" new <<'EOF'
+click 181 27
+click 421 175
+click 411 221
+ctrl 4
+type Proof
+click 332 664
+click 395 705
+frames 4
+ctrl 26
+click 606 175
+click 368 206
+frames 3
+paste
+@Ruby
+!8
+#EC1466 #FBCFCF
+
+.00.
+0100
+0000
+.00.
+///
+click 252 206
+frames 3
+click 791 175
+click 244 206
+click 493 240
+type Main
+click 444 415
+ctrl 4
+paste
+(defvar *speed* 1)
+(defun boot (seed) (setf *speed* seed))
+(defun update () (incf *speed*))
+(defun draw () (sprite "Ruby" 40 40 nil 5))
+///
+ctrl 22
+frames 3
+click 686 277
+shot code
+EOF
+native/studio/ui-test "$project" paint <<'EOF'
+ctrl 26
+click 665 174
+click 463 205
+type Hall
+click 264 344
+frames 3
+click 421 242
+type R
+click 510 242
+click 648 242
+click 589 427
+shot hall
+EOF
+native/studio/ui-test "$project" copy <<EOF
+key 63
+click 413 241
+frames 16
+key 64
+click 265 343
+ctrl 4
+type *speed*
+click 414 341
+shot inspector
+key 41
+click 178 27
+click 519 178
+click 486 220
+ctrl 4
+type $folder/second.json
+click 410 699
+shot copied
+EOF
+grep -q 'RRRRRRRRRRRR' "$folder/project.workshop.json"
+cmp "$folder/project.workshop.json" "$folder/second.workshop.json"
+native/studio/ui-test "$folder/second.json" edit <<'EOF'
+ctrl 26
+click 794 174
+click 247 206
+click 279 272
+type speed
+click 444 274
+frames 4
+type tempo
+ctrl 22
+shot change
+EOF
+grep -Fq '(defvar *tempo* 1)' "$folder/second.workshop.json"
+native/studio/ui-test "$folder/second.json" recover <<'EOF'
+click 182 27
+click 629 179
+frames 3
+click 378 320
+click 334 575
+click 390 610
+frames 3
+shot restored
+EOF
+cmp "$folder/project.workshop.json" "$folder/second.workshop.json"
+echo "Studio UI creation, script editing, fill, preview, Save As and recovery passed"

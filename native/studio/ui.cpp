@@ -429,7 +429,7 @@ extern "C" const char *studio_ui(const char *state,int poseOnly){
     workspacePanels();
     if(!workshopVisible)stopStudioSound();
     if(quitRequested){
-        if(num(model,"dirty"))OpenPopup("Unsaved changes");
+        if(num(model,"dirty")||preview::draft)OpenPopup("Unsaved changes");
         else send("quit");
         quitRequested=false;
     }

@@ -7,7 +7,7 @@ static std::vector<CanvasSprite> sprites;
 static std::vector<LgeScore> songs;
 static CanvasAudio sound{};
 static int tick=0,end=0,input=-1,visible=-10;
-static bool playing=false,ready=false,compare=false,replaying=false;
+static bool draft=false,playing=false,ready=false,compare=false,replaying=false;
 static int seed=1,referenceTick=-1;
 static GLuint tex[3]={};
 static uint32_t pixels[CANVAS_W*CANVAS_H];

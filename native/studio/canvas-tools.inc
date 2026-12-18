@@ -38,7 +38,9 @@ static void effectTab(Json *data){
         json_object_object_add(obj,"gain",json_object_new_int(gain));
         preview::edit("effect",i,obj);
     }
-    EndDisabled();Separator();
+    EndDisabled();
+    SameLine();if(Button("+ New")){i=int(count(list));old=-1;return;}
+    Separator();
     SetNextItemWidth(256);Combo("Instrument",&voice,"Glass\0Strings\0Reed bass\0Drum\0Brush\0Breath\0");
     SliderInt("Pitch",&note,24,96,"%d",ImGuiSliderFlags_AlwaysClamp);
     SliderInt("Level",&gain,0,100,"%d",ImGuiSliderFlags_AlwaysClamp);
@@ -92,6 +94,7 @@ static void stageTab(Json *data){
         edit("stage",i,obj);
     };
     SameLine();SetNextItemWidth(180);InputTextWithHint("##name","Stage name",name,sizeof name);
+    SameLine();if(Button("+ New")){i=int(count(list));old=-1;return;}
     if(fresh){
         SliderInt("Columns",&w,1,60,"%d",ImGuiSliderFlags_AlwaysClamp);
         SliderInt("Rows",&h,1,33,"%d",ImGuiSliderFlags_AlwaysClamp);
@@ -102,12 +105,22 @@ static void stageTab(Json *data){
     }
     SameLine();if(Button("Rename")&&*name)save();
     SameLine();Checkbox("Grid",&grid);SameLine();Checkbox("Solo layer",&isolate);
-    SameLine();Text("%d x %d    /    %d px",w,h,size);
+    SameLine();Text("%dx%d / %d",w,h,size);
+    SameLine();if(Button("Duplicate")){
+        std::string base=str(at(list,i),"name"),next;
+        for(int suffix=2;;suffix++){
+            next=base+" "+std::to_string(suffix);
+            bool taken=false;
+            for(size_t k=0;k<count(list);k++)if(next==str(at(list,k),"name"))taken=true;
+            if(!taken)break;
+        }
+        snprintf(name,sizeof name,"%s",next.c_str());i=int(count(list));save();return;
+    }
     BeginChild("brushes",{185,-1},ImGuiChildFlags_Borders);
     heading("LAYERS");
     for(int j=0;j<int(rows.size());j++){
         std::string label="Layer "+std::to_string(j+1);
-        if(Selectable(label.c_str(),layer==j))layer=j;
+        if(Selectable(label.c_str(),layer==j,ImGuiSelectableFlags_NoAutoClosePopups))layer=j;
     }
     if(rows.size()<8&&Button("+ Layer")){rows.emplace_back(h,std::string(w,'.'));save();}
     Separator();heading("SPRITE BRUSH");
@@ -115,11 +128,39 @@ static void stageTab(Json *data){
     for(int j=0;j<int(count(bank));j++){
         std::string s=str(at(bank,j),"name"),label=s;
         for(auto &b:brushes)if(b.second==s)label=std::string(1,b.first)+"   "+s;
-        PushID(j);if(Selectable(label.c_str(),brush==j))brush=j;PopID();
+        PushID(j);if(Selectable(label.c_str(),brush==j,ImGuiSelectableFlags_NoAutoClosePopups))brush=j;PopID();
     }
     EndChild();SameLine();
     BeginChild("canvas");
-    TextColored(muted,"Drag to paint    /    Right drag erases    /    Top left is the stage origin");
+    static char newKey[2]={};
+    static bool bucket=false;
+    auto selectedBrush=[&](){
+        for(auto &b:brushes)if(b.second==str(at(bank,brush),"name"))return b.first;
+        return '.';
+    };
+    char current=selectedBrush();
+    SetNextItemWidth(33);
+    InputTextWithHint("##key","ID",newKey,sizeof newKey);
+    SameLine();
+    bool allowed=*newKey && count(bank) &&
+        strchr("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz#@~*^+%$!",*newKey)
+        && std::none_of(brushes.begin(),brushes.end(),[&](auto &b){return b.first==*newKey;});
+    BeginDisabled(!allowed);
+    if(Button("Assign key")){
+        if(current=='.')brushes.emplace_back(*newKey,str(at(bank,brush),"name"));
+        else{
+            for(auto &b:brushes)if(b.first==current)b.first=*newKey;
+            for(auto &l:rows)for(auto &s:l)std::replace(s.begin(),s.end(),current,*newKey);
+        }
+        *newKey=0;save();
+    }
+    EndDisabled();
+    hint("Use one unused letter, digit or symbol. Reassigning a brush updates all its layers. Update script references separately.");
+    SameLine();
+    TextColored(mint,"Key   %c",current);
+    SameLine();Checkbox("Flood fill",&bucket);
+    SameLine();
+    TextColored(muted,"Drag to paint   /   Right drag erases");
     float z=std::min(GetContentRegionAvail().x/w,(GetContentRegionAvail().y-7)/h);
     if(z<1){EndChild();return;}
     auto origin=GetCursorScreenPos();
@@ -139,7 +180,24 @@ static void stageTab(Json *data){
                 }
             }
         }
-        if((tile!='.'||IsMouseDown(1))&&rows[layer][r][c]!=tile){rows[layer][r][c]=tile;painting=true;}
+        if((tile!='.'||IsMouseDown(1))&&rows[layer][r][c]!=tile&&(!bucket||!painting)){
+            auto &map=rows[layer];
+            char original=map[r][c];
+            map[r][c]=tile;painting=true;
+            if(bucket){
+                std::vector<int> pending={r*w+c};
+                while(!pending.empty()){
+                    int here=pending.back();pending.pop_back();
+                    auto visit=[&](int x,int y){
+                        if(x>=0&&x<w&&y>=0&&y<h&&map[y][x]==original){
+                            map[y][x]=tile;pending.push_back(y*w+x);
+                        }
+                    };
+                    visit(here%w-1,here/w);visit(here%w+1,here/w);
+                    visit(here%w,here/w-1);visit(here%w,here/w+1);
+                }
+            }
+        }
     }
     if(painting&&!IsMouseDown(0)&&!IsMouseDown(1)){painting=false;save();}
     auto d=GetWindowDrawList();
@@ -178,6 +236,42 @@ static void stageTab(Json *data){
     }
     EndChild();
 }
+// InputText cursor positions are UTF-8 byte offsets. The callback runs only
+// while focused, so keep the search request until focus has moved back.
+struct ScriptSearch {
+    char query[120]={};
+    int line=1,col=1,next=0,jump=0;
+    bool pending=false,miss=false;
+    static int update(ImGuiInputTextCallbackData *d){
+        auto &s=*static_cast<ScriptSearch*>(d->UserData);
+        if(s.pending){
+            s.pending=s.miss=false;
+            int offset=0,length=0;
+            if(s.jump>0){
+                for(int n=1;n<s.jump;n++){
+                    auto p=strchr(d->Buf+offset,'\n');
+                    if(!p){offset=d->BufTextLen;break;}
+                    offset=int(p-d->Buf)+1;
+                }
+                s.jump=0;
+            }else if(*s.query){
+                auto p=strstr(d->Buf+std::min(s.next,d->BufTextLen),s.query);
+                if(!p)p=strstr(d->Buf,s.query);
+                if(!p)s.miss=true;
+                else {offset=int(p-d->Buf);length=int(strlen(s.query));s.next=offset+length;}
+            }
+            if(!s.miss){
+                d->SelectionStart=offset;
+                d->CursorPos=d->SelectionEnd=offset+length;
+            }
+        }
+        s.line=s.col=1;
+        for(int i=0;i<d->CursorPos;i++)
+            if(d->Buf[i]=='\n'){s.line++;s.col=1;}
+            else if((d->Buf[i]&0xc0)!=0x80)s.col++;
+        return 0;
+    }
+};
 static void gameTab(Json *data){
     using namespace preview;
     visible=GetFrameCount();input=-1;
@@ -188,34 +282,75 @@ static void gameTab(Json *data){
     static int startFrame=-1;
     static char trace[1024]="inputs.txt";
     static int taps=0,last=-1;
+    BeginDisabled(draft);
     if(Button(code?"Preview":"Edit Lisp")){code=!code;playing=false;}
+    EndDisabled();
     auto list=get(data,"scripts");
     SameLine();TextColored(muted,"Game scripts have full local access. Run or export only trusted code.");
     if(code){
-        codeIndex=chooseEntry("##script",list,codeIndex,195);
+        static ScriptSearch search;
+        static int lineNumber=1;
+        bool &changed=draft;
+        auto dirty=[&](){return loadedName!=name || loadedScript!=source;};
+        bool switchProject=loadedFile!=str(data,"file");
+        BeginDisabled(changed&&!switchProject);
+        codeIndex=chooseEntry("##script",list,codeIndex,170);
+        SameLine();if(Button("+ New"))codeIndex=int(count(list));
+        EndDisabled();
         auto item=at(list,codeIndex);
-        if(old!=codeIndex||loadedFile!=str(data,"file")||
-           (revision!=num(data,"serial") && (loadedScript!=str(item,"source")||loadedName!=str(item,"name")))){
-            old=codeIndex;revision=num(data,"serial");
-            loadedScript=str(item,"source");loadedName=str(item,"name");loadedFile=str(data,"file");
-            snprintf(source,sizeof source,"%s",item?str(item,"source"):"(defun boot (seed) (declare (ignore seed)))\n(defun update ())\n(defun draw () (text \"HELLO\" 18 24 #xffffff 2))\n");
-            snprintf(name,sizeof name,"%s",item?str(item,"name"):"");
+        if(old!=codeIndex||switchProject||
+           (revision!=num(data,"serial") && (!changed ||
+             (name==std::string(str(item,"name")) && source==std::string(str(item,"source")))))){
+            old=codeIndex;revision=num(data,"serial");loadedFile=str(data,"file");
+            loadedName=str(item,"name");
+            loadedScript=item?str(item,"source"):"(defun boot (seed) (declare (ignore seed)))\n(defun update ())\n(defun draw () (text \"HELLO\" 18 24 #xffffff 2))\n";
+            snprintf(source,sizeof source,"%s",loadedScript.c_str());
+            snprintf(name,sizeof name,"%s",loadedName.c_str());
+            search={};changed=false;
         }
-        SameLine();SetNextItemWidth(170);InputTextWithHint("##name","Script name",name,sizeof name);
+        SameLine();SetNextItemWidth(157);InputTextWithHint("##name","Script name",name,sizeof name);
         SameLine();BeginDisabled(!*name);
-        if(Button("Save script")){
+        bool conflict=changed && item && (loadedName!=str(item,"name") || loadedScript!=str(item,"source"));
+        BeginDisabled(conflict);
+        if(Button("Save script") || (*name&&!conflict&&GetIO().KeyCtrl&&down(ImGuiKey_S))){
             auto obj=namedEntry(name);
             json_object_object_add(obj,"source",json_object_new_string(source));
             edit("script",codeIndex,obj);
         }
-        EndDisabled();SameLine();BeginDisabled(!ready);if(Button("Apply saved code live"))execute("apply");EndDisabled();
-        SameLine();BeginDisabled(codeIndex==0||codeIndex==int(count(list)));
+        EndDisabled();EndDisabled();
+        SameLine();BeginDisabled(!ready||changed);
+        if(Button("Apply saved code live"))execute("apply");
+        EndDisabled();
+        SameLine();BeginDisabled(changed||codeIndex==0||codeIndex==int(count(list)));
         if(Button("Earlier")){send("workshop","earlier");number("index",codeIndex--);}
         EndDisabled();
-        if(loadedName!=name||loadedScript!=source)
-            TextColored(mint,"Draft    /    Save script before switching scripts, applying or exporting.");
-        else TextColored(muted,"30 Hz    /    480 x 270    /    (boot seed)   (update)   (draw)    /    Scripts load in list order");
-        InputTextMultiline("##game-source",source,sizeof source,{-1,-1},ImGuiInputTextFlags_AllowTabInput);
+        SameLine();BeginDisabled(!changed);
+        if(Button("Revert"))OpenPopup("Discard script draft?");
+        EndDisabled();
+        if(BeginPopupModal("Discard script draft?",nullptr,ImGuiWindowFlags_AlwaysAutoResize)){
+            TextUnformatted("Restore the last saved script and lose these edits?");
+            if(Button("Keep editing"))CloseCurrentPopup();
+            SameLine();if(Button("Discard draft")){changed=false;old=-1;CloseCurrentPopup();}
+            EndPopup();
+        }
+        if(GetIO().KeyCtrl&&down(ImGuiKey_F))SetKeyboardFocusHere();
+        SetNextItemWidth(175);
+        if(InputTextWithHint("##find","Find   Ctrl+F",search.query,sizeof search.query))search.next=0;
+        SameLine();if(Button("Find next") || down(ImGuiKey_F3))search.pending=true;
+        SameLine();SetNextItemWidth(63);InputInt("##line",&lineNumber,0);
+        SameLine();if(Button("Go to line")){search.jump=std::max(1,lineNumber);search.pending=true;}
+        SameLine();if(Button("Check syntax")&&!action){send("canvas","syntax");put("text",source);}
+        SameLine();Text("Ln %d  Col %d",search.line,search.col);
+        SameLine();TextColored(changed?mint:muted,"%s",conflict?"Changed on disk. Copy draft, then revert.":
+            search.miss?"No match":changed?"Draft   /   Ctrl+S to save":"Saved   /   30 Hz   /   480 x 270");
+        static bool focusRequested=false;
+        if(search.pending&&!focusRequested)SetKeyboardFocusHere();
+        focusRequested=search.pending;
+        PushID(codeIndex);
+        InputTextMultiline("##game-source",source,sizeof source,{-1,-1},
+            (search.pending?0:ImGuiInputTextFlags_AllowTabInput)|ImGuiInputTextFlags_CallbackAlways,ScriptSearch::update,&search);
+        PopID();
+        changed=dirty();
         return;
     }
     SetNextItemWidth(95);InputInt("Seed",&seed,0);
@@ -258,6 +393,10 @@ static void gameTab(Json *data){
             json_object_object_add(action,"path",json_object_new_string(trace));
         }
         SameLine();TextColored(muted,compare?"Left: edited    /    Right: original":"Use the seed from --record. Replaces timeline.");
+        static char watch[101]="*tick*";
+        SetNextItemWidth(166);InputText("##watch",watch,sizeof watch);
+        SameLine();if(Button("Inspect")&&!action){send("canvas","inspect");put("name",watch);}
+        SameLine();TextColored(muted,"Inspect a game variable at the current frame");
     }else TextColored(muted,"Frame %d   /   Arrows or WASD    Space    Shift    X    Q    E    /    F7 pauses",tick);
     if(down(ImGuiKey_F7))playing=!playing;
     float w=std::min(960.f,std::min(GetContentRegionAvail().x,(GetContentRegionAvail().y-4)*480.f/270.f));

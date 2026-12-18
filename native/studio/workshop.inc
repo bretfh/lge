@@ -47,14 +47,63 @@ static void workEdit(const char *key,int index=0,int part=0,int value=0,int step
     send("workshop",key);number("index",index);number("part",part);
     number("value",value);number("step",step);
 }
-static void newName(const char *label,const char *key,int index=0){
-    static char names[3][112]={};
-    char *name=names[eq(key,"group")?0:eq(key,"track")?1:2];
+static bool newName(const char *label,const char *key){
+    static char names[2][129]={};
+    char *name=names[eq(key,"group")?0:1];
     PushID(key);SetNextItemWidth(185);
-    InputTextWithHint("##new","Name",name,112);
+    InputTextWithHint("##new","Name",name,129);
     SameLine();BeginDisabled(!*name);
-    if(Button(label)){send("workshop",key,name);number("index",index);*name=0;}
+    bool add=Button(label);
+    if(add && !action){send("workshop",key,name);*name=0;}
     EndDisabled();PopID();
+    return add;
+}
+// A dialog owns its text and numeric draft. One Save yields one undo record.
+struct WorkshopForm {
+    char name[513]={},note[4096]={};
+    int lo=-1000,hi=1000,value=0;
+    void load(Json *row){
+        snprintf(name,sizeof name,"%s",row?str(row,"name"):"");
+        snprintf(note,sizeof note,"%s",row?str(row,"note"):"");
+        lo=row?num(row,"min"):-1000;
+        hi=row?num(row,"max"):1000;
+        value=row?num(row,"value"):0;
+    }
+};
+static bool workForm(const char *title,const char *key,Json *row,int index,int part=0){
+    static WorkshopForm draft;
+    bool fields=eq(key,"parameter") || eq(key,"edit-parameter");
+    bool notes=fields || eq(key,"edit-group");
+    SetNextWindowSize({488,0},ImGuiCond_Always);
+    if(!BeginPopupModal(title,nullptr,ImGuiWindowFlags_AlwaysAutoResize))return false;
+    if(IsWindowAppearing()){draft.load(row);SetKeyboardFocusHere();}
+    SetNextItemWidth(357);
+    InputText("Name",draft.name,sizeof draft.name,ImGuiInputTextFlags_AutoSelectAll);
+    if(fields){
+        SetNextItemWidth(357);InputInt("Minimum",&draft.lo);
+        SetNextItemWidth(357);InputInt("Maximum",&draft.hi);
+        SetNextItemWidth(357);InputInt(row?"Value":"Initial value",&draft.value);
+    }
+    if(notes)InputTextMultiline("Note",draft.note,sizeof draft.note,{357,74});
+    bool range=!fields || (-1000000<=draft.lo && draft.lo<=draft.value &&
+                           draft.value<=draft.hi && draft.hi<=1000000);
+    if(!range)TextWrapped("Keep the value within the range and the limits between -1000000 and 1000000.");
+    bool nameOk=*draft.name && SDL_utf8strlen(draft.name)<=128;
+    if(*draft.name && !nameOk)TextWrapped("Use at most 128 characters for the name.");
+    BeginDisabled(!nameOk || !range);
+    bool save=Button("Save",{110,0}) && !action;
+    EndDisabled();
+    if(save){
+        send("workshop",key,draft.name);number("index",index);number("part",part);
+        if(notes)put("note",draft.note);
+        if(fields){
+            number("min",draft.lo);number("max",draft.hi);number("initial",draft.value);
+        }
+        CloseCurrentPopup();
+    }
+    SameLine();if(Button("Cancel") || down(ImGuiKey_Escape))CloseCurrentPopup();
+    EndPopup();
+    return save;
 }
 // Keep the tentative value through the mouse-up frame. A drag is one undo.
 static bool workSlider(const char *label,int *value,int low,int high){
@@ -71,27 +120,40 @@ static bool workSlider(const char *label,int *value,int low,int high){
 }
 static void tunePanel(Json *groups){
     static int chosen=0;
-    newName("Add group","group");
+    if(newName("Add group","group")){chosen=int(count(groups));return;}
     if(!count(groups)){
         TextWrapped("Group settings by encounter, ability or creature. A project adapter can read these values during preview and export.");return;
     }
     chosen=std::clamp(chosen,0,int(count(groups))-1);
     BeginChild("bank",{230,0},ImGuiChildFlags_Borders);
     for(int i=0;i<int(count(groups));i++){
-        PushID(i);if(Selectable(str(at(groups,i),"name"),chosen==i))chosen=i;PopID();
+        PushID(i);if(Selectable(str(at(groups,i),"name"),chosen==i,ImGuiSelectableFlags_NoAutoClosePopups))chosen=i;
+        hint(str(at(groups,i),"name"));PopID();
     }
     EndChild();SameLine();BeginChild("fields",{-1,0},ImGuiChildFlags_Borders);
     auto group=at(groups,chosen),fields=get(group,"fields");
-    TextColored(mint,"%s",str(group,"name"));TextWrapped("%s",str(group,"note"));Separator();
     PushID(chosen);
+    if(Button("Edit group"))OpenPopup("Group details");
+    workForm("Group details","edit-group",group,chosen);
+    SameLine();
+    if(Button("Add parameter"))OpenPopup("New parameter");
+    workForm("New parameter","parameter",nullptr,chosen);
+    SameLine();TextColored(mint,"%s",str(group,"name"));
+    if(*str(group,"note"))TextWrapped("%s",str(group,"note"));
+    Separator();
     for(int i=0;i<int(count(fields));i++){
         PushID(i);auto f=at(fields,i);int value=num(f,"value");
-        SetNextItemWidth(GetContentRegionAvail().x*.5f);
-        if(workSlider(str(f,"name"),&value,num(f,"min"),num(f,"max")))workEdit("tune",chosen,i,value);
-        if(*str(f,"note"))TextColored(muted,"%s",str(f,"note"));
-        PopID();
+        if(Button("Edit"))OpenPopup("Parameter details");
+        workForm("Parameter details","edit-parameter",f,chosen,i);
+        SameLine();SetNextItemWidth(GetContentRegionAvail().x*.5f);
+        if(workSlider("##value",&value,num(f,"min"),num(f,"max")))workEdit("tune",chosen,i,value);
+        SameLine();TextUnformatted(str(f,"name"));hint(str(f,"name"));
+        if(*str(f,"note")){
+            PushStyleColor(ImGuiCol_Text,muted);TextWrapped("%s",str(f,"note"));PopStyleColor();
+        }
+        Separator();PopID();
     }
-    PopID();Spacing();newName("Add parameter","parameter",chosen);EndChild();
+    PopID();EndChild();
 }
 static void readSong(Json *track){
     auto parts=get(track,"parts");
@@ -106,7 +168,9 @@ static void soundPanel(Json *tracks){
     static int part=0,pitch=60;
     static const char *voices[]={"Glass","Strings","Reed bass","Drum","Brush","Breath"};
     static const char *names[]={"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"};
-    newName("New cue","track");
+    if(newName("New cue","track")){
+        stopStudioSound();part=0;solo=-1;silence=0;soundIndex=int(count(tracks));return;
+    }
     if(!count(tracks)){TextWrapped("Create a 32-step cue. Layer instruments, set tempo and audition the mix.");return;}
     SameLine();soundIndex=std::clamp(soundIndex,0,int(count(tracks))-1);
     SetNextItemWidth(230);
@@ -128,12 +192,21 @@ static void soundPanel(Json *tracks){
     }
     SameLine();int bpm=arrangement.bpm;
     SetNextItemWidth(145);if(workSlider("BPM",&bpm,40,240))workEdit("bpm",soundIndex,0,bpm);
+    SameLine();if(Button("Rename cue"))OpenPopup("Cue name");
+    workForm("Cue name","rename-track",track,soundIndex);
     if(!soundError.empty())TextWrapped("%s",soundError.c_str());
     Spacing();heading("MIXER");Separator();
     part=std::clamp(part,0,arrangement.count-1);
+    bool scroll=arrangement.count>5;
+    if(scroll)BeginChild("##mixer",{0,5*GetFrameHeightWithSpacing()});
     for(int i=0;i<arrangement.count;i++){
         PushID(i);auto &p=arrangement.parts[i];
-        if(Selectable(str(at(get(track,"parts"),i),"name"),part==i,0,{144,23}))part=i;
+        auto label=str(at(get(track,"parts"),i),"name");
+        V point=GetCursorScreenPos();
+        if(Selectable("##part",part==i,ImGuiSelectableFlags_NoAutoClosePopups,{144,23}))part=i;
+        PushClipRect(point,{point.x+144,point.y+23},true);
+        GetWindowDrawList()->AddText({point.x,point.y+3},GetColorU32(ImGuiCol_Text),label);
+        PopClipRect();hint(label);
         SameLine();if(CheckboxFlags("Mute",&silence,1u<<i))solo=-1;
         SameLine();bool only=solo==i;if(Checkbox("Solo",&only))solo=only?i:-1;
         SameLine();int v=p.voice;SetNextItemWidth(138);
@@ -148,7 +221,16 @@ static void soundPanel(Json *tracks){
         }
         Dummy({224,20});PopID();
     }
-    Separator();Spacing();TextColored(mint,"%s",str(at(get(track,"parts"),part),"name"));
+    if(scroll)EndChild();
+    auto selected=at(get(track,"parts"),part);
+    Separator();Spacing();
+    auto name=str(selected,"name");
+    auto p0=GetCursorScreenPos();
+    float widthName=std::min(300.f,CalcTextSize(name).x);
+    PushClipRect(p0,{p0.x+widthName,p0.y+GetTextLineHeight()},true);
+    GetWindowDrawList()->AddText(p0,GetColorU32(mint),name);
+    PopClipRect();
+    Dummy({widthName,GetTextLineHeight()});hint(name);
     SameLine();SetNextItemWidth(215);SliderInt("MIDI pitch",&pitch,24,96,"%d",ImGuiSliderFlags_AlwaysClamp);
     SameLine();Text("%s%d",names[pitch%12],pitch/12-1);
     auto &p=arrangement.parts[part];
@@ -172,7 +254,31 @@ static void soundPanel(Json *tracks){
         if(IsItemClicked(ImGuiMouseButton_Right) && m)pitch=m;
         PopStyleColor();PopID();
     }
-    PopStyleVar();soundPump();
+    PopStyleVar();
+    Separator();
+    BeginDisabled(arrangement.count>=12);
+    if(Button("Add part"))OpenPopup("New part");
+    EndDisabled();
+    if(workForm("New part","add-part",nullptr,soundIndex))part=arrangement.count;
+    SameLine();if(Button("Rename part"))OpenPopup("Part name");
+    workForm("Part name","rename-part",selected,soundIndex,part);
+    SameLine();BeginDisabled(arrangement.count==1);
+    if(Button("Remove part"))OpenPopup("Remove part?");
+    EndDisabled();
+    if(BeginPopupModal("Remove part?",nullptr,ImGuiWindowFlags_AlwaysAutoResize)){
+        Text("Remove part %d and all 32 steps?",part+1);
+        TextColored(mint,"%s",name);
+        if(Button("Cancel",{108,0}) || down(ImGuiKey_Escape))CloseCurrentPopup();
+        SetItemDefaultFocus();SameLine();
+        if(Button("Remove",{108,0})){
+            stopStudioSound();solo=-1;silence=0;
+            workEdit("remove-part",soundIndex,part);
+            CloseCurrentPopup();
+        }
+        EndPopup();
+    }
+    SameLine();TextColored(muted,"%d / 12 parts",arrangement.count);
+    soundPump();
 }
 static bool addingArt=false;
 static void addArt(){

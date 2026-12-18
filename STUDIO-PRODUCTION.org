@@ -19,7 +19,15 @@ the entry a palette array of #RRGGBB strings. Click a swatch to copy it.
 
 ** Sound and events
 A named cue has 32 eighth notes and a tempo in the range 40 to 240 BPM.
-New cues start with four parts. Select a row to edit its notes. Pick a MIDI
+Type a name and click New cue to start with four parts. Rename cue
+changes the current cue's name. Select a mixer row to edit its notes,
+instrument and level. Under the pattern, Add part creates a silent
+32-step row with the Glass voice at level 55. Rename part changes the
+selected row. Remove part asks for confirmation before removing the
+whole row and its pattern. Undo restores a removed part. A cue can hold
+one to twelve parts. Scroll the mixer for parts beyond the first five.
+
+Pick a MIDI
 pitch and click cells to write it. Click it again to rest or right click
 a cell to pick its pitch. Listen auditions one voice. Play loop auditions
 the mix. Mute and Solo affect audition only. Switching tabs stops playback.
@@ -31,8 +39,13 @@ the cue from the game's own events, or use lge_note for individual effects.
 
 ** Encounters and rules
 Make a named group for a character, scene, effect or ability, and add parameters.
-Each field has a name, value, min, max and optional note. A group can also
-have a note. Integer sliders commit once on release. Use the same group
+Select a group and choose Edit group to change its name and optional
+note. Add parameter opens a form for the name, minimum, maximum, initial
+value and optional note. Use Edit beside a slider to change those fields.
+The value must lie within the range. The limits are integers between
+-1000000 and 1000000. For instance, a starting health setting might have
+a range of 3 to 9 and start at 6. Save applies the form in one undo step.
+Integer sliders commit once on release. Use the same group
 in the project's preview, replay and packer to compare changes consistently.
 Place actors in the scene editor. A project's adapter can associate their
 stable IDs or instance sources with groups. The workshop does not infer

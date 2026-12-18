@@ -1,0 +1,17 @@
+#!/bin/sh
+# One native editor per event trace. No interactive Lisp reader.
+set -eu
+test "$#" = 2 || { echo "usage: native/studio/ui-test PROJECT.json LABEL < events" >&2; exit 2; }
+case "$2" in ""|*[!A-Za-z0-9_-]*) exit 2;; esac
+out="$(dirname "$1")/output"
+mkdir -p "$out/ui"
+exec 9>"$out/author.lock"
+flock 9
+run=$(mktemp -d "$out/ui/$(date -u +%Y%m%dT%H%M%S)-$2-XXXXXX")
+echo "Session $run"
+cat > "$run/events"
+export SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy EGL_PLATFORM=surfaceless LP_NUM_THREADS=3
+status=0
+native/sbcl --script native/studio/ui-test.lisp "$1" "$run/" < "$run/events" > "$run/result" 2>&1 || status=$?
+grep -E '^(UI |Shot |Problem |Export |Done|Unhandled )' "$run/result" || :
+exit "$status"

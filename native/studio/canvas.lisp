@@ -20,14 +20,24 @@
   (destructuring-bind (sheet stages settings effects) (canvas-values doc)
     (setf lge2/canvas::*sheet* sheet lge2/canvas::*stages* stages
           lge2/canvas::*settings* settings lge2/canvas::*effects* effects)))
+(defun process-game-source (source name evaluate)
+  (let ((*package* (find-package :lge2/canvas)) (*read-eval* nil) (n 0))
+    (with-input-from-string (in source)
+      (loop with stop = (gensym) for start = (file-position in) do
+        (incf n)
+        (handler-case
+            (let ((form (read in nil stop)))
+              (when (eq form stop) (return (1- n)))
+              (when evaluate (eval form)))
+          (error (e)
+            (let ((pos (or (position-if-not (lambda (ch) (member ch '(#\Space #\Newline #\Tab #\Return)))
+                                             source :start start) start)))
+              (error "~A / form ~D at line ~D / ~A" name n
+                     (1+ (count #\Newline source :end pos)) e))))))))
 (defun compile-scripts (doc)
-  ;; Full local Lisp. Only an explicit Run trusted code or Apply invokes this.
-  (let ((*package* (find-package :lge2/canvas)) (*read-eval* nil))
-    (loop for script across (canvas-list doc "scripts") do
-      (handler-case
-        (with-input-from-string (in (field script "source"))
-          (loop with stop = (gensym) for f = (read in nil stop) until (eq f stop) do (eval f)))
-        (error (e) (error "~A / ~A" (label-of script) e))))))
+  ;; Only explicit trusted Run and Apply evaluate script forms.
+  (loop for script across (canvas-list doc "scripts") do
+    (process-game-source (field script "source") (label-of script) t)))
 (defun draw-canvas (&optional (slot 0) audio)
   (let ((data (lge2/canvas::render-canvas)))
     (sys:with-pinned-objects (data)
@@ -79,8 +89,17 @@
          (compile-scripts doc)
          (seek-canvas 0)
          (setf *canvas-owner* *path*)))
+      ((equal key "syntax")
+       (note (format nil "Reader check passed / ~D forms" (process-game-source (field req "text") "Draft" nil))))
       ((equal key "stop") (canvas-unload))
       ((not (equal *canvas-owner* *path*)) (error "First run trusted code"))
+      ((equal key "inspect")
+       (let* ((name (string-upcase (string-trim " " (field req "name"))))
+              (symbol (find-symbol name :lge2/canvas))
+              (*print-level* 3) (*print-length* 8) (*print-circle* t))
+         (unless (and symbol (eq (symbol-package symbol) (find-package :lge2/canvas)) (boundp symbol))
+           (error "No bound game variable ~A" name))
+         (note (format nil "Frame ~D  /  ~A = ~S" lge2/canvas::*tick* name (symbol-value symbol)))))
       ((equal key "apply")
        (canvas-bind (production-data)) (compile-scripts (production-data)) (draw-canvas))
       ((equal key "import") (load-canvas-trace (field req "path")))

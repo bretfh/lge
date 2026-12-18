@@ -15,7 +15,57 @@
     (unless (and (pathname-name path) (string-equal "json" (pathname-type path))
                  (not (wild-pathname-p path)))
       (error "Choose a project filename ending in .json"))
+    (when (uiop:string-suffix-p (string-downcase (pathname-name path)) ".workshop")
+      (error "Choose a project, not a Workshop sidecar"))
     path))
+
+(defun default-workshop (path)
+  (make-pathname :name (concatenate 'string (pathname-name path) ".workshop") :type "json" :defaults path))
+
+(defun history-file (sidecar)
+  (make-pathname :name (concatenate 'string "." (pathname-name sidecar)) :type "recovery" :defaults sidecar))
+
+(defun file-entry (path)
+  ;; PROBE-FILE misses dangling symlinks. They still own the destination.
+  (handler-case (sb-posix:lstat (namestring path))
+    (sb-posix:syscall-error (e)
+      (unless (= sb-posix:enoent (sb-posix:syscall-errno e)) (error e)))))
+
+(defun publish-new (path text)
+  ;; Hard-link the flushed sibling into an unclaimed name. A racing writer
+  ;; wins or loses atomically, never overwrites an existing file.
+  (uiop:with-temporary-file (:stream out :pathname tmp :external-format :utf-8
+                              :directory (uiop:pathname-directory-pathname path))
+    (write-string text out)
+    (finish-output out)
+    (sb-posix:fsync (sb-sys:fd-stream-fd out))
+    (let ((identity (sb-posix:fstat (sb-sys:fd-stream-fd out))))
+      (sb-posix:link (namestring tmp) (namestring path))
+      identity)))
+
+(defun create-project-pair (path doc copy)
+  (let* ((text (format nil "~A~%" (json:stringify (validate doc) :pretty t)))
+         (side (default-workshop path))
+         (dir (uiop:pathname-directory-pathname (ensure-directories-exist path)))
+         (source (when copy (fresh-workshop-text))))
+    (lge2/studio/objects:locked
+     dir (lambda ()
+           (when (or (file-entry path) (file-entry side) (file-entry (history-file side)))
+             (error "Project, Workshop or recovery file already exists. Choose a different name."))
+           (let ((ours nil) (done nil))
+             (unwind-protect
+                  (progn
+                    (when source (setf ours (publish-new side source)))
+                    (when copy (fresh-workshop-text))
+                    (publish-new path text)
+                    (setf done t))
+               ;; Roll back only our incomplete pair, never a replacement.
+               (when (and ours (not done))
+                 (let ((now (file-entry side)))
+                   (when (and now (= (sb-posix:stat-ino now) (sb-posix:stat-ino ours))
+                              (= (sb-posix:stat-dev now) (sb-posix:stat-dev ours)))
+                     (sb-posix:unlink (namestring side)))))))))
+    (lge2/studio::disk-revision text)))
 
 (defun recent-file () (merge-pathnames ".lge-recent.cache" *studio-dir*))
 
@@ -60,8 +110,8 @@
            (world (unless copy (let ((*work* next)) (edit-world)))))
       ;; Validate and instantiate before replacing the current workspace.
       (unless open
-        (let ((receipt (lge2/studio::save-document path doc "new")))
-          (setf (revision next) (field receipt "revision") (saved next) (json:stringify doc))))
+        (let ((saved-text (json:stringify doc)))
+          (setf (revision next) (create-project-pair path doc copy) (saved next) saved-text)))
       (setf *path* path *work* next)
       (unless copy (install world))
       (incf *project-sequence*)

@@ -102,3 +102,39 @@ does not hold that lock. Reload after external edits. See
 [[file:native/studio/canvas-check.lisp][the example session]] for SDL events, authored pixel rows, Workshop edit
 commands and trusted Lisp. A script-block form reads subsequent lines
 through END-SCRIPT. These commands are code and can access local files.
+
+* Authoring and debugging
+In Stages, select a sprite, enter a free one-character key and click
+Assign key. Existing cells using this brush are relabeled across every
+layer. Check code that uses literal keys. Flood fill changes a connected
+area of like cells in the current layer. Duplicate creates an independent
+copy of a board.
+
+In Game, use Edit Lisp, + New and Save script (Ctrl+S). Draft protection
+requires saving or explicitly reverting before switching scripts or
+closing Workshop. Ctrl+F focuses search. Find next or F3 selects the
+next literal match. Go to line takes a one-based line number. Check syntax
+reads the draft with reader evaluation disabled. It cannot find all
+compile or runtime errors. Preview errors include a script and form
+location when loading. While paused, type a variable such as *tick*
+and click Inspect to print its value in the status bar. Inspect accepts
+a variable name in the game package and never evaluates expressions.
+
+See [[file:native/studio/SAFETY.md][project safety and recovery]] before copying a project or recovering
+a Workshop.
+
+* UI-only testing
+=make studio-ui-check= tests a new project, a sprite, a hand-painted
+stage, Lisp editing, inspection, paired Save As, find, replacement
+and recovery. =native/studio/ui-test PROJECT.json LABEL= accepts one
+event per line on stdin. It opens the native editor at 1440 by 900 with
+offscreen SDL and dummy audio. Every run saves its events, result and
+any screenshots in a new directory under the project's output/ui.
+The runner accepts no editor-operation or Lisp-evaluation commands.
+The normal controls can still run trusted code. Review traces before
+using them, particularly paths, edits and any Run or Export clicks.
+
+Use click X Y [button], move X Y, hold X Y [button], release X Y [button],
+wheel N, key SCANCODE, ctrl SCANCODE, down SCANCODE [ctrl], up SCANCODE,
+frames N, type TEXT, paste (multiline through a line of three slashes),
+and shot NAME. See [[file:native/studio/ui-check][the test trace]] for full examples.

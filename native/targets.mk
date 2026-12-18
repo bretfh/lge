@@ -137,3 +137,8 @@ studio-linux-package-check: studio-linux-package
 .PHONY: studio-canvas-check
 studio-canvas-check: output/studio-native/build/studio.so
 	native/studio/session output/studio-native/canvas/check-$$(date +%s)/project.json Sample <native/studio/canvas-check.lisp
+
+.PHONY: studio-ui-check
+studio-ui-check: output/studio-native/build/studio.so
+	native/sbcl --script native/studio/safety-check.lisp
+	native/studio/ui-check
