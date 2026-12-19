@@ -11,11 +11,11 @@
 (defvar *workshop-serial* 0)
 (defvar *bound-loops* nil)
 
-(defun register-production (&key project file art play build publish take)
+(defun register-production (&key project file art play build publish take walk)
   "Attach trusted functions to one existing project. See STUDIO-PRODUCTION.org."
-  (dolist (fn (list play build publish take)) (when fn (check-type fn function)))
+  (dolist (fn (list play build publish take walk)) (when fn (check-type fn function)))
   (setf *production* (list :project (truename project) :file (and file (merge-pathnames file))
-                           :art art :play play :build build :publish publish :take take)))
+                           :art art :play play :build build :publish publish :take take :walk walk)))
 (defun production-hook (key)
   (when (and *production* (probe-file *path*) (equal (truename *path*) (getf *production* :project)))
     (getf *production* key)))

@@ -99,3 +99,30 @@ Use production-data for the current validated board. Dispatch workshop
 requests with production-command, passing an lge2/scene:object. See
 native/studio/workshop-check.lisp for programmatic authoring and UI tests.
 Run make studio-native-check for the editor, isolated replay and input tests.
+
+** Physical walkthroughs in the native Workshop
+A trusted launcher may supply =:walk= to =register-production=. The matching
+project gets a Walk button and a Workshop tab. Opening another document
+disables the hook. The project file cannot supply executable code.
+
+The hook runs on the Studio thread only while Walk is visible. Its argument
+list is =(dt buttons turn pitch &key init restart next follow save)=. The
+button bits from low to high are forward, back, left, right, run and use.
+Use is an edge. Turn and pitch are deltas in radians, positive left and up.
+The game owns simulation, undoing a run on restart, route following and trace
+persistence. The native view provides input, presentation and telemetry.
+
+- On init, call =walk-atlas= with a packed RGBA8 array, square size and
+  layer count. Then call =walk-mesh= for each part. It copies a flat vector
+  of single floats and unsigned 32-bit triangle indices. Supply the vertex
+  stride and layer offset in floats. The first eight floats are position,
+  UV and normal. Keep the returned handle to change a moving part with
+  =walk-update=, using the same vertex count and a bounding radius covering
+  its movement around its initial centre.
+- Call =walk-view= with eye XYZ, yaw, pitch, an active flag and two status
+  strings. Forward is negative Z, Y is up. Set active while the game needs
+  ticks even without keyboard input. Geometry uploads belong to this GL
+  context only. Lighting is neutral inspection lighting.
+- Keep game meshes in a separate registry from the editor document. The
+  preview uses its own framebuffer. A game can use the same controller for
+  unattended tests without opening a window.

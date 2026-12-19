@@ -386,6 +386,7 @@ static void addArt(){
     EndDisabled();SameLine();if(Button("Cancel"))addingArt=false;
 }
 #include "canvas.inc"
+#include "walk.inc"
 static bool selectGame=false;
 static bool canvasProject(){
     auto a=get(get(model,"workshop"),"scripts");return a && count(a);
@@ -401,6 +402,9 @@ static void workshopPanel(){
     if(*str(data,"error")){TextWrapped("%s",str(data,"error"));return;}
     if(num(model,"error"))TextColored(C(1,.61,.54,1),"%s",str(model,"status"));
     if(BeginTabBar("tools")){
+        if(num(model,"walk") && BeginTabItem("Walk",nullptr,selectWalk?ImGuiTabItemFlags_SetSelected:0)){
+            walkTab();selectWalk=false;EndTabItem();
+        }
         if(BeginTabItem("Art direction")){
             if(addingArt)addArt();
             else{

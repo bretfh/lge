@@ -30,7 +30,8 @@ static void freeStudioArt();
 static void freePixel();
 static void freeCanvas();
 static void freeStudioSound();
-void free_model(){freePixel();freeCanvas();freeStudioArt();freeStudioSound();json_object_put(model);model=nullptr;}
+static void freeWalk();
+void free_model(){freeWalk();freePixel();freeCanvas();freeStudioArt();freeStudioSound();json_object_put(model);model=nullptr;}
 static std::string response;
 static const C mint(.40f,.89f,.76f,1),ink(.06f,.13f,.14f,1),muted(.60f,.68f,.77f,1);
 static const C panel(.109f,.132f,.17f,1),stroke(.18f,.215f,.27f,1),active(.14f,.30f,.31f,1);
@@ -146,6 +147,7 @@ static void toolbar(bool run){
         button("Snap","snap","Quarter units / 15 degrees",num(model,"snap"));
         SameLine();if(Button("Workshop"))pending=Workshop;
         hint("Art, sound, game rules and playtest recordings    /    Ctrl+W");
+        if(num(model,"walk")){SameLine();if(Button("Walk")){selectWalk=true;pending=Workshop;}}
         SameLine(view.z-202);
         button("Frame","frame","F");SameLine();button("Top","top");SameLine();button("Home","home");
     }

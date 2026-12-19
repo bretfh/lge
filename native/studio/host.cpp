@@ -107,8 +107,9 @@ extern "C" int studio_art_playing();
 extern "C" int studio_sound_playing();
 extern "C" int studio_pixel_playing();
 extern "C" int studio_canvas_playing();
+extern "C" int studio_walk_playing();
 float studio_begin(int running){
-    running |= studio_art_playing() || studio_sound_playing() || studio_pixel_playing() || studio_canvas_playing();
+    running |= studio_art_playing() || studio_sound_playing() || studio_pixel_playing() || studio_canvas_playing() || studio_walk_playing();
     SDL_Event e;
     // Sleep once tooltips and hover feedback have settled. An SDL event
     // wakes the editor immediately. No idle redraw, even on a fast display.
