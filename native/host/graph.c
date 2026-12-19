@@ -393,4 +393,10 @@ void graph_delete(void){
     glDeleteVertexArrays(1,&blank);
     json_object_put(passes);json_object_put(layouts);json_object_put(targets);
     json_object_put(programs);json_object_put(keys);
+    // A second Studio window in this image starts with a new GL context.
+    passes=layouts=targets=programs=keys=NULL;
+    nmesh=ntex=0;blank=0;
+    memset(meshes,0,sizeof meshes);
+    memset(textures,0,sizeof textures);
+    memset(progs,0,sizeof progs);
 }

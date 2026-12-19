@@ -507,3 +507,23 @@ release scenario.
 
 * Production workshop
 See [[file:STUDIO-PRODUCTION.org][art direction, music, game parameters, replay and trusted project hooks]].
+
+* Motion controls in a native Walk project
+
+Projects with a Walk adapter can call =walk-motion= once per visible frame.
+It registers bounded numeric sliders, a clip name and a one-line readout.
+The adapter owns the values, compare and reset semantics, undo history if
+needed, and the export format. The editor returns the requested action.
+After replacing the draft, pass =:refresh t= on the next frame. Project
+input receives bit 64 while C is down in the instrumented Walk tab.
+Existing plain walks and the full-screen player keep their own key bindings.
+
+Call =walk-motion-line= after =walk-motion= while =walk-motion-open-p= is true.
+Supply the posed joints relative to the controller's feet with +Y up and
+-Z forward in the view frame. Left limbs use a negative side and right
+limbs a positive one. Click the view to inspect the profile. Return
+=:animating= as the playing argument to =walk-view= to keep animating
+a settling pose without marking the automatic route as active.
+
+The Ridge adapter is an example. Run =./studio-walk --motion= from the
+game checkout to compare a walk, tune the rig and export a profile.

@@ -38,7 +38,7 @@
     (assert (plusp (studio-walk-update id (sys:vector-sap verts) (length verts) radius)))))
 
 (defun walk-view (x y z yaw pitch playing title detail)
-  (studio-walk-view x y z yaw pitch (flag playing) title detail))
+  (studio-walk-view x y z yaw pitch (if (eq playing :animating) 2 (flag playing)) title detail))
 
 (defun preview-walk (dt)
   (let ((hook (production-hook :walk)))
@@ -75,3 +75,31 @@
         (assert (= (length data) (* 2 frames)))
         (sys:with-pinned-objects (data)
           (studio-walk-audio (sys:vector-sap data) frames))))))
+
+(export '(walk-motion walk-motion-line walk-motion-open-p))
+(host:define-alien-routine "studio_motion_begin" host:int
+  (clip host:c-string) (detail host:c-string) (count host:int))
+(host:define-alien-routine "studio_motion_control" host:float
+  (i host:int) (label host:c-string) (value host:float)
+  (low host:float) (high host:float) (refresh host:int))
+(host:define-alien-routine "studio_motion_line" host:void
+  (x host:float) (y host:float) (z host:float)
+  (u host:float) (v host:float) (w host:float) (side host:int))
+(host:define-alien-routine "studio_motion_open" host:int)
+(defun walk-motion-open-p () (plusp (studio-motion-open)))
+(defun walk-motion (clip detail controls values &key refresh)
+  "Register one Walk inspector frame. CONTROLS holds (label low high) rows.
+Update the project-owned VALUES vector and return :RESET, :COMPARE or :EXPORT.
+Pass REFRESH after replacing the vector. Omit this API for a plain walk."
+  (assert (= (length controls) (length values)))
+  (let ((action (studio-motion-begin clip detail (length controls))))
+    (loop for (name low high) in controls for i from 0 do
+      (assert (<= low (aref values i) high))
+      (setf (aref values i) (studio-motion-control i name (float (aref values i) 1f0)
+                                                  (float low 1f0) (float high 1f0) (flag refresh))))
+    (nth action '(nil :reset :compare :export))))
+(defun walk-motion-line (start end &optional (side 0))
+  "Segment in camera-relative metres, Y up. SIDE is negative on the left."
+  (flet ((f (point i) (float (elt point i) 1f0)))
+    (studio-motion-line (f start 0) (f start 1) (f start 2)
+                        (f end 0) (f end 1) (f end 2) side)))

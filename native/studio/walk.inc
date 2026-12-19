@@ -9,7 +9,7 @@ static void closeStream();
 static GLuint fbo,depth,image,program,atlas;
 static int visible=-10,keys;
 static float dx,dy;
-static bool running,dirty;
+static bool running,following,dirty;
 static std::string line,location;
 static float camera[5],sky[3]={.58,.66,.70};
 static const char *vs=R"(#version 300 es
@@ -69,10 +69,12 @@ static void clearScene(){
         glDeleteBuffers(1,&p.vbo);glDeleteBuffers(1,&p.ibo);glDeleteVertexArrays(1,&p.vao);
     }
     parts.clear();glDeleteTextures(1,&atlas);atlas=0;
-    running=false;dirty=true;line.clear();location.clear();
+    running=following=false;dirty=true;line.clear();location.clear();
 }
 }
+#include "walk-motion.inc"
 static void freeWalk(){
+    motion::reset();
     using namespace walking;
     closeStream();clearScene();glDeleteTextures(1,&image);glDeleteRenderbuffers(1,&depth);
     glDeleteFramebuffers(1,&fbo);glDeleteProgram(program);
@@ -84,25 +86,33 @@ static void walkTab(){
     visible=GetFrameCount();keys=0;dx=dy=0;
     if(Button("Restart"))keys|=256;
     SameLine();if(Button("Next route"))keys|=512;
-    SameLine();if(Button(running?"Pause":"Follow route"))keys|=1024;
+    SameLine();if(Button(following?"Pause":"Follow route"))keys|=1024;
     SameLine();if(Button("Save trace"))keys|=2048;
-    SameLine();TextColored(muted,"WASD move   Shift run   E use   Drag or arrows to look");
+    if(!motion::controls.empty()){
+        SameLine();if(Button(motion::open?"Hide motion":"Motion"))motion::open=!motion::open;
+    }
+    SameLine();TextColored(muted,motion::controls.empty()?"WASD move   Shift run   E use   Drag or arrows to look"
+        :"WASD move   Shift run   C crouch   E use   Drag or arrows to look");
     TextColored(mint,"%s",line.c_str());
     TextUnformatted(location.c_str());
     const auto size=GetContentRegionAvail();
-    float width=std::max(2.f,std::min(size.x,2.f*(size.y-4)));
-    SetCursorPosX(GetCursorPosX()+(size.x-width)*.5f);
+    const float panel=motion::open?std::min(size.x*.46f,302.f):0.f;
+    float width=std::max(2.f,std::min(size.x-(panel?panel+GetStyle().ItemSpacing.x:0),2.f*(size.y-4)));
+    if(!panel)SetCursorPosX(GetCursorPosX()+(size.x-width)*.5f);
     Image((ImTextureID)(intptr_t)image,{width,width*.5f},{0,1},{1,0});
-    if(!lostFocus && IsWindowFocused() && !GetIO().WantTextInput && !GetIO().KeyCtrl){
+    bool onImage=IsItemHovered();
+    if(panel){SameLine();motion::panel(panel);}
+    if(!lostFocus && IsWindowFocused(ImGuiFocusedFlags_ChildWindows) && !GetIO().WantTextInput && !GetIO().KeyCtrl){
         if(IsKeyDown(ImGuiKey_W))keys|=1;
         if(IsKeyDown(ImGuiKey_S))keys|=2;
         if(IsKeyDown(ImGuiKey_A))keys|=4;
         if(IsKeyDown(ImGuiKey_D))keys|=8;
         if(GetIO().KeyShift)keys|=16;
         if(down(ImGuiKey_E))keys|=32;
+        if(!motion::controls.empty() && IsKeyDown(ImGuiKey_C))keys|=64;
         dx=1.6f*GetIO().DeltaTime*(IsKeyDown(ImGuiKey_LeftArrow)-IsKeyDown(ImGuiKey_RightArrow));
         dy=1.3f*GetIO().DeltaTime*(IsKeyDown(ImGuiKey_UpArrow)-IsKeyDown(ImGuiKey_DownArrow));
-        if(IsItemHovered() && IsMouseDown(0)){
+        if(onImage && IsMouseDown(0)){
             dx-=.004f*GetIO().MouseDelta.x;dy-=.004f*GetIO().MouseDelta.y;
         }
     }
@@ -164,7 +174,7 @@ extern "C" int studio_walk_update(int id,const float *v,int n,float radius){
 extern "C" void studio_walk_view(float x,float y,float z,float yaw,float pitch,
                                   int playing,const char *title,const char *detail){
     using namespace walking;
-    line=title;location=detail;running=playing;
+    line=title;location=detail;running=playing;following=playing==1;
     float next[]={x,y,z,yaw,pitch};
     if(!dirty && !memcmp(camera,next,sizeof next))return;
     dirty=false;memcpy(camera,next,sizeof next);
