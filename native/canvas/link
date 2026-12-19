@@ -4,12 +4,17 @@ set -eu
 root=$1 build=$2 out=$3 name=$4
 vm=$root/output/miser/toolchain/src/vm
 sdl=$root/output/miser/offline
+if [ "${5:-}" = template ]; then
+    image=-DLGE_CANVAS_TEMPLATE
+else
+    image=-DIMAGE_BYTES=$(wc -c <"$build/game.mir")
+fi
 set --
 for f in "$vm"/*.c; do
     if [ "${f##*/}" != main.c ]; then set -- "$@" "$f"; fi
 done
 gcc -std=c11 -O2 -s -Wall -Wextra -Wno-unused-parameter -static-libgcc \
-    -DMISER_NO_FFI -DIMAGE_BYTES=$(wc -c <"$build/game.mir") \
+    -DMISER_NO_FFI "$image" \
     -fno-bit-tests -ffunction-sections -fdata-sections -Wl,--gc-sections \
     -I"$vm" -I"$root/native/host" -I"$build" -I"$sdl/sdl-source-tree/include" \
     "$@" "$root/native/host/spritevm.c" "$root/native/canvas/main.c" \
@@ -29,7 +34,7 @@ for target in guix linux-x86_64; do
         patchelf --set-rpath "" "$file.new"
         patchelf --set-interpreter /lib64/ld-linux-x86-64.so.2 --remove-rpath "$file.new"
     fi
-    cat "$build/game.mir" >>"$file.new"
+    if [ "$image" != -DLGE_CANVAS_TEMPLATE ]; then cat "$build/game.mir" >>"$file.new"; fi
     mv "$file.new" "$file"
     wc -c "$file"
 done

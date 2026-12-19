@@ -9,6 +9,7 @@
 (defvar *workshop-undo* nil)
 (defvar *workshop-redo* nil)
 (defvar *workshop-serial* 0)
+(defvar *bound-loops* nil)
 
 (defun register-production (&key project file art play build publish take)
   "Attach trusted functions to one existing project. See STUDIO-PRODUCTION.org."
@@ -44,6 +45,12 @@
         (when (field entry k) (assert (typep (field entry k) '(integer 0 16384))))))
     (loop for trk across (rows doc "tracks" 32) do
       (label trk "name")
+      (dolist (key '("room" "echo" "width"))
+        (assert (typep (field trk key 0) '(integer 0 100))))
+      (let ((key (field trk "loop")))
+        (when key
+          (assert (and (stringp key) (= 64 (length key))
+                       (every (lambda (c) (find c "0123456789abcdef")) key)))))
       (assert (and (typep (field trk "bpm") '(integer 40 240)) (plusp (length (rows trk "parts" 12)))))
       (loop for part across (field trk "parts") do
         (label part "name")
@@ -54,12 +61,29 @@
   (check-canvas-data doc)
   doc))
 
+;; Immutable, verified objects keep audio out of JSON, undo and frame traffic.
+(defun cue-frames (track) (* 32 (floor 1440000 (field track "bpm"))))
+(defun audio-dir (board)
+  (merge-pathnames "audio/" (uiop:pathname-directory-pathname board)))
+(defun cue-audio (track board)
+  (let ((key (field track "loop")))
+    (when key
+      (lge2/studio/objects:get-bytes (audio-dir board) key :expected-size (* 4 (cue-frames track))))))
+(defun store-loop (board bytes)
+  (let ((dir (audio-dir board)))
+    (ensure-directories-exist (merge-pathnames "objects/" dir))
+    (lge2/studio/objects:put-bytes dir bytes)))
+(defun copy-cue-audio (doc board target)
+  (unless (equal (audio-dir board) (audio-dir target))
+    (loop for track across (field doc "tracks") for pcm = (cue-audio track board)
+          when pcm do (store-loop target pcm))))
+
 (defun workshop-file ()
   (or (production-hook :file)
       (default-workshop *path*)))
 (defvar *recovery* nil)
 (defun reset-workshop ()
-  (setf *recovery* nil *workshop* nil *workshop-path* nil *workshop-revision* nil
+  (setf *bound-loops* nil *recovery* nil *workshop* nil *workshop-path* nil *workshop-revision* nil
         *workshop-undo* nil *workshop-redo* nil)
   (incf *workshop-serial*))
 (defun production-data ()
@@ -139,7 +163,14 @@
                                  collect (object "name" n "voice" voice "gain" 55
                                                  "notes" (make-array 32 :initial-element 0))) 'vector))))
         (t (let ((track (aref (field doc "tracks") i)))
-             (cond ((equal key "rename-track") (setf (gethash "name" track) v))
+             (when (member key '("gain" "voice" "note" "bpm" "room" "echo" "width" "add-part" "remove-part")
+                           :test #'equal)
+               (remhash "loop" track))
+             (cond ((equal key "freeze") (setf (gethash "loop" track) v))
+                   ((equal key "unfreeze") (remhash "loop" track))
+                   ((member key '("room" "echo" "width") :test #'equal)
+                    (setf (gethash key track) (round v)))
+                   ((equal key "rename-track") (setf (gethash "name" track) v))
                    ((equal key "rename-part")
                     (setf (gethash "name" (aref (field track "parts") j)) v))
                    ((equal key "add-part")
@@ -281,10 +312,13 @@
                (write-string contents out))))
       (snapshot "project.json" project)
       (snapshot "workshop.json" (json:stringify data :pretty t)))
+    (when (eq builder #'canvas-builder)
+      (copy-cue-audio data *workshop-path* (merge-pathnames "workshop.json" dir)))
     (let ((cmd (funcall builder dir name)))
       (assert (and (consp cmd) (every #'stringp cmd)) () "Build adapter must return an argument list")
       (setf *export* (object "state" "Failed" "project" (label-of (document *work*)) "game" name
-                             "folder" (namestring dir) "log" (namestring log) "revision" (revision *work*))
+                             "folder" (namestring dir) "log" (namestring log) "revision" (revision *work*)
+                             "portable" (and *portable* (eq builder #'canvas-builder)))
             *job* (uiop:launch-program cmd :directory (uiop:pathname-directory-pathname *path*)
                                        :output log :if-output-exists :error :error-output :output)
             (gethash "state" *export*) "Building")

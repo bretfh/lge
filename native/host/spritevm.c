@@ -14,7 +14,12 @@ bool init_lisp(void) {
     long file=os_open(name,MISER_OPEN_INPUT);
     if (file<0) return false;
     int64_t end=os_file_size(file);
+#ifdef LGE_CANVAS_TEMPLATE
+    extern uint64_t canvas_image_start;
+    int bad=end<=0 || canvas_image_start>=(uint64_t)end || image_load(file,name,canvas_image_start);
+#else
     int bad=end<IMAGE_BYTES || image_load(file,name,end-IMAGE_BYTES);
+#endif
     os_close(file);
     if (bad || thread_init(&owner,16UL<<20)) return false;
     if (vm_call(&owner,vm.roots[MISER_ROOT_INITIAL_FUNCTION],0,NULL)!=VM_RETURNED)

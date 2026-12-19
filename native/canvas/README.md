@@ -4,7 +4,20 @@ Studio and the offline player share `canvas.h`. A trusted project supplies its M
 
 ## Packaging
 
-From an engine checkout with the Miser toolchain, supply a build directory with a Studio-exported `game.mir` and `assets.h`.
+In packaged Studio use **Game → Export trusted game**. The SBCL editor runs
+the included Miser VM on the game scripts, strips the game image and
+appends it to a prelinked SDL host. The player maps the executable and
+reads sprites, scores and optional stereo recordings outside the Lisp heap.
+The final 24 bytes hold the image offset, asset offset and LGECAN01 tag.
+No server, Lisp installation or external assets are required to play.
+
+For the same build from a checkout, use a fresh output folder.
+
+~~~sh
+native/studio/bake project.json project.workshop.json dist my-game
+~~~
+
+Legacy builds with game.mir and assets.h can still use the C linker directly.
 
 ```sh
 native/canvas/package /path/to/build /path/to/dist my-game
@@ -12,7 +25,7 @@ native/canvas/package /path/to/build /path/to/dist my-game
 /path/to/dist/my-game-guix --licenses
 ```
 
-The two Linux x86-64 executables embed the image, SDL3, sprites, scores and credits. The Guix build uses Guix library paths. The `-linux-x86_64` build uses the system loader and needs a compatible glibc, GLES, display and audio stack. The interactive window requires GLES 3. Audio is optional. Even headless replay needs the linked GLES library installed.
+The Guix editor and source builds produce both targets. A Linux editor produces only the Linux target. Both formats embed the image, SDL3, sprites, scores and credits. The Guix build uses Guix library paths. The `-linux-x86_64` build uses the system loader and needs glibc 2.38 or newer, GLES, display and audio stack. The interactive window requires GLES 3. Audio is optional. Even headless replay needs the linked GLES library installed.
 
 Interactive launches choose a seed from 1 through 999999. Pass `--seed N` for reproducibility. With `--standby`, the initial frame stays visible while SDL waits for the first button or key. No simulation or audio runs during this wait. The wake input is delivered to the game. Focus loss suspends play. F11 toggles fullscreen and M toggles audio. `--mute` skips opening audio.
 
@@ -55,11 +68,11 @@ Each operation begins with a byte. All coordinates and numeric parameters below 
 | 2 | x, y, end x, end y, color | Inclusive one-pixel line |
 | 3 | x, y, sprite index, frame, scale, flip | Top-left sprite, positive integer scale. Flip bits 1 horizontal, 2 vertical |
 | 4 | x, y, scale, color, byte length, ASCII bytes | Uppercase 5×7 glyphs with 6×8 advance. LF starts a line |
-| 5 | song, voice, MIDI, gain | Last cue per frame wins. Song -1 stops music. MIDI 0 skips the effect |
+| 5 | song, voice, MIDI, gain | Last song selection wins. Up to 64 effects per frame. Song -1 stops music. MIDI 0 skips the effect |
 
 Indices start at zero. Nonnegative sprite frames wrap. `assets.h` defines `sprites` as CanvasSprite entries with width, height, frame count, fps and a contiguous row-major array of RGBA32 frames, plus `songs` as LgeScore entries, `SPRITE_COUNT`, `SONG_COUNT`, `title` and `credits`. The Lisp side selects animation frames. The renderer is independent of wall-clock time.
 
-For Studio, `canvas_draw` composites a frame, `canvas_cue` scans audio alone, and `canvas_process` draws and returns the cue together. Initialize CanvasAudio to zero, call `canvas_trigger` once per simulation step, then pull 48 kHz mono floats with `canvas_sample`. An unchanged track continues playing. No cue keeps the current track. The effect bank supports voice 0–5, MIDI 1–127, gain 0–100.
+For Studio, `canvas_draw` composites a frame, `canvas_cue` scans audio alone, and `canvas_process` draws and returns the cue together. Initialize CanvasAudio to zero, call `canvas_trigger` once per simulation step, then pull pairs of 48 kHz floats with `canvas_stereo`. A missing loop selects the native synth. An unchanged track continues playing. No cue keeps the current track. The effect bank supports voice 0–5, MIDI 1–127, gain 0–100.
 
 ## Frame and audio streams
 
@@ -67,6 +80,7 @@ With `--test`, choose one of the following streams. The report goes to stderr. E
 
 * `--hashes` writes the tick and the image hash on each line for comparison with the Studio preview.
 * `--video` sends raw RGBA frames at 480 by 270 and 30 fps to stdout.
-* `--audio` sends 1,600 mono float32 samples per frame, 48 kHz in host byte order. This is a deterministic offline mix. Device buffering in interactive playback can change timing.
+* `--audio-stereo` sends 1,600 interleaved left/right float32 pairs per frame at 48 kHz, including frozen cues and native effects.
+* `--audio` sends 1,600 downmixed mono float32 samples per frame, 48 kHz in host byte order. This is a deterministic offline mix. Device buffering in interactive playback can change timing.
 
 To reproduce a player report inside Studio, open the Game tab, set the seed, run the trusted code, pause and load the recording. See [Canvas](../../STUDIO-CANVAS.org).

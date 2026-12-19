@@ -7,6 +7,7 @@
 (load "native/studio/pose.lisp")
 (load "native/studio/projects.lisp")
 (load "native/studio/production.lisp")
+(load "native/studio/cue.lisp")
 (load "native/studio/take.lisp")
 (load "native/studio/canvas.lisp")
 (load "native/studio/tools.lisp")
@@ -60,15 +61,19 @@
 
 (defun ui-state ()
   (let* ((w *work*) (n (node)) (doc (document w)) (scenes (field doc "scenes"))
-         (schema (catalogue)) (axes nil))
+         (schema (catalogue)) (axes nil) (workshop (workshop-state)))
     (lge2/studio/viewport:map-axes
      (lambda (axis x y dx dy color)
        (declare (ignore color))
        (push (object "axis" axis "x" x "y" y "dx" dx "dy" dy) axes)))
+    (when *workshop* (bind-loops))
     (object
      "project" (label-of doc) "scene" (label-of (active)) "path" (namestring *path*)
      "home" (namestring (user-homedir-pathname)) "recent" *recent* "sequence" *project-sequence* "console" *console* "help" *help*
-     "workshop" (workshop-state) "recovery" *recovery* "take" (take-state)
+     "canvasKit" (flag *bundled-canvas*) "portable" (flag *portable*)
+     "canRender" (flag (and *cue-renderer* (or (null *cue-probe*) (funcall *cue-probe*))))
+     "cueRenderer" *cue-label* "renderingCue" (flag *cue-task*)
+     "workshop" workshop "recovery" *recovery* "take" (take-state)
      "builder" (flag (or (production-hook :build) (export-ready-p))) "export" *export* "building" (flag *job*) "player" (flag *player*)
      "generators" (lge2/studio/recipes:operations) "mesh" (unless (run-id w) (mesh-info))
      "dirty" (flag (dirty-p)) "undo" (flag (past w)) "redo" (flag (future w))
@@ -102,6 +107,7 @@
       (install (edit-world))
       (when (equal op "preview-clip") (return-from dispatch)))
     (cond
+      ((equal op "audition-cue") (audition-cue req))
       ((equal op "preview-clip")
        (assert (pose:active-p))
        (install (edit-world))
@@ -142,14 +148,16 @@
 
 (defun frame (&optional (capture ""))
   (poll-build)
-  (let* ((dt (studio-begin (flag (or *refresh* (s:playing *game*)))))
+  (poll-cue)
+  (let* ((dt (studio-begin (flag (or *refresh* *cue-task* (s:playing *game*)))))
          (action (progn
                    (when (minusp dt) (return-from frame ""))
                    (when *preview-clip* (preview-step dt))
                    (case *refresh*
                      (:pose (studio-ui (json:stringify (pose-state)) 1))
                      ((nil) (studio-ui "" 0))
-                     (t (studio-ui (json:stringify (ui-state)) 0))))))
+                     (t (let ((state (ui-state)))
+                          (studio-ui (json:stringify state) 0)))))))
     ;; Clip playback leaves the scene tree, property schema and history alone.
     (setf *refresh* (when (and *preview-clip* (plusp (tempo))) :pose))
     (when (plusp (length action))

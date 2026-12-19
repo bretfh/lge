@@ -145,6 +145,9 @@
           (canvas-unload)
           (setf *problem* (princ-to-string e) *refresh* t))))))
 (defun canvas-builder (dir name)
+  (when *bundled-canvas*
+    (return-from canvas-builder
+      (list "/proc/self/exe" "--bake-canvas" (namestring dir) name)))
   (unless (and *engine-root* (probe-file (merge-pathnames "native/studio/bake" *engine-root*)))
     (error "Set the engine directory for the native Canvas builder"))
   (list (namestring (merge-pathnames "native/studio/bake" *engine-root*))

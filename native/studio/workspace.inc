@@ -153,7 +153,10 @@ static void exportPanel(){
     Spacing();TextColored(muted,"Project");TextWrapped("%s",str(model,"path"));
     Spacing();
     SetNextItemWidth(305);InputText("Game name",gameName,sizeof gameName);
-    if(!num(model,"builder")){
+    const bool bundled=canvasProject() && num(model,"canvasKit");
+    const bool portable=bundled && num(model,"portable");
+    if(bundled)TextColored(mint,"Miser and SDL included   /   Frozen loops travel with your game");
+    if(!bundled && !num(model,"builder")){
         static char engine[4096];
         Spacing();TextWrapped("Building requires Guix, Make and a trusted LGE checkout. Studio runs build scripts from this directory.");
         SetNextItemWidth(-172);
@@ -163,7 +166,7 @@ static void exportPanel(){
     if(num(model,"dirty")){
         button("Save project","save");SameLine();TextColored(muted,"Save before building.");
     }
-    BeginDisabled(num(model,"building") || num(model,"dirty") || !num(model,"builder"));
+    BeginDisabled(num(model,"building") || num(model,"dirty") || (!bundled && !num(model,"builder")));
     if(canvasProject()){
         TextWrapped("This project includes Lisp scripts. Building runs local code. Only export games you trust.");
         if(Button("Build trusted game",{182,32}))send("canvas-export",nullptr,gameName);
@@ -172,9 +175,9 @@ static void exportPanel(){
     Spacing();Separator();Spacing();
     if(!get(model,"export")){
         heading("BUILD OUTPUT");
-        TextWrapped("Each build gets a new folder containing the project snapshot, build log and two executables.");
+        TextWrapped("Each build gets a new folder containing the project snapshot, build log and standalone players.");
         BulletText("Linux x86-64    /    offline game with embedded assets");
-        BulletText("Guix    /    run directly from this window after building");
+        if(!portable)BulletText("Guix    /    run directly from this window after building");
     }
     if(auto job=get(model,"export")){
         TextColored(mint,"%s    /    %s",str(job,"state"),str(job,"project"));
@@ -184,9 +187,9 @@ static void exportPanel(){
         if(eq(str(job,"state"),"Ready")){
             Spacing();
             TextWrapped("%s-linux-x86_64    /    glibc 2.38+, EGL and GLES 3",str(job,"game"));
-            TextWrapped("%s-guix    /    for this Guix store",str(job,"game"));
+            if(!num(job,"portable"))TextWrapped("%s-guix    /    for this Guix store",str(job,"game"));
             Spacing();BeginDisabled(num(model,"player"));
-            button("Run Guix build","play-export");EndDisabled();
+            button(num(job,"portable")?"Run Linux build":"Run Guix build","play-export");EndDisabled();
         }
     }
 }

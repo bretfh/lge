@@ -3,6 +3,13 @@
 
 static bool workshopVisible=false;
 static SDL_AudioStream *audition=nullptr;
+static std::vector<int16_t> frozen[32];
+extern "C" void studio_bind_loop(int index,const void *data,int bytes){
+    if(index<0){for(auto &pcm:frozen)pcm.clear();return;}
+    if(index>=32 || bytes<=0 || bytes%4)return;
+    frozen[index].resize(bytes/2);
+    memcpy(frozen[index].data(),data,bytes);
+}
 static LgeSynth synthesizer{};
 static LgeScore arrangement{};
 static unsigned silence=0;
@@ -10,8 +17,13 @@ static int solo=-1,soundIndex=0;
 static bool looping=false;
 static int tailSamples=0;
 static std::string soundError;
-extern "C" int studio_sound_playing(){return looping || tailSamples>0;}
+static SDL_AudioStream *rendered=nullptr;
+static int cueSerial=0;
+static bool awaitingCue=false;
+extern "C" int studio_sound_playing(){return looping || tailSamples>0 || rendered;}
 static void stopStudioSound(){
+    awaitingCue=false;
+    if(rendered){SDL_DestroyAudioStream(rendered);rendered=nullptr;}
     if(studio_sound_playing() && audition)SDL_ClearAudioStream(audition);
     looping=false;tailSamples=0;synthesizer={};
 }
@@ -21,6 +33,7 @@ static void freeStudioSound(){
     audition=nullptr;
 }
 static bool openSound(){
+    if(rendered || awaitingCue)stopStudioSound();
     if(audition)return true;
     SDL_AudioSpec fmt{};fmt.format=SDL_AUDIO_F32;fmt.freq=48000;fmt.channels=1;
     if(SDL_InitSubSystem(SDL_INIT_AUDIO))
@@ -30,7 +43,31 @@ static bool openSound(){
     }
     soundError.clear();return true;
 }
+static void playPcm(const SDL_AudioSpec &spec,const void *pcm,int size){
+    soundError.clear();
+    if(SDL_InitSubSystem(SDL_INIT_AUDIO))
+        rendered=SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK,&spec,nullptr,nullptr);
+    if(!rendered || !SDL_PutAudioStreamData(rendered,pcm,int(size)) ||
+       !SDL_FlushAudioStream(rendered) || !SDL_ResumeAudioStreamDevice(rendered)){
+        soundError=SDL_GetError();stopStudioSound();
+    }
+}
+extern "C" void studio_cue_result(int serial,const void *data,int len,const char *problem){
+    if(!awaitingCue || serial!=cueSerial)return;
+    awaitingCue=false;
+    if(*problem){soundError=problem;return;}
+    SDL_AudioSpec spec{};Uint8 *pcm=nullptr;Uint32 size=0;
+    if(!SDL_LoadWAV_IO(SDL_IOFromConstMem(data,len),true,&spec,&pcm,&size)){
+        soundError=SDL_GetError();return;
+    }
+    playPcm(spec,pcm,int(size));
+    SDL_free(pcm);
+}
 static void soundPump(){
+    if(rendered){
+        if(SDL_GetAudioStreamQueued(rendered)<=0)stopStudioSound();
+        return;
+    }
     if(!audition || !studio_sound_playing())return;
     for(int i=0;i<7 && SDL_GetAudioStreamQueued(audition)<12288;i++){
         float buffer[512];
@@ -165,6 +202,10 @@ static void readSong(Json *track){
     }
 }
 static void soundPanel(Json *tracks){
+    static int revision=-1;
+    int current=num(get(model,"workshop"),"serial");
+    if(current!=revision && (rendered || awaitingCue))stopStudioSound();
+    revision=current;
     static int part=0,pitch=60;
     static const char *voices[]={"Glass","Strings","Reed bass","Drum","Brush","Breath"};
     static const char *names[]={"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"};
@@ -278,6 +319,52 @@ static void soundPanel(Json *tracks){
         EndPopup();
     }
     SameLine();TextColored(muted,"%d / 12 parts",arrangement.count);
+    const bool canRender=num(model,"canRender"),saved=*str(track,"loop");
+    if(rendered || awaitingCue){
+        SameLine();
+        if(Button(rendered?"Stop preview":"Cancel preview"))stopStudioSound();
+    }else if(canRender){
+        SameLine();BeginDisabled(num(model,"renderingCue"));
+        if(Button(str(model,"cueRenderer")) && !action){
+            stopStudioSound();soundError.clear();awaitingCue=true;
+            send("audition-cue");number("serial",++cueSerial);number("index",soundIndex);
+            number("mute",solo<0?silence:4095u^(1u<<solo));
+        }
+        hint("Listen once with current solo and mute settings.");
+        SameLine();
+        if(Button(num(model,"renderingCue")?"Rendering...":"Freeze for game") && !action){
+            stopStudioSound();soundError.clear();
+            send("audition-cue","freeze");number("index",soundIndex);
+        }
+        hint("Save all parts as one stereo loop for Game and export. Solo and mute are ignored.");
+        EndDisabled();
+    }
+    if(canRender){
+        Spacing();
+        auto knob=[](Json *song,const char *key,const char *label,int fallback){
+            int value=get(song,key)?num(song,key):fallback;
+            SetNextItemWidth(155);
+            if(workSlider(label,&value,0,100))workEdit(key,soundIndex,0,value);
+        };
+        knob(track,"room","Room",27);SameLine();knob(track,"echo","Echo",23);
+        SameLine();knob(track,"width","Width",100);
+    }else if(*str(model,"cueRenderer")){
+        TextWrapped("Install scsynth for SuperCollider preview and freeze. Native sound and saved loops work offline.");
+    }
+    if(saved){
+        auto &pcm=frozen[soundIndex];
+        BeginDisabled(pcm.empty());
+        if(Button("Play frozen")){
+            stopStudioSound();
+            SDL_AudioSpec spec{SDL_AUDIO_S16LE,2,48000};
+            playPcm(spec,pcm.data(),int(pcm.size()*2));
+        }
+        EndDisabled();SameLine();
+        if(Button("Use native"))workEdit("unfreeze",soundIndex);
+        SameLine();
+        if(pcm.empty())TextUnformatted("Missing loop. Restore audio/objects or use native.");
+        else TextColored(mint,"Frozen stereo  %.2f MiB    Editing the music returns to native.",pcm.size()/524288.);
+    }
     soundPump();
 }
 static bool addingArt=false;
@@ -333,7 +420,9 @@ static void workshopPanel(){
         }
         if(BeginTabItem("Pixels")){pixelTab(data);EndTabItem();}
         if(BeginTabItem("Stages")){stageTab(data);EndTabItem();}
-        if(BeginTabItem("Effects")){workshopVisible=true;effectTab(data);EndTabItem();}
+        if(BeginTabItem("Effects")){
+            if(rendered || awaitingCue)stopStudioSound();
+            workshopVisible=true;effectTab(data);EndTabItem();}
         if(BeginTabItem("Game",nullptr,selectGame?ImGuiTabItemFlags_SetSelected:0)){gameTab(data);EndTabItem();}
         selectGame=false;
         EndTabBar();

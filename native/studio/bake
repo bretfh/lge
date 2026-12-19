@@ -5,10 +5,6 @@ project=$(realpath "$1")
 workshop=$(realpath "$2")
 mkdir -p "$3"
 out=$(realpath "$3")
-build=$out/build
-mkdir -p "$build"
 cd "$(dirname "$0")/../.."
-make output/miser/toolchain/build/subsets/lge.mir output/miser/offline/sdl-audio-build/libSDL3.a
-native/sbcl --script native/studio/bake.lisp "$project" "$workshop" "$build/"
-native/vm "$build/image.lisp"
-exec native/canvas/package "$build" "$out" "$4"
+make output/studio-native/kit/ready
+exec native/sbcl --script native/studio/bake.lisp "$project" "$workshop" "$out/" "$4"

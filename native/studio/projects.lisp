@@ -6,6 +6,9 @@
 (defvar *recent* #())
 (defvar *project-sequence* 0)
 (defvar *job* nil)
+(defvar *portable* nil)
+(defvar *workshop-path* nil)
+(defvar *bundled-canvas* nil)
 (defvar *player* nil)
 (defvar *export* nil)
 (defvar *rig-file* nil)
@@ -55,7 +58,9 @@
            (let ((ours nil) (done nil))
              (unwind-protect
                   (progn
-                    (when source (setf ours (publish-new side source)))
+                    (when source
+                      (copy-cue-audio (production-data) *workshop-path* side)
+                      (setf ours (publish-new side source)))
                     (when copy (fresh-workshop-text))
                     (publish-new path text)
                     (setf done t))
@@ -175,7 +180,7 @@
       (setf *player* nil *refresh* t)
       (unless (zerop code) (setf *problem* (format nil "Player exited with code ~D" code)))))
   (when (and *job* (not (uiop:process-alive-p *job*)))
-    (let ((ok (and (zerop (uiop:wait-process *job*)) (probe-file (export-path "-guix"))
+    (let ((ok (and (zerop (uiop:wait-process *job*)) (or (field *export* "portable") (probe-file (export-path "-guix")))
                    (probe-file (export-path "-linux-x86_64")))))
       (setf *job* nil *refresh* t (gethash "state" *export*) (if ok "Ready" "Failed"))
       (if ok (note (format nil "Built ~A" (export-path "-linux-x86_64")))
@@ -184,5 +189,5 @@
 (defun play-export ()
   (unless (and *export* (equal "Ready" (field *export* "state")) (not *player*))
     (error "No finished build available or a player is running"))
-  (setf *player* (uiop:launch-program (list (export-path "-guix"))
+  (setf *player* (uiop:launch-program (list (export-path (if (field *export* "portable") "-linux-x86_64" "-guix")))
                                       :output :interactive :error-output :interactive)))

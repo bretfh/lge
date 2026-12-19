@@ -18,6 +18,14 @@ The sampled palette comes from opaque pixels. For an explicit palette give
 the entry a palette array of #RRGGBB strings. Click a swatch to copy it.
 
 ** Sound and events
+The [[file:native/studio/collider/README.md][SuperCollider mixer]] is available for Guix and conventional Linux.
+Only SC preview, WAV rendering and *Freeze for game* need =scsynth=
+and standard plug-ins. Adjust Room, Echo and Width, preview a mix,
+then freeze the full cue for Canvas games. Play frozen checks the
+stored stereo loop. Use native or edit the music to switch back.
+Save As copies the referenced recordings. Keep =audio/objects/= next
+to the Workshop file when copying by hand.
+
 A named cue has 32 eighth notes and a tempo in the range 40 to 240 BPM.
 Type a name and click New cue to start with four parts. Rename cue
 changes the current cue's name. Select a mixer row to edit its notes,

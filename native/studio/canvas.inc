@@ -6,6 +6,11 @@ static std::vector<std::vector<uint32_t>> artwork;
 static std::vector<CanvasSprite> sprites;
 static std::vector<LgeScore> songs;
 static CanvasAudio sound{};
+static SDL_AudioStream *gameAudio=nullptr;
+static void stopAudio(){
+    if(gameAudio)SDL_DestroyAudioStream(gameAudio);
+    gameAudio=nullptr;
+}
 static int tick=0,end=0,input=-1,visible=-10;
 static bool draft=false,playing=false,ready=false,compare=false,replaying=false;
 static int seed=1,referenceTick=-1;
@@ -49,12 +54,13 @@ extern "C" void studio_canvas_clear_branch(){preview::compare=false;}
 extern "C" int studio_canvas_playing(){return preview::playing;}
 extern "C" int studio_canvas_input(){
     using namespace preview;
-    if(visible!=GetFrameCount()){playing=false;input=-1;}
+    if(visible!=GetFrameCount()){playing=false;input=-1;stopAudio();}
     return input;
 }
 extern "C" void studio_canvas_seed(int n){preview::seed=n;}
 extern "C" void studio_canvas_reset(){
     using namespace preview;
+    stopAudio();
     ready=playing=compare=replaying=false;input=-1;tick=end=0;sound={};
 }
 extern "C" void studio_canvas_frame(const uint8_t *ops,int len,int n,int total,int slot,int audio){
@@ -67,13 +73,20 @@ extern "C" void studio_canvas_frame(const uint8_t *ops,int len,int n,int total,i
     if(slot==1){compare=true;referenceTick=n;return;}
     tick=n;end=total;ready=true;
     if(replaying && tick>=end){replaying=playing=false;input=-1;}
-    if(audio && openSound()){
-        canvas_trigger(&sound,cue,int(songs.size()));
-        if(SDL_GetAudioStreamQueued(audition)<19200){
-            float samples[1600];
-            for(float &v:samples)v=canvas_sample(&sound,songs.data(),int(songs.size()));
-            SDL_PutAudioStreamData(audition,samples,sizeof samples);
+    if(audio){
+        if(!gameAudio && SDL_InitSubSystem(SDL_INIT_AUDIO)){
+            SDL_AudioSpec fmt{};fmt.format=SDL_AUDIO_F32;fmt.freq=48000;fmt.channels=2;
+            gameAudio=SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK,&fmt,nullptr,nullptr);
+            if(gameAudio)SDL_ResumeAudioStreamDevice(gameAudio);
         }
+        canvas_trigger(&sound,cue,int(songs.size()));
+        CanvasLoop loops[32]{};
+        for(size_t i=0;i<songs.size();i++)
+            loops[i]={frozen[i].data(),unsigned(frozen[i].size()/2)};
+        float samples[3200];
+        for(int i=0;i<3200;i+=2)canvas_stereo(&sound,songs.data(),loops,int(songs.size()),samples+i);
+        if(gameAudio && SDL_GetAudioStreamQueued(gameAudio)<38400)
+            SDL_PutAudioStreamData(gameAudio,samples,sizeof samples);
     }
 }
 static void freeCanvas(){

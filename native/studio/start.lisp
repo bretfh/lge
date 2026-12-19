@@ -25,7 +25,13 @@
       (when pipeline (lge2/studio/pipeline:stop)))))
 
 (let ((args (uiop:command-line-arguments)))
-  (if (member "--package" args :test #'equal)
+  (when (member "--package-collider" args :test #'equal)
+    (asdf:load-system :cl-collider)
+    (load "native/studio/collider/score.lisp")
+    (register-cue-renderer "SuperCollider preview"
+                           (symbol-function (find-symbol "RENDER-CUE" :lge2/studio/collider))
+                           (symbol-function (find-symbol "SERVER-PROGRAM" :lge2/studio/collider))))
+  (if (or *cue-renderer* (member "--package" args :test #'equal))
       (load "native/studio/package.lisp")
       (progn
         (host:load-shared-object (truename "output/studio-native/build/studio.so"))

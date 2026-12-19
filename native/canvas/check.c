@@ -44,7 +44,7 @@ int main(void){
     CanvasAudio a;
     memset(&a,0,sizeof a);
     const LgeScore score={90,1,{{1,50,{62}}}};
-    CanvasCue start={0,0,0,0};
+    CanvasCue start={0,0,0,0,0,{{0,0,0}}};
     canvas_trigger(&a,start,1);
     canvas_sample(&a,&score,1);
     canvas_trigger(&a,start,1);
@@ -54,6 +54,21 @@ int main(void){
     float power=0;
     for(int i=0;i<512;i++)power+=fabsf(canvas_sample(&a,&score,1));
     assert(power>0);
+    const uint8_t chord[]={5,0,0,1,0,60,0,70,0, 5,0,0,2,0,50,0,90,0,0};
+    canvas_trigger(&a,canvas_cue(chord,sizeof chord),1);
+    assert(a.effects.next==3);
+    memset(&a.effects,0,sizeof a.effects);
+    const int16_t pcm[]={1000,-1000,2000,-2000};
+    CanvasLoop loop={pcm,2};
+    float pair[2];
+    canvas_stereo(&a,&score,&loop,1,pair);
+    assert(pair[0]>0 && pair[0]==-pair[1]);
+    float first=pair[0];
+    canvas_trigger(&a,start,1);
+    canvas_stereo(&a,&score,&loop,1,pair);
+    assert(pair[0]==2*first);
+    canvas_stereo(&a,&score,&loop,1,pair);
+    assert(pair[0]==first);
     puts("Canvas clipping, blending, animation, font, partial input and sound passed.");
     return 0;
 }

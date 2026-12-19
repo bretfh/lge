@@ -62,7 +62,12 @@ layers. Use cell on an actor layer and draw only the terrain layer when
 actors move. Rename references in scripts when renaming a sprite.
 
 Use Sound to edit tracker patterns. Music takes a track index or -1 for
-silence. One effect starts per update. Tune game parameters in Game
+silence. Up to 64 effects can start in one update. The [[file:native/studio/collider/README.md][optional mixer]]
+can freeze individual tracks to stereo PCM with =scsynth=. The Game tab
+and the SDL player mix frozen loops and native effects without a server.
+Keep =audio/objects/= with the project when copying it by hand.
+
+Tune game parameters in Game
 systems and read them by name with setting. Restart to pick up values
 copied into state at boot. Apply saved code live preserves current state
 and does not replay past turns.
@@ -82,9 +87,13 @@ frame number stays visible when taking over. Restore recovers the first
 timeline. Seeking reconstructs game state, not the audio waveform.
 
 * Build and automate
-Export trusted game takes a snapshot and calls =native/studio/bake= in
-the engine checkout. Configure the engine path in packaged Studio.
-The player embeds sprites, music, game image and SDL. See the
+Export trusted game saves a snapshot. Packaged Studio uses its embedded
+Miser VM, build image and prelinked SDL host. No checkout, compiler or
+Guix command is required. The Guix editor builds both Guix and Linux
+players. The Linux editor builds the conventional Linux player only.
+Look under =~/LGE/exports/= for the packaged editor's output. Development
+sessions in a checkout use =native/studio/bake= with the same packer.
+The player embeds sprites, music, a stripped game image and SDL. See the
 [[file:native/canvas/README.md][player notes]] for Linux dependencies, input masks and capture options.
 
 =make studio-canvas-check= runs a small authoring, hot change, comparison

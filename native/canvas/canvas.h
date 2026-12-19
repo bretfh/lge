@@ -9,8 +9,10 @@
 
 enum { CANVAS_W=480, CANVAS_H=270, CANVAS_BYTES=65536 };
 typedef struct { int w,h,n,fps; const uint32_t *pixels; } CanvasSprite;
-typedef struct { int song,voice,midi,gain; } CanvasCue;
-typedef struct { LgeSynth music,effects; int track; } CanvasAudio;
+typedef struct { int voice,midi,gain; } CanvasNote;
+typedef struct { int song,voice,midi,gain; unsigned prior; CanvasNote notes[63]; } CanvasCue;
+typedef struct { const int16_t *pcm; unsigned frames; } CanvasLoop;
+typedef struct { LgeSynth music,effects; int track; unsigned position; } CanvasAudio;
 
 static inline uint64_t canvas_hash(const uint32_t *pixels){
     uint64_t hash=UINT64_C(14695981039346656037);
@@ -174,7 +176,7 @@ static inline void canvas_sprite(uint32_t *pixels,int x,int y,const CanvasSprite
 // Sound-only scans use the same framing and never touch the pixel buffer.
 static inline CanvasCue canvas_process(uint32_t *pixels,const uint8_t *ops,int length,
                                       const CanvasSprite *sprites,int count){
-    CanvasCue cue={-2,0,0,0};
+    CanvasCue cue; memset(&cue,0,sizeof cue);cue.song=-2;
     if(pixels)for(int i=0;i<CANVAS_W*CANVAS_H;i++)pixels[i]=0xff000000u;
     if(!ops)return cue;
     while(length>0){
@@ -188,6 +190,10 @@ static inline CanvasCue canvas_process(uint32_t *pixels,const uint8_t *ops,int l
         }
         if(length<size)return cue;
         if(op==5){
+            if(cue.midi>0 && cue.prior<63){
+                CanvasNote *n=&cue.notes[cue.prior++];
+                n->voice=cue.voice;n->midi=cue.midi;n->gain=cue.gain;
+            }
             cue.song=canvas_word(ops);cue.voice=canvas_word(ops+2);
             cue.midi=canvas_word(ops+4);cue.gain=canvas_word(ops+6);
         }else if(pixels){
@@ -209,13 +215,19 @@ static inline void canvas_draw(uint32_t *pixels,const uint8_t *ops,int length,
 static inline CanvasCue canvas_cue(const uint8_t *ops,int length){
     return canvas_process(NULL,ops,length,NULL,0);
 }
+static inline void canvas_note(CanvasAudio *a,int voice,int midi,int gain){
+    if(midi>0 && midi<=127 && voice>=0 && voice<6 && gain>0)
+        lge_note(&a->effects,midi,voice,gain>100?100:gain);
+}
 static inline void canvas_trigger(CanvasAudio *a,CanvasCue c,int count){
     if(c.song>=-1 && c.song<count && a->track!=c.song+1){
-        a->track=c.song+1;
+        a->track=c.song+1;a->position=0;
         memset(&a->music,0,sizeof a->music);
     }
-    if(c.midi>0 && c.midi<=127 && c.voice>=0 && c.voice<6 && c.gain>0)
-        lge_note(&a->effects,c.midi,c.voice,c.gain>100?100:c.gain);
+    for(unsigned i=0;i<c.prior && i<63;i++){
+        CanvasNote n=c.notes[i];canvas_note(a,n.voice,n.midi,n.gain);
+    }
+    canvas_note(a,c.voice,c.midi,c.gain);
 }
 static inline float canvas_sample(CanvasAudio *a,const LgeScore *scores,int count){
     const LgeScore *song=(a->track>0 && a->track<=count && scores)?scores+a->track-1:NULL;
@@ -223,5 +235,19 @@ static inline float canvas_sample(CanvasAudio *a,const LgeScore *scores,int coun
     if(song && song->bpm>0 && song->count>=0 && song->count<=12)music=lge_sample(&a->music,song,0);
     if(a->effects.next)effect=lge_sample(&a->effects,NULL,0);
     return .76f*music+.8f*effect;
+}
+// Both Studio and the stripped SDL player consume this same stereo mix.
+static inline void canvas_stereo(CanvasAudio *a,const LgeScore *scores,const CanvasLoop *loops,
+                                 int count,float *out){
+    const CanvasLoop *loop=loops && a->track>0 && a->track<=count ? loops+a->track-1 : NULL;
+    if(loop && loop->frames){
+        if(a->position>=loop->frames)a->position=0;
+        const int16_t *p=loop->pcm+2*a->position++;
+        float fx=a->effects.next?.8f*lge_sample(&a->effects,NULL,0):0;
+        for(int i=0;i<2;i++)out[i]=fx+p[i]*(.76f/32768.f);
+    }else{
+        out[0]=out[1]=canvas_sample(a,scores,count);
+    }
+    for(int i=0;i<2;i++)out[i]=fminf(1.f,fmaxf(-1.f,out[i]));
 }
 #endif

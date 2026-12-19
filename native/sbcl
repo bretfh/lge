@@ -1,7 +1,12 @@
 #!/bin/sh
 # Keep native builds and tests independent of running development images.
 set -eu
-exec guix shell -m manifest.scm -- sh -ec '
+extra=
+if [ "${1:-}" = --collider ]; then
+    shift
+    extra='-L guix -m native/studio/collider/manifest.scm'
+fi
+exec guix shell -m manifest.scm $extra -- sh -ec '
     export LD_LIBRARY_PATH="$GUIX_ENVIRONMENT/lib"
     export CL_SOURCE_REGISTRY="$PWD/:$PWD/examples/bounce/:$PWD/examples/stage/:$PWD/examples/orrery/:$GUIX_ENVIRONMENT/share/common-lisp//"
     export ASDF_OUTPUT_TRANSLATIONS="/:$PWD/output/miser/fasl/"

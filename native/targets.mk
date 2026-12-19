@@ -115,8 +115,16 @@ studio-native-check: output/studio-native/build/studio.so
 	native/sbcl --script native/studio/take-check.lisp
 	SDL_AUDIO_DRIVER=dummy SDL_VIDEO_DRIVER=offscreen EGL_PLATFORM=surfaceless LP_NUM_THREADS=3 native/sbcl --script native/studio/start.lisp --check
 
+CANVAS_KIT := output/studio-native/kit
+$(CANVAS_KIT)/ready: $(MISER_WORLD) $(MISER_SDL_AUDIO) native/canvas/link native/host/spritevm.c native/host/score.h $(wildcard native/canvas/*.[ch])
+	mkdir -p $(CANVAS_KIT)
+	LGE_AUDIO=yes native/offline/toolchain native/canvas/link "$(CURDIR)" "$(CURDIR)/$(CANVAS_KIT)" "$(CURDIR)/$(CANVAS_KIT)" player template
+	cp output/miser/toolchain/build/miser-vm $(CANVAS_KIT)/vm-linux
+	guix shell patchelf -- patchelf --remove-rpath --set-interpreter /lib64/ld-linux-x86-64.so.2 $(CANVAS_KIT)/vm-linux
+	touch $@
+
 .PHONY: studio-native-package studio-native-package-check
-studio-native-package: output/studio-native/build/studio.so
+studio-native-package: $(CANVAS_KIT)/ready output/studio-native/build/studio.so
 	@mkdir -p output/studio-native/dist
 	native/sbcl --script native/studio/start.lisp --package
 
@@ -128,7 +136,7 @@ output/studio-native/sdl-build/libSDL3.a: $(MISER_SDL_SRC) native/offline/sdl na
 	LGE_AUDIO=yes native/offline/toolchain native/offline/sdl studio
 
 .PHONY: studio-linux-package studio-linux-package-check
-studio-linux-package: output/studio-native/build/studio.so output/studio-native/sdl-build/libSDL3.a
+studio-linux-package: $(CANVAS_KIT)/ready output/studio-native/build/studio.so output/studio-native/sdl-build/libSDL3.a
 	sh native/studio/portable
 
 studio-linux-package-check: studio-linux-package
@@ -142,3 +150,34 @@ studio-canvas-check: output/studio-native/build/studio.so
 studio-ui-check: output/studio-native/build/studio.so
 	native/sbcl --script native/studio/safety-check.lisp
 	native/studio/ui-check
+
+# Optional Studio builds with cl-collider. Only preview and freeze need scsynth.
+.PHONY: studio-collider-package
+studio-collider-package: $(CANVAS_KIT)/ready output/studio-native/build/studio.so
+	@mkdir -p output/studio-native/dist
+	native/sbcl --collider --script native/studio/start.lisp --package-collider
+
+.PHONY: studio-collider-package-check studio-collider-live-check
+studio-collider-package-check: studio-collider-package
+	@mkdir -p output/studio-native/audio-check/empty
+	cd output/studio-native/audio-check/empty && env -i HOME="$$PWD" SDL_VIDEO_DRIVER=offscreen EGL_PLATFORM=surfaceless LP_NUM_THREADS=3 MESA_SHADER_CACHE_DISABLE=true ../../dist/lge-studio-collider-guix --self-test
+	cd output/studio-native/audio-check/empty && env -i HOME="$$PWD" SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy EGL_PLATFORM=surfaceless LP_NUM_THREADS=3 MESA_SHADER_CACHE_DISABLE=true LGE_STUDIO_PLUGIN="$(CURDIR)/native/studio/collider/check.lisp" ../../dist/lge-studio-collider-guix
+
+# For this workstation only. Run pw-jack inside the shell so its library wins.
+studio-collider-live-check:
+	guix shell -L guix -m manifest.scm -m native/studio/collider/manifest.scm -- sh -ec '\
+	  export CL_SOURCE_REGISTRY="$$GUIX_ENVIRONMENT/share/common-lisp//" ASDF_OUTPUT_TRANSLATIONS="/:$$PWD/output/miser/fasl/"; \
+	  export JACK_NO_START_SERVER=1 SC_JACK_DEFAULT_INPUTS= SC_JACK_DEFAULT_OUTPUTS=; \
+	  exec pw-jack sbcl --noinform --no-userinit --no-sysinit --eval "(require :asdf)" --script native/studio/collider/live.lisp'
+
+.PHONY: studio-collider
+studio-collider: studio-collider-package
+	output/studio-native/dist/lge-studio-collider-guix
+
+.PHONY: studio-collider-linux-package
+studio-collider-linux-package: $(CANVAS_KIT)/ready output/studio-native/build/studio.so output/studio-native/sdl-build/libSDL3.a
+	sh native/studio/portable collider
+
+.PHONY: studio-collider-release-check
+studio-collider-release-check: studio-collider-package-check studio-collider-linux-package
+	sh native/studio/collider/release-check

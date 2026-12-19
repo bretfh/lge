@@ -122,7 +122,12 @@ paused, use Previous, Step and Latest to examine the recording. F8 or
 Escape stops play and restores the draft. Play runs in the live SBCL
 process.
 
-Choose *Export* or Ctrl+B, save the project and enter a game name.
+For a [[file:STUDIO-CANVAS.org][Canvas game]], the packaged editor includes the Miser build tools
+and SDL player. Use *Game → Export trusted game* to build in a fresh
+directory under =~/LGE/exports/=. The Guix edition produces both Guix
+and conventional Linux players. The Linux edition produces the Linux player.
+
+For a scene project, choose *Export* or Ctrl+B, save the project and enter a game name.
 *Build game* starts a background Miser build from a checked snapshot.
 Close the panel to keep editing. Reopen Export for the result, build
 log path and *Run Guix build*. A later edit does not affect the snapshot.
@@ -132,7 +137,7 @@ a =studio-NAME-guix= player and a =studio-NAME-linux-x86_64= player.
 Use the latter for testing on conventional Linux desktops. The game
 contains its selected assets and runs offline.
 
-Export requires a trusted LGE checkout, Guix, Make, flock and the
+Scene export requires a trusted LGE checkout, Guix, Make, flock and the
 [[file:MISER.org][Miser build prerequisites]]. The editor can also use the command-line
 builder. Supply =LGE_RIG= as well for animated scenes.
 
@@ -155,8 +160,8 @@ The Guix binary uses local store paths. The Linux target writes
 =output/studio-native/dist/lge-studio-linux-x86_64=. It embeds the
 SBCL image, native host, SDL3, ImGui, json-c, fonts and Courtyard.
 Both builds load the native code through Linux memfd and =/proc=.
-Editing, Lisp and play mode work without a checkout. The Linux target
-uses the x86-64 system loader, glibc, libgcc_s, libzstd and the desktop
+Editing, Lisp, play mode and Canvas export work without a checkout. The Linux target
+uses the x86-64 system loader, glibc 2.38 or newer, libgcc_s, libzstd and the desktop
 EGL/GLES 3 stack. Its offscreen test runs in a Guix FHS container.
 Test on actual target desktops and review third-party licensing before
 redistributing these development builds.
@@ -165,9 +170,15 @@ The packaged default is =~/LGE/project.json=. Use =LGE_PROJECT= to
 select a project at startup. An animated project needs its matching
 =LGE_RIG=. The optional =--jester= example uses that rig and defaults to
 =~/LGE/jester/project.json=. Generators and wrist solving still require
-=LGE_PIPELINE=. For export, select trusted build tools in the Export
+=LGE_PIPELINE=. For scene export, select trusted build tools in the Export
 panel or set =LGE_ENGINE= to an absolute path to the checkout at launch.
-No build scripts are loaded from a project file.
+Canvas scripts run as local Lisp when you explicitly run or export a
+trusted game.
+
+For the [[file:native/studio/collider/README.md][optional SuperCollider edition]], use =make studio-collider-release-check=.
+These builds include cl-collider and use an external =scsynth= with
+standard plug-ins for preview, WAV and freeze. Both editors play and
+export saved loops and native synth tracks without SuperCollider.
 
 ** Test native Studio
 

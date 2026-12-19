@@ -15,6 +15,12 @@ guix shell gcc-toolchain json-c mesa patchelf font-dejavu -- sh -ec '
   patchelf --print-needed "$out/portable.so"
 ' build "$src" "$out"
 mkdir -p output/studio-native/dist
-LGE_STUDIO_LINUX=yes native/sbcl --script native/studio/start.lisp --package
+if [ "${1:-}" = collider ]; then
+  LGE_STUDIO_LINUX=yes native/sbcl --collider --script native/studio/start.lisp --package-collider
+  name=lge-studio-collider-linux-x86_64
+else
+  LGE_STUDIO_LINUX=yes native/sbcl --script native/studio/start.lisp --package
+  name=lge-studio-linux-x86_64
+fi
 # Keep the SBCL core at its original aligned file offset.
-guix shell patchelf -- patchelf --remove-rpath --set-interpreter /lib64/ld-linux-x86-64.so.2 output/studio-native/dist/lge-studio-linux-x86_64
+guix shell patchelf -- patchelf --remove-rpath --set-interpreter /lib64/ld-linux-x86-64.so.2 output/studio-native/dist/"$name"

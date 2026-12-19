@@ -1,5 +1,5 @@
 // Shared canvas runtime. The simulation, drawing list and audio cues come
-// from the same embedded Lisp image used by the Studio preview.
+// from the same Lisp sources as the SBCL Studio preview.
 #define _POSIX_C_SOURCE 200809L
 #include <SDL3/SDL.h>
 #include <GLES3/gl3.h>
@@ -11,7 +11,12 @@
 #include <stdlib.h>
 #include "spritevm.h"
 #include "canvas.h"
+#ifdef LGE_CANVAS_TEMPLATE
+#include "bundle.h"
+#else
 #include "assets.h"
+static const CanvasLoop *loops;
+#endif
 
 static uint32_t screen[CANVAS_H*CANVAS_W];
 static CanvasAudio audio;
@@ -44,7 +49,7 @@ static void advance(int code){
     CanvasCue cue=canvas_process(screen,ops,CANVAS_BYTES,sprites,SPRITE_COUNT);
     canvas_trigger(&audio,cue,SONG_COUNT);
 }
-static enum { NONE, VIDEO, AUDIO, HASHES } mode;
+static enum { NONE, VIDEO, AUDIO, STEREO, HASHES } mode;
 static void report(void){
     fprintf(mode?stderr:stdout,"seed %d tick %d rgba %016" PRIx64 "\n",seed,tick,canvas_hash(screen));
 }
@@ -59,10 +64,13 @@ static struct capture *shots;
 static int nshots;
 static void collect(void){
     if(mode==VIDEO)require(fwrite(screen,sizeof screen,1,stdout)==1,"Streaming video");
-    if(mode==AUDIO){
-        float samples[1600];
-        for(int i=0;i<1600;i++)samples[i]=canvas_sample(&audio,songs,SONG_COUNT);
-        require(fwrite(samples,sizeof samples,1,stdout)==1,"Streaming audio");
+    if(mode==AUDIO || mode==STEREO){
+        float samples[3200];
+        for(int i=0;i<1600;i++){
+            canvas_stereo(&audio,songs,loops,SONG_COUNT,samples+2*i);
+            if(mode==AUDIO)samples[i]=.5f*(samples[2*i]+samples[2*i+1]);
+        }
+        require(fwrite(samples,mode==AUDIO?6400:12800,1,stdout)==1,"Streaming audio");
     }
     if(mode==HASHES)require(printf("%d %016" PRIx64 "\n",tick,canvas_hash(screen))>0,"Writing hashes");
     for(int i=0;i<nshots;i++)if(tick==shots[i].tick)save_frame(shots[i].path);
@@ -160,7 +168,7 @@ static void open_display(void){
 }
 static void open_sound(void){
     if(!mute && SDL_InitSubSystem(SDL_INIT_AUDIO)){
-        SDL_AudioSpec spec={.format=SDL_AUDIO_F32,.channels=1,.freq=48000};
+        SDL_AudioSpec spec={.format=SDL_AUDIO_F32,.channels=2,.freq=48000};
         stream=SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK,&spec,NULL,NULL);
         if(stream)SDL_ResumeAudioStreamDevice(stream);
     }
@@ -178,12 +186,10 @@ static void close_display(void){
 static void pump(void){
     if(!stream)return;
     // Keep the queue short so effects stay with their game ticks.
-    for(int i=0;i<8 && SDL_GetAudioStreamQueued(stream)<2048*4;i++){
-        float buffer[512];
-        for(size_t j=0;j<512;j++){
-            float sample=canvas_sample(&audio,songs,SONG_COUNT);
-            buffer[j]=mute?0:sample;
-        }
+    for(int i=0;i<8 && SDL_GetAudioStreamQueued(stream)<2048*8;i++){
+        float buffer[1024];
+        for(size_t j=0;j<1024;j+=2)canvas_stereo(&audio,songs,loops,SONG_COUNT,buffer+j);
+        if(mute)memset(buffer,0,sizeof buffer);
         if(!SDL_PutAudioStreamData(stream,buffer,sizeof buffer))break;
     }
 }
@@ -314,9 +320,12 @@ static void play(bool smoke,bool standby){
 }
 static void usage(void){
     puts("Options: --seed N --standby --mute --record FILE --licenses --self-test\n"
-         "Headless: --test FILE [--capture TICK PNG]... [--expect HEX] [--video | --audio | --hashes]");
+         "Headless: --test FILE [--capture TICK PNG]... [--expect HEX] [--video | --audio | --audio-stereo | --hashes]");
 }
 int main(int argc,char **argv){
+#ifdef LGE_CANVAS_TEMPLATE
+    if(!load_bundle()){fprintf(stderr,"Invalid LGE Canvas bundle\n");return 1;}
+#endif
     const char *trace=NULL,*output=NULL,*expected=NULL;
     bool smoke=false,fixed=false,standby=false;
     shots=calloc((size_t)argc,sizeof *shots);
@@ -326,6 +335,7 @@ int main(int argc,char **argv){
         else if(!strcmp(argv[i],"--standby"))standby=true;
         else if(!mode && !strcmp(argv[i],"--video"))mode=VIDEO;
         else if(!mode && !strcmp(argv[i],"--audio"))mode=AUDIO;
+        else if(!mode && !strcmp(argv[i],"--audio-stereo"))mode=STEREO;
         else if(!mode && !strcmp(argv[i],"--hashes"))mode=HASHES;
         else if(!strcmp(argv[i],"--test") && i+1<argc)trace=argv[++i];
         else if(!strcmp(argv[i],"--expect") && i+1<argc)expected=argv[++i];

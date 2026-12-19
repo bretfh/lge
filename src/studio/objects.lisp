@@ -74,10 +74,14 @@ Separate file descriptions coordinate independent processes and threads."
     (error "Invalid Studio object handle ~S" key))
   (merge-pathnames (concatenate 'string "objects/" key) dir))
 
-(defun get-bytes (dir key)
+(defun get-bytes (dir key &key expected-size)
   "Read and verify an immutable object. Only a lowercase SHA-256 ID is valid."
   (with-open-file (in (blob dir key) :element-type '(unsigned-byte 8))
-    (let ((bytes (make-array (file-length in) :element-type '(unsigned-byte 8))))
+    (let* ((size (file-length in))
+           (bytes (progn
+                    (when (and expected-size (/= size expected-size))
+                      (error "Unexpected size for Studio object ~A" key))
+                    (make-array size :element-type '(unsigned-byte 8)))))
       (unless (and (= (length bytes) (read-sequence bytes in)) (equal key (digest bytes)))
         (error "Damaged Studio object ~A" key))
       bytes)))
