@@ -409,27 +409,31 @@ extern "C" const char *studio_ui(const char *state,int poseOnly){
     bool run=num(model,"run");
     auto pose=get(model,"pose");
     view={left,top+tools,w-left-right-1,h-top-tools-bottom-(pose?95:0)};
-    if(pose)timeline(pose);
-    header(w,run,num(model,"pause"));
-    tree(h-top-bottom,run);
-    inspector(w-right,h-top-bottom,run);
-    toolbar(run);
-    PushStyleVar(ImGuiStyleVar_WindowPadding,V(14,8));
-    pane("status",0,h-bottom+1,w,bottom-1,true);
-    TextColored(num(model,"error")?C(1,.56,.49,1):muted,"%s",str(model,"status"));
-    hint(str(model,"status"));
-    if(!run && CalcTextSize(str(model,"status")).x<w-525){
-        SameLine(w-495);
-        TextColored(muted,pose?"Space   Play clip      F   Frame      W   Move":"Right drag   Orbit      Middle drag   Pan      Wheel   Zoom");
+    if(num(model,"walk") && *str(model,"presentation")){
+        walking::stage(str(model,"presentation"));
+    }else{
+        if(pose)timeline(pose);
+        header(w,run,num(model,"pause"));
+        tree(h-top-bottom,run);
+        inspector(w-right,h-top-bottom,run);
+        toolbar(run);
+        PushStyleVar(ImGuiStyleVar_WindowPadding,V(14,8));
+        pane("status",0,h-bottom+1,w,bottom-1,true);
+        TextColored(num(model,"error")?C(1,.56,.49,1):muted,"%s",str(model,"status"));
+        hint(str(model,"status"));
+        if(!run && CalcTextSize(str(model,"status")).x<w-525){
+            SameLine(w-495);
+            TextColored(muted,pose?"Space   Play clip      F   Frame      W   Move":"Right drag   Orbit      Middle drag   Pan      Wheel   Zoom");
+        }
+        End();PopStyleVar();
+        if(!IsPopupOpen("",ImGuiPopupFlags_AnyPopupId)){
+            viewport(run);
+            shortcuts(run);
+        }else if(pose)skeleton(pose,false,0,0);
+        workshopVisible=false;
+        workspacePanels();
+        if(!workshopVisible)stopStudioSound();
     }
-    End();PopStyleVar();
-    if(!IsPopupOpen("",ImGuiPopupFlags_AnyPopupId)){
-        viewport(run);
-        shortcuts(run);
-    }else if(pose)skeleton(pose,false,0,0);
-    workshopVisible=false;
-    workspacePanels();
-    if(!workshopVisible)stopStudioSound();
     if(quitRequested){
         if(num(model,"dirty")||preview::draft)OpenPopup("Unsaved changes");
         else send("quit");

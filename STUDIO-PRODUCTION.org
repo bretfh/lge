@@ -126,3 +126,23 @@ persistence. The native view provides input, presentation and telemetry.
 - Keep game meshes in a separate registry from the editor document. The
   preview uses its own framebuffer. A game can use the same controller for
   unattended tests without opening a window.
+
+*** Presenting a playable walk
+A trusted launcher may also supply =:presentation= with a short title.
+The walk then fills the Studio window. Escape pauses, Q quits from pause,
+F2 requests save, F3 toggles the inspection readout, F5 restarts, M mutes
+and F adds bit 6 to the button mask for one frame. A click also sends use.
+Bit 7 means paused. Keep processing save requests while paused. Omit
+simulation and drawing until that bit clears. Pausing releases the mouse.
+
+A launcher can call =walk-shader= with a trusted GLES 3 fragment shader.
+The vertex shader supplies worldPos, worldNormal, sampleAt (UV, layer) and
+light. The default sampler is the array on unit 0. The uniforms eye and
+angles hold camera position and yaw/pitch. Set four-float uniforms through
+=walk-uniform=. The name sky also sets the framebuffer clear colour.
+=walk-overlay= takes prompt, inventory, ending title, subtitle and pulse.
+An empty ending title keeps play active. =walk-audio= takes a function of
+one frame count and queues interleaved stereo float samples at 48 kHz.
+Silence or device failure must leave the game playable. The preview is
+native Studio functionality. Distribution in a separate player requires
+a host with matching bindings.

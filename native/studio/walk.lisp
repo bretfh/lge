@@ -46,7 +46,32 @@
       (multiple-value-bind (code turn pitch) (studio-walk-input)
         (when (>= code 0)
           (handler-case
-              (funcall hook dt (logand code 63) turn pitch
+              (funcall hook dt (logand code 255) turn pitch
                        :restart (logbitp 8 code) :next (logbitp 9 code)
                        :follow (logbitp 10 code) :save (logbitp 11 code) :init (logbitp 12 code))
             (error (e) (setf *problem* (princ-to-string e) *refresh* t))))))))
+
+(export '(walk-shader walk-uniform walk-overlay walk-audio))
+(host:define-alien-routine "studio_walk_shader" host:int (source host:c-string))
+(host:define-alien-routine "studio_walk_uniform" host:void
+  (name host:c-string) (a host:float) (b host:float) (c host:float) (d host:float))
+(host:define-alien-routine "studio_walk_overlay" host:void
+  (prompt host:c-string) (item host:c-string) (title host:c-string) (detail host:c-string) (pulse host:float))
+(host:define-alien-routine "studio_walk_audio" host:int
+  (buffer sys:system-area-pointer) (frames host:int))
+
+(defun walk-shader (source)
+  (unless (plusp (studio-walk-shader source)) (error "Could not link Walk material")))
+(defun walk-uniform (name a b c d)
+  (studio-walk-uniform name (float a 1f0) (float b 1f0) (float c 1f0) (float d 1f0)))
+(defun walk-overlay (prompt item title detail pulse)
+  (studio-walk-overlay prompt item title detail (float pulse 1f0)))
+(defun walk-audio (mix)
+  "Fill one bounded queue. MIX takes a frame count and returns 48kHz stereo floats."
+  (let ((frames (studio-walk-audio (sys:int-sap 0) 0)))
+    (when (plusp frames)
+      (let ((data (funcall mix frames)))
+        (check-type data (simple-array single-float (*)))
+        (assert (= (length data) (* 2 frames)))
+        (sys:with-pinned-objects (data)
+          (studio-walk-audio (sys:vector-sap data) frames))))))

@@ -15,6 +15,7 @@ extern "C" {
 static SDL_Window *window;
 static SDL_GLContext context;
 static bool testing;
+float walkMouseX,walkMouseY;
 static Uint64 last;
 static int (*planner)(int,int,unsigned*);
 static unsigned plan[321];
@@ -99,6 +100,7 @@ void studio_close(){
     SDL_Quit();
 }
 static void event(SDL_Event &e){
+    if(e.type==SDL_EVENT_MOUSE_MOTION){walkMouseX+=e.motion.xrel;walkMouseY+=e.motion.yrel;}
     ImGui_ImplSDL3_ProcessEvent(&e);
     if(e.type==SDL_EVENT_QUIT || e.type==SDL_EVENT_WINDOW_CLOSE_REQUESTED)quitRequested=true;
     if(e.type==SDL_EVENT_WINDOW_FOCUS_LOST)lostFocus=true;
@@ -111,6 +113,7 @@ extern "C" int studio_walk_playing();
 float studio_begin(int running){
     running |= studio_art_playing() || studio_sound_playing() || studio_pixel_playing() || studio_canvas_playing() || studio_walk_playing();
     SDL_Event e;
+    walkMouseX=walkMouseY=0;
     // Sleep once tooltips and hover feedback have settled. An SDL event
     // wakes the editor immediately. No idle redraw, even on a fast display.
     static Uint64 awakeUntil=0;

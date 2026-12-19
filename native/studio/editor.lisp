@@ -75,7 +75,7 @@
      "canRender" (flag (and *cue-renderer* (or (null *cue-probe*) (funcall *cue-probe*))))
      "cueRenderer" *cue-label* "renderingCue" (flag *cue-task*)
      "workshop" workshop "recovery" *recovery* "take" (take-state)
-     "walk" (flag (production-hook :walk))
+     "walk" (flag (production-hook :walk)) "presentation" (or (production-hook :presentation) "")
      "builder" (flag (or (production-hook :build) (export-ready-p))) "export" *export* "building" (flag *job*) "player" (flag *player*)
      "generators" (lge2/studio/recipes:operations) "mesh" (unless (run-id w) (mesh-info))
      "dirty" (flag (dirty-p)) "undo" (flag (past w)) "redo" (flag (future w))

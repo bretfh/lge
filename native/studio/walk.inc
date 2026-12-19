@@ -1,15 +1,17 @@
 // Read-only inspection view. The trusted project owns simulation and route data.
 extern "C" GLuint shader(GLenum,const char *);
+extern float walkMouseX,walkMouseY;
 static bool selectWalk=false;
 namespace walking {
 struct Part { GLuint vao,vbo,ibo; int count,floats; float x,y,z,radius; };
 static std::vector<Part> parts;
+static void closeStream();
 static GLuint fbo,depth,image,program,atlas;
 static int visible=-10,keys;
 static float dx,dy;
 static bool running,dirty;
 static std::string line,location;
-static float camera[5];
+static float camera[5],sky[3]={.58,.66,.70};
 static const char *vs=R"(#version 300 es
 layout(location=0) in vec3 position;
 layout(location=1) in vec2 uv;
@@ -17,6 +19,7 @@ layout(location=2) in vec3 normal;
 layout(location=3) in float layer;
 uniform vec3 eye;
 uniform vec2 angles;
+out vec3 worldPos,worldNormal;
 out vec3 sampleAt;
 out float light;
 void main(){
@@ -25,6 +28,7 @@ void main(){
     vec3 right=vec3(c.x,0.,-s.x), fwd=vec3(-s.x*c.y,s.y,-c.x*c.y);
     float z=dot(d,fwd);
     gl_Position=vec4(dot(d,right)*.8,dot(d,cross(right,fwd))*1.6,z*1.0008-.1,z);
+    worldPos=position;worldNormal=normal;
     sampleAt=vec3(uv,layer);
     light=.89+.36*dot(normal,vec3(.36,.8,-.48));
 })";
@@ -70,7 +74,7 @@ static void clearScene(){
 }
 static void freeWalk(){
     using namespace walking;
-    clearScene();glDeleteTextures(1,&image);glDeleteRenderbuffers(1,&depth);
+    closeStream();clearScene();glDeleteTextures(1,&image);glDeleteRenderbuffers(1,&depth);
     glDeleteFramebuffers(1,&fbo);glDeleteProgram(program);
     program=fbo=depth=image=0;visible=-10;selectWalk=false;
 }
@@ -167,7 +171,7 @@ extern "C" void studio_walk_view(float x,float y,float z,float yaw,float pitch,
     glBindFramebuffer(GL_FRAMEBUFFER,fbo);glViewport(0,0,960,480);
     glDisable(GL_SCISSOR_TEST);glDisable(GL_BLEND);glDisable(GL_CULL_FACE);
     glEnable(GL_DEPTH_TEST);glDepthMask(GL_TRUE);glDepthFunc(GL_LESS);
-    glClearColor(.58,.66,.70,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+    glClearColor(sky[0],sky[1],sky[2],1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
     glUseProgram(program);glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D_ARRAY,atlas);
     glUniform3f(glGetUniformLocation(program,"eye"),x,y,z);
     glUniform2f(glGetUniformLocation(program,"angles"),yaw,pitch);
@@ -177,4 +181,126 @@ extern "C" void studio_walk_view(float x,float y,float z,float yaw,float pitch,
         glBindVertexArray(p.vao);glDrawElements(GL_TRIANGLES,p.count,GL_UNSIGNED_INT,nullptr);
     }
     glBindVertexArray(0);glUseProgram(0);glBindFramebuffer(GL_FRAMEBUFFER,0);
+}
+// Immersive preview of a trusted walkthrough. No code or paths enter from JSON.
+namespace walking {
+static SDL_AudioStream *stream;
+static bool silent=false,muted=false,paused=false,inspect=false;
+static std::string prompt,inventory,ending,subtitle;
+static float pulse;
+static void closeStream(){
+    if(stream)SDL_DestroyAudioStream(stream);
+    stream=nullptr;
+    paused=inspect=muted=silent=false;prompt.clear();inventory.clear();ending.clear();subtitle.clear();
+    sky[0]=.58;sky[1]=.66;sky[2]=.70;
+}
+static void label(ImDrawList *draw,V centre,float size,const char *text,ImU32 color,bool heavy=false){
+    auto font=GetIO().Fonts->Fonts[heavy?1:0];
+    auto w=font->CalcTextSizeA(size,10000,0,text).x;
+    V p(centre.x-w/2,centre.y-size/2);
+    draw->AddText(font,size,{p.x+1,p.y+2},IM_COL32(0,0,0,220),text);
+    draw->AddText(font,size,p,color,text);
+}
+static void stage(const char *title){
+    using namespace walking;
+    visible=GetFrameCount();keys=0;dx=dy=0;
+    auto &io=GetIO();
+    auto size=io.DisplaySize;
+    auto draw=GetBackgroundDrawList();
+    draw->AddRectFilled({0,0},size,IM_COL32(4,6,8,255));
+    if(!image && !init()){freeWalk();return;}
+    auto window=SDL_GetWindowFromID((SDL_WindowID)(uintptr_t)GetMainViewport()->PlatformHandle);
+    if(lostFocus)paused=true;
+    if(down(ImGuiKey_Escape))paused=!paused;
+    if(down(ImGuiKey_M)){muted=!muted;if(stream)SDL_ClearAudioStream(stream);}
+    if(down(ImGuiKey_F3))inspect=!inspect;
+    if(down(ImGuiKey_F2))keys|=2048;
+    if(down(ImGuiKey_F5)){keys|=256;paused=false;if(stream)SDL_ClearAudioStream(stream);}
+    if(paused && down(ImGuiKey_Q))quitRequested=true;
+    bool play=!paused && ending.empty();
+    if(window && SDL_GetWindowRelativeMouseMode(window)!=play)
+        SDL_SetWindowRelativeMouseMode(window,play);
+    if(play){
+        if(IsKeyDown(ImGuiKey_W))keys|=1;
+        if(IsKeyDown(ImGuiKey_S))keys|=2;
+        if(IsKeyDown(ImGuiKey_A))keys|=4;
+        if(IsKeyDown(ImGuiKey_D))keys|=8;
+        if(io.KeyShift)keys|=16;
+        if(down(ImGuiKey_E)||IsMouseClicked(0))keys|=32;
+        if(down(ImGuiKey_F))keys|=64;
+        dx=1.9f*io.DeltaTime*(IsKeyDown(ImGuiKey_LeftArrow)-IsKeyDown(ImGuiKey_RightArrow));
+        dy=1.4f*io.DeltaTime*(IsKeyDown(ImGuiKey_UpArrow)-IsKeyDown(ImGuiKey_DownArrow));
+        dx-=.0028f*walkMouseX;dy-=.0028f*walkMouseY;
+    }
+    if(paused){keys|=128;running=false;}
+    else if(play)SetMouseCursor(ImGuiMouseCursor_None);
+    const float cx=size.x*.5f,cy=size.y*.5f,r=std::min(cx,2*cy);
+    const float top=cy-r*.5f,bottom=cy+r*.5f;
+    draw->AddImage((ImTextureID)(intptr_t)image,{cx-r,top},{cx+r,bottom},{0,1},{1,0});
+    auto paper=IM_COL32(239,237,224,255),brass=IM_COL32(244,190,114,255);
+    if(!paused && ending.empty()){
+        draw->AddCircleFilled({cx,cy},1.7f,IM_COL32(249,243,217,190));
+        if(pulse>.01f)draw->AddCircle({cx,cy},9+3*pulse,IM_COL32(246,174,99,int(pulse*215)),28,1.6f);
+        if(!prompt.empty()){
+            float span=CalcTextSize(prompt.c_str()).x*.7f+20;
+            draw->AddRectFilled({cx-span,bottom-80},{cx+span,bottom-39},IM_COL32(4,9,11,185),3);
+            label(draw,{cx,bottom-60},18,prompt.c_str(),paper);
+        }
+        if(!inventory.empty())label(draw,{cx,bottom+21>size.y-10?bottom-19:bottom+21},15,inventory.c_str(),brass,true);
+    }else{
+        draw->AddRectFilled({0,0},size,IM_COL32(1,5,9,paused?180:132));
+        label(draw,{cx,cy-94},15,title,brass,true);
+        label(draw,{cx,cy-35},39,paused?"Paused":ending.c_str(),paper,true);
+        label(draw,{cx,cy+28},19,paused?"W A S D   Move     Shift   Run     Mouse   Look     E   Use     F   Light":subtitle.c_str(),paper);
+        label(draw,{cx,cy+90},15,paused?"Esc   Resume     F2   Save trace     F3   Inspect     F5   Restart     M   Sound     Q   Quit":"F5   Begin again      /      Esc   Menu",brass);
+    }
+    if(inspect || num(model,"error")){
+        draw->AddRectFilled({12,14},{size.x-12,83},IM_COL32(5,10,12,220),3);
+        draw->AddText({26,26},brass,line.c_str());
+        draw->AddText({26,51},paper,num(model,"error")?str(model,"status"):location.c_str());
+    }
+    if(muted||silent)draw->AddText({size.x-168,size.y-26},paper,muted?"Sound off    M":"Audio unavailable");
+}
+}
+extern "C" int studio_walk_audio(const float *buffer,int frames){
+    using namespace walking;
+    if(paused||silent)return 0;
+    if(!stream){
+        SDL_AudioSpec spec{SDL_AUDIO_F32,2,48000};
+        if(SDL_InitSubSystem(SDL_INIT_AUDIO))
+            stream=SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK,&spec,nullptr,nullptr);
+        if(!stream || !SDL_ResumeAudioStreamDevice(stream)){silent=true;return 0;}
+    }
+    // Keep consuming the mixer while muted. Pending cues must not all
+    // arrive on the frame in which audio is enabled again.
+    static const float zeros[8192]={};
+    if(frames<0 || frames>4096)return 0;
+    if(walking::muted)buffer=zeros;
+    if(frames && !SDL_PutAudioStreamData(stream,buffer,frames*8)){silent=true;return 0;}
+    return std::max(0,4096-SDL_GetAudioStreamQueued(stream)/8);
+}
+extern "C" void studio_walk_overlay(const char *verb,const char *item,const char *outcome,const char *detail,float meter){
+    using namespace walking;
+    prompt=verb;inventory=item;ending=outcome;subtitle=detail;pulse=std::clamp(meter,0.f,1.f);
+}
+extern "C" int studio_walk_shader(const char *source){
+    using namespace walking;
+    GLuint v=shader(GL_VERTEX_SHADER,vs),f=shader(GL_FRAGMENT_SHADER,source);
+    if(!v||!f){glDeleteShader(v);glDeleteShader(f);return 0;}
+    GLuint id=glCreateProgram();
+    glAttachShader(id,v);glAttachShader(id,f);glLinkProgram(id);
+    glDeleteShader(v);glDeleteShader(f);
+    GLint ok;glGetProgramiv(id,GL_LINK_STATUS,&ok);
+    if(!ok){
+        char log[1024]={};glGetProgramInfoLog(id,sizeof log,nullptr,log);
+        fprintf(stderr,"Walk shader link %s\n",log);glDeleteProgram(id);return 0;
+    }
+    glDeleteProgram(program);program=id;dirty=true;
+    return 1;
+}
+extern "C" void studio_walk_uniform(const char *name,float a,float b,float c,float d){
+    using namespace walking;
+    if(!strcmp(name,"sky")){sky[0]=a;sky[1]=b;sky[2]=c;}
+    glUseProgram(program);glUniform4f(glGetUniformLocation(program,name),a,b,c,d);
+    glUseProgram(0);dirty=true;
 }
