@@ -3,13 +3,13 @@ extern "C" GLuint shader(GLenum,const char *);
 extern float walkMouseX,walkMouseY;
 static bool selectWalk=false;
 namespace walking {
-struct Part { GLuint vao,vbo,ibo; int count,floats; float x,y,z,radius; };
+struct Part { GLuint vao,vbo,ibo,material; int count,floats; float x,y,z,radius; };
 static std::vector<Part> parts;
 static void closeStream();
 static GLuint fbo,depth,image,program,atlas;
 static int visible=-10,keys;
 static float dx,dy;
-static bool running,following,dirty;
+static bool running,following,dirty,hasLayers;
 static std::string line,location;
 static float camera[5],sky[3]={.58,.66,.70};
 static const char *vs=R"(#version 300 es
@@ -66,10 +66,11 @@ static bool init(){
 }
 static void clearScene(){
     for(auto &p:parts){
+        glDeleteProgram(p.material);
         glDeleteBuffers(1,&p.vbo);glDeleteBuffers(1,&p.ibo);glDeleteVertexArrays(1,&p.vao);
     }
     parts.clear();glDeleteTextures(1,&atlas);atlas=0;
-    running=following=false;dirty=true;line.clear();location.clear();
+    hasLayers=running=following=false;dirty=true;line.clear();location.clear();
 }
 }
 #include "walk-motion.inc"
@@ -93,6 +94,7 @@ static void walkTab(){
     }
     SameLine();TextColored(muted,motion::controls.empty()?"WASD move   Shift run   E use   Drag or arrows to look"
         :"WASD move   Shift run   C crouch   E use   Drag or arrows to look");
+    if(hasLayers){SameLine();TextColored(mint,"F light");}
     TextColored(mint,"%s",line.c_str());
     TextUnformatted(location.c_str());
     const auto size=GetContentRegionAvail();
@@ -110,6 +112,7 @@ static void walkTab(){
         if(GetIO().KeyShift)keys|=16;
         if(down(ImGuiKey_E))keys|=32;
         if(!motion::controls.empty() && IsKeyDown(ImGuiKey_C))keys|=64;
+        if(hasLayers && down(ImGuiKey_F))keys|=128;
         dx=1.6f*GetIO().DeltaTime*(IsKeyDown(ImGuiKey_LeftArrow)-IsKeyDown(ImGuiKey_RightArrow));
         dy=1.3f*GetIO().DeltaTime*(IsKeyDown(ImGuiKey_UpArrow)-IsKeyDown(ImGuiKey_DownArrow));
         if(onImage && IsMouseDown(0)){
@@ -171,6 +174,38 @@ extern "C" int studio_walk_update(int id,const float *v,int n,float radius){
     glBindBuffer(GL_ARRAY_BUFFER,0);dirty=true;
     return glGetError()==GL_NO_ERROR;
 }
+// Additional project meshes with three vec3 attributes. Only trusted
+// adapters can supply shader source. The camera matches walking::vs.
+extern "C" int studio_walk_material(int id,const char *vsText,const char *fsText){
+    using namespace walking;
+    if(id<1 || size_t(id)>parts.size())return 0;
+    auto &p=parts[id-1];
+    GLuint v=shader(GL_VERTEX_SHADER,vsText),f=shader(GL_FRAGMENT_SHADER,fsText);
+    if(!v||!f){glDeleteShader(v);glDeleteShader(f);return 0;}
+    GLuint prog=glCreateProgram();
+    glAttachShader(prog,v);glAttachShader(prog,f);glLinkProgram(prog);
+    glDeleteShader(v);glDeleteShader(f);
+    GLint ok;glGetProgramiv(prog,GL_LINK_STATUS,&ok);
+    if(!ok){glDeleteProgram(prog);return 0;}
+    glDeleteProgram(p.material);p.material=prog;
+    glBindVertexArray(p.vao);glBindBuffer(GL_ARRAY_BUFFER,p.vbo);
+    for(int i=0;i<3;i++)glVertexAttribPointer(i,3,GL_FLOAT,GL_FALSE,36,(void*)(intptr_t)(i*12));
+    glDisableVertexAttribArray(3);
+    glBindVertexArray(0);glBindBuffer(GL_ARRAY_BUFFER,0);
+    hasLayers=dirty=true;return 1;
+}
+extern "C" int studio_walk_parameter(int id,const char *name,int n,float a,float b,float c,float d){
+    using namespace walking;
+    if(id<1 || size_t(id)>parts.size())return 0;
+    GLuint prog=parts[id-1].material;
+    if(!prog)return 0;
+    GLint loc=glGetUniformLocation(prog,name);
+    if(loc<0)return 0;
+    glUseProgram(prog);
+    if(n==1)glUniform1f(loc,a);
+    else glUniform4f(loc,a,b,c,d);
+    glUseProgram(0);dirty=true;return 1;
+}
 extern "C" void studio_walk_view(float x,float y,float z,float yaw,float pitch,
                                   int playing,const char *title,const char *detail){
     using namespace walking;
@@ -187,8 +222,18 @@ extern "C" void studio_walk_view(float x,float y,float z,float yaw,float pitch,
     glUniform2f(glGetUniformLocation(program,"angles"),yaw,pitch);
     for(auto &p:parts){
         float d=(x-p.x)*sin(yaw)*cos(pitch)+(p.y-y)*sin(pitch)+(z-p.z)*cos(yaw)*cos(pitch);
-        if(d+p.radius<0 || d-p.radius>125)continue;
+        if(p.material){
+            float c=cosf(yaw),s=sinf(yaw),a=cosf(pitch),b=sinf(pitch);
+            float m[]={c,s*b,s*a,0, 0,a,-b,0, -s,c*b,c*a,0, 0,0,0,1};
+            for(int i=0;i<3;i++)m[i+12]=-(x*m[i]+y*m[i+4]+z*m[i+8]);
+            const float proj[]={.8,0,0,0, 0,1.6,0,0, 0,0,-1.0008,-1, 0,0,-.1,0};
+            glUseProgram(p.material);
+            glUniform3f(glGetUniformLocation(p.material,"u_eye"),x,y,z);
+            glUniformMatrix4fv(glGetUniformLocation(p.material,"u_camera"),1,GL_FALSE,m);
+            glUniformMatrix4fv(glGetUniformLocation(p.material,"u_projection"),1,GL_FALSE,proj);
+        }else if(d+p.radius<0 || d-p.radius>125)continue;
         glBindVertexArray(p.vao);glDrawElements(GL_TRIANGLES,p.count,GL_UNSIGNED_INT,nullptr);
+        if(p.material)glUseProgram(program);
     }
     glBindVertexArray(0);glUseProgram(0);glBindFramebuffer(GL_FRAMEBUFFER,0);
 }

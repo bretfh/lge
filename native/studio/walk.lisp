@@ -103,3 +103,26 @@ Pass REFRESH after replacing the vector. Omit this API for a plain walk."
   (flet ((f (point i) (float (elt point i) 1f0)))
     (studio-motion-line (f start 0) (f start 1) (f start 2)
                         (f end 0) (f end 1) (f end 2) side)))
+
+(export '(walk-layer walk-parameter))
+(host:define-alien-routine "studio_walk_material" host:int
+  (id host:int) (vertex host:c-string) (fragment host:c-string))
+(host:define-alien-routine "studio_walk_parameter" host:int
+  (id host:int) (name host:c-string) (n host:int)
+  (a host:float) (b host:float) (c host:float) (d host:float))
+(defun walk-layer (entity vertices indices)
+  "Render an LGE entity in Walk with its own shader and three vec3 attributes."
+  (let ((id (walk-mesh vertices indices 9 8)))
+    (flet ((stage (type)
+             (format nil "#version 300 es~%precision highp float;~%~A"
+                     (lge2/gl/shader:effective-source entity type))))
+      (unless (plusp (studio-walk-material id (stage :vertex) (stage :fragment)))
+        (error "Failed to link Walk layer ~S" entity)))
+    id))
+(defun walk-parameter (id name value)
+  "Update a float or vec4 on a Walk layer."
+  (let ((values (if (realp value) (list value) (coerce value 'list))))
+    (assert (member (length values) '(1 4)))
+    (flet ((f (i) (float (or (nth i values) 0) 1f0)))
+      (unless (plusp (studio-walk-parameter id name (length values) (f 0) (f 1) (f 2) (f 3)))
+        (error "Missing Walk layer ~A parameter ~A" id name)))))
