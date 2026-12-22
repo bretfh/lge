@@ -1,6 +1,6 @@
 # SuperCollider in native Studio
 
-**Only SuperCollider preview, WAV rendering and Freeze for game require
+**Only SuperCollider preview, WAV rendering and Freeze require
 `scsynth` and its standard plug-ins.** Both editions of Studio can edit
 patterns, play the native synth, open frozen cues and export Canvas games
 without a server. Players need neither SuperCollider nor PipeWire.
@@ -8,23 +8,23 @@ The browser editor and JSCL client are unchanged.
 
 ## Try the mixer
 
-Open the collider edition of Studio, then **Ctrl+W → Sound**. Choose a cue
+Open the collider edition of Studio, then **LGE Studio → Sound**. Choose a cue
 or create one and put notes on a few steps.
 
-1. **Play loop** auditions the native synth. **SuperCollider preview** plays
+1. **Play pattern** auditions the native synth. **SuperCollider preview** plays
    one stereo pass with a three-second tail, respecting the current mute and
    solo settings. A preview makes no project files. Stop or cancel it to
    discard playback.
 2. Adjust **Room** for the reverb mix, **Echo** for tempo-synced delays and
    **Width** for instrument panning. Preview again to hear the changes.
    These controls affect the SC mix only.
-3. **Freeze for game** renders all parts, including muted ones. **Play frozen**
-   checks exactly the stored loop. **Use native** switches that cue back.
+3. **Freeze** renders all parts, including muted ones. **Play frozen**
+   checks exactly the stored loop. **Use live notes** switches that cue back.
    Changes to notes, tempo, instruments, levels, parts or SC mix settings
    automatically return the cue to native synthesis. Undo restores the edit
    and its previous recording.
-4. In **Game**, run trusted code that calls `(music 0)` for the first cue.
-   **Export trusted game** includes the selected recordings in the generated
+4. In **Canvas**, run trusted code that calls `(music 0)` for the first cue.
+   **Export Canvas** includes the selected recordings in the generated
    Miser player. Other cues and real-time effects use the native bank.
 
 Each frozen cue costs roughly 1.8 MiB at 96 BPM. Its exact size is
@@ -35,7 +35,7 @@ Keep the project's `audio/objects/` directory with the JSON files when moving
 a project. Save As and Canvas export copy the referenced objects automatically.
 A cue stores a lowercase SHA-256 key in `loop`. Missing or damaged media falls
 back to native playback in Studio. Restore it and reload the Workshop, or
-choose **Use native** before exporting. Unreferenced objects may still be
+choose **Use live notes** before exporting. Unreferenced objects may still be
 needed for recovery and undo. Studio leaves those objects in place.
 
 ## Build on Guix
@@ -45,7 +45,7 @@ From the engine root, run the following commands.
 ```sh
 guix build -L guix sbcl-cl-collider-headless scsynth-headless
 make studio-collider-release-check
-LGE_PROJECT=/absolute/path/to/project.json output/studio-native/dist/lge-studio-collider-guix
+LGE_PROJECT=/absolute/path/to/project.json output/lisp-distribution/lge-studio-collider-guix
 ```
 
 `make studio-collider` builds and launches the Guix edition directly.
@@ -58,7 +58,7 @@ and delays plug-in unloading on SC 3.14.0 until nodes are destroyed.
 ## Use on a conventional Linux desktop
 
 `make studio-collider-linux-package` produces
-`output/studio-native/dist/lge-studio-collider-linux-x86_64`. Copy that
+`output/lisp-distribution/lge-studio-collider-linux-x86_64`. Copy that
 executable to an x86-64 Linux system with glibc 2.38 or newer and grant it execute permission.
 See [Studio packaging](../../../STUDIO.org) for system libraries and graphics
 requirements. The editor embeds SBCL, cl-collider, the mixer bank and a
@@ -93,7 +93,8 @@ A render that finishes after another Workshop edit cannot replace that edit.
 in a disposable Guix project, then reopens it in the Linux editor in a
 Guix FHS container without SC, a checkout or a compiler. It exercises the
 SBCL preview and both Miser exports, compares their stereo samples and
-checks mono downmix. Evidence stays under `output/studio-native/audio-check/`.
+checks mono downmix. Set `LGE_TEST_ROOT` to keep the exported test projects and audio.
+Studio packages stay under `output/lisp-distribution/`.
 `sh native/studio/collider/isolated-check` checks the Guix preview separately.
 Test on the intended desktop distribution before redistribution.
 

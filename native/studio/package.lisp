@@ -1,35 +1,18 @@
 (in-package #:lge2/studio/native)
 
-;; Carry the SDL host inside the image and load it from an anonymous Linux
-;; file descriptor. No writable installation directory or extracted .so.
-(setf *portable* (uiop:getenv "LGE_STUDIO_LINUX") *bundled-canvas* t)
-(load "native/studio/kit.lisp")
-
-(defvar *library* (alexandria:read-file-into-byte-vector
-                    (if *portable* "output/studio-native/build/portable.so"
-                        "output/studio-native/build/studio.so")))
-
-(defun mount-library ()
-  (let ((fd (memfd-create "lge-studio" 1)))
-    (when (minusp fd) (error "Cannot create an in-memory SDL library"))
-    (with-open-stream (stream (sys:make-fd-stream fd :output t :element-type '(unsigned-byte 8)
-                                                  :auto-close t))
-      (write-sequence *library* stream)
-      (finish-output stream)
-      (host:load-shared-object (format nil "/proc/self/fd/~D" fd)))
-    (setf *library* nil)))
-
-(defun smoke-test ()
-  (frame) (frame)
-  (dispatch (object "op" "evaluate" "value" "(+ 40 2)"))
-  (assert (search "42" *console*))
-  (search-help "instantiate")
-  (assert (plusp (length *help*)))
-  (dispatch (object "op" "run"))
-  (loop repeat 5 do (frame))
-  (dispatch (object "op" "stop"))
-  (frame)
-  (format t "~&PASS packaged Studio, embedded example, console, API search, play and stop~%"))
+(cache-shaders #+darwin t #-darwin nil)
+(setf *engine-root* nil)
+(defvar *profile* (unless (uiop:getenv "LGE_STUDIO_LINUX") (uiop:getenv "GUIX_ENVIRONMENT")))
+#-darwin
+(progn
+  (setf *portable* (uiop:getenv "LGE_STUDIO_LINUX") *bundled-canvas* t)
+  (load "native/studio/kit.lisp")
+  (defvar *sdl-runtime* (when *portable* (kit-bytes "output/lisp-distribution/libSDL3.so.0")))
+  (unless *portable*
+    (let ((lib (truename (merge-pathnames "lib/" (uiop:ensure-directory-pathname (uiop:getenv "GUIX_ENVIRONMENT"))))))
+      (push lib cffi:*foreign-library-directories*)
+      (sb-alien:load-shared-object (merge-pathnames "libvulkan.so.1" lib))
+      (setf gpu::*compiler* (namestring (truename (merge-pathnames "../bin/glslang" lib)))))))
 
 (defun render-workshop-cue (path index output)
   (let* ((board (checked-workshop (json:parse (uiop:read-file-string path))))
@@ -46,33 +29,46 @@
              (engine (uiop:getenv "LGE_ENGINE"))
              (*engine-root* (when engine (truename (uiop:ensure-directory-pathname engine))))
              (*studio-dir* (merge-pathnames "LGE/" (user-homedir-pathname))))
+        #+darwin
+        (let ((bundle (uiop:ensure-directory-pathname (uiop:getenv "LGE_BUNDLE"))))
+          (push (merge-pathnames "Frameworks/" bundle) cffi:*foreign-library-directories*))
         ;; The child runs only the trusted snapshot created by Export.
+        #-darwin
         (when (and (= 3 (length args)) (equal (first args) "--bake-canvas"))
           (let ((dir (uiop:ensure-directory-pathname (second args))))
             (bake-canvas (merge-pathnames "project.json" dir) (merge-pathnames "workshop.json" dir)
                          dir (third args)))
           (return-from studio-main))
-        (mount-library)
+        #-darwin
+        (when *profile*
+          (sb-posix:setenv "XDG_DATA_DIRS"
+                           (format nil "~A:~A/share" (or (uiop:getenv "XDG_DATA_DIRS") "/usr/local/share:/usr/share")
+                                   *profile*) 1))
+        #-darwin
+        (when *sdl-runtime*
+          (with-baker-file *sdl-runtime* #'sb-alien:load-shared-object)
+          (setf *sdl-runtime* nil))
         (cond ((and *cue-renderer* (= 4 (length args)) (equal (car args) "--render-cue"))
                (apply #'render-workshop-cue (cdr args)))
-              ((equal args '("--self-test"))
-               (sb-int:with-float-traps-masked (:invalid :divide-by-zero :overflow :underflow :inexact)
-                 (start :path "unused-test-project.json" :check #'smoke-test)))
-              ((or (null args) (equal args '("--jester"))) (run-studio args))
-              (t (error "Usage: Studio [--jester | --self-test~A]"
-                        (if *cue-renderer* " | --render-cue WORKSHOP INDEX NEW.wav" "")))))
+              (t (run-studio args))))
     (error (e) (format *error-output* "~&Studio failed: ~A~%" e) (sb-ext:exit :code 1))))
 
 ;; The browser server brings in TLS. The offline editor opens no sockets.
-(when *portable*
+(when (or *portable* (uiop:getenv "LGE_STUDIO_CORE"))
   (dolist (lib (copy-list sb-alien::*shared-objects*))
     (let ((file (sb-alien::shared-object-pathname lib)))
-      (when (member (file-namestring file) '("libcrypto.so.3" "libssl.so.3") :test #'equal)
+      (when (or (member (file-namestring file) '("libcrypto.so.3" "libssl.so.3") :test #'equal)
+                (and (equal "dylib" (pathname-type file))
+                     (or (search "libssl" (file-namestring file))
+                         (search "libcrypto" (file-namestring file)))))
         (host:unload-shared-object file)))))
 
-(sb-ext:save-lisp-and-die (cond ((and *cue-renderer* *portable*) "output/studio-native/dist/lge-studio-collider-linux-x86_64")
-                               (*cue-renderer* "output/studio-native/dist/lge-studio-collider-guix")
-                               (*portable* "output/studio-native/dist/lge-studio-linux-x86_64")
-                               (t "output/studio-native/dist/lge-studio-guix"))
-                          :toplevel #'studio-main :executable t :compression t
-                          :save-runtime-options t)
+#+darwin
+(sb-ext:save-lisp-and-die (or (uiop:getenv "LGE_STUDIO_CORE") (error "Use make studio-metal-package"))
+                          :toplevel #'studio-main :compression t)
+#-darwin
+(sb-ext:save-lisp-and-die
+ (ensure-directories-exist
+  (format nil "output/lisp-distribution/lge-studio-~A~A"
+          (if *cue-renderer* "collider-" "") (if *portable* "linux-x86_64" "guix")))
+ :toplevel #'studio-main :executable t :compression t :save-runtime-options t)

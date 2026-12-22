@@ -1,8 +1,8 @@
 /* Inline base64 levels or one concatenated asset on the same game port.
    Validate the expected byte count for every mip before giving it to GL. */
 #ifndef LGE_OFFLINE_GRAPH
-static GBytes *fetch_levels(int port,const char *path,size_t expected){
-    if(!g_str_has_prefix(path,"/asset/texture/") || strstr(path,".."))return NULL;
+static GBytes *fetch_asset(int port,const char *path,size_t expected){
+    if(!g_str_has_prefix(path,expected?"/asset/texture/":"/asset/mesh/") || strstr(path,".."))return NULL;
     g_autofree char *url=g_strdup_printf("http://127.0.0.1:%d%s",port,path);
     g_autoptr(SoupSession) http=soup_session_new();
     soup_session_set_proxy_resolver(http,NULL);
@@ -12,6 +12,11 @@ static GBytes *fetch_levels(int port,const char *path,size_t expected){
     soup_message_set_flags(req,SOUP_MESSAGE_NO_REDIRECT);
     g_autoptr(GInputStream) stream=soup_session_send(http,req,NULL,NULL);
     if(!stream || soup_message_get_status(req)!=200)return NULL;
+    if(!expected){
+        goffset length=soup_message_headers_get_content_length(soup_message_get_response_headers(req));
+        if(length<=0 || length>64*1024*1024)return NULL;
+        expected=(size_t)length;
+    }
     g_autofree guchar *buf=g_malloc(expected+1);
     gsize read=0;
     if(!g_input_stream_read_all(stream,buf,expected+1,&read,NULL,NULL) || read!=expected)return NULL;
@@ -60,7 +65,7 @@ static bool texture(Json *o,int port){
     g_autoptr(GBytes) bytes=NULL;
     const guchar *src=NULL;
     if(*path){
-        bytes=fetch_levels(port,path,total);check(bytes);
+        bytes=fetch_asset(port,path,total);check(bytes);
         src=g_bytes_get_data(bytes,NULL);
     }
 #endif
@@ -84,7 +89,9 @@ static bool texture(Json *o,int port){
     }
     glTexParameteri(target,GL_TEXTURE_MAX_LEVEL,len(levels)-1);
     bool linear=eq(text(o,"mag-filter"),"LINEAR");
-    sampling(target,len(levels)>1?GL_NEAREST_MIPMAP_LINEAR:(linear?GL_LINEAR:GL_NEAREST),linear?GL_LINEAR:GL_NEAREST);
+    GLenum min=eq(text(o,"min-filter"),"LINEAR_MIPMAP_LINEAR")?GL_LINEAR_MIPMAP_LINEAR:
+               len(levels)>1?GL_NEAREST_MIPMAP_LINEAR:(linear?GL_LINEAR:GL_NEAREST);
+    sampling(target,min,linear?GL_LINEAR:GL_NEAREST);
     check(glGetError()==GL_NO_ERROR);
     if(array)array_layers=layers;
     printf("Texture %s, %d layers, %d levels, %zu bytes (%s)\n",name,layers,len(levels),total,*path?source:"inline");

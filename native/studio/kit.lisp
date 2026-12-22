@@ -5,12 +5,13 @@
 
 (defun kit-bytes (file) (alexandria:read-file-into-byte-vector file))
 (defparameter *baker-vm*
-  (kit-bytes (if *portable* "output/studio-native/kit/vm-linux"
+  (kit-bytes (if *portable* "output/lisp-distribution/kit/vm-linux"
                  "output/miser/toolchain/build/miser-vm")))
 (defparameter *baker-world* (kit-bytes "output/miser/toolchain/build/subsets/lge.mir"))
 (defparameter *players*
   (loop for suffix in (if *portable* '("-linux-x86_64") '("-guix" "-linux-x86_64"))
-        collect (cons suffix (kit-bytes (concatenate 'string "output/studio-native/kit/player" suffix)))))
+        collect (cons suffix (kit-bytes (concatenate 'string
+                  "output/lisp-distribution/kit/player" suffix)))))
 (defun source-text (&rest files)
   (with-output-to-string (s)
     (dolist (file files) (write-line (uiop:read-file-string file) s))))

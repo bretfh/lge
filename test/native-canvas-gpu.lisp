@@ -1,0 +1,7 @@
+(asdf:load-system :lge2/studio-lisp)
+(in-package #:lge2/studio/native)
+(load "native/studio/kit.lisp")
+(destructuring-bind (snapshot out) (uiop:command-line-arguments)
+  (let ((*players* (list (cons "-guix" (kit-bytes (merge-pathnames "player-guix" out))))))
+    (bake-canvas (merge-pathnames "project.json" snapshot)
+                 (merge-pathnames "workshop.json" snapshot) out "gpu")))

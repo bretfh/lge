@@ -8,19 +8,18 @@ controls remain available separately. The Canvas player uses the Workshop
 sprites, stages, settings, scores, effects and Lisp scripts.
 
 Ctrl+W opens the Workshop. Committed Workshop edits save immediately and
-have their own Undo and Redo. Reload discards that history. Save script
-commits a code draft. Do this before switching scripts or closing Studio.
+have their own Undo and Redo. Reload discards that history.
+Press Enter to save each edited script line.
 
 * First playable
-1. In [[file:STUDIO-PIXEL.org][Pixels]], draw a sprite named Pip. Clone a frame, change the expression
-   and set the speed. The same sprite can be a stage brush or a moving actor.
-2. In Stages choose + New, name it and create a grid. Pick a sprite on
-   the left and drag to paint. Right drag erases. Layer 1 is the bottom
-   layer. Solo layer isolates the current one. The first stroke with a
-   new sprite assigns its character key. A dot means empty space.
-3. In Effects, name and audition a voice, then save it as Hop.
-4. In Game choose Edit Lisp, + New, and name the script Main. Enter the
-   following, then choose Save script and Preview.
+1. In [[file:STUDIO-PIXEL.org][Pixels]], create a sprite and name it Pip. Draw a frame.
+   Duplicate the frame, change the expression and set the speed.
+2. Choose Canvas, then New stage. Select Pip as the brush. Drag to
+   paint or select Erase. Layer 1 is the bottom layer. Solo layer
+   isolates the current one. A dot represents empty space.
+3. In *LGE Studio → Sound* create an effect named Hop.
+4. In *Game code*, enter Main as the new script name. Paste the
+   following into its first line and press Enter.
 
 #+begin_src lisp
 (defvar *x* 40)
@@ -38,10 +37,9 @@ commits a code draft. Do this before switching scripts or closing Studio.
   (text "RIGHT TO MOVE" 12 8 #xffd684))
 #+end_src
 
-5. Run trusted Lisp starts the game. Press Right. F7 pauses. Try changing
-   16 to 32, saving and using Apply saved code live. Play resumes the
-   state. Restart calls boot and clears the timeline. F6 opens Game for
-   a project with scripts.
+5. Choose Canvas, Preview game and Run trusted scripts. Press Right.
+   Pause to step or rewind. Reload applies saved code to the running
+   state. Stop returns to editing.
 
 Only run, apply or build code you trust. These actions execute local
 Lisp with your privileges. Merely opening a document does not evaluate
@@ -73,21 +71,17 @@ copied into state at boot. Apply saved code live preserves current state
 and does not replay past turns.
 
 * Replay a report
-Run the exported player with =--seed 1649 --record inputs.txt=. Select
-the same seed in Game, run, pause and load the file by absolute path or
-relative to the project. Load recording replaces the timeline and seeks
-to the end. Replay watches it from there or from a scrubbed frame. Play
-takes over and records new inputs. Step advances with neutral input.
-The preview holds up to 54,000 inputs.
-
-Seek to the frame of interest, select a replacement under Input or enter
-a packed integer, then choose Branch input. Scrub forward to compare the
-edited outcome on the left to the original on the right. The original
-frame number stays visible when taking over. Restore recovers the first
-timeline. Seeking reconstructs game state, not the audio waveform.
+Run the exported player with =--seed 1649 --record inputs.txt=. Set
+Seed to 1649 in Canvas. Run, pause and enter the path under Import.
+A relative path starts in the project directory. Import loads the
+recording and seeks to its end. Enter a tick to seek. Step follows
+recorded inputs. Enter a packed integer under Input to branch at the
+current tick. Restore returns to the original recording. Replay
+reconstructs game state and clears the audio queue. The preview holds
+up to 54,000 inputs.
 
 * Build and automate
-Export trusted game saves a snapshot. Packaged Studio uses its embedded
+Choose *LGE Studio → Play & export → Export Canvas* for a saved project. Packaged Studio uses its embedded
 Miser VM, build image and prelinked SDL host. No checkout, compiler or
 Guix command is required. The Guix editor builds both Guix and Linux
 players. The Linux editor builds the conventional Linux player only.
@@ -97,8 +91,7 @@ The player embeds sprites, music, a stripped game image and SDL. See the
 [[file:native/canvas/README.md][player notes]] for Linux dependencies, input masks and capture options.
 
 =make studio-canvas-check= runs a small authoring, hot change, comparison
-and packaging test. For trusted automation, build
-=output/studio-native/build/studio.so= and run from the engine checkout.
+and packaging test. Run trusted automation from the engine checkout.
 
 #+begin_src sh
 native/studio/session-locked /path/to/project.json < edits.lisp
@@ -113,42 +106,34 @@ commands and trusted Lisp. A script-block form reads subsequent lines
 through END-SCRIPT. These commands are code and can access local files.
 
 * Authoring and debugging
-In Stages, select a sprite, enter a free one-character key and click
-Assign key. Existing cells using this brush are relabeled across every
-layer. Check code that uses literal keys. Flood fill changes a connected
-area of like cells in the current layer. Duplicate creates an independent
-copy of a board.
 
-In Game, use Edit Lisp, + New and Save script (Ctrl+S). Draft protection
-requires saving or explicitly reverting before switching scripts or
-closing Workshop. Ctrl+F focuses search. Find next or F3 selects the
-next literal match. Go to line takes a one-based line number. Check syntax
-reads the draft with reader evaluation disabled. It cannot find all
-compile or runtime errors. Preview errors include a script and form
-location when loading. While paused, type a variable such as *tick*
-and click Inspect to print its value in the status bar. Inspect accepts
-a variable name in the game package and never evaluates expressions.
+Game code lists scripts in load order. Select a script, then use Load
+earlier to move it up one position. Enter saves a line. Use + or − to
+insert or delete a line. Find in script filters the lines. Clear the
+query to see them all. Check syntax reads forms with reader evaluation
+disabled. It catches reader errors. Preview runs trusted code and
+reports loading errors with a script name, form and line.
 
-See [[file:native/studio/SAFETY.md][project safety and recovery]] before copying a project or recovering
+In a paused game enter a variable name such as =*tick*= under Inspect.
+The status line shows its value. Inspect accepts a variable in the game
+package. See [[file:native/studio/SAFETY.md][project safety and recovery]] before copying a project or recovering
 a Workshop.
 
 * UI-only testing
-=make studio-ui-check= tests a new project, a sprite, a hand-painted
-stage, Lisp editing, inspection, paired Save As, find, replacement
-and recovery. =native/studio/ui-test PROJECT.json LABEL= accepts one
-event per line on stdin. It opens the native editor at 1440 by 900 with
-offscreen SDL and dummy audio. Every run saves its events, result and
-any screenshots in a new directory under the project's output/ui.
-The runner accepts no editor-operation or Lisp-evaluation commands.
-The normal controls can still run trusted code. Review traces before
-using them, particularly paths, edits and any Run or Export clicks.
+=make studio-ui-check= exercises paired saves, recovery protections,
+sprite and stage painting, cues, script editing and reopening.
+=native/studio/ui-test PROJECT.json LABEL= accepts one event per line.
+It opens an offscreen SDL editor with dummy audio. Every run saves
+its events, result and screenshots under the project's output/ui.
+Review traces before use. They drive the actual controls and can
+execute local code via the editor.
 
-Use click X Y [button], move X Y, hold X Y [button], release X Y [button],
+Use press ID, click X Y [button], move X Y, hold X Y [button], release X Y [button],
 wheel N, key SCANCODE, ctrl SCANCODE, down SCANCODE [ctrl], up SCANCODE,
 frames N, type TEXT, paste (multiline through a line of three slashes),
-and shot NAME. See [[file:native/studio/ui-check][the test trace]] for full examples.
+and shot NAME. See [[file:native/studio/ui-check][the test trace]] for examples.
 
-In the paused Game preview, Save recording writes the entire current
+In the paused Canvas preview, Save trace writes the entire current
 timeline to a new file under output/recordings next to the project.
 The first number in its filename is the original seed. Load this file
 again with that seed or give it to the exported player's --test option.

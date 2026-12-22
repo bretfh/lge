@@ -1,17 +1,14 @@
 #!/bin/sh
-# Run the packaged editor with a software GPU and no source tree, network,
-# running audio service, cl-collider source, or local Lisp configuration.
+# Include the build profile in the container for the saved Guix library paths.
 set -eu
-profile=$(cut -d' ' -f2 output/studio-native/build/imgui.path)
-# The embedded host references the build profile. Its font links can go
-# through a separate Guix fonts-dir, which --expose does not traverse.
-font=$(readlink "$profile/share/fonts/truetype/DejaVuSans.ttf")
-fontdir=$(printf '%s\n' "$font" | cut -d/ -f1-4)
-exec guix shell -C --no-cwd -L guix \
-    --expose="$PWD/output/studio-native/dist/lge-studio-collider-guix=/opt/studio" \
+profile=$(guix shell --no-grafts -m manifest.scm -L guix -m native/studio/collider/manifest.scm \
+    sdl3 pango cairo glslang spirv-cross vulkan-loader font-dejavu -- sh -c 'echo "$GUIX_ENVIRONMENT"')
+exec guix shell --no-grafts -C --no-cwd --expose="$profile" -L guix -m manifest.scm -m native/studio/collider/manifest.scm \
+    --expose="$PWD/output/lisp-distribution/lge-studio-collider-guix=/opt/studio" \
     --expose="$PWD/native/studio/collider/check.lisp=/opt/check.lisp" \
-    --expose="$profile" --expose="$fontdir" \
-    font-dejavu gcc-toolchain sbcl openssl sdl3 mesa json-c scsynth-headless coreutils \
-    -- env -i HOME=/tmp SDL_AUDIO_DRIVER=dummy SDL_VIDEO_DRIVER=offscreen \
-       EGL_PLATFORM=surfaceless LP_NUM_THREADS=3 MESA_SHADER_CACHE_DISABLE=true \
-       LGE_STUDIO_PLUGIN=/opt/check.lisp /opt/studio
+    bash-minimal sdl3 pango cairo glslang spirv-cross vulkan-loader font-dejavu \
+    -- sh -ec '
+        export HOME=/tmp SDL_AUDIO_DRIVER=dummy SDL_VIDEO_DRIVER=offscreen LP_NUM_THREADS=3 MESA_SHADER_CACHE_DISABLE=true
+        export XDG_DATA_DIRS="$GUIX_ENVIRONMENT/share" LD_LIBRARY_PATH="$GUIX_ENVIRONMENT/lib"
+        cd /tmp
+        LGE_STUDIO_PLUGIN=/opt/check.lisp /opt/studio'

@@ -1,9 +1,9 @@
 #!/bin/sh
 # Run in the engine checkout. Use a fresh project and keep all evidence together.
 set -eu
-dir=$(mktemp -d "$PWD/output/studio-native/audio-check/release-XXXXXXXX")
+dir="${LGE_TEST_DIR:?run via make or python3 native/test-run}"
 echo "Release check in $dir"
-dist=$PWD/output/studio-native/dist
+dist=$PWD/output/lisp-distribution
 plugin=$PWD/native/studio/collider/release-check.lisp
 mkdir "$dir/guix" "$dir/linux"
 cp examples/courtyard/project.json "$dir/guix/"
@@ -16,11 +16,12 @@ cp examples/courtyard/project.json "$dir/guix/"
 )
 cp -r "$dir/guix/project.json" "$dir/guix/project.workshop.json" "$dir/guix/audio" "$dir/linux/"
 # No engine, network, server, compiler or Lisp installation in this environment.
-guix shell -CF --no-cwd --share="$dir/linux=/work" \
+guix shell --no-grafts -CF --no-cwd --share="$dir/linux=/work" \
     --expose="$dist/lge-studio-collider-linux-x86_64=/opt/studio" \
-    --expose="$plugin=/opt/check.lisp" mesa -e '(list (@ (gnu packages gcc) gcc) "lib")' zstd:lib bash-minimal coreutils \
-    -- env -i HOME=/tmp PATH=/bin:/usr/bin SDL_AUDIO_DRIVER=dummy SDL_VIDEO_DRIVER=offscreen \
+    --expose="$plugin=/opt/check.lisp" mesa -e '(list (@ (gnu packages gcc) gcc) "lib")' zstd:lib pango cairo font-dejavu vulkan-loader bash-minimal coreutils \
+    -- env HOME=/tmp SDL_AUDIO_DRIVER=dummy SDL_VIDEO_DRIVER=offscreen \
        EGL_PLATFORM=surfaceless LP_NUM_THREADS=3 MESA_SHADER_CACHE_DISABLE=true /bin/sh -ec '
+    export XDG_DATA_DIRS="$GUIX_ENVIRONMENT/share" LD_LIBRARY_PATH="$GUIX_ENVIRONMENT/lib"
     cd /work
     CHECK_NATIVE=1 LGE_STUDIO_PLUGIN=/opt/check.lisp /opt/studio
     set -- exports/*/my-game-linux-x86_64

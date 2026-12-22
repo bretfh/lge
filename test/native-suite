@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+export SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy MESA_SHADER_CACHE_DISABLE=true
+for test in native-gpu native-ui native-studio native-tools; do
+    sh native/lisp --script "test/$test.lisp"
+done
+if test -n "${LGE_RIG:-}"; then sh native/lisp --script test/native-rig.lisp; fi
+for test in widget scene studio-replay; do
+    sh native/lisp --non-interactive --load "test/$test.lisp"
+done
+export LGE_MCP_TEST="$LGE_TEST_DIR/grants"
+sh native/lisp --non-interactive --load test/studio-mcp.lisp

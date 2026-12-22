@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+out="${LGE_TEST_DIR:?run via make or python3 native/test-run}"
+native/studio/session "$out/project.json" Sample <native/gpu/walk-check.lisp
+# The small centre reticle covers the exact centre. Sample beside it.
+assert_color(){
+    result=$(identify -format "%[fx:p{610,370}.$2>0.95&&p{610,370}.$3<0.15]" "$out/output/$1.png")
+    test "$result" = 1 || { echo "Unexpected $1 color" >&2; exit 1; }
+}
+assert_color atlas r g
+assert_color edit g r
+assert_color retained g r
+echo "PASS Walk material pixels"

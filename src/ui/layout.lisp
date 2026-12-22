@@ -1,6 +1,6 @@
 (defpackage #:lge2/ui/layout
   (:use #:cl)
-  (:local-nicknames (#:font #:lge2/gl/font)
+  (:local-nicknames (#:font #:lge2/ui/metrics)
                     (#:wid #:lge2/ui/widget))
   (:documentation "A tree of widgets resolved to absolute rectangles, and the
 hit test that reads them back.

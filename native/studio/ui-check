@@ -1,110 +1,61 @@
 #!/bin/sh
-# Only UI events edit the test projects. Check both copies on disk afterward.
+# Use the public input driver. Reopen in a fresh process to check saved state.
 set -eu
-mkdir -p output/studio-native/ui-finish
-folder=$(mktemp -d "$PWD/output/studio-native/ui-finish/ui-XXXXXXXX")
-project=$folder/project.json
+folder="${LGE_TEST_DIR:?run via make or python3 native/test-run}"
+project="$folder/project.json"
 native/studio/ui-test "$project" new <<'EOF'
-click 181 27
-click 421 175
-click 411 221
-ctrl 4
-type Proof
-click 332 664
-click 395 705
-frames 4
-ctrl 26
-click 606 175
-click 368 206
-frames 3
-paste
-@Ruby
-!8
-#EC1466 #FBCFCF
-
-.00.
-0100
-0000
-.00.
-///
-click 252 206
-frames 3
-click 791 175
-click 244 206
-click 493 240
-type Main
-click 444 415
-ctrl 4
-paste
-(defvar *speed* 1)
-(defun boot (seed) (setf *speed* seed))
-(defun update () (incf *speed*))
-(defun draw () (sprite "Ruby" 40 40 nil 5))
-///
-ctrl 22
-frames 3
-click 686 277
-shot code
+press save
+press Workshop
+press group
+press add-0
+press track
+press note-0-0-1
+press mix-0
+press play-cue
+shot sound
+press audio-stop
+press Pixels
+press create
+press brush-1
+press grid
+press Canvas
+press create
+press grid
+shot stage
+press studio
+press scripts
+press add-script
+type Sample
+key 40
+shot empty
+press line-0
+type (defun update () nil)
+key 40
+press syntax
+shot scripts
 EOF
-native/studio/ui-test "$project" paint <<'EOF'
-ctrl 26
-click 665 174
-click 463 205
-type Hall
-click 264 344
-frames 3
-click 421 242
-type R
-click 510 242
-click 648 242
-click 589 427
-shot hall
+native/studio/ui-test "$project" reopen <<'EOF'
+press studio
+press sound
+press play-cue
+press scripts
+press script-0
+press recovery
+press refresh-backups
+press backup-0
+press keep
+press Pixels
+press grid
+press undo
+shot reopened
 EOF
-native/studio/ui-test "$project" copy <<EOF
-key 63
-click 413 241
-frames 16
-key 64
-click 265 343
-ctrl 4
-type *speed*
-click 414 341
-shot inspector
-click 742 307
-key 41
-click 178 27
-click 519 178
-click 486 220
-ctrl 4
-type $folder/second.json
-click 410 699
-shot copied
-EOF
-test -s "$folder"/output/recordings/seed-1-*.txt
-grep -q 'RRRRRRRRRRRR' "$folder/project.workshop.json"
-cmp "$folder/project.workshop.json" "$folder/second.workshop.json"
-native/studio/ui-test "$folder/second.json" edit <<'EOF'
-ctrl 26
-click 794 174
-click 247 206
-click 279 272
-type speed
-click 444 274
-frames 4
-type tempo
-ctrl 22
-shot change
-EOF
-grep -Fq '(defvar *tempo* 1)' "$folder/second.workshop.json"
-native/studio/ui-test "$folder/second.json" recover <<'EOF'
-click 182 27
-click 629 179
-frames 3
-click 378 320
-click 334 575
-click 390 610
-frames 3
-shot restored
-EOF
-cmp "$folder/project.workshop.json" "$folder/second.workshop.json"
-echo "Studio UI creation, script editing, fill, preview, Save As and recovery passed"
+python3 - "$folder/project.workshop.json" <<'PY'
+import json, sys
+with open(sys.argv[1]) as stream:
+    board = json.load(stream)
+assert board["scripts"][0]["source"] == "(defun update () nil)"
+assert board["scripts"][0]["name"] == "Sample"
+assert board["tracks"][0]["parts"][0]["notes"][1] == 72
+assert all(board[name] for name in ("groups", "sprites", "stages"))
+print("PASS SDL authoring, reopen and persisted board")
+PY

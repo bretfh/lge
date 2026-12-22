@@ -16,4 +16,5 @@ if os.environ['LGE_RENDERER']=='graph':
     text+='\njson-c\n'+(out/'offline'/os.environ['GAME']/'json-c-license').read_text()
 (out/'offline'/os.environ['GAME']/'credits.h').write_text('static const char credits[]='+json.dumps(text)+';\n')
 PY
+if [ "${LGE_GPU_PREPARE:-}" = 1 ]; then exit 0; fi
 exec native/offline/toolchain native/offline/link

@@ -1,0 +1,16 @@
+#!/bin/sh
+# Rebuild from the Git index, without importing any local build tree.
+set -eu
+: "${LGE_TEST_DIR:?use make studio-source-check}"
+export MISER_SRC="$(realpath "${MISER_SRC:-../miser}")"
+if [ -n "${LGE_RIG:-}" ]; then export LGE_RIG="$(realpath "$LGE_RIG")"; fi
+git checkout-index --all --prefix="$LGE_TEST_DIR"
+cd "$LGE_TEST_DIR"
+test ! -e output
+mkdir scratch
+unset LGE_TEST_ROOT LGE_LOCAL CL_SOURCE_REGISTRY ASDF_OUTPUT_TRANSLATIONS
+export TMPDIR="$PWD/scratch" LGE_FASL_DIR="$PWD/scratch/fasl"
+make studio-gpu-check application-window-check studio-metal-shaders
+make studio-native-package-check studio-linux-package-check studio-gpu-compare studio-collider-release-check
+make miser-gpu-check miser-gpu-canvas-check
+make miser-gpu-player GAME=stage

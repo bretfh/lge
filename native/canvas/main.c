@@ -2,7 +2,7 @@
 // from the same Lisp sources as the SBCL Studio preview.
 #define _POSIX_C_SOURCE 200809L
 #include <SDL3/SDL.h>
-#include <GLES3/gl3.h>
+#include "../gpu/platform.h"
 #include <errno.h>
 #include <inttypes.h>
 #include <limits.h>
@@ -22,7 +22,7 @@ static uint32_t screen[CANVAS_H*CANVAS_W];
 static CanvasAudio audio;
 static SDL_AudioStream *stream;
 static SDL_Window *window;
-static SDL_GLContext context;
+static LgeContext context;
 static GLuint texture,program,vao;
 static int seed=1,tick;
 static bool mute,quit,paused,pointer,keys[SDL_SCANCODE_COUNT];
@@ -128,15 +128,19 @@ static GLuint shader(GLenum kind,const char *src){
 }
 static void open_display(void){
     require(SDL_Init(SDL_INIT_VIDEO),"Starting SDL");
+#ifndef LGE_SDL_GPU
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,SDL_GL_CONTEXT_PROFILE_ES);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION,0);
+#endif
     window=SDL_CreateWindow(title,CANVAS_W*2,CANVAS_H*2,
-                            SDL_WINDOW_OPENGL|SDL_WINDOW_RESIZABLE|SDL_WINDOW_HIGH_PIXEL_DENSITY);
+                            LGE_WINDOW_FLAGS|SDL_WINDOW_RESIZABLE|SDL_WINDOW_HIGH_PIXEL_DENSITY);
     require(window!=NULL,"Creating window");
-    context=SDL_GL_CreateContext(window);
-    require(context!=NULL,"Creating GLES3 context");
+    context=lge_create_context(window);
+    require(context!=NULL,"Creating graphics device");
+#ifndef LGE_SDL_GPU
     SDL_GL_SetSwapInterval(1);
+#endif
     GLuint vertex=shader(GL_VERTEX_SHADER,
         "#version 300 es\nout vec2 uv;\nvoid main(){"
         "vec2 v=vec2((gl_VertexID<<1)&2,gl_VertexID&2);"
@@ -179,7 +183,7 @@ static void close_display(void){
     glDeleteTextures(1,&texture);
     glDeleteVertexArrays(1,&vao);
     glDeleteProgram(program);
-    SDL_GL_DestroyContext(context);
+    lge_destroy_context(context);
     SDL_DestroyWindow(window);
     SDL_Quit();
 }
@@ -207,7 +211,7 @@ static void display(void){
     glViewport(r.x,h-r.y-r.h,r.w,r.h);
     glTexSubImage2D(GL_TEXTURE_2D,0,0,0,CANVAS_W,CANVAS_H,GL_RGBA,GL_UNSIGNED_BYTE,screen);
     glDrawArrays(GL_TRIANGLES,0,3);
-    require(glGetError()==GL_NO_ERROR && SDL_GL_SwapWindow(window),"Presenting canvas");
+    require(glGetError()==GL_NO_ERROR && lge_swap(window),"Presenting canvas");
 }
 static int button(SDL_Scancode key){
     switch(key){

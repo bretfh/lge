@@ -1,0 +1,2 @@
+#!/bin/sh
+exec make studio-linux-package

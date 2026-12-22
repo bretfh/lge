@@ -21,7 +21,7 @@ static void bench_frame(int mode,int tick){
     if(mode==2 && tick%interval==15)game(KEY,SDL_SCANCODE_UNKNOWN,0,0);
     game(ADVANCE,1,0,0);
     draw(false);
-    require(SDL_GL_SwapWindow(window),"benchmark swap");
+    require(lge_swap(window),"benchmark swap");
 }
 static void benchmark_scene(void){
     const char *names[]={"idle","continuous","start-stop"};

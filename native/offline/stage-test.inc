@@ -30,7 +30,7 @@ static void verify(void){
             require(view_changes==views+3,"zoom, height and right-drag controls");
             press(80,276);draw(false);require(menu==3,"orbit on");
         }
-        require(SDL_GL_SwapWindow(window),"Stage swap");
+        require(lge_swap(window),"Stage swap");
     }
     free(first);
     require(view_changes>views+80 && pose_uploads>=120 && fabsf(elapsed-4.0f)<0.001f,"Stage clock and orbit");

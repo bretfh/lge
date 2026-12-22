@@ -1,22 +1,2 @@
 #!/bin/sh
-# Guix's prebuilt ImGui links SDL2. Compile only the SDL3 and GLES backends.
-set -eu
-out=$PWD/output/studio-native/build
-mkdir -p "$out"
-src=$(guix build --source imgui)
-exec guix shell gcc-toolchain pkg-config sdl3 mesa json-c font-dejavu -- sh -ec '
-    out=$1 src=$2
-    flags="-fPIC -O2 -I$src -DIMGUI_IMPL_OPENGL_ES3 -DLGE_OFFLINE_GRAPH"
-    if [ ! -f "$out/imgui.path" ] || [ "$(cat "$out/imgui.path")" != "$src $GUIX_ENVIRONMENT" ]; then
-        for name in imgui imgui_draw imgui_widgets imgui_tables backends/imgui_impl_sdl3 backends/imgui_impl_opengl3; do
-            g++ $flags -std=c++17 -c "$src/$name.cpp" -o "$out/${name##*/}.o"
-        done
-        echo "$src $GUIX_ENVIRONMENT" > "$out/imgui.path"
-    fi
-    gcc $flags -Wall -Wextra -Wno-unused-parameter -std=c11 -c native/host/graph.c -o "$out/graph.o"
-    gcc $flags -std=c++17 -Wall -Wextra -shared -Wl,-z,defs -Inative/host \
-        -DFONT_DIR=\"$GUIX_ENVIRONMENT/share/fonts/truetype/\" \
-        native/studio/*.cpp "$out"/imgui*.o "$out/graph.o" \
-        -lSDL3 -lGLESv2 -ljson-c -lm -lstdc++ -o "$out/studio.so.new"
-    mv "$out/studio.so.new" "$out/studio.so"
-' build "$out" "$src"
+exec sh native/lisp --non-interactive --eval '(asdf:load-system :lge2/studio-lisp)'

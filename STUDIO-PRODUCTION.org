@@ -7,54 +7,47 @@ the workshop history. A scene Save As leaves the original workshop in place.
 A trusted project can select a different board file.
 
 ** Art direction
-Add a reference inside the board directory. Use a relative path, a subject
-and a note about what you want to test in the image. PNG and BMP use SDL's
-image loader. A square raw RGBA8 atlas works too. For a rectangular one give
-the entry width and height in pixels. For animation set the frame count,
-columns and FPS. In JSON, rows and a zero-based start select part of a sheet.
-Use Pin A and select a second entry to compare at the same phase. Drag to
-pan, scroll to zoom and double click for fit. Turn Sheet on for the source.
-The sampled palette comes from opaque pixels. For an explicit palette give
-the entry a palette array of #RRGGBB strings. Click a swatch to copy it.
+
+Open *LGE Studio → Art library*. Enter a PNG, BMP or raw RGBA8 path inside
+the Workshop directory. Choose the entry to view it. Pin one image and
+choose another to compare at the same phase. Drag to pan, use the wheel
+to zoom and choose Fit to reset. Sheet toggles between the full image
+and its animation. Click a swatch to copy the hex color.
+
+For a rectangular raw image, specify width and height in the board.
+A square image can infer them. The optional fields frames, columns, rows,
+start and fps describe a sprite sheet. You can supply a note and a palette
+of =#RRGGBB= strings. The viewer samples opaque pixels by default.
 
 ** Sound and events
-The [[file:native/studio/collider/README.md][SuperCollider mixer]] is available for Guix and conventional Linux.
-Only SC preview, WAV rendering and *Freeze for game* need =scsynth=
-and standard plug-ins. Adjust Room, Echo and Width, preview a mix,
-then freeze the full cue for Canvas games. Play frozen checks the
-stored stereo loop. Use native or edit the music to switch back.
-Save As copies the referenced recordings. Keep =audio/objects/= next
-to the Workshop file when copying by hand.
 
-A named cue has 32 eighth notes and a tempo in the range 40 to 240 BPM.
-Type a name and click New cue to start with four parts. Rename cue
-changes the current cue's name. Select a mixer row to edit its notes,
-instrument and level. Under the pattern, Add part creates a silent
-32-step row with the Glass voice at level 55. Rename part changes the
-selected row. Remove part asks for confirmation before removing the
-whole row and its pattern. Undo restores a removed part. A cue can hold
-one to twelve parts. Scroll the mixer for parts beyond the first five.
+Create a cue in Workshop. The grid has 32 eighth notes per part.
+Set the tempo from 40 to 240 BPM. Click a cell to toggle a note.
+Click the cue name or open *LGE Studio → Sound* to mix it. Set MIDI
+pitch from 24 to 96. Successive rows use three-semitone offsets down
+to 24. Play note uses the selected pitch. Edit a part's name, gain
+or voice with Enter. Mute and Solo affect audition. A cue holds
+one to twelve parts. Removing a part requires confirmation.
 
-Pick a MIDI
-pitch and click cells to write it. Click it again to rest or right click
-a cell to pick its pitch. Listen auditions one voice. Play loop auditions
-the mix. Mute and Solo affect audition only. Switching tabs stops playback.
-Gain, instrument, notes and tempo persist. The six voices in native/host/score.h
-can be shared with a native player. A track has name, bpm and parts. Each
-part has name, voice (0 to 5), gain (0 to 100) and notes (0 for rest or MIDI
-24 to 96). Populate an LgeScore and pass it to lge_sample at 48 kHz. Choose
-the cue from the game's own events, or use lge_note for individual effects.
+The [[file:native/studio/collider/README.md][SuperCollider mixer]] adds an external preview and Freeze.
+Room, Echo and Width control that mix. Freeze renders all parts and
+stores the stereo loop alongside the board. Use live notes returns to
+the built-in synth. Save a copy brings the recordings along. Keep
+=audio/objects/= with the Workshop when moving files by hand.
+
+The Lisp editor mixes through [[file:src/native/audio.lisp][SDL audio streams]] at 48 kHz.
+Canvas players use the six voices in [[file:native/host/score.h][the C score player]].
+Add a named effect in Sound and set voice, MIDI pitch and gain.
+Use =(effect "Hop")= in the game to play the effect named Hop.
 
 ** Encounters and rules
-Make a named group for a character, scene, effect or ability, and add parameters.
-Select a group and choose Edit group to change its name and optional
-note. Add parameter opens a form for the name, minimum, maximum, initial
-value and optional note. Use Edit beside a slider to change those fields.
-The value must lie within the range. The limits are integers between
--1000000 and 1000000. For instance, a starting health setting might have
-a range of 3 to 9 and start at 6. Save applies the form in one undo step.
-Integer sliders commit once on release. Use the same group
-in the project's preview, replay and packer to compare changes consistently.
+
+Add a group in Workshop and enter its name. Add a parameter, then edit
+its name, value, minimum, maximum and note directly. Each field commits
+with Enter. A value must stay within its bounds. Widen the bounds before
+moving a value outside the previous range. The allowed integer range is
+−1000000 to 1000000. Workshop changes have their own undo history.
+
 Place actors in the scene editor. A project's adapter can associate their
 stable IDs or instance sources with groups. The workshop does not infer
 gameplay semantics from labels. A scene-only project can use the board for
@@ -77,7 +70,7 @@ All hooks are optional. The keyword :file selects the board. The keyword
 Each entry needs name and path. Code runs relative to the launcher directory.
 Use absolute paths or resolve paths relative to the plugin's *load-truename*.
 
-- :play receives the live scene document, NIL for F6 or the current scene
+- :play receives the live scene document, NIL for Play project or the current scene
   ID for Test scene, and the workshop object. Treat the inputs as read-only.
   Return a UIOP process or NIL for a synchronous test.
 - :publish receives the changed workshop object after save, undo and redo.
@@ -87,7 +80,7 @@ Use absolute paths or resolve paths relative to the plugin's *load-truename*.
   Studio has saved project.json and workshop.json there. Return a list
   of command arguments to run in the project directory. Package any external
   assets as well. Write NAME-guix and NAME-linux-x86_64 in that directory.
-  Studio handles background execution, build.log, status and Run Guix build.
+  Studio handles background execution, build.log, status and Run completed build.
 - :take returns a fresh populated lge2/studio/replay run plus an optional
   vector of input presets. Preserve a private snapshot of the tuning used
   by each adapter. Replay shows inputs, before and after state, changes and
@@ -97,7 +90,7 @@ Use absolute paths or resolve paths relative to the plugin's *load-truename*.
 
 Use production-data for the current validated board. Dispatch workshop
 requests with production-command, passing an lge2/scene:object. See
-native/studio/workshop-check.lisp for programmatic authoring and UI tests.
+native/studio/canvas-check.lisp for programmatic authoring and UI tests.
 Run make studio-native-check for the editor, isolated replay and input tests.
 
 ** Physical walkthroughs in the native Workshop
@@ -121,8 +114,8 @@ persistence. The native view provides input, presentation and telemetry.
   its movement around its initial centre.
 - Call =walk-view= with eye XYZ, yaw, pitch, an active flag and two status
   strings. Forward is negative Z, Y is up. Set active while the game needs
-  ticks even without keyboard input. Geometry uploads belong to this GL
-  context only. Lighting is neutral inspection lighting.
+  ticks even without keyboard input. Geometry uploads belong to this SDL GPU
+  device only. Lighting is neutral inspection lighting.
 - Keep game meshes in a separate registry from the editor document. The
   preview uses its own framebuffer. A game can use the same controller for
   unattended tests without opening a window.

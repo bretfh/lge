@@ -1,0 +1,167 @@
+(in-package #:lge2/studio/native)
+
+(defparameter *camera-source*
+  "#version 450
+layout(set=1,binding=0) uniform Camera { mat4 view; mat4 projection; };
+layout(location=0) out vec3 p;
+layout(location=1) out vec3 rgb;
+layout(location=2) out vec3 local;
+layout(location=3) flat out float tag;
+void projectPoint(){
+  gl_Position=projection*view*vec4(p,1.);
+  gl_Position.z=.5*(gl_Position.w+gl_Position.z);
+}
+")
+(defparameter *block-source*
+  "layout(location=0) in vec3 point;
+layout(location=1) in vec3 base;
+layout(location=2) in vec3 extent;
+layout(location=3) in float angle;
+layout(location=4) in vec3 tint;
+layout(location=5) in float mark;
+void main(){
+  float c=cos(angle), s=sin(angle);
+  p=point*extent;
+  p.xz=mat2(c,-s,s,c)*p.xz;
+  p+=base; rgb=tint; tag=mark; local=point;
+  projectPoint();
+}")
+(defparameter *face-source*
+  "layout(location=0) in vec3 point;
+layout(location=1) in vec3 tint;
+layout(location=2) in float mark;
+void main(){p=point; rgb=tint; tag=mark; local=vec3(0); projectPoint();}")
+(defparameter *shade-source*
+  "#version 450
+layout(location=0) in vec3 p;
+layout(location=1) in vec3 rgb;
+layout(location=2) in vec3 local;
+layout(location=3) flat in float tag;
+layout(location=0) out vec4 frag;
+void main(){
+  vec3 n=normalize(cross(dFdy(p),dFdx(p)));
+  vec3 col=rgb*(.73+.36*dot(n,normalize(vec3(-.45,.85,.35))));
+  if(tag<0.){
+    vec2 lines=abs(fract(p.xz-.5)-.5)/max(fwidth(p.xz),vec2(.0001));
+    col=mix(rgb,vec3(.37,.46,.55),.44*(1.-min(min(lines.x,lines.y),1.)));
+    if(abs(p.z)<.019) col=vec3(.61,.29,.34);
+    if(abs(p.x)<.019) col=vec3(.23,.51,.65);
+    col=mix(col,vec3(.093,.112,.15),smoothstep(10.,35.,length(p.xz)));
+  }else if(tag>0.){
+    vec3 d=(.5-abs(local))/max(fwidth(local),vec3(.0001));
+    float edge=min(max(d.x,d.y),min(max(d.x,d.z),max(d.y,d.z)));
+    col=mix(col,vec3(1.,.76,.25),tag>1.?.28:1.-smoothstep(1.,2.,edge));
+  }
+  frag=vec4(col,1.);
+}")
+(defparameter *corners*
+  (loop for i below 8 append (loop for j below 3 collect (if (logbitp j i) .5 -.5))))
+(defparameter *indices*
+  (loop for axis below 3 append
+    (loop for base in (list 0 (ash 1 axis))
+          for b = (+ base (ash 1 (mod (1+ axis) 3)))
+          for c = (+ base (ash 1 (mod (+ 2 axis) 3)))
+          append (list base b c b (+ b c (- base)) c))))
+(defun matrices (desk aspect)
+  (let ((data (make-array 32 :element-type 'single-float)))
+    (multiple-value-bind (view proj)
+        (if (eq :walk (desk-page desk))
+            (destructuring-bind (x y z yaw pitch) (coerce (desk-walk desk) 'list)
+              (values (math:m4look-at (math:v3 x y z)
+                                     (math:v3 (+ x (sin yaw)) (+ y (tan pitch)) (- z (cos yaw)))
+                                     (math:v3 0 1 0))
+                      (math:m4perspective 1.1 aspect .05 400)))
+            (geo:view-matrices (s:camera *game*)))
+      (map-into data (lambda (v) (float v 1f0)) view)
+      (dotimes (i 16) (setf (aref data (+ 16 i)) (float (aref proj i) 1f0)))
+      (unless (eq :walk (desk-page desk)) (setf (aref data 21) (float (* aspect (aref data 16)) 1f0)))
+      data)))
+(defun stream-data () (make-array 256 :element-type 'single-float :adjustable t :fill-pointer 0))
+(defun emit-values (stream &rest values)
+  (dolist (v values) (vector-push-extend (float v 1f0) stream)))
+(defun skin (prim palette actor stream indices part)
+  "Skin the indexed source in world space so Walk and the editor share one mesh."
+  (let* ((points (glb:prim-positions prim)) (joints (glb:prim-joints prim))
+         (weights (glb:prim-weights prim)) (start (/ (length stream) 7))
+         (scale (property actor "scale")) (review (s:review *game*))
+         (tint (property actor "colour")) (marked (= part (aref review 0))))
+    (multiple-value-bind (x y z angle) (position-of actor)
+      (let ((c (* scale (cos angle))) (s (* scale (sin angle))))
+        (loop for i below (length points) by 3 for j from 0 by 4 do
+          (let ((u 0.) (v 0.) (w 0.) (strength 0.))
+            (dotimes (q 4)
+              (let* ((weight (aref weights (+ j q))) (joint (aref joints (+ j q))) (offset (* 16 joint)))
+                (when (= joint (aref review 1)) (incf strength weight))
+                (flet ((component (axis)
+                         (let ((k (+ axis offset)))
+                           (* weight (+ (aref palette (+ k 12))
+                                        (* (aref palette k) (aref points i))
+                                        (* (aref palette (+ k 4)) (aref points (+ i 1)))
+                                        (* (aref palette (+ k 8)) (aref points (+ i 2))))))))
+                  (when (plusp weight)
+                    (incf u (component 0)) (incf v (component 1)) (incf w (component 2))))))
+            (emit-values stream (+ x (* c u) (* s w)) (+ y (* scale v)) (+ z (* (- s) u) (* c w)))
+            (if (minusp (aref review 1))
+                (emit-values stream (geo::channel tint 1) (geo::channel tint 3) (geo::channel tint 5))
+                (emit-values stream strength .35 (- 1 strength)))
+            (emit-values stream (if marked 2 0))))))
+    (loop for index across (glb:prim-indices prim) do (vector-push-extend (+ start index) indices))))
+(defun geometry ()
+  (let ((world (s:live-world *game*)) (selected (s:selection *game*))
+        (blocks (stream-data)) (faces (stream-data)) (points nil)
+        (indices (make-array 256 :element-type '(unsigned-byte 32) :adjustable t :fill-pointer 0)))
+    (geo:emit-blocks (shapes world) selected (lambda (&rest row) (apply #'emit-values blocks row)))
+    (geo:emit-surfaces world selected
+       (lambda (x y z &optional mark)
+         (if mark
+             (progn
+               (dolist (point (nreverse points))
+                 (vector-push-extend (/ (length faces) 7) indices)
+                 (apply #'emit-values faces point) (emit-values faces x y z (* 2 mark)))
+               (setf points nil))
+             (push (list x y z) points))))
+    (dolist (actor (rig:figures world))
+      (let ((palette (rig:figure-palette actor world (s:original *game*))) (review (s:review *game*)))
+        (loop for prim in (glb:model-prims (rig:rig-data-model s:*rig*)) for i from 0
+              when (or (zerop (aref review 2)) (= i (aref review 0)))
+              do (skin prim palette actor faces indices i))))
+    (list blocks faces indices)))
+(defun release-scene (app)
+  (let ((desk (a:app-value app)) (d (a:app-device app)))
+    (release-walk desk d)
+    (dolist (mesh (desk-meshes desk)) (gpu:release-mesh d mesh))
+    (dolist (pipeline (list (desk-blocks desk) (desk-faces desk)))
+      (when pipeline (gpu:release-pipeline d pipeline)))
+    (setf (desk-blocks desk) nil (desk-faces desk) nil (desk-meshes desk) nil (desk-last-data desk) nil)))
+(defun sync-scene (desk d cmd)
+  (unless (desk-blocks desk)
+    (setf (desk-blocks desk)
+          (gpu:build-pipeline d (concatenate 'string *camera-source* *block-source*)
+                              *shade-source* '(3) :instances '(3 3 1 3 1) :uniform t)))
+  (when (or (null (desk-meshes desk)) (s:dirty *game*) (running))
+    (let ((data (geometry)))
+      (unless (equalp data (desk-last-data desk))
+        (destructuring-bind (blocks faces indices) data
+          (when (and (plusp (length indices)) (not (desk-faces desk)))
+            (setf (desk-faces desk)
+                  (gpu:build-pipeline d (concatenate 'string *camera-source* *face-source*)
+                                      *shade-source* '(3 3 1) :uniform t)))
+          (let ((new (list (gpu:mesh d cmd (desk-blocks desk) *corners* *indices* blocks))))
+            (handler-case
+                (when (plusp (length indices)) (push (gpu:mesh d cmd (desk-faces desk) faces indices) new))
+              (error (e) (gpu:release-mesh d (first new)) (error e)))
+            (dolist (mesh (desk-meshes desk)) (gpu:release-mesh d mesh))
+            (setf (desk-meshes desk) new (desk-last-data desk) data))))
+      (setf (s:dirty *game*) nil))))
+(defun render-viewport (desk device cmd rect)
+  (let ((matrix (matrices desk (/ (third rect) (fourth rect)))))
+    (if (and (eq (desk-page desk) :walk) (desk-walker desk))
+        (draw-walk (desk-walker desk) device cmd rect matrix)
+        (progn (sync-scene desk device cmd)
+               (gpu:draw device cmd (desk-meshes desk) rect matrix)))))
+
+(defun render-scene (app d cmd)
+  (let ((view (a:target app "viewport")))
+    (when view
+      (render-viewport (a:app-value app) d cmd
+                       (mapcar (lambda (v) (floor (* v (a:app-scale app)))) (a:bounds view))))))

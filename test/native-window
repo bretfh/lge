@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+mkdir -p output/lisp-native
+display_file="${LGE_TEST_DIR:?use make application-x11-check}/display"
+Xvfb -nolisten tcp -screen 0 1280x800x24 -displayfd 3 3>"$display_file" &
+server=$!
+trap 'kill "$server" 2>/dev/null || true; wait "$server" || true' EXIT
+for n in $(seq 1 100); do
+  if [ -s "$display_file" ]; then break; fi
+  sleep 0.05
+done
+test -s "$display_file"
+export DISPLAY=":$(cat "$display_file")"
+export LGE_TEST_DISPLAY="$DISPLAY" LGE_XDOTOOL="$(command -v xdotool)"
+export SDL_VIDEO_DRIVER=x11 SDL_AUDIO_DRIVER=dummy MESA_SHADER_CACHE_DISABLE=true
+sh native/lisp --script test/native-window.lisp

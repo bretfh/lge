@@ -1,0 +1,197 @@
+#+title: Applications and Studio in Common Lisp
+
+* Open a window
+
+Run these from the checkout on Linux with Guix.
+
+#+begin_src sh
+make application
+make studio-lisp
+LGE_PROJECT=/absolute/path/to/project.json make studio-lisp
+LGE_RIG=../farreach/assets/jester-rig.glb make studio-lisp
+#+end_src
+
+=make application= opens the Library fixture. Try dragging a scene onto
+the pin target, scrolling the list, or changing the appearance. Press F12
+to see the ID, role and clipped bounds of whatever is under the pointer.
+Press F12 again to hide the readout.
+
+=make studio-lisp= opens Courtyard if the destination is missing. Choose
+a permanent =LGE_PROJECT= for your own work. The scratch destination is
+=output/studio-lisp/project.json=. The first launch may spend time realizing
+the Guix environment and compiling Lisp and shaders. The launcher uses SBCL,
+SDL3, Cairo, Pango, glslang and a working SDL GPU driver. It builds no
+custom native host and starts no browser or web server.
+
+* Work in Studio
+
+- Choose a scene and a node. At narrow widths use Outline. Edit a value
+  with Enter or cancel with Escape. Move handles constrain a drag. Click
+  Orbit and drag to turn the camera. Use the wheel to zoom and F to frame.
+- Save with Ctrl+S. Save checks the disk revision. An external edit
+  prevents overwriting the project. Closing a changed scene offers a
+  choice to save, discard or cancel.
+- F6 starts a separate simulation. Use WASD and E. Pause to seek, step or
+  inspect the recording. Enter replacement input such as ={"keys":["KeyD"]}=
+  in Inspect to branch at a recorded tick. Restore original keeps the
+  original recording available. F8 returns to the draft.
+- With an animated GLB registered, add the rig under Add child, frame it
+  and choose Pose joints. Click a joint or drag to preview a rotation.
+  Releasing a drag commits one correction. Enter XYZ degrees for a precise
+  edit. Scrub the clip and compare against the source. In Pose, press
+  Space to preview a clip. Editing Rate preserves the playing position.
+  Stopping the clip restores the authored start phase.
+- LGE Studio opens Projects, Play & export, Game code, Sound, Art library,
+  Recovery, Takes, Generators, Lisp console and API search. The console
+  evaluates local Lisp. API search looks up documentation.
+- Workshop saves groups, parameters and cue patterns in the project's
+  workshop sidecar. Pixels edits sprite frames. Canvas edits stages and
+  layers. Each paint stroke is one edit. Board history is independent of
+  scene history. Create a sprite before creating the stage that uses it.
+- Preview game is available on Canvas for boards with scripts. The local
+  confirmation runs the project's Common Lisp with the user's permissions.
+  Only run projects you trust. Pause, step or rewind at 30 ticks per second.
+- Walk explores the current scene with WASD and mouse drag. An explicitly
+  registered Walk adapter can supply its own camera, meshes, RGBA layers,
+  changing vertices, motion controls and skeleton. Adapter data lives for
+  the visit to the Walk tab. See [[file:src/native/walk.lisp][the adapter]] and [[file:test/native-studio.lisp][the exercised example]].
+
+* Write an application
+
+Start =sh native/lisp= and evaluate the forms in order. Keep SDL on the
+main thread. The application owns the window, device, event loop and
+resource cleanup.
+
+#+begin_src lisp
+(asdf:load-system :lge2/application)
+
+(defun counter-view (app)
+  (lge2/app:column
+   (list (lge2/app:caption (format nil "~D clicks" (lge2/app:app-value app))
+                           :style :heading :h 44)
+         (lge2/app:button "count" "Add one" :add :style :primary))
+   :pad 20 :gap 10 :w :grow :h :grow))
+
+(defparameter *counter*
+  (lge2/app:make-app
+   :title "Counter" :width 420 :height 170 :value 0
+   :view 'counter-view
+   :handler (lambda (app action argument)
+              (declare (ignore argument))
+              (when (eq action :add) (incf (lge2/app:app-value app))))))
+
+(lge2/app:run *counter*)
+#+end_src
+
+A symbol as the view lets a redefinition take effect on the next redraw.
+After a REPL edit call =(lge2/app:invalidate *counter*)=. A theme is a
+property list. Set =(lge2/app:app-theme *counter*)= to
+=(lge2/app:theme :light :accent #x195e97)= and invalidate. Keep all drawing,
+event polling and GPU operations on the owning thread.
+
+| ASDF system | Responsibility |
+|-------------+----------------|
+| =lge2/ui-base= | Widget declarations, shared layout and font metrics |
+| =lge2/sdl= | SDL3 window, events, text composition and clipboard |
+| =lge2/gpu= | GPU resources, shader stages, render passes, presentation and readback |
+| =lge2/application= | Application state, controls, input, drawing and inspection |
+| =lge2/studio-lisp= | Editor using Studio commands, simulation and board formats |
+| =lge2/studio-app-tools= | Isolated fixture and opt-in scoped Studio tools |
+
+The layout engine resolves logical rectangles. Painting and hit testing
+clip those rectangles to their ancestors. A virtual list constructs visible
+rows as needed. Use stable, unique string IDs. The inspector returns only
+the current interaction layer while a menu or dialog is open.
+
+Cairo and Pango draw UI into a premultiplied BGRA surface. SDL GPU uploads
+the surface, draws indexed scene meshes with a depth buffer, then composites
+transparent controls and guides. Framebuffer capture reads back the finished
+image after its fence. See [[file:test/native-gpu.lisp][the indexed GPU example]] and [[file:src/native/scene.lisp][the scene renderer]].
+The GPU API accepts stage source or compiled octets. Compiling source uses
+glslang. The Metal path also uses SPIRV-Cross.
+
+* Inspect and replay
+
+Use =with-app= for an in-process fixture. Call =frame= before querying
+controls. =snapshot= returns visible IDs, roles, geometry, scroll offsets
+and interaction state. =click= targets a visible control. =inject= sends
+mouse, wheel and keyboard records through SDL. Synthetic composition and
+text begin at the decoded text boundary. =capture= saves a PNG. See
+[[file:test/native-ui.lisp][the interaction test]] for recording, resetting and replaying against a
+fresh model. Replaying input requires the same starting model and geometry.
+
+For MCP, supply the existing Studio store and token in =LGE_STORE= and
+=LGE_STUDIO_TOKEN= and start =make -s application-mcp=. The fixture uses
+offscreen SDL in its own process. The standard Studio server keeps its
+original catalogue. The extra tools are limited to the synthetic Library.
+They cannot select another app, run Lisp, choose a file or send system keys.
+
+| Tool | Permission | Result |
+|------+------------+--------|
+| =ui_inspect= | inspect | Controls, focus, hover, capture and overlay |
+| =ui_capture= | inspect | Inline PNG and geometry |
+| =ui_compare= | inspect | Changed IDs and pixel equality since inspection or capture |
+| =ui_highlight= | evaluate | Outline the given ID, or clear with no ID |
+| =ui_input= | evaluate | Click, hover, down, up, drag, scroll, type, compose, resize or navigate |
+| =ui_reset= | evaluate | Restore the initial library and restart recording |
+| =ui_replay= | evaluate | Replay recorded input and compare controls and pixels |
+
+All sessions need inspect. Use the input schema from tools/list. For example,
+send ={"action":"drag","id":"scene-3","to":"pin"}= to =ui_input=.
+Reset before the bounded recording fills. [[file:test/native-tools.lisp][The stdio test]] starts two clients
+and verifies read-only access, input, PNG transport, replay and revocation.
+
+* Verify
+
+#+begin_src sh
+make studio-lisp-check
+LGE_RIG=../farreach/assets/jester-rig.glb make studio-lisp-check
+make application-window-check
+#+end_src
+
+The first two commands use offscreen Vulkan on Linux. Set =LGE_RIG= to
+include skinning, picking and correction tests. The window check uses Guix to run
+a private headless Sway compositor with Xwayland disabled. It checks SDL's
+Wayland driver, sends clicks, wheel, text and keyboard input via =wlrctl=
+and =wtype=, and resizes the output. No events go to your desktop.
+For X11 coverage run =make application-x11-check= with =Xvfb= and
+=xdotool= on PATH. Software Vulkan is sufficient for these checks.
+Named captures and the native Lisp cache live under =output/lisp-native/=.
+Set =LGE_FASL_DIR= to an absolute directory to put compiler output elsewhere.
+Each native test gets a temporary directory for projects, recordings and
+exports. To inspect a run, choose a parent directory before starting it.
+
+#+begin_src sh
+LGE_TEST_ROOT="$PWD/output/review" make studio-ui-check
+#+end_src
+
+Each check prints the new directory it keeps. The runner only cleans up
+temporary directories it created itself. Published builds and projects you
+open in the editor have their own lifetimes.
+
+* Host and distribution
+
+=make studio-gpu-check= runs the full editor suite, including an offscreen
+project that is saved, closed and reopened with the SDL event driver.
+=make studio-gpu-compare= compares the complete editor frame produced by
+compiling shaders in the checkout with the one drawn by the Guix executable.
+See [[file:STUDIO.org::*Package the editor][packaging]] for the Linux checks and macOS requirements.
+
+[[file:src/native/material.lisp][Walk materials]] support the existing GLES-style fragment interface, a 2D
+texture array and shader entities with three vec3 attributes. Uniforms
+can be floats, vec2, vec3, vec4 or mat4. Reload compiles and links a
+candidate before replacing the active pipeline. This adapter handles the
+Walk declaration syntax only. Arbitrary GLSL and uniform arrays are
+outside its scope. The default programs ship precompiled.
+
+[[file:src/native/audio.lisp][Audio]] uses a bounded SDL stream for patterns, rendered loops, Canvas
+effects and Walk. The optional SuperCollider renderer runs off the UI
+thread. The editor checks the board revision before saving a render.
+[[file:src/native/panels.lisp][Production panels]] use the same project, board and replay operations
+as trusted [[file:native/studio/session.lisp][sessions]].
+
+Linux Vulkan and the Wayland and X11 window paths are exercised here. Metal shader
+translation can run on Linux. Native macOS, hardware audio, physical GPU
+coverage and system IME candidate behavior require separate verification.
+The editor uses single-line fields for individual lines of code. Scene
+skinning runs on the CPU and uploads changed meshes.

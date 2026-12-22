@@ -23,7 +23,17 @@
 
 (defun call-tool (session params)
   (handler-case
-      (content (tools:invoke session (field params "name") (field params "arguments" (object))))
+      (multiple-value-bind (data png)
+          (tools:invoke session (field params "name") (field params "arguments" (object)))
+        (let ((result (content data)))
+          (when png
+            (check-type png (vector (unsigned-byte 8)))
+            (assert (<= (length png) 4194304))
+            (setf (gethash "content" result)
+                  (vector (aref (field result "content") 0)
+                          (object "type" "image" "mimeType" "image/png"
+                                  "data" (lge2/wire/blob:base64 png)))))
+          result))
     (c:operation-error (e) (content (c:error-data e) t))
     (error () (content (object "code" "invalid-request" "message" "Check the tool inputs and draft state.") t))))
 

@@ -37,8 +37,29 @@ the player loads resources and compiles shaders supplied by the server.
 =make miser= builds the live player alone. Its three profiles cover the
 features exercised by these examples. The Stage profile uses a fixed
 canvas and adapts the wire pose to Stage's shader. The browser editor and client use JSCL.
-[[file:STUDIO.org::*Native Studio][Native Studio]] uses SBCL with the same GLES renderer as the Miser player. The usual =make client=, =make example=
-and =make studio= paths have no Miser dependency.
+[[file:STUDIO.org::*Native Studio][Native Studio]] calls SDL GPU directly from Common Lisp on SBCL. The
+usual =make client=, =make example= and =make studio= paths have no
+Miser dependency.
+
+** Check the optional SDL GPU player on Linux
+
+The default game player uses GLES. For Vulkan, the standalone player
+links [[file:native/gpu/device.c][a C11 implementation of the renderer commands]] into the existing
+Miser runtime. The VM runs with FFI disabled. Studio has its own
+[[file:src/native/launcher.lisp][Lisp shader cache]] and does not load this bridge.
+
+#+begin_src sh
+make miser-gpu-check
+make miser-gpu-player GAME=stage
+make miser-gpu-canvas-check
+#+end_src
+
+The first check runs Bounce, Orrery and Stage against their live
+servers. The second runs Stage once to collect the shader pairs and
+again with baked shaders and an empty tool search path. Find the
+players under =output/studio-native/gpu/players/stage/=. The third
+check builds a Canvas project in Studio and runs it with a GPU player
+template. Set =LGE_TEST_ROOT= to retain that test project.
 
 * Ship a game offline
 

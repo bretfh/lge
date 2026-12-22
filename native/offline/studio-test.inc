@@ -10,7 +10,7 @@ static void verify(void){
     exercise(SDL_SCANCODE_E);
     for(int i=0;i<60;i++){
         game(ADVANCE,1,0,0);draw(false);
-        require(SDL_GL_SwapWindow(window),"scene swap");
+        require(lge_swap(window),"scene swap");
     }
     draw(false);
     unsigned char *used=capture();

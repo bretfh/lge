@@ -7,6 +7,10 @@
   (:export #:catalogue-for #:invoke))
 (in-package #:lge2/studio/tools)
 
+;; Optional local tools are bound by a launcher for a single session.
+;; Specifications pass through the same grant and schema checks as built-ins.
+(defvar *extensions* nil)
+
 (defparameter *tools*
   '(("describe_session" nil "Discover the pinned root, project ID, permissions, limits and owned drafts.")
     ("list_operations" nil "Search operation contracts, examples and blocked reasons."
@@ -63,7 +67,7 @@
   "Return the tools available to SESSION as an MCP tools/list result."
   (let ((grant (a::authorize session)))
     (object "tools"
-            (coerce (loop for spec in *tools* when (available grant spec)
+            (coerce (loop for spec in (append *tools* (mapcar #'car *extensions*)) when (available grant spec)
                           collect (object "name" (first spec) "description" (third spec)
                                           "inputSchema" (input-schema (cdddr spec)))) 'vector))))
 
@@ -158,8 +162,11 @@
 (defun invoke (session name args)
   "Validate arguments, enforce the current grant and call a Studio tool.
 No tool accepts local filenames, Lisp forms, a different store or credentials."
-  (let ((spec (assoc name *tools* :test #'equal)))
+  (let* ((extension (find name *extensions* :test #'equal :key #'caar))
+         (spec (or (car extension) (assoc name *tools* :test #'equal))))
     (unless spec (c::reject "unknown-tool" "name" "Unknown or unavailable Studio tool."))
     (a::authorize session (second spec))
     (check-args (cdddr spec) args)
-    (a:with-scope (session) (dispatch session name args))))
+    (a:with-scope (session)
+      (if extension (funcall (cdr extension) session name args)
+          (values (dispatch session name args))))))

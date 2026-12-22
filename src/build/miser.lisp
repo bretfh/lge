@@ -17,6 +17,9 @@ compiler and the running game remain independent of the native toolchain.")
           do (when (char= c #\$) (write-char c out))
              (write-char c out))))
 
+(defun gpu-client-p ()
+  (equal "1" (uiop:getenv "LGE_SDL_GPU")))
+
 (defun build (&key offline project rig (game (if project :scene :bounce)) directory)
   "Build the shared live client, or a standalone GAME with OFFLINE.
 PROJECT names a saved Studio JSON file and implies OFFLINE. In that case
@@ -27,7 +30,9 @@ GAME names the output and defaults to SCENE. Supply RIG for an animated GLB."
     (unless (and (plusp (length name)) (alpha-char-p (char name 0))
                  (every (lambda (c) (or (alphanumericp c) (find c "-_"))) name))
       (error "Invalid game name ~S" name))
-    (uiop:run-program (append (list "make" (if (or offline project) "miser-package" "miser")
+    (uiop:run-program (append (list "make" (cond ((or offline project) "miser-package")
+                                               ((gpu-client-p) "miser-gpu")
+                                               (t "miser"))
                                     (concatenate 'string "GAME=" name))
                               (when rig (list (make-path-argument "LGE_RIG" rig)))
                               (cond (project (list (make-path-argument "PROJECT" project)))
@@ -41,7 +46,9 @@ selects the bounce, orrery or stage client behavior. Return a process handle."
   (let ((name (string-downcase profile)))
     (unless (member name '("bounce" "orrery" "stage") :test #'equal)
       (error "Unknown Miser player profile ~s" name))
-    (unless (probe-file (merge-pathnames "output/miser/client" (root)))
+    (unless (probe-file (merge-pathnames (if (gpu-client-p) "output/miser/client-gpu"
+                                           "output/miser/client")
+                                         (root)))
       (error "Build the client with (lge2/build/miser:build) first."))
     (uiop:launch-program (append (list "native/run" (write-to-string port) name)
                                  (when test '("--test")))

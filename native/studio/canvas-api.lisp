@@ -65,6 +65,7 @@
               (dotimes (c (length row))
                 (let ((brush (assoc (char row c) brushes)))
                   (when brush (sprite (second brush) (+ x (* size c)) (+ y (* size r)))))))))))))
+#+sbcl (declaim (ftype function boot update draw))
 (defun reset-canvas (seed)
   (setf *tick* 0 *buttons* 0 *pressed* 0 *mx* 0 *my* 0 *music* -1 *notes* nil)
   (boot seed))

@@ -1,26 +1,11 @@
 #!/bin/sh
 set -eu
-out=output/studio-native/build
-src=$(cut -d" " -f1 "$out/imgui.path")
-guix shell gcc-toolchain json-c mesa patchelf font-dejavu -- sh -ec '
-  src=$1 out=$2
-  fonts=$PWD/$out/fonts.o
-  (cd "$GUIX_ENVIRONMENT/share/fonts/truetype" && ld -r -b binary DejaVuSans.ttf DejaVuSans-Bold.ttf -o "$fonts")
-  g++ -std=c++17 -fPIC -O2 -DIMGUI_IMPL_OPENGL_ES3 -DLGE_OFFLINE_GRAPH -I"$src" \
-      -Ioutput/miser/offline/sdl-source-tree/include -Inative/host \
-      -DLGE_EMBED_FONTS "$fonts" -Wl,-z,noexecstack -shared -Wl,-z,defs \
-      native/studio/*.cpp "$out"/imgui*.o "$out"/graph.o output/studio-native/sdl-build/libSDL3.a \
-      "$GUIX_ENVIRONMENT"/lib/libjson-c.a -lGLESv2 -lm -ldl -lpthread -static-libstdc++ -o "$out/portable.so"
-  patchelf --remove-rpath "$out/portable.so"
-  patchelf --print-needed "$out/portable.so"
-' build "$src" "$out"
-mkdir -p output/studio-native/dist
 if [ "${1:-}" = collider ]; then
-  LGE_STUDIO_LINUX=yes native/sbcl --collider --script native/studio/start.lisp --package-collider
+  LGE_STUDIO_LINUX=yes sh native/lisp --collider --script native/studio/start.lisp --package-collider
   name=lge-studio-collider-linux-x86_64
 else
-  LGE_STUDIO_LINUX=yes native/sbcl --script native/studio/start.lisp --package
+  LGE_STUDIO_LINUX=yes sh native/lisp --script native/studio/start.lisp --package
   name=lge-studio-linux-x86_64
 fi
 # Keep the SBCL core at its original aligned file offset.
-guix shell patchelf -- patchelf --remove-rpath --set-interpreter /lib64/ld-linux-x86-64.so.2 output/studio-native/dist/"$name"
+guix shell --no-grafts patchelf -- patchelf --remove-rpath --set-interpreter /lib64/ld-linux-x86-64.so.2 output/lisp-distribution/"$name"

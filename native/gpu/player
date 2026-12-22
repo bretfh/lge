@@ -1,0 +1,22 @@
+#!/bin/sh
+# Reuse a prepared game's VM image. Bake its exact linked stages by
+# exercising the player offscreen, then verify the compiler-free build.
+set -eu
+: "${GAME:?set GAME to a prepared example}"
+case "$GAME" in *[!A-Za-z0-9_-]*) exit 2;; esac
+dir=$PWD/output/miser/offline/$GAME
+out="$PWD/output/studio-native/gpu/players/$GAME"
+mkdir -p "$out"
+export LGE_AUDIO=$(cat "$dir/game.audio") LGE_RENDERER=$(cat "$dir/game.renderer")
+export LGE_GPU_OUTPUT=$out LGE_DIST=$out LGE_SDL_GPU=1
+export LGE_SHADER_HEADER=$out/programs.inc
+export SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy MESA_SHADER_CACHE_DISABLE=true
+export PATH="$(dirname "$(guix shell --no-grafts glslang -- which glslang)"):$PATH"
+export LGE_GPU_COMPILER=$PWD/native/gpu/bake.py
+: >"$LGE_SHADER_HEADER"
+native/offline/toolchain native/offline/link
+(cd "$out"; "./$GAME-guix" --self-test)
+test -s "$LGE_SHADER_HEADER"
+export LGE_BAKED=1
+native/offline/toolchain native/offline/link
+(cd "$out"; PATH=/nonexistent "./$GAME-guix" --self-test)

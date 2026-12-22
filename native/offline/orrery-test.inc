@@ -10,7 +10,7 @@ static void verify(void){
             require(changed(first,later,30,10,95,80)>1000,"orbiting bodies");
             free(later);save_frame();
         }
-        require(SDL_GL_SwapWindow(window),"orbit swap");
+        require(lge_swap(window),"orbit swap");
     }
     free(first);
     for(int i=0;i<100 && !SDL_GetAtomicInt(&signal_seen);i++)SDL_Delay(5);

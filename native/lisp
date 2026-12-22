@@ -1,0 +1,20 @@
+#!/bin/sh
+# Use a clean image. No native Studio host or browser needs to be built.
+set -eu
+# Studio uses SDL GPU directly. Its export child uses the C game player.
+export LGE_SDL_GPU=0
+if [ "$(uname)" = Darwin ] || [ "${LGE_LOCAL:-}" = 1 ]; then
+    export CL_SOURCE_REGISTRY="$PWD/:${CL_SOURCE_REGISTRY:-:}"
+    exec sbcl --noinform --no-userinit --eval '(require :asdf)' "$@"
+fi
+extra=
+if [ "${1:-}" = --collider ]; then
+    shift
+    extra='-L guix -m native/studio/collider/manifest.scm'
+fi
+exec guix shell --no-grafts -m manifest.scm $extra sdl3 pango cairo glslang spirv-cross vulkan-loader font-dejavu -- sh -ec '
+    export LD_LIBRARY_PATH="$GUIX_ENVIRONMENT/lib"
+    export CL_SOURCE_REGISTRY="$PWD/:$PWD/examples/bounce/:$PWD/examples/stage/:$PWD/examples/orrery/:$GUIX_ENVIRONMENT/share/common-lisp//"
+    export ASDF_OUTPUT_TRANSLATIONS="/:${LGE_FASL_DIR:-$PWD/output/lisp-native/fasl}/"
+    exec sbcl --noinform --no-userinit --no-sysinit --eval "(require :asdf)" "$@"
+' sbcl "$@"

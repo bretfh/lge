@@ -2,194 +2,133 @@
 
 * Native Studio
 
-For native 2D games see [[file:STUDIO-CANVAS.org][Canvas]] and [[file:STUDIO-PIXEL.org][pixel animation]].
-
-From the checkout on Linux with Guix, run one of the following commands.
-The first build compiles Dear ImGui with SDL3 and OpenGL ES 3. Studio
-runs inside SBCL. It opens one native window and uses no network port.
+The desktop editor runs in SBCL. Its application loop, controls, scene
+renderer, audio mixer and shader management are written in Common Lisp.
+SDL3 provides the window, GPU and sound device. Cairo and Pango draw
+the user interface. Opening the desktop editor starts no web server.
 
 #+begin_src sh
-make studio-native
-LGE_RIG=../farreach/assets/jester-rig.glb make studio-native
+make studio-lisp
 LGE_PROJECT=/absolute/path/to/garden/project.json make studio-native
+LGE_RIG=../farreach/assets/jester-rig.glb make studio-native-jester
 #+end_src
 
-A missing file opens a copy of Courtyard. Ctrl+S saves all scenes to
-=LGE_PROJECT=, which defaults to =output/studio-native/project.json=.
-The destination appears when hovering over Save. Choose a permanent path
-outside =output/= for real work. A save checks the file revision first.
-Use one writer at a time. The browser can open the same project with
-=LGE_PROJECT= after saving. The two editors have separate in-memory drafts.
-Native Studio works directly with project files. Use the browser for the
-revision store, proposal reviews and the game-specific motion viewer.
+Use =make application= for the toolkit on its own. See [[file:APPLICATION.org][Applications and
+Studio]] for interaction details, application code and scoped MCP tools.
+The browser editor has separate controls described under [[*Open a project][Open a project]].
 
 ** Projects
 
-Use *Projects* or Ctrl+O to browse folders, enter a path or choose one
-of eight recent files. Ctrl+N creates a project with a single Group root.
-Enter a name and choose an unused JSON path. Ctrl+Shift+S saves a copy
-and makes it the active file. Save As preserves undo history. Opening or
-creating a project starts a new history. A star marks an unsaved draft.
+A missing project opens Courtyard. Ctrl+S saves the project to the
+chosen destination. The scratch default is =output/studio-lisp/project.json=
+for =make studio-lisp= and =output/studio-native/project.json= for
+=make studio-native= and =make studio-gpu=. These commands run the same
+editor. Use a permanent project folder outside =output/= for work you
+want to keep. Use one writer at a time.
 
-New and Save As require a fresh filename. Open and New ask before
-discarding unsaved changes. Validation happens before the workspace
-switch. If another writer saved your project, use Save As to preserve
-your own changes before reopening it. The local recent-file list lives
-in =.lge-recent.cache= beside the default project.
+Click *LGE Studio* and choose *Projects*. Enter a JSON path to open,
+create or save a copy. Save a copy brings the Workshop and frozen audio
+along. The *Recovery* page lists previous Workshop revisions.
+See [[file:native/studio/SAFETY.md][file safety and recovery]] for the limits.
 
 ** Live Lisp and generators
 
-Open *Lisp* with Ctrl+L. Enter a form and use Evaluate or Ctrl+Enter.
-The console runs trusted Common Lisp with full access to the editor
-process in the =lge2/studio/native= package. Long evaluations block the
-editor. Use =act= for validated edits with undo. Arbitrary Lisp effects
-are outside the project history. Projects supply data only.
-
-#+begin_src lisp
-(list (selected *work*) (length (nodes)))
-(act "child" "kind" "Box" "name" "Block")
-(act "property" "key" "x" "value" 2)
-(act "undo")
-#+end_src
-
-Use Search to find documented Lisp symbols and Studio operations.
-For procedural assets, start with =LGE_PIPELINE= pointing to a trusted
-3dpipeline checkout. Choose a generator under *Add child*. Edit a shared
-recipe in the Inspector and press Enter to rebuild all instances. Undo
-restores the previous asset. Baked geometry travels with the project.
-Rebuilding or migrating a recipe requires the matching provider.
+Use *API search* to look up a symbol and *Lisp console* to evaluate
+trusted local forms. With =LGE_PIPELINE= set to a trusted 3dpipeline
+checkout, *Generators* lists available operations. A selected generated
+mesh exposes the recipe fields its installed provider can rebuild.
+A local launcher can set =LGE_STUDIO_PLUGIN= to an explicit trusted
+Lisp file. See [[file:STUDIO-PRODUCTION.org][Workshop and Walk]] for the project hooks.
 
 ** Edit a scene
 
-- Pick a node in the scene tree or viewport. Use the scene menu to
-  switch scenes. Add a child under the selected node or duplicate it
-  with Ctrl+D. Delete removes the branch and Ctrl+Z restores it.
-- Use Q to select, W to move and R to rotate. Drag a move arrow to
-  constrain the axis. Escape cancels a gesture. Snap uses quarter units
-  and 15 degrees. Right-drag orbits, middle-drag pans and the wheel zooms.
-  F frames the selection and Home restores the initial camera.
-- Edit a field and press Enter to apply it. Escape cancels text entry.
-  The curved arrow restores inheritance or the default. Use Parent to
-  move a branch and Opened or Activated to connect a gate or switch.
-  Ctrl+Z undoes a change. Ctrl+Shift+Z redoes it.
-- With a rig loaded, add the GLB under the scene root. Set Clip to idle
-  and Move clip to run for a playable figure. All players share WASD.
-  Open that project with the same =LGE_RIG= revision on subsequent runs.
+Choose Scene, select a node in the hierarchy or viewport, then edit
+its properties in the inspector. Enter commits a value. Escape cancels.
+The selection tools move and rotate. Use Orbit to turn the camera,
+the wheel to zoom and F to frame. At narrow widths open Outline.
 
 ** Pose a figure
 
-The Jester example reads the rig from the sibling Farreach checkout.
-It opens the same playable scene as =make miser-jester= with the hand
-selected. Ctrl+S saves to =output/studio-native/jester/project.json=.
-The example reopens that file on subsequent runs and ignores =LGE_PROJECT=.
-Set =LGE_JESTER_PROJECT= to give a second window its own project file.
-
-#+begin_src sh
-make studio-native-jester
-LGE_PIPELINE=../3dpipeline make studio-native-jester
-#+end_src
-
-- In any project with a rig, select the figure, press P for Pose and
-  F to frame it. Choose a clip and click a joint or use the Joint menu.
-  Q returns to the scene inspector.
-- Space plays the selected clip at the figure's current tempo. Space
-  again returns to the authored starting phase. Preview alone leaves
-  undo history unchanged.
-- Change Tempo during playback with the minus and plus buttons in
-  steps of 0.25, drag the number, or Ctrl-click to type a value from
-  0 to 8. Zero holds the current pose. The 1x button restores source
-  speed. Release to commit or press Escape to cancel a drag. Tempo
-  edits the figure's Rate for both idle and movement clips, including
-  in packaged games. It leaves key positions unchanged.
-- Drag the timeline to set a starting phase. Gold diamonds mark keys
-  for this joint in this clip. Click a diamond to jump to that key.
-- Drag X, Y or Z to preview a local rotation correction in degrees.
-  Release to key it or press Escape to cancel. Ctrl-click a field to
-  type a value. Delete key removes the correction at this phase.
-  Toggle Corrected to compare against the original animation.
-- Part and Weights show the selected mesh part and joint influences.
-  Use Isolate part to hide the other parts.
-- With =LGE_PIPELINE= set, select a wrist and Ctrl-click the elbow or
-  choose it under Wrist reach. Drag the ring to reach, an arrow to
-  constrain the axis, or the diamond to adjust the elbow. One undo
-  restores the whole arm. The solver runs in a local worker.
+Set =LGE_RIG= to an animated GLB before launch. Select the figure and
+choose Pose joints. Pick a joint, scrub the clip and drag to preview
+a correction. Release to key it or enter XYZ angles in degrees.
+Press Space or Play clip to preview the selected animation. Enter a
+Rate from 0 to 8 and press Enter to change speed without jumping back.
+Stopping preview restores the authored phase. Compare source shows
+the original pose. The Jester target selects the
+player and opens its pose controls when the registered rig supports them.
 
 ** Play and package
 
-F6 plays the entry scene. Test scene runs the open scene. WASD moves
-and E uses a nearby switch or gate. Space pauses and resumes. While
-paused, use Previous, Step and Latest to examine the recording. F8 or
-Escape stops play and restores the draft. Play runs in the live SBCL
-process.
+F6 runs the active scene. Use WASD and E. Pause, step or inspect a
+recorded input and branch it. F8 returns to the scene. For the separate
+2D game workflow, see [[file:STUDIO-CANVAS.org][Canvas]] and [[file:STUDIO-PIXEL.org][Pixels]].
 
-For a [[file:STUDIO-CANVAS.org][Canvas game]], the packaged editor includes the Miser build tools
-and SDL player. Use *Game → Export trusted game* to build in a fresh
-directory under =~/LGE/exports/=. The Guix edition produces both Guix
-and conventional Linux players. The Linux edition produces the Linux player.
-
-For a scene project, choose *Export* or Ctrl+B, save the project and enter a game name.
-*Build game* starts a background Miser build from a checked snapshot.
-Close the panel to keep editing. Reopen Export for the result, build
-log path and *Run Guix build*. A later edit does not affect the snapshot.
-Each build creates a fresh directory under =output/studio-native/exports/=
-in the engine checkout. The folder contains the JSON snapshot, build log,
-a =studio-NAME-guix= player and a =studio-NAME-linux-x86_64= player.
-Use the latter for testing on conventional Linux desktops. The game
-contains its selected assets and runs offline.
-
-Scene export requires a trusted LGE checkout, Guix, Make, flock and the
-[[file:MISER.org][Miser build prerequisites]]. The editor can also use the command-line
-builder. Supply =LGE_RIG= as well for animated scenes.
-
-#+begin_src sh
-make miser-package GAME=garden PROJECT=output/studio-native/project.json
-./output/miser/dist/garden-guix
-#+end_src
-
-See the [[file:MISER.org][Miser guide]] for package requirements and platform limits.
+Save your project before opening *Play & export*. Scene export uses the
+engine checkout and the Miser toolchain. A packaged editor can find a
+checkout through =LGE_ENGINE=. Canvas export uses the saved project and
+Workshop. Only run and export trusted code. Project-specific play,
+scene test and build use explicitly registered functions.
 
 ** Package the editor
 
 #+begin_src sh
 make studio-native-package-check
-./output/studio-native/dist/lge-studio-guix
 make studio-linux-package-check
+make studio-collider-release-check
 #+end_src
 
-The Guix binary uses local store paths. The Linux target writes
-=output/studio-native/dist/lge-studio-linux-x86_64=. It embeds the
-SBCL image, native host, SDL3, ImGui, json-c, fonts and Courtyard.
-Both builds load the native code through Linux memfd and =/proc=.
-Editing, Lisp, play mode and Canvas export work without a checkout. The Linux target
-uses the x86-64 system loader, glibc 2.38 or newer, libgcc_s, libzstd and the desktop
-EGL/GLES 3 stack. Its offscreen test runs in a Guix FHS container.
-Test on actual target desktops and review third-party licensing before
-redistributing these development builds.
+Outputs are under =output/lisp-distribution/=.
 
-The packaged default is =~/LGE/project.json=. Use =LGE_PROJECT= to
-select a project at startup. An animated project needs its matching
-=LGE_RIG=. The optional =--jester= example uses that rig and defaults to
-=~/LGE/jester/project.json=. Generators and wrist solving still require
-=LGE_PIPELINE=. For scene export, select trusted build tools in the Export
-panel or set =LGE_ENGINE= to an absolute path to the checkout at launch.
-Canvas scripts run as local Lisp when you explicitly run or export a
-trusted game.
+| File | Contents and runtime |
+|------+----------------------|
+| =lge-studio-guix= | SBCL executable and Canvas kit. Uses Guix store libraries from the build profile. |
+| =lge-studio-linux-x86_64= | SBCL executable with SDL3 and the Linux Canvas kit. |
+| =lge-studio-collider-guix= and =lge-studio-collider-linux-x86_64= | Same targets plus the optional [[file:native/studio/collider/README.md][SuperCollider mixer]]. |
 
-For the [[file:native/studio/collider/README.md][optional SuperCollider edition]], use =make studio-collider-release-check=.
-These builds include cl-collider and use an external =scsynth= with
-standard plug-ins for preview, WAV and freeze. Both editors play and
-export saved loops and native synth tracks without SuperCollider.
+The Linux check runs in an isolated Guix FHS container with glibc,
+GCC support libraries, zstd, Cairo, Pango, fonts, Vulkan loader and Mesa.
+Desktop use needs a working Vulkan driver and display. Built-in programs
+are precompiled. Live shader edits on conventional Linux require glslang
+on PATH. The Guix binary uses store paths. Rebuild after collecting the
+profile. The source checkout and Guix editor export Guix and Linux Canvas
+players. The portable editor exports Linux players. The player uses
+Miser and a C SDL runtime. All packages default to =~/LGE/project.json=
+and support =--self-test= and =--jester=.
+
+*** Experimental macOS editor
+
+On Darwin use =make studio-metal-package= with SBCL, Lisp dependencies,
+SDL3, Cairo, Pango, glslang, spirv-cross, Python 3, pkg-config and the
+Apple signing tools. The target assembles =LGE Studio.app= with a saved
+core, relocates libraries, ad-hoc signs and runs its self-test. Linux
+can check shader translation only. Linux Canvas export tools are absent
+from the macOS bundle.
 
 ** Test native Studio
 
-=make studio-native-check= runs a hidden SDL window with an isolated
-Courtyard fixture, synthetic input, save and reload, and a screenshot
-in =output/studio-native/test/=. Supply the Farreach Jester with
-=LGE_RIG= to exercise animated play, preview, picking and correction
-keys. Add =LGE_PIPELINE= to test wrist dragging and undo. The test uses
-a fixed window size for the mouse coordinates. The editor itself is resizable.
-Set ~LGE_TEST_EXPORT=1~ to also build and run the saved Courtyard fixture
-through the Export panel. Test projects and logs use =output/studio-native/workflow/=.
+#+begin_src sh
+make studio-gpu-check
+make studio-gpu-compare
+make studio-metal-shaders
+make application-window-check
+#+end_src
+
+The GPU suite covers the Lisp toolkit, authoring, Walk material reload,
+audio and a Canvas build. ImageMagick's =identify= samples the Walk
+captures. Set =LGE_RIG= for pose coverage. The comparison checks source
+and packaged frame equality. The window test runs on a private Wayland
+compositor (Sway). Set =LGE_TEST_ROOT= to keep each run’s temporary
+projects and exports. See [[file:APPLICATION.org::*Verify][verification and test output]].
+Run =make application-x11-check= separately for Xvfb and xdotool coverage.
+Use [[file:native/studio/ui-check][the input trace]] as an example for your own tests.
+
+To check the exact source you are about to commit, stage the files and run
+=make studio-source-check= on Linux with Guix. It exports only the Git
+index, builds the pinned Miser revision from =MISER_SRC= (default
+=../miser=), and runs the editor, Wayland, packaging, audio and GPU player
+checks with a fresh cache. It requires no previous build or test output.
+The temporary build tree is discarded on exit unless you set =LGE_TEST_ROOT=.
 
 * Open a project
 
@@ -477,8 +416,8 @@ report an incorrect pick, lost history or duplicate level draws.
 
 * Source and build
 
-The native editor uses [[file:native/studio/editor.lisp][SBCL]] for authoring and a [[file:native/studio/ui.cpp][C++ SDL3 and ImGui host]]
-for input and presentation. Both editors share the Lisp operations.
+The [[file:src/native/launcher.lisp][desktop launcher]] loads [[file:src/native/studio.lisp][the Common Lisp editor]] through
+=lge2/studio-lisp=. Both editors share the Lisp operations.
 The browser ASDF system loads the workspace,
 commands, picking and presentation code in SBCL. Spinneret generates
 HTML and SVG, and LASS generates the stylesheet. The browser entry point

@@ -1,7 +1,8 @@
-/* JSON resources and OpenGL ES 3 bindings for LGE's ordered render graph.
+/* JSON resources and native commands for LGE's ordered render graph.
    Live and packaged games use the same declarations and draw plan. */
 #define _POSIX_C_SOURCE 200809L
 #include "graph.h"
+#include "../gpu/platform.h"
 #include "spritevm.h"
 #include <stdlib.h>
 #ifdef LGE_OFFLINE_GRAPH
@@ -46,7 +47,7 @@ typedef struct { char *name,*layout;GLuint verts,indices;int tris;size_t bytes; 
 typedef struct { Json *frame;GLuint vao,rows;int instances,mesh; } Draw;
 static Target outputs[16];
 static Texture textures[32];
-static Mesh meshes[64];
+static Mesh meshes[256];
 static Draw slots[256];
 static int nmesh,ntex,nslot;
 
@@ -152,10 +153,10 @@ static bool configure_draw(Draw *d){
     glBindBuffer(GL_ARRAY_BUFFER,d->rows);
     return attributes(inst,len(get(base,"fields")),1);
 }
-static bool load_mesh(Json *o){
+static bool load_mesh(Json *o,int port){
     int i=0;const char *name=text(o,"name");
     for(;i<nmesh;i++)if(eq(meshes[i].name,name))break;
-    check(i<64);
+    check(i<256);
     Mesh *m=meshes+i;
     Json *l=layout(text(o,"layout"));
     check(l && number(l,"stride")>0);
@@ -164,19 +165,28 @@ static bool load_mesh(Json *o){
     scoped_bytes decoded_v=NULL;
     scoped_bytes decoded_idx=NULL;
     const uint8_t *v,*idx;
-#ifdef LGE_OFFLINE_GRAPH
     const char *path=text(o,"url");
+#ifdef LGE_OFFLINE_GRAPH
+    (void)port;
+#else
+    g_autoptr(GBytes) payload=NULL;
+#endif
     if(*path){
         // LGE bulk meshes begin with three uint32 indices per triangle.
         // Finish both GL uploads before the next call into the moving VM.
         size_t size=0;
         check(!strncmp(path,"/asset/mesh/",12) && number(o,"tris")>0);
+#ifdef LGE_OFFLINE_GRAPH
         idx=embedded_asset(path,&size);
+#else
+        payload=fetch_asset(port,path,0);
+        check(payload);
+        idx=g_bytes_get_data(payload,&size);
+#endif
         b=12u*(size_t)number(o,"tris");
         check(idx && b<size);
         v=idx+b;a=size-b;
     }else
-#endif
     {
         v=decoded_v=decode_bytes(text(o,"verts"),&a);
         idx=decoded_idx=decode_bytes(text(o,"indices"),&b);
@@ -286,7 +296,7 @@ bool graph_accept(Json *o,int port,bool stage){
     if(eq(kind,"texture"))return texture(o,port);
     if(eq(kind,"skeleton"))return skeleton(o);
     if(eq(kind,"pose"))return pose(o,stage);
-    if(eq(kind,"mesh"))return load_mesh(o);
+    if(eq(kind,"mesh"))return load_mesh(o,port);
     if(eq(kind,"draws"))return load_draw(o);
     if(eq(kind,"keymap"))hold(&keys,get(o,"keys"));
     if(eq(kind,"view")){
@@ -304,7 +314,7 @@ static void bind_sampler(GLuint prog,const char *name,GLenum target,GLuint id,in
     glActiveTexture(GL_TEXTURE0+*unit);glBindTexture(target,id);
     glUniform1i(loc,(*unit)++);
 }
-static bool start_pass(Json *p,int x,int y,int w,int h){
+static bool start_pass(Json *p,int x,int y,int w,int h,float seconds){
     int t=index_of(targets,text(p,"target")),k=index_of(programs,text(p,"program"));
     check(t>=0 && k>=0);
     Target *out=outputs+t;GLuint prog=progs[k];
@@ -340,6 +350,7 @@ static bool start_pass(Json *p,int x,int y,int w,int h){
     }
     glDepthMask(number(p,"depth-write")?GL_TRUE:GL_FALSE);
     glUseProgram(prog);
+    glUniform1f(glGetUniformLocation(prog,"u_time"),seconds);
     glUniformMatrix4fv(glGetUniformLocation(prog,"u_camera"),1,GL_FALSE,camera);
     glUniformMatrix4fv(glGetUniformLocation(prog,"u_projection"),1,GL_FALSE,projection);
     glUniform2f(glGetUniformLocation(prog,"u_resolution"),out->w,out->h);
@@ -361,6 +372,16 @@ static bool start_pass(Json *p,int x,int y,int w,int h){
     return true;
 }
 bool graph_draw(int x,int y,int width,int height){
+#ifdef LGE_OFFLINE_GRAPH
+    return graph_draw_at(x,y,width,height,0.f);
+#else
+    static gint64 epoch;
+    gint64 now=g_get_monotonic_time();
+    if(!epoch)epoch=now;
+    return graph_draw_at(x,y,width,height,(float)(now-epoch)/1000000.f);
+#endif
+}
+bool graph_draw_at(int x,int y,int width,int height,float seconds){
     const uint32_t *plan=render_plan();
     check(plan && plan[0]<=320);
     for(unsigned i=1;i<=plan[0];i++){
@@ -368,7 +389,7 @@ bool graph_draw(int x,int y,int width,int height){
         if(cmd & 0x80000000u){
             unsigned pass=cmd & 0x7fffffffu;
             check(pass<(unsigned)pass_count);
-            check(start_pass(at(passes,pass),x,y,width,height));
+            check(start_pass(at(passes,pass),x,y,width,height,seconds));
         }else{
             check(cmd<(unsigned)nslot);
             Draw *d=slots+cmd;

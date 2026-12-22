@@ -1,0 +1,3 @@
+#!/bin/sh
+set -eu
+exec make studio-linux-package-check studio-canvas-check

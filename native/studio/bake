@@ -6,5 +6,5 @@ workshop=$(realpath "$2")
 mkdir -p "$3"
 out=$(realpath "$3")
 cd "$(dirname "$0")/../.."
-make output/studio-native/kit/ready
-exec native/sbcl --script native/studio/bake.lisp "$project" "$workshop" "$out/" "$4"
+LGE_SDL_GPU=0 make output/lisp-distribution/kit/ready
+exec sh native/lisp --script native/studio/bake.lisp "$project" "$workshop" "$out/" "$4"

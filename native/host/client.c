@@ -1,7 +1,7 @@
 /* LGE native sprite and graph client. The server owns game state and shader source.
    Connect only to the chosen loopback game port. */
 #include <SDL3/SDL.h>
-#include <GLES3/gl3.h>
+#include "../gpu/platform.h"
 #include <libsoup/soup.h>
 #include <json-c/json.h>
 #include <math.h>
@@ -19,6 +19,7 @@ typedef struct json_object Json;
 #define LIMIT 16384
 
 static SDL_Window *window;
+static SDL_Cursor *game_cursor;
 static SoupWebsocketConnection *ws;
 static GLuint program,buffer;
 static GLint resolution,clock_loc;
@@ -32,7 +33,8 @@ static Uint64 last_scene;
 static const char *shot;
 static uint64_t expansion_ns;
 static int first_count=-1;
-static bool observed_click,orrery,stage,graph_mode;
+static bool observed_click,orrery,stage,graph_mode,live;
+static unsigned buttons;
 static int port;
 static int look_seq;
 
@@ -133,12 +135,92 @@ static void scene(Json *obj) {
     updates++; last_scene=SDL_GetTicks(); dirty=true;
 }
 
+/* The mouse frame may supply the same inline RGBA picture as the web
+   client. Let SDL move it at input speed and hide it in relative mode.
+   Only inline pictures are accepted here. Never fetch a remote URL. */
+static void accept_cursor(Json *o){
+    static const char prefix[]="data:application/octet-stream;base64,";
+    const char *src=str(o,"cursor");
+    SDL_Cursor *next=NULL;
+    int w=0,h=0;
+    if(json_object_get_boolean(FIELD(o,"free")) && g_str_has_prefix(src,prefix)){
+        src+=sizeof prefix-1;
+        if(strlen(src)>350000)return;
+        gsize size=0;
+        g_autofree guchar *rgba=g_base64_decode(src,&size);
+        if(size<4)return;
+        w=rgba[0]+256*rgba[1]; h=rgba[2]+256*rgba[3];
+        if(!w||!h||w>256||h>256||size!=4+4*(gsize)w*h)return;
+        SDL_Surface *s=SDL_CreateSurfaceFrom(w,h,SDL_PIXELFORMAT_RGBA32,rgba+4,4*w);
+        if(!s)return;
+        next=SDL_CreateColorCursor(s,0,0);
+        SDL_DestroySurface(s);
+        if(!next){fprintf(stderr,"Cursor: %s\n",SDL_GetError());return;}
+    }
+    if(!next&&!game_cursor)return;
+    if(!SDL_SetCursor(next?next:SDL_GetDefaultCursor())){
+        if(next)SDL_DestroyCursor(next);
+        return;
+    }
+    if(game_cursor)SDL_DestroyCursor(game_cursor);
+    game_cursor=next;
+    if(testing && next)printf("Cursor: %dx%d RGBA\n",w,h);
+}
+
+static bool apply_game_frame(Json *o){
+    if(live && !strcmp(str(o,"type"),"mouse"))accept_cursor(o);
+    if(orrery || live)sound_accept(o,port);
+    if(!graph_accept(o,port,stage))return false;
+    if(graph_ready() && (!stage || pose_uploads)){
+        width=canvas_w;height=canvas_h;
+        last_scene=SDL_GetTicks();updates++;dirty=true;
+    }
+    return true;
+}
+
+/* A tick is one little-endian header length, a JSON array and aligned
+   blobs. Frames can share offsets. Keep the ordinary graph's ownership
+   rules, including replay of retained draws on shader redeclaration. */
+static bool apply_tick(const guint8 *bytes,gsize len){
+    if(len<4)return false;
+    guint32 n;memcpy(&n,bytes,4);n=GUINT32_FROM_LE(n);
+    size_t base=(4u+(size_t)n+3u)&~(size_t)3;
+    if(base>len)return false;
+    struct json_tokener *reader=json_tokener_new();
+    Json *head=json_tokener_parse_ex(reader,(const char*)bytes+4,n);
+    json_tokener_free(reader);
+    bool ok=json_object_is_type(head,json_type_array);
+    for(size_t i=1;ok && i<json_object_array_length(head);i++){
+        Json *entry=AT(head,i),*frame=FIELD(entry,"f"),*blobs=FIELD(entry,"b");
+        if(!json_object_is_type(frame,json_type_object)||!json_object_is_type(blobs,json_type_array)){
+            ok=false;break;
+        }
+        json_object_object_foreach(frame,key,value){
+            Json *ref=FIELD(value,"$b");
+            if(!ref)continue;
+            int64_t j=json_object_get_int64(ref);
+            if(j<0 || (uint64_t)j>=json_object_array_length(blobs)/2){ok=false;break;}
+            size_t off=json_object_get_int64(AT(blobs,2*j)), size=json_object_get_int64(AT(blobs,2*j+1));
+            if(off>len-base || size>len-base-off){ok=false;break;}
+            g_autofree gchar *encoded=g_base64_encode(bytes+base+off,size);
+            json_object_object_add(frame,key,json_object_new_string(encoded));
+        }
+        if(ok)ok=apply_game_frame(frame);
+    }
+    json_object_put(head);
+    return ok;
+}
+
 static void receive(SoupWebsocketConnection *conn,gint kind,GBytes *bytes,gpointer unused) {
     (void)unused;
     if (quit) return;
-    if (kind!=SOUP_WEBSOCKET_DATA_TEXT) {fail("expected an LGE JSON frame");return;}
     gsize len;
     const char *data=g_bytes_get_data(bytes,&len);
+    if(kind==SOUP_WEBSOCKET_DATA_BINARY && hello && graph_mode){
+        if(!apply_tick((const guint8*)data,len))fail("invalid render batch");
+        return;
+    }
+    if (kind!=SOUP_WEBSOCKET_DATA_TEXT) {fail("expected an LGE JSON frame");return;}
     struct json_tokener *reader=json_tokener_new();
     Json *o=json_tokener_parse_ex(reader,data,(int)len);
     json_tokener_free(reader);
@@ -157,12 +239,7 @@ static void receive(SoupWebsocketConnection *conn,gint kind,GBytes *bytes,gpoint
     } else if (!strcmp(type,"fault")) fail(str(o,"detail"));
     else if (!hello) fail("expected welcome");
     else if (graph_mode) {
-        if(orrery)sound_accept(o,port);
-        if (!graph_accept(o,port,stage)) fail("cannot apply render frame");
-        if (graph_ready() && (!stage || pose_uploads)) {
-            width=canvas_w;height=canvas_h;
-            last_scene=SDL_GetTicks();updates++;dirty=true;
-        }
+        if (!apply_game_frame(o)) fail("cannot apply render frame");
     }
     else if (!strcmp(type,"shaders")) {
         Json *list=FIELD(o,"programs");
@@ -211,7 +288,7 @@ static void connected(GObject *session,GAsyncResult *result,gpointer unused) {
     if (!ws) {fail(err->message);g_error_free(err);return;}
     g_signal_connect(ws,"message",G_CALLBACK(receive),NULL);
     g_signal_connect(ws,"closed",G_CALLBACK(disconnected),NULL);
-    soup_websocket_connection_set_max_incoming_payload_size(ws,1024*1024);
+    soup_websocket_connection_set_max_incoming_payload_size(ws,8*1024*1024);
 }
 
 static void act(const char *name,bool down,float x,float y) {
@@ -235,14 +312,36 @@ static void turn(float dx,float dy) {
     json_object_object_add(o,"type",json_object_new_string("look"));
     json_object_object_add(o,"dx",json_object_new_double(dx));
     json_object_object_add(o,"dy",json_object_new_double(dy));
-    json_object_object_add(o,"buttons",json_object_new_int(2));
+    json_object_object_add(o,"buttons",json_object_new_int(live?buttons:2));
     json_object_object_add(o,"seq",json_object_new_int(++look_seq));
     soup_websocket_connection_send_text(ws,json_object_to_json_string_ext(o,JSON_C_TO_STRING_PLAIN));
     json_object_put(o);
 }
 
+static bool pointer_event(const char *event,bool down,float px,float py){
+    int w,h,pw,ph;
+    SDL_GetWindowSize(window,&w,&h);
+    SDL_GetWindowSizeInPixels(window,&pw,&ph);
+    if(w<=0 || h<=0 || !vw || !vh)return false;
+    float x=(px*pw/w-vx)*width/vw,y=(py*ph/h-vy)*height/vh;
+    if(x<0 || y<0 || x>=width || y>=height)return false;
+    act(event,down,x,y);
+    return true;
+}
+
 static void input(SDL_Event *e) {
     switch(e->type) {
+    case SDL_EVENT_WINDOW_FOCUS_LOST:
+        if(live){
+            buttons=0;
+            SDL_SetWindowRelativeMouseMode(window,false);
+            act("unlock",false,0,0);
+        }
+        break;
+    case SDL_EVENT_MOUSE_WHEEL:
+        if(live)act("wheel",true,0,e->wheel.direction==SDL_MOUSEWHEEL_FLIPPED?e->wheel.y:-e->wheel.y);
+        break;
+    case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
     case SDL_EVENT_QUIT: quit=true;break;
     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
     case SDL_EVENT_WINDOW_EXPOSED:dirty=true;break;
@@ -250,7 +349,14 @@ static void input(SDL_Event *e) {
     case SDL_EVENT_KEY_UP:
         if (e->key.repeat) break;
         switch(e->key.scancode) {
-        case SDL_SCANCODE_ESCAPE: quit=true;break;
+        case SDL_SCANCODE_ESCAPE:
+            if(live)act("Escape",e->key.down,0,0);
+            else quit=true;
+            break;
+        case SDL_SCANCODE_TAB: act("Tab",e->key.down,0,0);break;
+        case SDL_SCANCODE_RETURN: act("Enter",e->key.down,0,0);break;
+        case SDL_SCANCODE_LSHIFT: act("ShiftLeft",e->key.down,0,0);break;
+        case SDL_SCANCODE_RSHIFT: act("ShiftRight",e->key.down,0,0);break;
         case SDL_SCANCODE_SPACE: act("Space",e->key.down,0,0);break;
         case SDL_SCANCODE_LEFT: act("ArrowLeft",e->key.down,0,0);break;
         case SDL_SCANCODE_RIGHT: act("ArrowRight",e->key.down,0,0);break;
@@ -261,24 +367,33 @@ static void input(SDL_Event *e) {
                 char code[]="KeyA";
                 code[3]+=(e->key.scancode-SDL_SCANCODE_A);
                 act(code,e->key.down,0,0);
+            }else if(e->key.scancode>=SDL_SCANCODE_1 && e->key.scancode<=SDL_SCANCODE_0){
+                char code[]="Digit0";
+                code[5]="1234567890"[e->key.scancode-SDL_SCANCODE_1];
+                act(code,e->key.down,0,0);
             }
             break;
         }
         break;
     case SDL_EVENT_MOUSE_MOTION:
-        if (graph_mode && (e->motion.state & SDL_BUTTON_RMASK))turn(e->motion.xrel,e->motion.yrel);
+        if(live){
+            if(buttons)turn(e->motion.xrel,e->motion.yrel);
+            else pointer_event("hover",false,e->motion.x,e->motion.y);
+        }else if (graph_mode && (e->motion.state & SDL_BUTTON_RMASK))turn(e->motion.xrel,e->motion.yrel);
         break;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
     case SDL_EVENT_MOUSE_BUTTON_UP:
-        if (e->button.button==SDL_BUTTON_LEFT && vw && vh) {
-            int w,h,pw,ph;
-            SDL_GetWindowSize(window,&w,&h);
-            SDL_GetWindowSizeInPixels(window,&pw,&ph);
-            if (w<=0 || h<=0) break;
-            float x=(e->button.x*pw/w-vx)*width/vw;
-            float y=(e->button.y*ph/h-vy)*height/vh;
-            if (x>=0 && y>=0 && x<width && y<height) act("pointer",e->button.down,x,y);
-        }
+        if(live){
+            unsigned mask=e->button.button==SDL_BUTTON_LEFT?1:e->button.button==SDL_BUTTON_RIGHT?2:0;
+            if(!mask)break;
+            if(e->button.down){
+                if(!buttons && !pointer_event("pointer",true,e->button.x,e->button.y))break;
+                buttons|=mask;
+            }else buttons&=~mask;
+            act("buttons",buttons!=0,buttons,0);
+            SDL_SetWindowRelativeMouseMode(window,buttons!=0);
+        }else if(e->button.button==SDL_BUTTON_LEFT)
+            pointer_event("pointer",e->button.down,e->button.x,e->button.y);
     }
 }
 
@@ -341,7 +456,7 @@ static void check_pixels(int w,int h) {
         if (draws==75 && (links!=3 || cyan)) fail("original shader restoration");
         shot=draws==30?"output/miser/test/live.png":"output/miser/test/frame.png";
     }
-    printf("OpenGL readback: %d colored pixels\n",lit);
+    printf("Frame readback: %d colored pixels\n",lit);
     if (lit<150) fail("empty framebuffer");
     if (shot) {
         SDL_Surface *s=SDL_CreateSurfaceFrom(w,h,SDL_PIXELFORMAT_RGBA32,pixels,w*4);
@@ -364,7 +479,7 @@ static void render(void) {
             shot="output/miser/test/stage-wave.png";
             check_pixels(w,h);
         }
-        if(testing && (draws==4 || draws==42)) {
+        if(testing && !live && (draws==4 || draws==42)) {
             shot=stage?(draws==4?"output/miser/test/stage.png":"output/miser/test/stage-moved.png"):draws==4?"output/miser/test/orrery.png":"output/miser/test/orrery-moved.png";
             check_pixels(w,h);
         }
@@ -376,12 +491,13 @@ static void render(void) {
     if (testing && (draws==30 || draws==75))check_pixels(w,h);
     }
     if (glGetError()!=GL_NO_ERROR) {fail("GL error");return;}
-    if (!SDL_GL_SwapWindow(window)) {fail(SDL_GetError());return;}
+    if (!lge_swap(window)) {fail(SDL_GetError());return;}
     dirty=false;draws++;
     if (!ready) {
         soup_websocket_connection_send_text(ws,"{\"type\":\"ready\",\"frames\":1}");
         ready=true;
     }
+    if (live) return;
     if (testing && graph_mode) {
         if(draws==(stage?18:6))inject(SDL_SCANCODE_W);
         if(draws==(stage?22:12))inject(SDL_SCANCODE_Q);
@@ -419,10 +535,36 @@ static void render(void) {
     }
 }
 
+/* A paused game can send no scene updates until the next key. Drive the
+   script from the event loop just like physical input. */
+static void test_live(Uint64 now){
+    static size_t sent;
+    static Uint64 next;
+    if(draws<6 || now<next)return;
+    const char *keys=g_getenv("LGE_TEST_KEY");
+    if(keys && keys[sent]){
+        size_t n=strcspn(keys+sent,",");
+        g_autofree char *name=g_strndup(keys+sent,n);
+        SDL_Scancode key=SDL_GetScancodeFromName(name);
+        if(!key){fail("unknown test key");return;}
+        inject(key);
+        sent+=n;
+        if(keys[sent])sent++;
+        next=now+260;
+    }else if(draws>=22){
+        int w,h;
+        SDL_GetWindowSizeInPixels(window,&w,&h);
+        shot=g_getenv("LGE_CAPTURE");
+        check_pixels(w,h);
+        printf("Live: %d poses, %d sound clips, %d plays, peak %.5f\n",pose_uploads,clips_loaded,plays,sound_peak());
+        quit=true;
+    }
+}
+
 int main(int argc,char **argv) {
     setvbuf(stdout,NULL,_IOLBF,0);
     if ((argc!=3 && argc!=4) || (argc==4 && strcmp(argv[3],"--test"))) {
-        fprintf(stderr,"Usage: %s PORT bounce|orrery|stage [--test]\n",argv[0]);
+        fprintf(stderr,"Usage: %s PORT bounce|orrery|stage|live [--test]\n",argv[0]);
         return 2;
     }
     char *end;
@@ -432,23 +574,32 @@ int main(int argc,char **argv) {
     testing=argc==4;
     orrery=!strcmp(argv[2],"orrery");
     stage=!strcmp(argv[2],"stage");
-    if (!orrery && !stage && strcmp(argv[2],"bounce"))return 2;
+    live=!strcmp(argv[2],"live");
+    if (!orrery && !stage && !live && strcmp(argv[2],"bounce"))return 2;
     if (!init_lisp()) {fail("cannot boot embedded Miser world");return 1;}
-    if (testing)SDL_SetHint(SDL_HINT_AUDIO_DRIVER,"dummy");
+    if (testing) {
+        sound_test=true;
+        if (!g_getenv("LGE_TEST_DEVICE"))SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER,"dummy",SDL_HINT_OVERRIDE);
+    }
     if (!SDL_Init(SDL_INIT_VIDEO)) {fail(SDL_GetError());return 1;}
+#ifndef LGE_SDL_GPU
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,SDL_GL_CONTEXT_PROFILE_ES);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION,0);
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER,1);
-    graph_mode=orrery || stage;
+#endif
+    graph_mode=orrery || stage || live;
     const char *title=stage?"LGE native  /  Stage    ·    Right drag to orbit    W/S zoom    Q/E height    Esc quit":orrery?"LGE native  /  Orrery    ·    Right drag to orbit    W/S zoom    Q/E height    Space pause    Esc quit":"LGE native";
-    window=SDL_CreateWindow(title,graph_mode?1280:960,graph_mode?720:540,SDL_WINDOW_OPENGL|SDL_WINDOW_RESIZABLE|
+    window=SDL_CreateWindow(title,graph_mode?1280:960,graph_mode?720:540,LGE_WINDOW_FLAGS|SDL_WINDOW_RESIZABLE|
                             SDL_WINDOW_HIGH_PIXEL_DENSITY|(testing?SDL_WINDOW_HIDDEN:0));
     if (!window) {fail(SDL_GetError());return 1;}
-    SDL_GLContext context=SDL_GL_CreateContext(window);
+    if(live && g_getenv("LGE_TITLE"))SDL_SetWindowTitle(window,g_getenv("LGE_TITLE"));
+    LgeContext context=lge_create_context(window);
     if (!context) {fail(SDL_GetError());return 1;}
     printf("SDL3 %s / %s / %s\n",SDL_GetCurrentVideoDriver(),glGetString(GL_VERSION),glGetString(GL_RENDERER));
+#ifndef LGE_SDL_GPU
     SDL_GL_SetSwapInterval(testing?0:1);
+#endif
     GLuint vao;
     glGenVertexArrays(1,&vao);glBindVertexArray(vao);
     glGenBuffers(1,&buffer);glBindBuffer(GL_ARRAY_BUFFER,buffer);
@@ -470,9 +621,14 @@ int main(int argc,char **argv) {
         while (SDL_PollEvent(&e)) input(&e);
         if (!quit && dirty && updates) render();
         Uint64 now=SDL_GetTicks();
+        if(!quit && testing && live)test_live(now);
         if ((!ready && now-last_scene>10000) || (testing && now-started>15000)) fail("scene timeout");
         if (!quit) SDL_Delay(2);
     }
+    if(!failed && testing && live && g_getenv("LGE_TEST_CURSOR") &&
+       (!game_cursor || SDL_GetCursor()!=game_cursor))fail("missing game cursor");
+    if(!failed && testing && live && g_getenv("LGE_TEST_SOUND") &&
+       (sound_peak()<=0 || plays<atoi(g_getenv("LGE_TEST_SOUND"))))fail("missing audio output");
     if (graph_mode) printf("%s: %d frames, %d updates, %d actions\n",failed?"FAIL":testing?"PASS":"Closed",draws,updates,seq);
     else printf("%s: %d frames, %d scenes, %d actions, %.1f us/scene in Miser\n",
            failed?"FAIL":testing?"PASS":"Closed",draws,updates,seq,
@@ -484,6 +640,10 @@ int main(int argc,char **argv) {
     sound_delete();
     graph_delete();
     glDeleteBuffers(1,&buffer);glDeleteVertexArrays(1,&vao);glDeleteProgram(program);
-    SDL_GL_DestroyContext(context);SDL_DestroyWindow(window);SDL_Quit();
+    if(game_cursor){
+        SDL_SetCursor(SDL_GetDefaultCursor());
+        SDL_DestroyCursor(game_cursor);
+    }
+    lge_destroy_context(context);SDL_DestroyWindow(window);SDL_Quit();
     return failed?1:0;
 }

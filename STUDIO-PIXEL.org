@@ -1,60 +1,21 @@
 #+title: Studio pixel animation
 
 * Draw a sprite
-Open Workshop with Ctrl+W and select Pixels. Choose New sprite, enter
-a unique name, set the dimensions and click Add sprite. Ctrl-click a
-slider to type an exact value. One transparent frame opens in the editor.
 
-Select a numbered color and drag on the canvas. A pencil stroke becomes
-one undo step when you lift the button. Line previews a straight edge
-while you drag. Fill replaces a connected region of the same color.
-Right-click to erase, including a whole region with Fill. Pick or
-Alt-click samples a color. Picking transparency selects the eraser.
+Select Pixels and choose New sprite. The new frame is a transparent
+16 by 16 grid. Enter a name above it. Choose a swatch or Erase and
+drag on the grid. Each stroke is one undo step. Use Line to preview
+a straight stroke, Fill to change a connected region, or Pick to
+sample a cell. Choosing a color after Pick returns to Pencil.
 
-Turn Grid on for individual cells at 6x and larger. Scroll over the
-canvas to zoom around the cursor. Drag the middle button to pan. Fit
-restores the whole frame. The numbers under the canvas show the cursor's
-column and row, counting from zero.
-
-The palette belongs to the whole sprite. Editing a swatch changes every
-frame using that index. Click + Color for a fresh entry. The field above
-the swatches renames the sprite. A name change updates stage brushes.
+Use Add color for a new swatch. Select a color, enter a =#RRGGBB=
+value and press Enter to update every pixel that uses that swatch.
 
 * Animate
-Clone inserts a copy after the current frame. Blank inserts an empty
-frame. Select a thumbnail to edit that frame. Onion shows the preceding
-frame through transparent pixels, wrapping from the first to the last.
-Play animates the canvas at the chosen frame rate. Selecting a thumbnail
-or drawing pauses playback. Delete frame removes one frame and leaves at
-least one. Use the Workshop Undo and Redo controls for these edits.
 
-* Type a drawing
-Paste rows accepts a hand-drawn grid. Use one dot for a transparent
-pixel and the palette index for any inked pixel. The first ten inks
-are 0 through 9 and the next 26 are A through Z. Every row must have
-the same width. Leave one empty line between frames of equal height.
-
-#+begin_example
-@Firefly
-!8
-#151D38 #FFE88C #65A49A
-
-..2.2..
-.2.0.2.
-..010..
-...1...
-
-...0...
-..202..
-.20102.
-...1...
-#+end_example
-
-The optional header supplies the name, frames per second and palette.
-Omit it for an automatic name, 8 fps and the starter palette. The first
-frame appears in the preview before saving. Click Add sprite to save.
-If the name already exists, Replace updates the existing sprite.
-Copy rows copies all frames, speed and palette as editable text.
+Duplicate frame appends a copy. Previous and Next select a frame.
+Enter a speed in FPS. A Canvas game can use the sprite by name
+or paint it into a stage with the brush list. See [[file:STUDIO-CANVAS.org][Canvas]].
 
 * Storage and test sessions
 The workshop stores each sprite under =sprites= with a name, an integer
@@ -64,8 +25,8 @@ pixels, 32 frames, 36 colors and 1 to 60 frames per second.
 
 In an offscreen =native/studio/session=, call =pixel-open= once and
 =pixel-paste= for each new sprite. =pixel-replace= takes the same
-arguments and requires an existing name. Both helpers enter text through
-SDL, click the visible save control and verify the saved result. The
+arguments and requires an existing name. Both helpers use the validated Workshop
+edit path and redraw the selected sprite. The
 arguments can use lists or vectors.
 
 #+begin_src lisp

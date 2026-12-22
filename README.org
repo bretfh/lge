@@ -4,19 +4,31 @@ LGE2 runs game logic in Common Lisp. Studio has a native SDL3 editor
 and a browser editor. Both use the same scene commands and project files.
 The editor is in development. See [[file:STUDIO.org::*Release boundary][what still needs work]].
 
-* Start native Studio on Linux
+* Run the Common Lisp editor
 
 #+begin_src sh
-make studio-native
+make studio-lisp
 #+end_src
 
-Select Gate A, edit Speed and press Enter. Press F6 to play, E to
-open the gate and F8 to return to your draft. Ctrl+S saves the whole
-project to =output/studio-native/project.json= by default. See
-[[file:STUDIO.org::*Native Studio][Native Studio]] for controls, character rigs and packaging a game.
+Open Courtyard, pick a gate in the viewport and change its speed.
+F6 starts play. Pause to inspect or branch a recorded input, then press
+F8 to return to your draft. Press F12 to see a control’s ID and bounds.
 
-Use *Projects* to create, open or save a copy. *Lisp* opens a local SBCL
-console and API search. *Export* builds offline games from saved projects.
+Choose *LGE Studio* to open a project, work on game code, mix a cue,
+inspect a take or build a game. *Workshop* holds tuning values and note
+patterns. *Pixels* and *Canvas* are the sprite and stage editors. *Walk*
+opens the current scene in first person.
+
+Ctrl+S saves the scene project. Workshop edits save immediately next to it.
+For a real project set =LGE_PROJECT=/absolute/path/to/project.json=.
+The =studio-lisp= and =studio-native= launchers use the same SBCL editor
+and retain their original scratch paths under =output/studio-lisp/= and
+=output/studio-native/= respectively.
+
+The editor uses SDL3 and SDL GPU directly. Run =make application= to
+try the application toolkit. See [[file:APPLICATION.org][Applications and Studio]] for the Lisp API,
+scoped MCP tools and tests, or [[file:STUDIO.org::*Native Studio][Native Studio]] for project and game builds.
+
 To build the [[file:STUDIO.org::*Package the editor][single-file editor]], use =make studio-native-package-check=
 on Guix or =make studio-linux-package-check= for an x86-64 Linux build
 tested in a Guix FHS container. Both packaged editors can build
@@ -29,8 +41,8 @@ Only SC preview, WAV rendering and freezing new recordings require
 and frozen cues without a server.
 
 With the Farreach rig available, =make studio-native-jester= opens
-Jester Courtyard in Pose mode. Press Space to preview an animation,
-then drag a joint rotation to key it. See [[file:STUDIO.org::*Pose a figure][Pose a figure]] for wrist controls.
+Jester Courtyard in Pose mode. Drag a joint rotation to key it and
+scrub the timeline. See [[file:STUDIO.org::*Pose a figure][Pose a figure]].
 
 * Try the browser editor in five minutes
 

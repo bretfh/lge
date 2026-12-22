@@ -1,6 +1,6 @@
 // LGE offline host. The same VM image owns the simulation and embedded resources.
 #include <SDL3/SDL.h>
-#include <GLES3/gl3.h>
+#include "../gpu/platform.h"
 #include <stdio.h>
 #include <limits.h>
 #include <stdlib.h>
@@ -199,7 +199,7 @@ static void verify(void){
     exercise(SDL_SCANCODE_SPACE);game(CHECK,4,0,0);
     for(int i=0;i<120;i++){
         game(ADVANCE,1,0,0);draw(false);
-        if(i!=119)require(SDL_GL_SwapWindow(window),"test swap");
+        if(i!=119)require(lge_swap(window),"test swap");
     }
     game(CHECK,5,0,0);
     require(fabsf(elapsed-120.f/RATE)<.001,"simulation clock");
@@ -255,16 +255,20 @@ int main(int argc,char **argv){
     if(record && replay)puts(replay);
     require(init_lisp(),"embedded Miser world");
     require(SDL_Init(SDL_INIT_VIDEO),"SDL video");
+#ifndef LGE_SDL_GPU
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,SDL_GL_CONTEXT_PROFILE_ES);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION,0);
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER,1);
-    window=SDL_CreateWindow(title,WIDTH,HEIGHT,SDL_WINDOW_OPENGL|SDL_WINDOW_RESIZABLE|
+#endif
+    window=SDL_CreateWindow(title,WIDTH,HEIGHT,LGE_WINDOW_FLAGS|SDL_WINDOW_RESIZABLE|
                              SDL_WINDOW_HIGH_PIXEL_DENSITY|(testing?SDL_WINDOW_HIDDEN:0));
     require(window,"window");
-    SDL_GLContext context=SDL_GL_CreateContext(window);require(context,"GLES 3");
+    LgeContext context=lge_create_context(window);require(context,"Creating graphics device");
     fprintf(stderr,"%s offline / %s / %s\n",title,SDL_GetCurrentVideoDriver(),glGetString(GL_RENDERER));
+#ifndef LGE_SDL_GPU
     SDL_GL_SetSwapInterval(testing?0:1);
+#endif
     init_draw();size_window();
 #ifdef LGE_AUDIO
     init_audio();
@@ -287,7 +291,7 @@ int main(int argc,char **argv){
             Uint64 ticks=1+(now-next)/step;
             next+=ticks*step;
             game(ADVANCE,ticks>6?6:(int)ticks,0,0);
-            draw(false);require(SDL_GL_SwapWindow(window),"swap");
+            draw(false);require(lge_swap(window),"swap");
         }
     }
 #ifdef LGE_OFFLINE_GRAPH
@@ -298,6 +302,6 @@ int main(int argc,char **argv){
 #else
     glDeleteBuffers(1,&vbo);glDeleteVertexArrays(1,&vao);glDeleteProgram(program);
 #endif
-    SDL_GL_DestroyContext(context);SDL_DestroyWindow(window);SDL_Quit();
+    lge_destroy_context(context);SDL_DestroyWindow(window);SDL_Quit();
     return 0;
 }

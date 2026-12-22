@@ -1,4 +1,4 @@
-;; Run from LGE with native/sbcl --script native/studio/safety-check.lisp
+;; Run with make studio-ui-check.
 (require :asdf)
 (asdf:load-system :lge2/studio)
 (asdf:load-system :lge2/miser)
@@ -14,8 +14,7 @@
 (defun must-fail (fn)
   (assert (handler-case (progn (funcall fn) nil) (error () t))))
 (let* ((*studio-dir* (merge-pathnames
-                      (format nil "output/studio-native/ui-finish/programmer/~36R-~36R/"
-                              (get-universal-time) (random (ash 1 32) (make-random-state t)))))
+                      "safety/" (or (uiop:getenv "LGE_TEST_DIR") (error "Use make studio-ui-check"))))
        (*path* (merge-pathnames "source.json" *studio-dir*))
        (doc (new-document "Original"))
        (*work* (start-work doc (create-project-pair *path* doc nil)))

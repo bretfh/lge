@@ -1,0 +1,21 @@
+#!/bin/sh
+# Build and check a local, ad-hoc signed developer app on Darwin.
+set -eu
+test "$(uname -s)" = Darwin || { echo "Build the Metal app on macOS" >&2; exit 1; }
+for tool in sbcl glslang spirv-cross python3 pkg-config otool install_name_tool codesign; do
+    command -v "$tool" >/dev/null || exit 1
+done
+app="$PWD/output/lisp-distribution/LGE Studio.app"
+root="$app/Contents"
+mkdir -p "$root/MacOS" "$root/Frameworks" "$root/Resources"
+cp native/gpu/start-mac "$root/MacOS/Studio"
+chmod +x "$root/MacOS/Studio"
+python3 -B native/gpu/bundle.py "$root" \
+    "$(pkg-config --variable=libdir sdl3)/libSDL3.0.dylib" \
+    "$(pkg-config --variable=libdir cairo)/libcairo.2.dylib" \
+    "$(pkg-config --variable=libdir pangocairo)/libpangocairo-1.0.0.dylib"
+export LGE_STUDIO_CORE="$root/Resources/studio.core"
+sh native/lisp --script native/studio/start.lisp --package
+codesign --force --sign - "$app"
+codesign --verify --deep --strict "$app"
+(cd / && "$root/MacOS/Studio" --self-test)

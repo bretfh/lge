@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+dir=$(cd "$(dirname "$0")" && pwd -P)
+export PATH="$dir:/usr/bin:/bin:/usr/sbin:/sbin"
+export LGE_BUNDLE="$dir/.."
+cd "$HOME"
+exec "$dir/sbcl" --core "$LGE_BUNDLE/Resources/studio.core" --end-runtime-options "$@"

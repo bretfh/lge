@@ -4,7 +4,7 @@ case "$GAME" in
     [a-z]* ) ;;
     *) echo "Expected a lowercase game name" >&2; exit 2;;
 esac
-case "$GAME" in empty|sdl-build|sdl-audio-build|sdl-source|sdl-source-tree|base|*[!a-z0-9_-]*) echo "Invalid game name" >&2; exit 2;; esac
+case "$GAME" in empty|sdl-gpu-build|sdl-build|sdl-audio-build|sdl-source|sdl-source-tree|base|*[!a-z0-9_-]*) echo "Invalid game name" >&2; exit 2;; esac
 export GAME_DIR=${GAME_DIR:-examples/$GAME}
 # Saved Studio projects are data. Use the engine recipe even if an
 # explicit PROJECT has an offline.lisp beside it.

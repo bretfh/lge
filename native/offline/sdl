@@ -13,10 +13,14 @@ if [ "${LGE_AUDIO:-no}" = yes ]; then
     build=$dir/sdl-audio-build
     audio=ON
 fi
-if [ "$1" = studio ]; then
-    audio=ON
-    build=output/studio-native/sdl-build
+gpu=OFF
+gles=ON
+if [ "${LGE_SDL_GPU:-}" = 1 ]; then
+    gpu=ON
+    gles=OFF
+    build=$dir/sdl-gpu-build
     pic=ON
+    audio=ON
 fi
 cmake -S "$dir/sdl-source-tree" -B "$build" -DCMAKE_BUILD_TYPE=MinSizeRel \
   -DCMAKE_POSITION_INDEPENDENT_CODE=${pic:-OFF} -DCMAKE_C_FLAGS="-ffunction-sections -fdata-sections" \
@@ -25,7 +29,7 @@ cmake -S "$dir/sdl-source-tree" -B "$build" -DCMAKE_BUILD_TYPE=MinSizeRel \
   -DSDL_PIPEWIRE=OFF -DSDL_PULSEAUDIO=$audio -DSDL_PULSEAUDIO_SHARED=$audio \
   -DSDL_ALSA=$audio -DSDL_ALSA_SHARED=$audio \
   -DSDL_JOYSTICK=OFF -DSDL_HAPTIC=OFF -DSDL_SENSOR=OFF -DSDL_CAMERA=OFF \
-  -DSDL_GPU=OFF -DSDL_RENDER=OFF -DSDL_VULKAN=OFF -DSDL_HIDAPI=OFF -DSDL_KMSDRM=OFF \
+  -DSDL_GPU=$gpu -DSDL_RENDER=OFF -DSDL_VULKAN=$gpu -DSDL_HIDAPI=OFF -DSDL_KMSDRM=OFF \
   -DSDL_X11_XSCRNSAVER=OFF -DSDL_X11_XTEST=OFF -DSDL_X11=ON -DSDL_X11_SHARED=ON -DSDL_WAYLAND=ON -DSDL_WAYLAND_SHARED=ON \
-  -DSDL_WAYLAND_LIBDECOR=OFF -DSDL_OFFSCREEN=ON -DSDL_OPENGLES=ON
+  -DSDL_WAYLAND_LIBDECOR=OFF -DSDL_OFFSCREEN=ON -DSDL_OPENGLES=$gles -DSDL_OPENGL=$gles
 cmake --build "$build" --target SDL3-static -j4

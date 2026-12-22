@@ -1,9 +1,30 @@
+(asdf:defsystem #:lge2/ui-base
+  :description "Widget declarations and layout for games and applications"
+  :depends-on (#:fset #:sento)
+  :pathname "src/" :serial t
+  :components ((:file "data") (:file "run/fault") (:file "gl/registry")
+               (:file "ui/metrics") (:file "ui/widget") (:file "ui/layout")))
+
+(asdf:defsystem #:lge2/sdl
+  :depends-on (#:cffi)
+  :pathname "src/native/" :components ((:file "sdl")))
+
+(asdf:defsystem #:lge2/gpu
+  :depends-on (#:lge2/sdl #:alexandria #:babel)
+  :pathname "src/native/" :serial t
+  :components ((:file "gpu") (:file "pipeline")))
+
+(asdf:defsystem #:lge2/application
+  :depends-on (#:lge2/ui-base #:lge2/gpu)
+  :pathname "src/native/" :serial t
+  :components ((:file "paint") (:file "application") (:file "input") (:file "inspect") (:file "fixture")))
+
 (asdf:defsystem #:lge2
   :description "A game engine: one lisp image, and a renderer that knows nothing"
   :author "Bret Horne"
   :license "GPL"
   :version "0.0.1"
-  :depends-on (#:alexandria
+  :depends-on (#:lge2/ui-base #:alexandria
                #:bordeaux-threads
                #:clack
                #:clack-handler-hunchentoot
@@ -22,10 +43,9 @@
   :in-order-to ((asdf:test-op (asdf:test-op #:lge2/test)))
   :serial t
   :pathname "src/"
-  :components ((:file "data")
-               (:module "run"
+  :components ((:module "run"
                 :serial t
-                :components ((:file "phase") (:file "trace") (:file "fault") (:file "actors")
+                :components ((:file "phase") (:file "trace") (:file "actors")
                              (:file "pool")))
                (:module "shared"
                 :serial t
@@ -48,8 +68,7 @@
                              (:file "schedule")))
                (:module "gl"
                 :serial t
-                :components ((:file "registry")
-                             (:file "bulk") (:file "png")
+                :components ((:file "bulk") (:file "png")
                              (:file "layout") (:file "program")
                              (:file "uniform")
                              (:file "shader") (:file "mesh")
@@ -60,7 +79,7 @@
                              (:file "obj") (:file "gltf")))
                (:module "ui"
                 :serial t
-                :components ((:file "widget") (:file "layout")
+                :components ((:file "atlas")
                              (:file "draw") (:file "screen")))
                (:module "audio"
                 :serial t
@@ -138,3 +157,23 @@
   :components ((:file "src/build/export")
                (:file "native/offline/scene-export")
                (:file "src/build/miser")))
+
+(asdf:defsystem #:lge2/studio-lisp
+  :description "Studio on the main-thread SDL application runtime"
+  :depends-on (#:lge2/application #:lge2/studio-pipeline #:lge2/miser #:cl-ppcre)
+  :serial t
+  :components ((:file "native/jester") (:file "src/native/workspace")
+               (:file "native/studio/pose") (:file "native/studio/sidecar") (:file "native/studio/canvas-data")
+               (:file "native/studio/board") (:file "native/studio/take")
+               (:file "native/studio/canvas-api") (:file "native/studio/canvas-source")
+               (:file "native/studio/projects") (:file "native/studio/production")
+               (:file "native/studio/tools") (:file "src/native/audio") (:file "native/studio/cue")
+               (:file "src/native/walk") (:file "src/native/material") (:file "src/native/scene") (:file "native/studio/display") (:file "src/native/preview")
+               (:file "src/native/recording")
+               (:file "src/native/art") (:file "src/native/references") (:file "src/native/panels") (:file "src/native/studio")
+               (:file "src/native/launcher")))
+
+(asdf:defsystem #:lge2/studio-app-tools
+  :description "Scoped inspection and replay for an isolated SDL application"
+  :depends-on (#:lge2/application #:lge2/studio-mcp)
+  :components ((:file "src/native/tools")))

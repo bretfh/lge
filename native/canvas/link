@@ -13,15 +13,27 @@ set --
 for f in "$vm"/*.c; do
     if [ "${f##*/}" != main.c ]; then set -- "$@" "$f"; fi
 done
+library="$sdl/sdl-audio-build/libSDL3.a"
+graphics=-lGLESv2
+loader=
+if [ "${LGE_SDL_GPU:-}" = 1 ]; then
+    library="$sdl/sdl-gpu-build/libSDL3.a"
+    python3 -B "$root/native/gpu/canvas.py" "$build"
+    gcc -std=c11 -O2 -DLGE_BAKED -I"$build" -I"$sdl/sdl-source-tree/include" \
+        -c "$root/native/gpu/device.c" -o "$build/device.o"
+    set -- "$@" -DLGE_SDL_GPU "$build/device.o"
+    graphics=
+    loader=vulkan
+fi
 gcc -std=c11 -O2 -s -Wall -Wextra -Wno-unused-parameter -static-libgcc \
     -DMISER_NO_FFI "$image" \
     -fno-bit-tests -ffunction-sections -fdata-sections -Wl,--gc-sections \
     -I"$vm" -I"$root/native/host" -I"$build" -I"$sdl/sdl-source-tree/include" \
     "$@" "$root/native/host/spritevm.c" "$root/native/canvas/main.c" \
-    "$sdl/sdl-audio-build/libSDL3.a" -Wl,-rpath,"$GUIX_ENVIRONMENT/lib" \
-    -lGLESv2 -lm -ldl -lpthread -o "$build/canvas-base"
+    "$library" -Wl,-rpath,"$GUIX_ENVIRONMENT/lib" \
+    $graphics -lm -ldl -lpthread -o "$build/canvas-base"
 paths=$(dirname "$(patchelf --print-interpreter "$build/canvas-base")")
-for lib in EGL GLESv2 wayland-client wayland-cursor wayland-egl xkbcommon X11 Xcursor Xext Xfixes Xi Xrandr asound pulse; do
+for lib in $loader EGL GLESv2 wayland-client wayland-cursor wayland-egl xkbcommon X11 Xcursor Xext Xfixes Xi Xrandr asound pulse; do
     path=$(dirname "$(realpath "$GUIX_ENVIRONMENT/lib/lib$lib.so")")
     case ":$paths:" in *:"$path":*) ;; *) paths=$paths:$path;; esac
 done

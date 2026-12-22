@@ -1,4 +1,4 @@
-// Compile as C for the player and C++ for Studio. This needs no SDL or VM.
+// This needs no SDL or VM.
 #include "canvas.h"
 #include <assert.h>
 #include <stdio.h>

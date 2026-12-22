@@ -23,7 +23,7 @@ $(MISER_OUT)/schema.h: native/schema.lisp native/sbcl $(wildcard src/wire/*.lisp
 	@mkdir -p $(MISER_OUT)
 	native/sbcl --non-interactive --load native/schema.lisp
 
-$(MISER_OUT)/client: $(MISER_OUT)/client.mir $(MISER_OUT)/schema.h native/link native/env $(wildcard native/host/*)
+$(MISER_OUT)/client: $(MISER_OUT)/client.mir $(MISER_OUT)/schema.h native/link native/env native/gpu/platform.h $(wildcard native/host/*)
 	native/env native/link
 
 miser: $(MISER_OUT)/client
@@ -100,68 +100,70 @@ miser-jester-check: miser-jester-project
 	native/vm -l output/miser/offline/jester/game.lisp native/test/jester-miser.lisp
 	native/sbcl --non-interactive --load native/test/jester-inspector.lisp
 
-# Native Studio uses SBCL directly. It shares the GLES renderer with Miser.
-.PHONY: studio-native studio-native-check studio-native-jester
-output/studio-native/build/studio.so: $(wildcard native/studio/*.cpp native/studio/*.h native/studio/*.inc native/canvas/*.h) native/studio/build native/host/graph.c native/host/graph.h native/host/texture.inc native/host/score.h native/offline/decode.h
-	sh native/studio/build
+# All Studio entry points use the same Common Lisp application.
+.PHONY: studio-native studio-gpu studio-native-check studio-gpu-check studio-native-jester studio-gpu-walk
+studio-native studio-gpu:
+	sh native/lisp --script native/studio/start.lisp
+studio-native-jester:
+	sh native/lisp --script native/studio/start.lisp --jester
+studio-native-check: studio-lisp-check studio-ui-check studio-gpu-walk
+	sh native/lisp --script native/studio/take-check.lisp
+studio-gpu-check: studio-native-check studio-canvas-check
+studio-gpu-walk:
+	@mkdir -p output/lisp-native
+	python3 native/test-run sh native/gpu/test-walk
+.PHONY: studio-canvas-check studio-ui-check
+studio-canvas-check:
+	@mkdir -p output/lisp-native
+	python3 native/test-run sh -ec 'exec native/studio/session "$$LGE_TEST_DIR/project.json" Sample' <native/studio/canvas-check.lisp
+studio-ui-check:
+	python3 native/test-run sh native/lisp --script native/studio/safety-check.lisp
+	python3 native/test-run sh native/studio/ui-check
+	python3 native/test-run sh -ec 'exec native/studio/session "$$LGE_TEST_DIR/project.json" Sample' <native/studio/workshop-check.lisp
 
-studio-native: output/studio-native/build/studio.so
-	native/sbcl --script native/studio/start.lisp
-
-studio-native-jester: output/studio-native/build/studio.so
-	native/sbcl --script native/studio/start.lisp --jester
-
-studio-native-check: output/studio-native/build/studio.so
-	native/sbcl --script native/studio/take-check.lisp
-	SDL_AUDIO_DRIVER=dummy SDL_VIDEO_DRIVER=offscreen EGL_PLATFORM=surfaceless LP_NUM_THREADS=3 native/sbcl --script native/studio/start.lisp --check
-
-CANVAS_KIT := output/studio-native/kit
-$(CANVAS_KIT)/ready: $(MISER_WORLD) $(MISER_SDL_AUDIO) native/canvas/link native/host/spritevm.c native/host/score.h $(wildcard native/canvas/*.[ch])
+CANVAS_KIT := output/lisp-distribution/kit
+$(CANVAS_KIT)/ready: $(MISER_WORLD) $(MISER_SDL_AUDIO) native/canvas/link native/gpu/platform.h native/host/spritevm.c native/host/score.h $(wildcard native/canvas/*.[ch])
 	mkdir -p $(CANVAS_KIT)
-	LGE_AUDIO=yes native/offline/toolchain native/canvas/link "$(CURDIR)" "$(CURDIR)/$(CANVAS_KIT)" "$(CURDIR)/$(CANVAS_KIT)" player template
+	LGE_SDL_GPU=0 LGE_AUDIO=yes native/offline/toolchain native/canvas/link "$(CURDIR)" "$(CURDIR)/$(CANVAS_KIT)" "$(CURDIR)/$(CANVAS_KIT)" player template
 	cp output/miser/toolchain/build/miser-vm $(CANVAS_KIT)/vm-linux
 	guix shell patchelf -- patchelf --remove-rpath --set-interpreter /lib64/ld-linux-x86-64.so.2 $(CANVAS_KIT)/vm-linux
 	touch $@
 
-.PHONY: studio-native-package studio-native-package-check
-studio-native-package: $(CANVAS_KIT)/ready output/studio-native/build/studio.so
-	@mkdir -p output/studio-native/dist
-	native/sbcl --script native/studio/start.lisp --package
+GPU_SDL := $(MISER_OUT)/offline/sdl-gpu-build/libSDL3.a
+$(GPU_SDL): $(MISER_SDL_SRC) native/offline/sdl native/offline/toolchain
+	LGE_SDL_GPU=1 LGE_AUDIO=yes native/offline/toolchain native/offline/sdl build
 
+STUDIO_DIST := output/lisp-distribution
+$(STUDIO_DIST)/libSDL3.so.0: $(GPU_SDL)
+	mkdir -p $(STUDIO_DIST)
+	guix shell --no-grafts gcc-toolchain patchelf -- sh -ec 'gcc -shared -Wl,-z,defs,-soname,libSDL3.so.0 -Wl,--whole-archive $< -Wl,--no-whole-archive -lm -ldl -pthread -o $@; patchelf --remove-rpath $@'
+
+.PHONY: studio-native-package studio-native-package-check studio-linux-package studio-linux-package-check studio-gpu-package
+studio-native-package: $(CANVAS_KIT)/ready
+	sh native/lisp --script native/studio/start.lisp --package
+STUDIO_TEST_ENV = env -i HOME="$$PWD" SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy LP_NUM_THREADS=3 MESA_SHADER_CACHE_DISABLE=true
 studio-native-package-check: studio-native-package
-	@mkdir -p output/studio-native/empty
-	cd output/studio-native/empty && env -i HOME="$$PWD" SDL_VIDEO_DRIVER=offscreen EGL_PLATFORM=surfaceless LP_NUM_THREADS=3 MESA_SHADER_CACHE_DISABLE=true ../dist/lge-studio-guix --self-test
-
-output/studio-native/sdl-build/libSDL3.a: $(MISER_SDL_SRC) native/offline/sdl native/offline/toolchain
-	LGE_AUDIO=yes native/offline/toolchain native/offline/sdl studio
-
-.PHONY: studio-linux-package studio-linux-package-check
-studio-linux-package: $(CANVAS_KIT)/ready output/studio-native/build/studio.so output/studio-native/sdl-build/libSDL3.a
+	mkdir -p $(STUDIO_DIST)/empty
+	cd $(STUDIO_DIST)/empty && $(STUDIO_TEST_ENV) ../lge-studio-guix --self-test
+studio-linux-package: $(CANVAS_KIT)/ready $(STUDIO_DIST)/libSDL3.so.0
 	sh native/studio/portable
-
+studio-gpu-package: studio-linux-package
 studio-linux-package-check: studio-linux-package
-	guix shell -CF --no-cwd --expose="$(CURDIR)/output/studio-native/dist/lge-studio-linux-x86_64=/opt/studio" mesa gcc-toolchain zstd:lib bash-minimal coreutils -- env -i HOME=/tmp SDL_VIDEO_DRIVER=offscreen EGL_PLATFORM=surfaceless LP_NUM_THREADS=3 MESA_SHADER_CACHE_DISABLE=true /opt/studio --self-test
+	guix shell -CF --no-grafts --no-cwd --expose="$$PWD/output/lisp-distribution/lge-studio-linux-x86_64=/opt/studio" mesa -e '(list (@ (gnu packages gcc) gcc) "lib")' zstd:lib pango cairo font-dejavu vulkan-loader bash-minimal coreutils -- sh -ec 'env -i HOME=/tmp XDG_DATA_DIRS="$$GUIX_ENVIRONMENT/share" LD_LIBRARY_PATH="$$GUIX_ENVIRONMENT/lib" SDL_AUDIO_DRIVER=dummy SDL_VIDEO_DRIVER=offscreen LP_NUM_THREADS=3 MESA_SHADER_CACHE_DISABLE=true /opt/studio --self-test'
 
-.PHONY: studio-canvas-check
-studio-canvas-check: output/studio-native/build/studio.so
-	native/studio/session output/studio-native/canvas/check-$$(date +%s)/project.json Sample <native/studio/canvas-check.lisp
-
-.PHONY: studio-ui-check
-studio-ui-check: output/studio-native/build/studio.so
-	native/sbcl --script native/studio/safety-check.lisp
-	native/studio/ui-check
-
-# Optional Studio builds with cl-collider. Only preview and freeze need scsynth.
-.PHONY: studio-collider-package
-studio-collider-package: $(CANVAS_KIT)/ready output/studio-native/build/studio.so
-	@mkdir -p output/studio-native/dist
-	native/sbcl --collider --script native/studio/start.lisp --package-collider
-
-.PHONY: studio-collider-package-check studio-collider-live-check
+.PHONY: studio-collider studio-collider-package studio-collider-package-check studio-collider-live-check studio-collider-linux-package studio-collider-release-check
+studio-collider-package: $(CANVAS_KIT)/ready
+	sh native/lisp --collider --script native/studio/start.lisp --package-collider
 studio-collider-package-check: studio-collider-package
-	@mkdir -p output/studio-native/audio-check/empty
-	cd output/studio-native/audio-check/empty && env -i HOME="$$PWD" SDL_VIDEO_DRIVER=offscreen EGL_PLATFORM=surfaceless LP_NUM_THREADS=3 MESA_SHADER_CACHE_DISABLE=true ../../dist/lge-studio-collider-guix --self-test
-	cd output/studio-native/audio-check/empty && env -i HOME="$$PWD" SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy EGL_PLATFORM=surfaceless LP_NUM_THREADS=3 MESA_SHADER_CACHE_DISABLE=true LGE_STUDIO_PLUGIN="$(CURDIR)/native/studio/collider/check.lisp" ../../dist/lge-studio-collider-guix
+	mkdir -p $(STUDIO_DIST)/empty
+	cd $(STUDIO_DIST)/empty && $(STUDIO_TEST_ENV) ../lge-studio-collider-guix --self-test
+	cd $(STUDIO_DIST)/empty && $(STUDIO_TEST_ENV) LGE_STUDIO_PLUGIN="$(CURDIR)/native/studio/collider/check.lisp" ../lge-studio-collider-guix
+studio-collider: studio-collider-package
+	$(STUDIO_DIST)/lge-studio-collider-guix
+studio-collider-linux-package: $(CANVAS_KIT)/ready $(STUDIO_DIST)/libSDL3.so.0
+	sh native/studio/portable collider
+studio-collider-release-check: studio-collider-package-check studio-collider-linux-package
+	python3 native/test-run sh native/studio/collider/release-check
 
 # For this workstation only. Run pw-jack inside the shell so its library wins.
 studio-collider-live-check:
@@ -170,14 +172,30 @@ studio-collider-live-check:
 	  export JACK_NO_START_SERVER=1 SC_JACK_DEFAULT_INPUTS= SC_JACK_DEFAULT_OUTPUTS=; \
 	  exec pw-jack sbcl --noinform --no-userinit --no-sysinit --eval "(require :asdf)" --script native/studio/collider/live.lisp'
 
-.PHONY: studio-collider
-studio-collider: studio-collider-package
-	output/studio-native/dist/lge-studio-collider-guix
+.PHONY: miser-gpu miser-gpu-player miser-gpu-check
+miser-gpu: $(MISER_OUT)/client.mir $(MISER_OUT)/schema.h
+	LGE_SDL_GPU=1 native/env native/link
 
-.PHONY: studio-collider-linux-package
-studio-collider-linux-package: $(CANVAS_KIT)/ready output/studio-native/build/studio.so output/studio-native/sdl-build/libSDL3.a
-	sh native/studio/portable collider
+miser-gpu-check: miser-gpu
+	@set -e; for game in bounce orrery stage; do \
+	  LGE_SDL_GPU=1 SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy GAME=$$game native/sbcl --non-interactive --load native/test/live.lisp; \
+	done
 
-.PHONY: studio-collider-release-check
-studio-collider-release-check: studio-collider-package-check studio-collider-linux-package
-	sh native/studio/collider/release-check
+miser-gpu-player: export GAME := $(GAME)
+miser-gpu-player: miser-prepare $(MISER_WORLD) $(GPU_SDL)
+	LGE_GPU_PREPARE=1 native/offline/package
+	native/gpu/player
+
+.PHONY: studio-metal-shaders studio-metal-package
+studio-metal-shaders:
+	sh native/lisp --script native/studio/start.lisp --metal-check
+studio-metal-package:
+	sh native/gpu/macos
+
+.PHONY: studio-gpu-compare
+studio-gpu-compare: studio-native-package
+	python3 native/test-run sh native/gpu/compare.sh
+
+.PHONY: miser-gpu-canvas-check
+miser-gpu-canvas-check: $(GPU_SDL) $(CANVAS_KIT)/ready
+	python3 native/test-run sh native/gpu/test-canvas

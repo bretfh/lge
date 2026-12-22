@@ -1,3 +1,4 @@
 #!/bin/sh
 set -eu
-exec guix shell gcc-toolchain pkg-config sdl3 mesa libsoup glib json-c -- "$@"
+if [ "${LGE_SDL_GPU:-}" = 1 ]; then extra="vulkan-loader glslang python"; else extra=; fi
+exec guix shell $extra gcc-toolchain pkg-config sdl3 mesa libsoup glib json-c -- "$@"

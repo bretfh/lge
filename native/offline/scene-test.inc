@@ -44,7 +44,7 @@ static void verify(void){
     for(int i=0;i<120;i++){
         game(ADVANCE,1,0,0);
         draw(false);
-        require(SDL_GL_SwapWindow(window),"graph swap");
+        require(lge_swap(window),"graph swap");
     }
     fprintf(stderr,"PASS 120 ticks, %d passes\n",pass_count);
 }

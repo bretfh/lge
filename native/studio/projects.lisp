@@ -1,8 +1,8 @@
 (in-package #:lge2/studio/native)
 
-(defvar *engine-root* (truename "./"))
+(defvar *engine-root* (asdf:system-source-directory :lge2))
 (defvar *studio-dir* (merge-pathnames "output/studio-native/"))
-(defvar *example* (uiop:read-file-string "examples/courtyard/project.json"))
+(defvar *example* (uiop:read-file-string (lge2/studio::example)))
 (defvar *recent* #())
 (defvar *project-sequence* 0)
 (defvar *job* nil)
@@ -22,29 +22,7 @@
       (error "Choose a project, not a Workshop sidecar"))
     path))
 
-(defun default-workshop (path)
-  (make-pathname :name (concatenate 'string (pathname-name path) ".workshop") :type "json" :defaults path))
-
-(defun history-file (sidecar)
-  (make-pathname :name (concatenate 'string "." (pathname-name sidecar)) :type "recovery" :defaults sidecar))
-
-(defun file-entry (path)
-  ;; PROBE-FILE misses dangling symlinks. They still own the destination.
-  (handler-case (sb-posix:lstat (namestring path))
-    (sb-posix:syscall-error (e)
-      (unless (= sb-posix:enoent (sb-posix:syscall-errno e)) (error e)))))
-
-(defun publish-new (path text)
-  ;; Hard-link the flushed sibling into an unclaimed name. A racing writer
-  ;; wins or loses atomically, never overwrites an existing file.
-  (uiop:with-temporary-file (:stream out :pathname tmp :external-format :utf-8
-                              :directory (uiop:pathname-directory-pathname path))
-    (write-string text out)
-    (finish-output out)
-    (sb-posix:fsync (sb-sys:fd-stream-fd out))
-    (let ((identity (sb-posix:fstat (sb-sys:fd-stream-fd out))))
-      (sb-posix:link (namestring tmp) (namestring path))
-      identity)))
+(unless (fboundp 'default-workshop) (load "native/studio/sidecar.lisp"))
 
 (defun create-project-pair (path doc copy)
   (let* ((text (format nil "~A~%" (json:stringify (validate doc) :pretty t)))
@@ -161,7 +139,7 @@
                            "project" (label-of (document *work*))
                            "game" game "revision" (revision *work*))
           *job* (uiop:launch-program
-                 (append (list "flock" "output/studio-native/export.lock" "make" "miser-package"
+                 (append (list "flock" "output/studio-native/export.lock" "make" "miser-package" "LGE_SDL_GPU=0"
                                (concatenate 'string "GAME=" game)
                                (concatenate 'string "PROJECT:=" dir "project.json")
                                (concatenate 'string "LGE_DIST:=" dir))

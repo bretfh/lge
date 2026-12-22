@@ -1,28 +1,6 @@
 (require :asdf)
-(asdf:load-system :lge2/studio-pipeline)
-(asdf:load-system :lge2/miser)
-(load "native/graph.lisp")
-(load "native/studio/display.lisp")
-(load "native/jester.lisp")
-(load "native/studio/editor.lisp")
+(asdf:load-system :lge2/studio-lisp)
 (in-package #:lge2/studio/native)
-
-(defun run-studio (args)
-  (let ((pipeline (uiop:getenv "LGE_PIPELINE")))
-    (unwind-protect
-         (progn
-           (when pipeline (lge2/studio/pipeline:start-configured))
-           (let ((plugin (uiop:getenv "LGE_STUDIO_PLUGIN")))
-             (when (and plugin (plusp (length plugin)))
-               (load (truename plugin))))
-           (sb-int:with-float-traps-masked (:invalid :divide-by-zero :overflow :underflow :inexact)
-             (cond ((member "--check" args :test #'equal) (load "native/studio/check.lisp"))
-                   ((member "--jester" args :test #'equal)
-                    (start :jester t :path (or (uiop:getenv "LGE_JESTER_PROJECT")
-                                               (merge-pathnames "jester/project.json" *studio-dir*))))
-                   (t (start :path (or (uiop:getenv "LGE_PROJECT")
-                                       (merge-pathnames "project.json" *studio-dir*)))))))
-      (when pipeline (lge2/studio/pipeline:stop)))))
 
 (let ((args (uiop:command-line-arguments)))
   (when (member "--package-collider" args :test #'equal)
@@ -31,8 +9,7 @@
     (register-cue-renderer "SuperCollider preview"
                            (symbol-function (find-symbol "RENDER-CUE" :lge2/studio/collider))
                            (symbol-function (find-symbol "SERVER-PROGRAM" :lge2/studio/collider))))
-  (if (or *cue-renderer* (member "--package" args :test #'equal))
-      (load "native/studio/package.lisp")
-      (progn
-        (host:load-shared-object (truename "output/studio-native/build/studio.so"))
-        (run-studio args))))
+  (cond ((or (uiop:getenv "LGE_STUDIO_CORE") *cue-renderer* (member "--package" args :test #'equal))
+         (load "native/studio/package.lisp"))
+        ((equal args '("--metal-check")) (cache-shaders t))
+        (t (run-studio args))))

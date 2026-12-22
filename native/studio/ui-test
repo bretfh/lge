@@ -12,6 +12,6 @@ echo "Session $run"
 cat > "$run/events"
 export SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy EGL_PLATFORM=surfaceless LP_NUM_THREADS=3
 status=0
-native/sbcl --script native/studio/ui-test.lisp "$1" "$run/" < "$run/events" > "$run/result" 2>&1 || status=$?
-grep -E '^(UI |Shot |Problem |Export |Done|Unhandled )' "$run/result" || :
+sh native/lisp --script native/studio/ui-test.lisp "$1" "$run/" < "$run/events" > "$run/result" 2>&1 || status=$?
+grep -A3 -E '^(UI |Shot |Problem |Export |Done|Unhandled )' "$run/result" || :
 exit "$status"
