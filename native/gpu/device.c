@@ -1,4 +1,4 @@
-// SDL GPU backend for FFI-free Miser players. Studio uses src/native/.
+// SDL GPU backend for FFI-free Miser players. Studio uses native/application/.
 #include <SDL3/SDL.h>
 #include "commands.h"
 #include <stdio.h>

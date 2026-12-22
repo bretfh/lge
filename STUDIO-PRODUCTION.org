@@ -35,7 +35,7 @@ stores the stereo loop alongside the board. Use live notes returns to
 the built-in synth. Save a copy brings the recordings along. Keep
 =audio/objects/= with the Workshop when moving files by hand.
 
-The Lisp editor mixes through [[file:src/native/audio.lisp][SDL audio streams]] at 48 kHz.
+The Lisp editor mixes through [[file:native/studio/audio.lisp][SDL audio streams]] at 48 kHz.
 Canvas players use the six voices in [[file:native/host/score.h][the C score player]].
 Add a named effect in Sound and set voice, MIDI pitch and gain.
 Use =(effect "Hop")= in the game to play the effect named Hop.

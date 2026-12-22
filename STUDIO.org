@@ -416,7 +416,7 @@ report an incorrect pick, lost history or duplicate level draws.
 
 * Source and build
 
-The [[file:src/native/launcher.lisp][desktop launcher]] loads [[file:src/native/studio.lisp][the Common Lisp editor]] through
+The [[file:native/studio/launcher.lisp][desktop launcher]] loads [[file:native/studio/studio.lisp][the Common Lisp editor]] through
 =lge2/studio-lisp=. Both editors share the Lisp operations.
 The browser ASDF system loads the workspace,
 commands, picking and presentation code in SBCL. Spinneret generates

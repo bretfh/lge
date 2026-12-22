@@ -7,9 +7,8 @@
   (:export #:catalogue-for #:invoke))
 (in-package #:lge2/studio/tools)
 
-;; Optional local tools are bound by a launcher for a single session.
-;; Specifications pass through the same grant and schema checks as built-ins.
-(defvar *extensions* nil)
+(defvar *extensions* nil
+  "Local tools for one launcher session. Grant and schema checks also apply here.")
 
 (defparameter *tools*
   '(("describe_session" nil "Discover the pinned root, project ID, permissions, limits and owned drafts.")

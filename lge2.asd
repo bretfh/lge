@@ -7,16 +7,16 @@
 
 (asdf:defsystem #:lge2/sdl
   :depends-on (#:cffi)
-  :pathname "src/native/" :components ((:file "sdl")))
+  :pathname "native/application/" :components ((:file "sdl")))
 
 (asdf:defsystem #:lge2/gpu
   :depends-on (#:lge2/sdl #:alexandria #:babel)
-  :pathname "src/native/" :serial t
+  :pathname "native/application/" :serial t
   :components ((:file "gpu") (:file "pipeline")))
 
 (asdf:defsystem #:lge2/application
   :depends-on (#:lge2/ui-base #:lge2/gpu)
-  :pathname "src/native/" :serial t
+  :pathname "native/application/" :serial t
   :components ((:file "paint") (:file "application") (:file "input") (:file "inspect") (:file "fixture")))
 
 (asdf:defsystem #:lge2
@@ -162,18 +162,19 @@
   :description "Studio on the main-thread SDL application runtime"
   :depends-on (#:lge2/application #:lge2/studio-pipeline #:lge2/miser #:cl-ppcre)
   :serial t
-  :components ((:file "native/jester") (:file "src/native/workspace")
+  :components ((:file "native/jester") (:file "native/studio/workspace")
                (:file "native/studio/pose") (:file "native/studio/sidecar") (:file "native/studio/canvas-data")
                (:file "native/studio/board") (:file "native/studio/take")
                (:file "native/studio/canvas-api") (:file "native/studio/canvas-source")
                (:file "native/studio/projects") (:file "native/studio/production")
-               (:file "native/studio/tools") (:file "src/native/audio") (:file "native/studio/cue")
-               (:file "src/native/walk") (:file "src/native/material") (:file "src/native/scene") (:file "native/studio/display") (:file "src/native/preview")
-               (:file "src/native/recording")
-               (:file "src/native/art") (:file "src/native/references") (:file "src/native/panels") (:file "src/native/studio")
-               (:file "src/native/launcher")))
+               (:file "native/studio/tools") (:file "native/studio/audio") (:file "native/studio/cue")
+               (:file "native/studio/walk") (:file "native/studio/material") (:file "native/studio/scene") (:file "native/studio/display") (:file "native/studio/preview")
+               (:file "native/studio/recording")
+               (:file "native/studio/art") (:file "native/studio/references") (:file "native/studio/panels")
+               (:file "native/studio/view") (:file "native/studio/studio")
+               (:file "native/studio/launcher")))
 
 (asdf:defsystem #:lge2/studio-app-tools
   :description "Scoped inspection and replay for an isolated SDL application"
   :depends-on (#:lge2/application #:lge2/studio-mcp)
-  :components ((:file "src/native/tools")))
+  :components ((:file "native/application/tools")))

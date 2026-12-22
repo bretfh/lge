@@ -54,7 +54,7 @@ custom native host and starts no browser or web server.
 - Walk explores the current scene with WASD and mouse drag. An explicitly
   registered Walk adapter can supply its own camera, meshes, RGBA layers,
   changing vertices, motion controls and skeleton. Adapter data lives for
-  the visit to the Walk tab. See [[file:src/native/walk.lisp][the adapter]] and [[file:test/native-studio.lisp][the exercised example]].
+  the visit to the Walk tab. See [[file:native/studio/walk.lisp][the adapter]] and [[file:test/native-studio.lisp][the exercised example]].
 
 * Write an application
 
@@ -106,7 +106,7 @@ the current interaction layer while a menu or dialog is open.
 Cairo and Pango draw UI into a premultiplied BGRA surface. SDL GPU uploads
 the surface, draws indexed scene meshes with a depth buffer, then composites
 transparent controls and guides. Framebuffer capture reads back the finished
-image after its fence. See [[file:test/native-gpu.lisp][the indexed GPU example]] and [[file:src/native/scene.lisp][the scene renderer]].
+image after its fence. See [[file:test/native-gpu.lisp][the indexed GPU example]] and [[file:native/studio/scene.lisp][the scene renderer]].
 The GPU API accepts stage source or compiled octets. Compiling source uses
 glslang. The Metal path also uses SPIRV-Cross.
 
@@ -177,17 +177,17 @@ project that is saved, closed and reopened with the SDL event driver.
 compiling shaders in the checkout with the one drawn by the Guix executable.
 See [[file:STUDIO.org::*Package the editor][packaging]] for the Linux checks and macOS requirements.
 
-[[file:src/native/material.lisp][Walk materials]] support the existing GLES-style fragment interface, a 2D
+[[file:native/studio/material.lisp][Walk materials]] support the existing GLES-style fragment interface, a 2D
 texture array and shader entities with three vec3 attributes. Uniforms
 can be floats, vec2, vec3, vec4 or mat4. Reload compiles and links a
 candidate before replacing the active pipeline. This adapter handles the
 Walk declaration syntax only. Arbitrary GLSL and uniform arrays are
 outside its scope. The default programs ship precompiled.
 
-[[file:src/native/audio.lisp][Audio]] uses a bounded SDL stream for patterns, rendered loops, Canvas
+[[file:native/studio/audio.lisp][Audio]] uses a bounded SDL stream for patterns, rendered loops, Canvas
 effects and Walk. The optional SuperCollider renderer runs off the UI
 thread. The editor checks the board revision before saving a render.
-[[file:src/native/panels.lisp][Production panels]] use the same project, board and replay operations
+[[file:native/studio/panels.lisp][Production panels]] use the same project, board and replay operations
 as trusted [[file:native/studio/session.lisp][sessions]].
 
 Linux Vulkan and the Wayland and X11 window paths are exercised here. Metal shader

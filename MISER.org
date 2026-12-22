@@ -46,7 +46,7 @@ Miser dependency.
 The default game player uses GLES. For Vulkan, the standalone player
 links [[file:native/gpu/device.c][a C11 implementation of the renderer commands]] into the existing
 Miser runtime. The VM runs with FFI disabled. Studio has its own
-[[file:src/native/launcher.lisp][Lisp shader cache]] and does not load this bridge.
+[[file:native/studio/launcher.lisp][Lisp shader cache]] and does not load this bridge.
 
 #+begin_src sh
 make miser-gpu-check

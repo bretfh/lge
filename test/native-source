@@ -10,6 +10,7 @@ test ! -e output
 mkdir scratch
 unset LGE_TEST_ROOT LGE_LOCAL CL_SOURCE_REGISTRY ASDF_OUTPUT_TRANSLATIONS
 export TMPDIR="$PWD/scratch" LGE_FASL_DIR="$PWD/scratch/fasl"
+sh native/lisp --non-interactive --load test/check.lisp
 make studio-gpu-check application-window-check studio-metal-shaders
 make studio-native-package-check studio-linux-package-check studio-gpu-compare studio-collider-release-check
 make miser-gpu-check miser-gpu-canvas-check
