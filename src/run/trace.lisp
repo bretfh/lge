@@ -1,10 +1,13 @@
 (defpackage #:lge2/run/trace
   (:use #:cl)
   (:documentation "Nested timed spans, for a picture of where a tick and a frame go.")
-  (:export #:*on* #:span #:spans-since #:now #:clear #:keep #:+size+))
+  (:export #:*on* #:span #:spans-since #:now #:clear #:keep #:+size+ #:*observer*))
 (in-package #:lge2/run/trace)
 
 (defvar *on* nil)
+(defvar *observer* nil
+  "A dynamically scoped function of a span name and a thunk. Call the
+thunk once and preserve its values. Independent of the global trace ring.")
 (defvar *depth* 0)
 
 (defparameter +size+ 262144)
@@ -25,8 +28,9 @@
     (+ (* seconds 1000000) (floor nanos 1000))))
 
 (defun keep (name lane start end depth)
+  "Record a span. ATOMIC-INCF returns the previous count, already zero based."
   (let* ((ring *ring*)
-         (k (mod (1- (sb-ext:atomic-incf (car (ring-at ring)))) +size+)))
+         (k (mod (sb-ext:atomic-incf (car (ring-at ring))) +size+)))
     (setf (svref (ring-names ring) k) name
           (svref (ring-lanes ring) k) lane
           (aref (ring-starts ring) k) start
@@ -37,23 +41,28 @@
 (defun %span (name thunk)
   (let ((start (now))
         (depth *depth*))
-    (multiple-value-prog1 (let ((*depth* (1+ depth))) (funcall thunk))
+    (multiple-value-prog1 (let ((*depth* (1+ depth)))
+                            (if *observer* (funcall *observer* name thunk) (funcall thunk)))
       (keep name (sb-thread:thread-name sb-thread:*current-thread*) start (now) depth))))
 
 (defmacro span ((name) &body body)
-  `(if *on*
-       (%span ,name (lambda () ,@body))
-       (progn ,@body)))
+  (let ((work (gensym)))
+    `(flet ((,work () ,@body))
+       (declare (dynamic-extent #',work))
+       (cond (*on* (%span ,name #',work))
+             (*observer* (funcall *observer* ,name #',work))
+             (t (,work))))))
 
 (defun clear ()
   (setf *ring* (%ring)))
 
 (defun spans-since (since)
   (let* ((ring *ring*)
-         (n (min +size+ (car (ring-at ring))))
+         (end (car (ring-at ring)))
          (out '()))
-    (dotimes (k n (nreverse out))
+    (loop for index from (max 0 (- end +size+)) below end for k = (mod index +size+) do
       (when (and (svref (ring-names ring) k) (>= (aref (ring-starts ring) k) since))
         (push (list (svref (ring-names ring) k) (svref (ring-lanes ring) k)
                     (aref (ring-starts ring) k) (aref (ring-ends ring) k) (aref (ring-depths ring) k))
-              out)))))
+              out))
+      finally (return (nreverse out)))))

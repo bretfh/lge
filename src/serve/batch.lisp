@@ -4,7 +4,7 @@
                     (#:blob #:lge2/wire/blob) (#:jzon #:com.inuoe.jzon)
                     (#:meter #:lge2/serve/meter) (#:pool #:lge2/run/pool))
   (:documentation "A client's frames for one tick as one binary message.")
-  (:export #:send-batch #:send-batches #:stop-encoders #:*encoders* #:*on* #:gather #:*stamp* #:clock #:with-shared-frames))
+  (:export #:send-batch #:send-batches #:flush-pending #:stop-encoders #:*encoders* #:*on* #:gather #:*stamp* #:clock #:with-shared-frames))
 (in-package #:lge2/serve/batch)
 
 (defvar *on* t)
@@ -138,6 +138,15 @@ Group blobs by length and bound comparisons within each bucket."
 (defun send-batch (id pairs &key (server sock:*server*) force)
   (lge2/run/trace:span ("send-batch")
     (%send-batch id pairs server force)))
+
+(defun flush-pending ()
+  "Finish a presentation even when no draw or uniform values changed.
+Snapshot pending IDs under the lock. SEND-BATCH takes that lock itself."
+  (let ((ids (bordeaux-threads:with-lock-held (*lock*)
+               (loop for id being the hash-keys of *held* using (hash-value pending)
+                     when pending collect id))))
+    (dolist (id ids)
+      (when (sock:drawing-p id) (send-batch id nil)))))
 
 (defun %send-batch (id pairs server force)
   (let ((parts '()))

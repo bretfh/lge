@@ -78,26 +78,15 @@ expanding and a function defined later in this file is not there yet."
 
 (defvar *widgets* (d:table))
 
-(defstruct (node (:constructor %node (tag props children)))
-  "One widget in a tree: what it is, what it carries, and what is inside it.
-
-PROPS is a plist keyed by the declaration's own symbols, so a reader is a GETF
-and nothing anywhere spells a prop as a string. TAG is a string because it is
-what a laid-out tree is dispatched on and what a registry is keyed by."
-  (tag "" :type string)
-  (props '() :type list)
-  (children '() :type list))
+(defclass node ()
+  ((tag :initarg :tag :reader node-tag)
+   (props :initarg :props :reader node-props)
+   (children :initarg :children :reader node-children))
+  (:documentation "A typed view declaration. The layout pass owns transient geometry."))
 
 (defun nodep (x)
-  "Whether X is a widget node.
-
-DEFSTRUCT NAMES THIS NODE-P AND THE PACKAGE PROMISED NODEP, which is the spelling
-every other predicate in this tree uses -- LARGEP, HASP, EMPTYP, MAPP. The export
-was written and the function was not, so a caller reaching for it got an
-undefined function out of a package that says it has one. Spelled here rather
-than by renaming the export, because the name in the export list is the right
-name and the generated one is an accident of DEFSTRUCT."
-  (node-p x))
+  "Whether X is a widget declaration."
+  (typep x 'node))
 
 (defun prop (node name)
   (getf (node-props node) name))
@@ -166,10 +155,11 @@ how a vocabulary starts drifting."
                 Drop it, or name it something this vocabulary has not got"
                tag p)))
     `(progn
+       (defclass ,name (node) ())
        (defun ,name (&key ,@all children)
-         (%node ,tag
-                (list ,@(loop :for p :in all :append (list `',p p)))
-                children))
+         (make-instance ',name :tag ,tag
+                        :props (list ,@(loop :for p :in all :append (list `',p p)))
+                        :children children))
        ,@(loop :for p :in own
                :collect `(defun ,(intern (concatenate 'string
                                                       (symbol-name name) "-"

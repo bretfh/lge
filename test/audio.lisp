@@ -12,7 +12,7 @@
                     (#:space #:lge2/audio/space)
                     (#:wire-space #:lge2/wire/space)
                     (#:game #:lge2/game/protocol)
-                    (#:serve #:lge2/game/serve)))
+                    (#:resend #:lge2/game/resend)))
 (in-package #:lge2/test/audio)
 
 (defvar *checks* 0)
@@ -269,8 +269,8 @@
               (null (space:silence "check-outside")))))
 
 (check "the engine has an arm that resends a space"
-       (and (serve::%resend :space "check-hall")
-            (serve::%resend :space "check-outside")))
+       (and (resend::%resend :space "check-hall")
+            (resend::%resend :space "check-outside")))
 
 (check "spaces are declared to a client before the noises heard through them"
        (progn (space:hush)
@@ -384,8 +384,8 @@
 (registry:unwatch :check-audio)
 
 (check "the engine has an arm that resends a sound, and knows when it has none"
-       (and (serve::%resend :sound "check-again")
-            (null (serve::%resend :nothing-of-that-kind "check-again"))))
+       (and (resend::%resend :sound "check-again")
+            (null (resend::%resend :nothing-of-that-kind "check-again"))))
 
 (check "a sound table is in what a game declares, exactly once"
        (let ((types (mapcar (lambda (pair) (frame:frame-type (cdr pair)))

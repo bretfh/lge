@@ -149,6 +149,7 @@ rotation vector in degrees. Missing endpoints have zero correction."
         (let* ((run (lge2/studio/model::replay *work*))
                (row (and (plusp (r:cursor run)) (r:sample run))))
           (when row
+            (profile-panel run row)
             (:h3 "Recorded tick")
             (:p (format nil "~,2F ms step / ~D us elapsed / ~D B allocated"
                         (* 1000 (field row "seconds")) (field row "micros") (field row "allocated")))

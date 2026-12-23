@@ -88,8 +88,12 @@ cannot tell a refusal from a success."
 (check "the encoded payload is computed once and reused"
        (eq (mesh:frame "gl-quad") (mesh:frame "gl-quad")))
 
+(defun json-frame (frame)
+  "Exercise the text transport, which encodes raw buffers during serialization."
+  (com.inuoe.jzon:parse (com.inuoe.jzon:stringify frame)))
+
 (check "the payload holds the vertices, encoded, and the triangle count"
-       (let ((f (mesh:frame "gl-quad")))
+       (let ((f (json-frame (mesh:frame "gl-quad"))))
          (and (string= (blob:u8-blob +quad-verts+) (gethash "verts" f))
               (string= (blob:u32-blob +quad-indices+) (gethash "indices" f))
               (eql 2 (gethash "tris" f)))))
@@ -214,9 +218,10 @@ cannot tell a refusal from a success."
                           (gethash "passes" f))))))
 
 (check "the mesh frame round-trips"
-       (let ((f (frame:build "mesh" :name "m" :layout "gl-vertex"
-                             :verts (octets 20) :indices #(0 1 2)
-                             :bounds +quad-bounds+ :tris 1)))
+       (let ((f (json-frame
+                 (frame:build "mesh" :name "m" :layout "gl-vertex"
+                              :verts (octets 20) :indices #(0 1 2)
+                              :bounds +quad-bounds+ :tris 1))))
          (and (string= "mesh" (frame:frame-type f))
               (string= "m" (frame:read-of "mesh" "name" f))
               (string= "gl-vertex" (frame:read-of "mesh" "layout" f))
@@ -244,16 +249,17 @@ cannot tell a refusal from a success."
 (check "the view frame round-trips"
        (let* ((m (make-array 16 :initial-element 1.0))
               (eye #(1.0 2.0 3.0))
-              (f (frame:build "view" :projection m :camera m :eye eye)))
+              (f (json-frame (frame:build "view" :projection m :camera m :eye eye))))
          (and (string= "view" (frame:frame-type f))
               (string= (blob:f32-blob m) (frame:read-of "view" "projection" f))
               (string= (blob:f32-blob m) (frame:read-of "view" "camera" f))
               (string= (blob:f32-blob eye) (frame:read-of "view" "eye" f)))))
 
 (check "the draws frame round-trips"
-       (let ((f (frame:build "draws" :pass "gl-opaque" :mesh "gl-quad"
-                             :instances 3 :layout "gl-instance"
-                             :data (octets 48))))
+       (let ((f (json-frame
+                 (frame:build "draws" :pass "gl-opaque" :mesh "gl-quad"
+                              :instances 3 :layout "gl-instance"
+                              :data (octets 48)))))
          (and (string= "draws" (frame:frame-type f))
               (string= "gl-opaque" (frame:read-of "draws" "pass" f))
               (string= "gl-quad" (frame:read-of "draws" "mesh" f))

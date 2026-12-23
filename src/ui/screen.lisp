@@ -2,7 +2,7 @@
   (:use #:cl)
   (:local-nicknames (#:d #:lge2/data)
                     (#:registry #:lge2/gl/registry)
-                    (#:draw #:lge2/ui/draw)
+                    (#:draw #:lge2/ui/draw) (#:ui #:lge2/ui) (#:core #:lge2/core)
                     (#:place #:lge2/ui/layout)
                     (#:wid #:lge2/ui/widget))
   (:documentation "A named widget tree, declared like anything else this engine
@@ -43,7 +43,7 @@ out in some target's, which is a ratio only the game knows -- it declared both
 the target and the pass that magnifies it. Guessing here would be this file
 holding an opinion about a render graph it cannot see.")
   (:export #:screen #:defscreen #:named #:screens #:forget #:forget-owner
-           #:owners #:viewers-of #:frames #:pressed
+           #:owners #:viewers-of #:frames #:pressed #:viewer #:input
            #:name-of #:owner-of #:tree-of #:font-of #:width-of #:height-of
            #:panel-of #:text-of #:placed-of))
 (in-package #:lge2/ui/screen)
@@ -63,6 +63,7 @@ an owner, or the empty string for whoever sees only the shared screens.")
 
 (defclass screen ()
   ((name :initarg :name :reader name-of)
+   (viewers :initform (d:table) :reader viewers)
    (owner :initarg :owner :reader owner-of :initform nil)
    (tree :initarg :tree :reader tree-of)
    (font :initarg :font :reader font-of)
@@ -74,6 +75,53 @@ an owner, or the empty string for whoever sees only the shared screens.")
    (placed :initarg :placed :reader placed-of))
   (:documentation "One declared tree and the rectangles it laid out to."))
 
+(defun %viewer (owner) (or owner ""))
+(defclass screen-scene (ui:ui-scene)
+  ((screen :initarg :screen :reader screen-source)
+   (lock :initform (bordeaux-threads:make-recursive-lock "screen viewer") :reader viewer-lock)))
+(defmethod ui:view ((scene screen-scene) host) (tree-of (screen-source scene)))
+(defmethod ui:present ((out draw:atlas-backend) (host ui:application))
+  "Share immutable layout while keeping focus, capture and scroll local to each viewer."
+  (setf (draw::atlas-backend-host out) host
+        (ui:app-surface host) (draw::atlas-backend-font out))
+  (let ((scene (ui:app-scene host)))
+    (if (typep scene 'screen-scene)
+        (let ((screen (screen-source scene)))
+          (ui:paint-tree host (placed-of screen) (list 0 0 (width-of screen) (height-of screen)) nil)
+          (when (ui:app-overlay host) (ui:compose-overlay host)))
+        (progn
+          (setf (draw:atlas-backend-batch out) (draw:batch))
+          (call-next-method)))))
+
+(defun viewer (screen &optional owner)
+  "The interaction state of one viewer. A private declaration is owner-only."
+  (unless (or (null (owner-of screen)) (equal (owner-of screen) owner))
+    (error "Screen belongs to another viewer"))
+  (let ((key (%viewer owner)))
+    (or (d:at (d:all (viewers screen)) key)
+        (let* ((scene (make-instance 'screen-scene :screen screen))
+               (out (draw:make-atlas-backend :batch (draw:batch) :font (font-of screen)
+                                             :panel (panel-of screen) :text (text-of screen)))
+               (host (ui:make-app :scene scene :backend out
+                                  :width (width-of screen) :height (height-of screen))))
+          (core:mount scene host)
+          (d:claim (viewers screen) key host)))))
+
+(defun submit (host batch &optional events)
+  (bordeaux-threads:with-recursive-lock-held ((viewer-lock (ui:app-scene host)))
+    (let ((out (ui:app-backend host)))
+      (setf (draw:atlas-backend-batch out) batch)
+      (unwind-protect
+           (progn (ui:invalidate host) (core:drive (ui:app-scene host) :events events))
+        (setf (draw:atlas-backend-batch out) nil)))))
+
+(defun input (screen event &optional owner)
+  "Route a normalized input event to a viewer and return its current inspection state."
+  (let ((host (viewer screen owner)))
+    (when (zerop (ui:app-frame host)) (submit host (draw:batch)))
+    (submit host (draw:batch) (list event))
+    (ui:snapshot host)))
+
 (defmethod print-object ((s screen) stream)
   (print-unreadable-object (s stream :type t)
     (format stream "~a~@[ of ~a~] ~dx~d"
@@ -81,8 +129,6 @@ an owner, or the empty string for whoever sees only the shared screens.")
 
 (defun %key (owner name)
   (if owner (format nil "~a@~a" owner name) name))
-
-(defun %viewer (owner) (or owner ""))
 
 (defun viewers-of (key)
   "Who a change to the screen under KEY reaches: a list of one owner, or :ALL.
@@ -123,6 +169,7 @@ off the browser instead of leaving them drawn."
 leaving wants, so that a registry keyed by client does not grow with every
 visitor who ever opened a menu."
   (dolist (s (d:vals (d:all *screens*)))
+    (d:drop! (viewers s) (%viewer owner))
     (when (equal owner (owner-of s))
       (d:drop! *screens* (%key owner (name-of s)))))
   (d:drop! *emitted* (%viewer owner))
@@ -169,8 +216,7 @@ Answers NIL when nothing is declared, which is what makes this safe to put in
 every game's DECLARED: a game with no widgets sends no widget frames."
   (let ((b (draw:batch)))
     (dolist (s (screens owner))
-      (draw:pack b (placed-of s) (font-of s)
-                 :panel-pass (panel-of s) :text-pass (text-of s)))
+      (submit (viewer s owner) b))
     (let* ((live (loop :for e :in (draw:batch-entries b)
                        :collect (cons (draw:entry-pass e) (draw:entry-layout e))))
            (viewer (%viewer owner))
@@ -193,8 +239,14 @@ X and Y are in the pixels the screen was declared with. See this package's note
 on why the caller converts."
   (let ((found nil))
     (dolist (s (screens owner))
-      (let ((p (place:hit (placed-of s) x y)))
-        (when p (setf found p))))
+      (let ((host (viewer s owner)))
+        (when (zerop (ui:app-frame host)) (submit host (draw:batch)))
+        (when (ui:app-overlay host) (setf found nil))
+        (let ((item (find-if (lambda (e)
+                               (and (wid:widget-on (ui:entry-node e))
+                                    (place:contains-point-p (ui:bounds e) x y)))
+                             (ui:app-controls host))))
+          (when item (setf found (and (ui:enabled item) (ui:entry-placed item)))))))
     (when found
       (let ((node (place:placed-node found)))
         (values (wid:widget-on node)

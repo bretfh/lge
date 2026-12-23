@@ -3,7 +3,7 @@
   (:local-nicknames (#:game #:lge2/game/protocol) (#:serve #:lge2/game/serve)
                     (#:sock #:lge2/serve/socket) (#:view #:lge2/wire/view)
                     (#:geo #:lge2/scene/geometry))
-  (:export #:scene-game #:run-project #:ensure-client
+  (:export #:world-scene #:scene-game #:run-project #:ensure-client
            #:live-world #:playing #:held-keys #:camera #:selection #:dirty #:scene-lock
            #:review #:original #:octets #:floats #:packed #:*rig* #:setup-rig #:rig-frames))
 (in-package #:lge2/scene/display)
@@ -11,7 +11,7 @@
 (defvar *rig* nil)
 (declaim (ftype function setup-rig rig-frames))
 
-(defclass scene-game (game:game)
+(defclass world-scene (lge2/core:scene)
   ((world :initarg :world :accessor live-world)
    (playing :initarg :playing :initform t :accessor playing)
    (keys :initform nil :accessor held-keys)
@@ -24,9 +24,33 @@
    (observer :initarg :observer :initform nil :reader observer)
    (fixed-palette :initform nil :accessor fixed-palette)
    (lock :initform (bordeaux-threads:make-lock "scene") :reader scene-lock))
-  (:documentation "The LGE2 game class for editing and playing scenes. Supply a WORLD
-via :WORLD. Studio uses :PLAYING NIL while editing. Use RUN-PROJECT to
-start a standalone scene server from a saved document."))
+  (:documentation "A simulation and its camera. Supply an instantiated WORLD via :WORLD."))
+
+(defun advance-world (scene seconds)
+  (when (playing scene)
+    (if (observer scene)
+        (funcall (observer scene) scene :advance (min .1 seconds))
+        (advance (live-world scene) (min .1 seconds) (held-keys scene)))
+    (lge2/core:invalidate scene)))
+
+(defmethod lge2/core:advance ((scene world-scene) seconds)
+  (advance-world scene seconds))
+
+(defmethod lge2/core:next-wakeup ((scene world-scene))
+  (when (playing scene) (/ 1.0 60)))
+
+(defmethod lge2/core:describe-node ((scene world-scene))
+  (append (call-next-method)
+          (list :playing (playing scene) :actors (length (world-actors (live-world scene))))))
+
+(defclass scene-game (world-scene game:game) ()
+  (:documentation "A world presented through the network game host."))
+
+(defmethod lge2/core:advance ((scene scene-game) seconds)
+  "Preserve the server lock across simulation and the resulting wire sample."
+  (game:tick scene seconds)
+  (lge2/core:invalidate scene))
+
 (setf (documentation 'live-world 'function) "Return the current edit preview or running world. Acquire SCENE-LOCK before changing it."
       (documentation 'playing 'function) "True while ticks should advance the simulation. False during editing and pause."
       (documentation 'held-keys 'function) "List of physical key codes currently held by the player."
@@ -189,9 +213,7 @@ void main(){
 
 (defmethod game:tick ((g scene-game) seconds)
   (bordeaux-threads:with-lock-held ((scene-lock g))
-    (when (playing g)
-      (if (observer g) (funcall (observer g) g :advance (min .1 seconds))
-          (advance (live-world g) (min .1 seconds) (held-keys g))))
+    (advance-world g seconds)
     (when (or (dirty g) (playing g))
       (let ((*sample-id* (begin-sample g)))
         (unless (and (eq (dirty g) :pose) (null *sample-id*))

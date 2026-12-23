@@ -1,9 +1,9 @@
 (defpackage #:lge2/gpu
   (:use #:cl #:cffi)
   (:import-from #:lge2/sdl #:bindings #:slot #:sub #:with-record #:checked)
-  (:export #:open-device #:close-device #:device #:driver #:present #:frame-size
+  (:export #:open-device #:close-device #:device #:driver #:device-uploaded #:present #:frame-size
            #:pipeline #:build-pipeline #:release-pipeline #:mesh #:mesh-parameters #:mesh-pipeline #:release-mesh
-           #:rgba-layers #:sampler #:free-sampler #:draw #:composite #:texture #:release-texture #:upload #:blit #:with-pass))
+           #:rgba-layers #:sampler #:free-sampler #:draw #:composite #:cache-overlay-shaders #:texture #:release-texture #:upload #:blit #:with-pass))
 (in-package #:lge2/gpu)
 
 ;; Values from SDL_gpu.h. Cairo ARGB32 is BGRA in memory on our targets.
@@ -51,7 +51,7 @@
  (wait-fence "SDL_WaitForGPUFences" :bool :pointer :bool :pointer :uint32)
  (release-fence "SDL_ReleaseGPUFence" :void :pointer :pointer))
 
-(defstruct device ptr window output depth staging layers overlay (w 0) (h 0))
+(defstruct device shadow (uploaded 0) ptr window output depth staging layers overlay (w 0) (h 0))
 (defun driver (device) (gpu-name (device-ptr device)))
 (defun frame-size (device) (values (device-w device) (device-h device)))
 (defun open-device (window &key debug)
@@ -69,7 +69,11 @@
 (defun staging (d size &optional download)
   (with-record (info buffer-info usage (if download 1 0) size size)
     (checked (transfer (device-ptr d) info))))
+(defun drop-shadow (d)
+  (when (device-shadow d) (foreign-free (shiftf (device-shadow d) nil))))
+
 (defun release-target (d)
+  (drop-shadow d)
   (release-texture d (shiftf (device-overlay d) nil))
   (release-texture d (shiftf (device-output d) nil))
   (release-texture d (shiftf (device-depth d) nil))
@@ -133,14 +137,55 @@
              (unwind-protect (funcall fn pixels (device-w d) (device-h d))
                (unmap ptr buffer))))
       (release-fence ptr fence))))
-(defun present (d w h pixels &key render capture (display t))
+(defun update-bands (d cmd pixels width height incremental)
+  "Retain at most one CPU image. Compare exact bytes, including alpha.
+Upload changed bands in one pass, without cycling away preserved texels."
+  (let* ((stride (* width 4)) (bytes (* stride height))
+         (shadow (device-shadow d)) (buffer (device-staging d)))
+    (cond
+      ((or (not incremental) (null shadow))
+       (setf (device-uploaded d) bytes)
+       (upload d cmd (device-output d) pixels width height buffer)
+       (drop-shadow d)
+       (when incremental
+         (setf (device-shadow d) (foreign-alloc :uint8 :count bytes))
+         (foreign-funcall "memcpy" :pointer (device-shadow d) :pointer pixels :size bytes :pointer)))
+      (t
+       (let ((ranges nil) (first nil))
+         (loop for y from 0 below height by 16
+               for offset = (* y stride)
+               for size = (* stride (min 16 (- height y)))
+               for same = (zerop (foreign-funcall "memcmp" :pointer (inc-pointer shadow offset)
+                                                  :pointer (inc-pointer pixels offset) :size size :int))
+               do (cond ((and first same) (push (cons first y) ranges) (setf first nil))
+                        ((not same) (unless first (setf first y)))))
+         (when first (push (cons first height) ranges))
+         (setf (device-uploaded d) 0)
+         (when ranges
+           (let* ((ptr (device-ptr d)) (mapped (checked (map-transfer ptr buffer t))))
+             (unwind-protect
+                  (loop for (start . end) in ranges for offset = (* start stride)
+                        for count = (* (- end start) stride)
+                        do (incf (device-uploaded d) count)
+                           (foreign-funcall "memcpy" :pointer (inc-pointer mapped offset)
+                                            :pointer (inc-pointer pixels offset) :size count :pointer)
+                           (foreign-funcall "memcpy" :pointer (inc-pointer shadow offset)
+                                            :pointer (inc-pointer pixels offset) :size count :pointer))
+               (unmap ptr buffer)))
+           (with-pass (pass cmd)
+             (loop for (start . end) in ranges do
+               (with-record (src location buffer buffer offset (* stride start))
+                 (with-record (dst region tex (device-output d) y start w width h (- end start) depth 1)
+                   (upload-texture pass src dst nil)))))))))))
+
+(defun present (d w h pixels &key render capture incremental (display t))
   "Upload a changed interface, issue native passes and optionally read back
 the complete frame. Only a requested capture waits on a fence."
   (ensure-target d w h)
   (let ((cmd (checked (acquire (device-ptr d)))) (buf nil))
     (unwind-protect
          (progn
-           (when pixels (upload d cmd (device-output d) pixels w h (device-staging d)))
+           (if pixels (update-bands d cmd pixels w h incremental) (drop-shadow d))
            (when render (funcall render d cmd))
            (when capture
              (setf buf (staging d (* 4 w h) t))
@@ -151,7 +196,7 @@ the complete frame. Only a requested capture waits on a fence."
            (if capture
                (read-frame d (checked (submit-fence (shiftf cmd nil))) buf capture)
                (checked (submit (shiftf cmd nil)))))
-      (when cmd (cancel cmd))
+      (when cmd (drop-shadow d) (cancel cmd))
       (when buf (free-transfer (device-ptr d) buf)))))
 
 (defun rgba-layers (d cmd bytes size layers)

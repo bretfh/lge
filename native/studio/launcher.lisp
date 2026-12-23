@@ -2,15 +2,16 @@
 
 (defun cache-shaders (metal)
   "Compile the editor's fixed programs before saving an executable image."
+  (gpu:cache-overlay-shaders :metal metal)
   (flet ((cache (stage &rest programs)
            (dolist (source programs)
              (setf (gethash (list source stage metal) gpu::*builtins*)
                    (gpu::compile-stage source stage metal)))))
     (multiple-value-bind (v f) (material-stages *walk-vertex* *walk-fragment*)
-      (cache 0 gpu::*quad-vertex* (stage-code-source v)
+      (cache 0 (stage-code-source v)
              (concatenate 'string *camera-source* *block-source*)
              (concatenate 'string *camera-source* *face-source*))
-      (cache 1 gpu::*quad-fragment* (stage-code-source f) *shade-source*)))
+      (cache 1 (stage-code-source f) *shade-source*)))
   (format t "~&PASS seven Studio shader stages for ~A~%" (if metal "Metal" "Vulkan")))
 
 (defun focus-jester ()
@@ -39,11 +40,7 @@
         (when check
           (return-from start (a:with-app (app *editor*) (a:frame app) (funcall check))))
         (when (production-hook :presentation)
-          (setf (a:app-tick *editor*)
-                (lambda (app dt)
-                  (setf (a:app-tick app) #'tick)
-                  (handle-action app :page :walk)
-                  (tick app dt))))
+          (setf (start-presentation (a:app-scene *editor*)) t))
         (a:run *editor*)))))
 
 (defun smoke-test ()

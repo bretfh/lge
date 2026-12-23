@@ -50,18 +50,20 @@
 
 (defun box (&optional value)
   "A place one value stands in, that any thread may replace without a lock."
-  (sento.atomic:make-atomic-reference :value value))
+  (list value))
 
-(defun held (box) (sento.atomic:atomic-get box))
+(defun held (box) (car box))
+
+(defun cas (box old new)
+  (atomics:cas (car box) old new))
 
 (defun swap! (box function &rest arguments)
   "Replace what BOX holds with FUNCTION of it, and answer that. FUNCTION runs
 again if another thread got there first, so it must be pure, and it must not
 answer :END, which is how the swap is told to give up."
-  (apply #'sento.atomic:atomic-swap box function arguments))
-
-(defun cas (box old new)
-  (and (sento.atomic:atomic-cas box old new) t))
+  (loop for old = (held box)
+        for new = (apply function old arguments)
+        when (or (eq new :end) (cas box old new)) return new))
 
 (defun put! (box value)
   (swap! box (lambda (had) (declare (ignore had)) value))

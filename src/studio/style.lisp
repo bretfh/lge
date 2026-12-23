@@ -114,6 +114,15 @@
       '("#results .signature" :background "#161d27" :padding "10px" :border-radius "4px"
         :font "13px/1.6 monospace" :color "#97e1cb")
       '("#inspector" :padding "12px")
+      '(".cost-strip" :display "flex" :height "52px" :gap "1px" :background "#151a23")
+      '(".cost-strip button" :display "flex" :align-items "end" :flex "1" :min-width "0"
+        :border "none" :border-radius "0" :padding "0")
+      '(".cost-strip span" :width "100%" :background "#679ac4")
+      '(".cost-strip .selected span, .cost-strip button:hover span" :background "#ffc278")
+      '(".cost-table" :width "100%" :font-size "11px" :font-variant-numeric "tabular-nums"
+        :border-collapse "collapse" :text-align "right")
+      '(".cost-table td,.cost-table th" :padding "3px 2px" :border-bottom "1px solid #363d4b")
+      '(".cost-table td:first-child,.cost-table th:first-child" :text-align "left")
       '("#inspector h3" :font-size "12px" :font-weight "550" :background "#2c3543"
        :margin "13px -6px 6px" :padding "6px 8px" :border-radius "3px")
       '("#inspector label, #content label" :display "grid" :grid-template-columns "37% 1fr 25px"

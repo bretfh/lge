@@ -246,8 +246,12 @@ and it draws at all so that the pixels are worth reading."))
 (defparameter +texture-width+
   "return L('(lge2/client/texture:texture-named \"probe-tex\")').width")
 
+(defparameter +sin-yaw+
+  "var c=L('lge2/client/view:*camera*');return c?c[2]:'none'")
+
 (defparameter +glow-value+
-  "return L('(lge2/wire/uniforms:uniforms-floats (cdr (assoc \"world\" lge2/client/uniforms::*held* :test (function string=))))')[0]")
+  "var block=L('lge2/client/uniforms::*reads-at*').world;
+   return L('lge2/client/uniforms::*held-at*')[block].$floats[0]")
 
 (defparameter +live-uniform-linked+
   "var p=L('(lge2/client/gl:program-named \"surface\")');
@@ -447,9 +451,6 @@ are a race, and a fixed wait is either slow or short."
              (and (eql before 18)
                   (eql deaf 18)
                   (eql heard 42))))))
-
-(defparameter +sin-yaw+
-  "var c=L('lge2/client/view:*camera*');return c?c[2]:'none'")
 
 (check "a view with a pose is finished on the page, a look turns it before any answer, and the answer settles it"
        (progn

@@ -9,5 +9,5 @@ Use ADVANCE to simulate that world or RUN-PROJECT to serve a saved game.")
            #:actor #:actor-path #:actor-kind #:actor-properties #:actor-state
            #:actor-target #:actor-asset #:property #:locate #:position-of #:shapes #:block-shape
            #:mesh-points #:mesh-indices #:collision-shapes
-           #:advance #:trigger #:signal-target #:scene-game #:run-project #:ensure-client
+           #:advance #:trigger #:signal-target #:world-scene #:scene-game #:run-project #:ensure-client
            #:load-rig #:rig-info #:figure-palette))

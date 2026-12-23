@@ -50,8 +50,10 @@ mutable state in JSON properties and state tables. Assets remain immutable."
       (lambda (world dt input)
         (let ((target (field input "trigger")))
           (when target (trigger world (unless (equal target "") target)))
-          (when (plusp dt) (advance world dt (coerce (field input "keys" #()) 'list)))))
-      #'observe-world :save #'save-world :restore (lambda (saved) (restore-world create saved)))))
+          (when (plusp dt)
+            (lge2/run/trace:span ("Simulation") (advance world dt (coerce (field input "keys" #()) 'list))))))
+      (lambda (world) (lge2/run/trace:span ("Observation") (observe-world world)))
+      :save #'save-world :restore (lambda (saved) (restore-world create saved)))))
 
 (defun begin (id)
   "Start a new isolated preview for scene ID at the active draft revision."

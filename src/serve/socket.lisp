@@ -68,6 +68,7 @@ about to be dropped, and sending it a world first is work thrown away.")
   (lock (bordeaux-threads:make-lock "lge2 socket"))
   (ready (bordeaux-threads:make-condition-variable))
   (queue '())
+  (farewell nil)
   (open t)
   (greeted nil)
   (seen 0)
@@ -123,7 +124,14 @@ and the parsed frame."
 (defun %writer (client id)
   (setf (client-thread client)
         (bordeaux-threads:make-thread
-         (lambda () (%drain client))
+         (lambda ()
+           (%drain client)
+           (when (client-farewell client)
+             (let ((socket (client-socket client)))
+               (unwind-protect
+                    (fault:attempt (lambda () (wsd:send socket (client-farewell client)))
+                                   "sending the final fault")
+                 (fault:attempt (lambda () (wsd:close-connection socket)) "closing after a fault")))))
          :name (format nil "lge2 writer ~a" id))))
 
 (defun %write (client text &optional key)
@@ -197,18 +205,13 @@ first shader and mesh are ready. Use SEND-TO for startup traffic."
   (let ((client (and server (client-of id server))))
     (and client (client-drawing client) t)))
 
-(defun %check-schema (client theirs)
+(defun %schema-fault (theirs)
   (let ((ours (frame:schema-hash)))
-    (cond ((eql theirs ours) t)
-          (t (send client
-                   (shake:fault
-                    :about "schema"
-                    :detail (format nil "the client was built from ~a and this ~
-                                         image is ~a; run make client"
-                                    theirs ours)))
-             (format t "~&; refused a client at schema ~a; this image is ~a~%"
-                     theirs ours)
-             nil))))
+    (unless (eql theirs ours)
+      (format t "~&; refused a client at schema ~a; this image is ~a~%" theirs ours)
+      (shake:fault :about "schema"
+                   :detail (format nil "the client was built from ~a and this ~
+                                        image is ~a; run make client" theirs ours)))))
 
 (defun %dispatch (server id text)
   (let* ((parsed (jzon:parse text))
@@ -224,13 +227,13 @@ first shader and mesh are ready. Use SEND-TO for startup traffic."
                (send client (probe:pong :stamp (probe:ping-stamp parsed)
                                         :seq (probe:ping-seq parsed))))))
           ((string= type "hello")
-           (if (%check-schema (client-of id server) (shake:hello-schema parsed))
-               (let ((client (client-of id server)))
-                 (when *on-join*
-                   (fault:attempt (lambda () (funcall *on-join* id))
-                                  "greeting a client"))
-                 (when client (setf (client-greeted client) t)))
-               (%close server id)))
+           (let ((fault (%schema-fault (shake:hello-schema parsed)))
+                 (client (client-of id server)))
+             (cond (fault (%close server id (jzon:stringify fault)))
+                   (client
+                    (when *on-join*
+                      (fault:attempt (lambda () (funcall *on-join* id)) "greeting a client"))
+                    (setf (client-greeted client) t)))))
           (t
            (let ((handle (d:at (handlers) type)))
              (if handle
@@ -282,13 +285,14 @@ sending a frame, or compete with the game's single *ON-LEAVE* callback.")
     (meter:forget id)
     (echo:forget id)))
 
-(defun %close (server id)
-  "Claim cleanup once under the client lock before notifying listeners."
+(defun %close (server id &optional farewell)
+  "Claim cleanup once. The sole writer sends FAREWELL after dropping queued updates."
   (let ((client (client-of id server)))
     (unless client (return-from %close nil))
     (bordeaux-threads:with-lock-held ((client-lock client))
       (unless (client-open client) (return-from %close nil))
-      (setf (client-open client) nil (client-queue client) nil)
+      (setf (client-farewell client) farewell (client-open client) nil (client-queue client) nil)
+      (when farewell (meter:record id farewell))
       (bordeaux-threads:condition-notify (client-ready client)))
     (d:drop! (clients server) id)
     (when *on-leave*

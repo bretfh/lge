@@ -37,10 +37,11 @@ guess it made for that look, which is the correction it is owed.")
   (let ((seq (wire-scene:act-seq frame)))
     (when seq (d:keep! *acted* id seq))))
 
-(defun forget-acked ()
-  "Drop stored action and look sequences for viewers that have disconnected."
-  (let ((here (sock:ids)))
-    (dolist (id (d:keys (d:all *acked*)))
-      (unless (member id here :test #'equal) (d:drop! *acked* id)))
-    (dolist (id (d:keys (d:all *acted*)))
-      (unless (member id here :test #'equal) (d:drop! *acted* id)))))
+(defun forget-acked (&optional id)
+  "Release one departed viewer, or sweep all disconnected viewers when ID is omitted."
+  (if id
+      (progn (d:drop! *acked* id) (d:drop! *acted* id))
+      (let ((here (sock:ids)))
+        (dolist (table (list *acked* *acted*))
+          (dolist (key (d:keys (d:all table)))
+            (unless (member key here :test #'equal) (d:drop! table key)))))))

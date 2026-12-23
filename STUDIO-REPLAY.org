@@ -49,6 +49,37 @@ gap in this view needs confirmation in Farreach before changing a garment.
 The grip check covers the local attachment transform. Finger contact and
 weapon clearance remain separate checks.
 
+* Find an expensive tick in the browser
+
+Open *Motion* or pause a running scene. In the Inspector, each bar in
+*CPU profile* covers a consecutive group of ticks. Select it to visit the
+tick with the greatest CPU cost in that group. The gold bar contains the
+current tick. The percentiles cover the whole recording, including startup.
+The budget counter counts steps whose wall time exceeded their positive
+simulation interval. Zero-duration input events have no budget.
+
+The recorder measures the adapter's advance and observation on the calling
+thread on Linux. Other hosts use process CPU time. Elapsed time also
+includes waits. Allocation is a process-wide SBCL estimate, including
+concurrent tasks. The recorder excludes checkpoint storage and subsequent
+seeks. Timings never participate in replay equality.
+
+Wrap work in =(lge2/run/trace:span ("Pose") ...)= to expose a stage.
+Repeated calls share a row. The ms column includes nested spans. Self
+subtracts those spans. Adding all inclusive rows double-counts work.
+The recording collects these spans locally. Global tracing can run alongside it.
+
+#+begin_src lisp
+;; Inspect a completed recording. Bounds are inclusive and 1-based.
+(lge2/studio/replay:profile-summary run :from 11 :name "Pose")
+#+end_src
+
+Run =make -C ../farreach studio-profile= to measure frame preparation
+with both installed rigs. Choose =arena=, =abilities= or =held= in Motion
+to inspect those scenarios. The displayed pose is the hero's final pose.
+The costs include all actors prepared for one view and the verification
+work. See the [[file:../farreach/README.org::Profile cloth][Farreach measurements]] for interpretation.
+
 * Rewind a scene you are editing
 
 1. In a regular Studio session, open Courtyard. Run with *F5*, click the

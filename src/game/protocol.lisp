@@ -20,11 +20,11 @@ A game should have to say only what is different about it.
 Nothing here mentions the ECS. A game builds its frames from components, from a
 struct, from a closure or from nothing at all, and no part of this file may
 assume which.")
-  (:export #:game #:name-of #:port-of #:address-of #:rate-of #:startedp #:check-client-p
+  (:export #:game #:network-host #:host-of #:name-of #:port-of #:address-of #:rate-of #:startedp #:check-client-p
            #:setup #:greet #:tick #:teardown #:act #:declared #:shading #:shading-for))
 (in-package #:lge2/game/protocol)
 
-(defclass game ()
+(defclass network-host ()
   ((name :initarg :name :reader name-of :initform "game")
    (port :initarg :port :reader port-of :initform 8080)
    (address :initarg :address :reader address-of :initform "127.0.0.1"
@@ -32,8 +32,7 @@ assume which.")
    (rate :initarg :rate :reader rate-of :initform 60)
    (check-client :initarg :check-client :reader check-client-p :initform t)
    (started :initform nil :accessor startedp))
-  (:documentation "One running game. Subclass it, give it whatever slots the game
-needs, and define methods on the generics below.
+  (:documentation "Configuration and lifetime of a network presentation.
 
 RATE is read once, when the tick is registered, because the wheel is asked for a
 period and not for a predicate. Changing it takes a restart and that is the only
@@ -50,6 +49,27 @@ gate exists to catch."))
       (documentation 'rate-of 'function) "Return the target tick frequency in hertz. Restart the game to apply a new rate."
       (documentation 'startedp 'function) "True while this instance has started and has not been stopped."
       (documentation 'check-client-p 'function) "True when startup checks that compiled browser assets are current.")
+
+(defclass game (lge2/core:scene)
+  ((host :initarg :host :reader host-of))
+  (:documentation "Compatibility root for scenes served by the browser host."))
+(setf (documentation 'host-of 'function) "Return the network presentation owned by this game.")
+
+(defmethod initialize-instance :after ((scene game)
+                                       &key (name "game") (address "127.0.0.1")
+                                         (port 8080) (rate 60) (check-client t))
+  (unless (slot-boundp scene 'host)
+    (setf (slot-value scene 'host)
+          (make-instance 'network-host :name name :address address :port port
+                         :rate rate :check-client check-client))))
+(defmethod name-of ((scene game)) (name-of (host-of scene)))
+(defmethod address-of ((scene game)) (address-of (host-of scene)))
+(defmethod port-of ((scene game)) (port-of (host-of scene)))
+(defmethod rate-of ((scene game)) (rate-of (host-of scene)))
+(defmethod check-client-p ((scene game)) (check-client-p (host-of scene)))
+(defmethod startedp ((scene game)) (startedp (host-of scene)))
+(defmethod (setf startedp) (value (scene game))
+  (setf (startedp (host-of scene)) value))
 
 (defmethod print-object ((g game) stream)
   (print-unreadable-object (g stream :type t)
@@ -169,3 +189,14 @@ what a client is holding under a key against what is about to go under it, so a
 declaration a client already has costs a string comparison instead of a frame.
 A method adding to this list adds pairs; the wire spells the keys, beside the
 frames they name, so that neither image invents one."))
+
+(defmethod lge2/core:enter ((g game) (host network-host)) (setup g))
+(defmethod lge2/core:leave ((g game) (host network-host)) (teardown g))
+(defmethod lge2/core:next-wakeup ((g game)) (/ 1.0 (rate-of g)))
+(defmethod lge2/core:advance ((g game) seconds)
+  (tick g seconds)
+  (lge2/core:invalidate g))
+(defmethod lge2/core:handle-event ((g game) event)
+  (when (eq (first event) :client)
+    (act g (second event) (third event))
+    t))

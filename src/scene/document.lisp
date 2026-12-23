@@ -20,7 +20,7 @@ For example, (object \"width\" 3 \"solid\" 1) builds a Box property map."
 presence flag. FALLBACK applies only when the field is absent."
   (gethash name table fallback))
 
-(defstruct kind fields draw step receive limit documentation field-help field-units)
+(defstruct kind spatial fields draw step receive limit documentation field-help field-units)
 (setf (documentation 'kind-draw 'function) "Return the callback that builds this kind's boxes from one actor."
       (documentation 'kind-step 'function) "Return the per-step callback accepting an actor and elapsed seconds."
       (documentation 'kind-receive 'function) "Return the receiver for an event targeting an actor of this kind.")
@@ -28,10 +28,10 @@ presence flag. FALLBACK applies only when the field is absent."
 (defparameter *transform* '(("x" 0 -1000 1000) ("y" 0 -1000 1000)
                             ("z" 0 -1000 1000) ("yaw" 0 -360 360)))
 
-(defun register-kind (name fields &key draw step receive limit documentation field-help field-units)
+(defun register-kind (name fields &key (spatial t) draw step receive limit documentation field-help field-units)
   "Register or replace a node kind before loading a project. NAME is a
 case-sensitive string. FIELDS is a list of (name default minimum maximum)
-or (name hex-colour) rows. All kinds inherit x, y, z and yaw.
+or (name hex-colour) rows. Spatial kinds inherit x, y, z and yaw. Use :SPATIAL NIL for logical nodes.
 
 DRAW takes an actor and returns a list of BLOCK-SHAPE vectors. STEP takes
 the actor and elapsed seconds. RECEIVE takes an event's target actor.
@@ -39,7 +39,7 @@ LIMIT caps instances per expanded scene. Supply DOCUMENTATION for the
 guide, FIELD-HELP pairs of (field-name . tip) and FIELD-UNITS pairs of
 (field-name . unit) for the Inspector and authoring operations.
 Register trusted callbacks in both Studio and standalone play images."
-  (let ((all (append *transform* fields)))
+  (let ((all (append (when spatial *transform*) fields)))
     (assert (and (plusp (length name)) (not (equal name "Instance"))
                  (= (length all) (length (remove-duplicates all :key #'first :test #'equal)))))
     (unless (and (or (null documentation) (stringp documentation))
@@ -48,7 +48,7 @@ Register trusted callbacks in both Studio and standalone play images."
                         (append field-help field-units)))
       (error "Invalid help for node kind ~A" name))
     (setf (gethash name *kinds*)
-          (make-kind :fields all :draw draw :step step :receive receive :limit limit
+          (make-kind :spatial spatial :fields all :draw draw :step step :receive receive :limit limit
                      :documentation documentation :field-help field-help :field-units field-units))))
 
 (defun catalogue ()

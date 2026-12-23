@@ -1,19 +1,8 @@
 (in-package #:lge2/app)
 
-(defun snapshot (app)
-  "Visible and interactive geometry, including partially clipped rows."
-  (loop for item in (reverse (app-controls app)) for id = (id item)
-        collect (list :id id :role (role item) :bounds (bounds item)
-                      :title (or (control-title (entry-node item)) "")
-                      :enabled (enabled item) :focused (equal id (app-focus app))
-                      :hovered (equal id (app-hover app)) :pressed (equal id (app-active app))
-                      :scroll (when (eq (role item) :scroll) (scroll-at app item)))))
 (defun capture (app path)
   (frame app (lambda (ptr w h) (p:png ptr w h path)))
   path)
-(defun begin-recording (app) (setf (app-log app) nil (app-recording app) t))
-(defun event-log (app) (reverse (app-log app)))
-(defun stop-recording (app) (setf (app-recording app) nil) (event-log app))
 (defun inject (app event)
   "Pointer and keyboard events enter SDL. Text uses the decoded IME interface."
   (when (and (app-recording app) (eq :resize (first event))) (push (copy-tree event) (app-log app)))

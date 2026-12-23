@@ -15,6 +15,24 @@
 (defun rejected (fn)
   (assert (handler-case (progn (funcall fn) nil) (error () t))))
 
+(register-kind "LogicalRoot" nil :spatial nil)
+(let* ((project (object "entry" "main" "scenes"
+                        (vector (object "id" "main" "nodes"
+                                        (vector (object "id" "root" "type" "LogicalRoot"
+                                                        "name" "Logic" "props" (object)))))))
+       (world (instantiate project))
+       (root (locate world "root"))
+       (scene (make-instance 'world-scene :world world)))
+  (assert (null (property root "x")))
+  (assert (equal '(0 0 0) (subseq (multiple-value-list (position-of root)) 0 3)))
+  (lge2/core:mount scene (make-instance 'lge2/core:headless))
+  (unwind-protect
+       (progn
+         (lge2/core:drive scene :seconds .05)
+         (assert (plusp (lge2/scene/document:world-clock world))))
+    (lge2/core:unmount scene)))
+(format t "PASS nonspatial authored scene and headless world advancement~%")
+
 (let* ((project (sample)) (world (instantiate project))
        (a (locate world "west")) (b (locate world "east"))
        (score (locate world "lamps")) (player (locate world "player")))

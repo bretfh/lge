@@ -130,6 +130,7 @@ Pass the rig REVISION from RIG-INFO. SCALE and HEIGHT frame the isolated pose."
       (:h3 "Recorded motion")
       (:label "Scenario" (:select :data-edit "take" (options (loop for (name) in (take-list) collect (cons name name))
                                                              (take-name take))))
+      (profile-panel (take-run take) row)
       (:label "Stage" (:select :data-edit "stage" (options (loop for (name) in (poses p) collect (cons name name))
                                                             (car stage))))
       (:label "Compare" (:select :data-edit "reference-stage"

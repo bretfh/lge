@@ -1,6 +1,6 @@
 (defpackage #:lge2/sdl
   (:use #:cl #:cffi)
-  (:export #:open-window #:close-window #:window-size #:pixel-size
+  (:export #:wake #:system-pointer #:select-pointer #:free-pointer #:open-window #:close-window #:window-size #:pixel-size
            #:minimum-size #:resize #:next-event #:push-event #:clipboard #:ime #:checked
            #:driver #:offscreen-p #:bindings #:with-record #:slot #:sub))
 (in-package #:lge2/sdl)
@@ -43,6 +43,10 @@
  (read-clipboard "SDL_GetClipboardText" :pointer)
  (write-clipboard "SDL_SetClipboardText" :bool :string)
  (release "SDL_free" :void :pointer)
+ (system-pointer "SDL_CreateSystemCursor" :pointer :int)
+ (select-pointer "SDL_SetCursor" :bool :pointer)
+ (free-pointer "SDL_DestroyCursor" :void :pointer)
+ (register-events "SDL_RegisterEvents" :uint32 :int)
  (push-sdl "SDL_PushEvent" :bool :pointer)
  (wait-sdl "SDL_WaitEventTimeout" :bool :pointer :int)
  (poll-sdl "SDL_PollEvent" :bool :pointer))
@@ -51,11 +55,15 @@
     (error "SDL3 failed. ~A" (last-error)))
   value)
 (defun offscreen-p () (equal (driver) "offscreen"))
+(defvar *wake-event* nil)
 (defun open-window (title width height)
   (unless (foreign-library-loaded-p 'sdl3) (use-foreign-library sdl3))
   (checked (init #x20))
   (handler-case
-      (checked (create title width height (logior #x2020 (if (offscreen-p) 8 0))))
+      (progn
+        (when (zerop (setf *wake-event* (register-events 1)))
+          (error "Could not reserve an SDL wake event. ~A" (last-error)))
+        (checked (create title width height (logior #x2020 (if (offscreen-p) 8 0)))))
     (error (e) (shutdown) (error e))))
 (defun close-window (window) (destroy window) (shutdown))
 (defun size-of (fn window)
@@ -86,6 +94,7 @@
   (flet ((u (offset) (mem-ref e :uint32 offset))
          (f (offset) (mem-ref e :float offset)))
     (let ((type (u 0)))
+      (when (eql type *wake-event*) (return-from decode '(:wake)))
       (case type
         ((#x100 #x210) '(:quit))
         ((#x204 #x206 #x207 #x20b #x214) '(:refresh))
@@ -101,6 +110,13 @@
         ((#x401 #x402) (list (if (= type #x401) :down :up)
                              (f 28) (f 32) (mem-ref e :uint8 24)))
         (#x403 (list :wheel (f 36) (f 40) (* (if (= 1 (u 32)) -1 1) (f 28))))))))
+(defun wake ()
+  "Wake the SDL wait from another thread. No Lisp objects cross the queue."
+  (with-foreign-object (e :uint64 16)
+    (dotimes (i 16) (setf (mem-aref e :uint64 i) 0))
+    (setf (mem-ref e :uint32) *wake-event*)
+    (push-sdl e)))
+
 (defun next-event (&optional (timeout 0))
   (with-foreign-object (e :uint64 16)
     (loop for wait = timeout then 0

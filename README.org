@@ -136,7 +136,9 @@ describes the authored scene. A world holds one running copy. Calling
 | To work on                         | Start with |
 |------------------------------------+------------|
 | Project data, worlds and actors    | [[file:src/scene-api.lisp][lge2/scene]] |
-| Game lifecycle and simulation      | [[file:src/game/protocol.lisp][lge2/game/protocol]] |
+| Scene lifecycle and execution      | [[file:src/core.lisp][lge2/core]] |
+| Common UI and input                | [[file:APPLICATION.org][lge2/ui]] |
+| Network game adapter               | [[file:src/game/protocol.lisp][lge2/game/protocol]] |
 | Loading a rig or a scene from GLB  | [[file:src/gl/gltf.lisp][lge2/gl/gltf]] |
 | Adding a node with Inspector help  | [[file:STUDIO.org::*Extend and verify][register-kind example]] |
 | Editor commands and help           | [[file:src/studio/server.lisp][lge2/studio]] and [[file:src/studio/guide.lisp][the task guides]] |

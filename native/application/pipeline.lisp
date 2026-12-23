@@ -56,8 +56,10 @@
                             :input in :output *error-output* :error-output :output))
         (if metal
             (babel:string-to-octets
-             (uiop:run-program (list *cross* (namestring path) "--msl" "--msl-version" "20100")
-                               :output :string) :encoding :utf-8)
+             (concatenate 'string
+                          (uiop:run-program (list *cross* (namestring path) "--msl" "--msl-version" "20100")
+                                            :output :string)
+                          (string #\Null)) :encoding :utf-8)
             (alexandria:read-file-into-byte-vector path)))))
 
 (defun shader (d source stage uniform &optional sampled)
@@ -201,6 +203,12 @@ layout(set=2,binding=0) uniform sampler2D layer;
 layout(location=0) in vec2 uv;
 layout(location=0) out vec4 frag;
 void main(){frag=texture(layer,uv);}")
+(defun cache-overlay-shaders (&key metal)
+  "Compile both compositor stages into the image before distributing an application."
+  (loop for source in (list *quad-vertex* *quad-fragment*) for stage from 0
+        do (setf (gethash (list source stage metal) *builtins*)
+                 (compile-stage source stage metal))))
+
 (defstruct layers pipeline sampler quad)
 (defun release-layers (d)
   (let ((layers (shiftf (device-layers d) nil)))

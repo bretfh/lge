@@ -52,7 +52,7 @@ below was worked out by hand against those two.")
             (equal '("TEXT" "SIZE" "WRAP") (names (wid:own-props-of "label")))
             (equal '("PASS" "REGION") (names (wid:own-props-of "image")))
             (null (wid:own-props-of "box"))
-            (equal '("box" "image" "label") (wid:widgets))))
+            (equal '("box" "control" "image" "label" "region") (wid:widgets))))
 
 
 (check "an undeclared prop does not compile"
@@ -84,7 +84,9 @@ below was worked out by hand against those two.")
               (wid:widgets)))
 
 (defparameter +consumers+
-  '("src/ui/layout.lisp" "src/ui/draw.lisp" "src/ui/screen.lisp")
+  '("src/ui/layout.lisp" "src/ui/draw.lisp" "src/ui/screen.lisp"
+    "src/ui/runtime.lisp" "src/ui/input.lisp" "src/ui/presentation.lisp"
+    "native/application/application.lisp")
   "The files that lay a tree out, draw it and hit-test it: everything a prop can
 be consumed by.")
 
@@ -312,6 +314,48 @@ x=40+30+5=75, and 75+20 is 95, which is 5+90.")
            (and panel text
                 (= 1 (draw:entry-count panel))
                 (= 7 (draw:entry-count text))))))
+
+(defclass counter-scene (lge2/ui:ui-scene) ())
+(defmethod lge2/ui:view ((scene counter-scene) host)
+  (lge2/ui:button "increment" "Add" :add :w :grow))
+(defmethod lge2/ui:action ((scene counter-scene) host verb arg)
+  (assert (eq verb :add))
+  (incf (lge2/ui:app-value host)))
+(check "one scene responds identically on the headless and atlas hosts"
+       (let ((scene (make-instance 'counter-scene))
+             (out (draw:make-atlas-backend :font *font*)))
+         (flet ((exercise (backend)
+                  (let ((host (lge2/ui:make-app :scene scene :backend backend :value 0)))
+                    (lge2/core:mount scene host)
+                    (unwind-protect
+                         (progn
+                           (lge2/core:drive scene)
+                           (lge2/core:drive scene :events '((:down 5 5) (:up 5 5)))
+                           (assert (= 1 (lge2/ui:app-value host)))
+                           (lge2/ui:snapshot host))
+                      (lge2/core:unmount scene)))))
+           (and (equal (exercise (make-instance 'lge2/core:headless)) (exercise out))
+                (= 2 (length (draw:frames-of (draw:atlas-backend-batch out))))))))
+
+(check "shared controls preserve independent scroll state for each viewer"
+       (let ((screen-name "virtual-list"))
+         (ui:screen screen-name :font *font* :width 120 :height 64
+                    :tree (lge2/ui:virtual-list
+                           "items" 100 20
+                           (lambda (index)
+                             (lge2/ui:button (format nil "row-~D" index) "HI" :choose
+                                             :arg index :w :grow :h 20))
+                           :w :grow))
+         (unwind-protect
+              (let* ((screen (ui:named screen-name))
+                     (alice (ui:input screen '(:wheel 10 10 -1) "alice"))
+                     (bob (ui:input screen '(:move 10 10) "bob")))
+                (and (plusp (getf (first alice) :scroll))
+                     (zerop (getf (first bob) :scroll))
+                     (eq (ui:pressed 5 5 "alice") :choose)
+                     (equal (nth-value 2 (ui:pressed 5 5 "bob")) "row-0")
+                     (not (equal (nth-value 2 (ui:pressed 5 5 "alice")) "row-0"))))
+           (ui:forget-owner "alice") (ui:forget-owner "bob") (ui:forget screen-name))))
 
 (check "a declared screen answers a draw list a pass at a time"
        (progn

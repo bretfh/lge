@@ -36,13 +36,13 @@ will actually get, which is the one place this model is looser than flexbox: the
 alternative is measuring twice, and a menu does not need it. Give a wrapping
 label a W and the question does not arise.
 
-NOTHING IS CLIPPED. A child bigger than the box it is in overhangs, and the hit
-test will find it out there. Clipping is a scissor rectangle, which is a pass's
-property and not a widget's, and inventing an overflow prop that nothing could
-honour would be a vocabulary entry with no drawing behind it.")
+WALK-VISIBLE intersects every child with its parent. Drawing and input see
+the same half-open rectangles, even when a child exceeds its allocation.")
   (:export #:placed #:placedp #:placed-node #:placed-x #:placed-y #:placed-w
            #:placed-h #:placed-children #:placed-lines
-           #:arrange #:hit #:walk #:insidep
+           #:arrange #:hit #:walk #:insidep #:measure-content #:arrange-children #:takes-input-p
+           #:place-child #:walk-visible #:rectangle #:intersection-of #:contains-point-p
+           #:paint #:deliver
            #:+directions+ #:+aligns+ #:+justifies+ #:+pointers+))
 (in-package #:lge2/ui/layout)
 
@@ -95,7 +95,7 @@ promised PLACEDP, which is the spelling the rest of this tree uses."
   (or (%one-of (wid:widget-justify node) +justifies+ node "a justification")
       :start))
 
-(defun %takesp (node)
+(defun takes-input-p (node)
   (not (eq :none (%one-of (wid:widget-pointer node) +pointers+ node
                           "a pointer state"))))
 
@@ -150,29 +150,28 @@ promised PLACEDP, which is the spelling the rest of this tree uses."
         (if rowp (incf wide total) (incf high total))))
     (values wide high)))
 
+(defgeneric measure-content (node font width children)
+  (:documentation "Return the natural content width, height and optional text lines."))
+(defmethod measure-content ((node wid:node) font width children)
+  (declare (ignore font width))
+  (%content node children))
+(defmethod measure-content ((node wid:label) font width children)
+  (declare (ignore children))
+  (let* ((f (%font font node)) (lines (%lines node f width)))
+    (multiple-value-bind (w h) (%text-size f lines (wid:label-size node))
+      (values w h lines))))
+
 (defun %measure (node f avail)
   "What NODE wants, bottom up, offered AVAIL pixels of content width."
   (let* ((pad (%pad node))
          (fixed-w (%size (wid:widget-w node)))
          (inner (max 0 (- (or fixed-w avail) (* 2 pad))))
-         (tag (wid:node-tag node))
-         (lines '())
-         (kids '())
-         (wide 0)
-         (high 0))
-    (if (string= tag "label")
-        (let ((f (%font f node)))
-          (setf lines (%lines node f inner))
-          (multiple-value-setq (wide high)
-            (%text-size f lines (wid:label-size node))))
-        (progn
-          (setf kids (mapcar (lambda (k) (%measure k f inner))
-                             (wid:node-children node)))
-          (multiple-value-setq (wide high) (%content node kids))))
-    (let ((p (%placed node kids lines)))
-      (setf (placed-w p) (or fixed-w (+ wide (* 2 pad)))
-            (placed-h p) (or (%size (wid:widget-h node)) (+ high (* 2 pad))))
-      p)))
+         (kids (mapcar (lambda (k) (%measure k f inner)) (wid:node-children node))))
+    (multiple-value-bind (wide high lines) (measure-content node f inner kids)
+      (let ((p (%placed node kids lines)))
+        (setf (placed-w p) (or fixed-w (+ wide (* 2 pad)))
+              (placed-h p) (or (%size (wid:widget-h node)) (+ high (* 2 pad))))
+        p))))
 
 (defun %main (p rowp)
   (if rowp (placed-w p) (placed-h p)))
@@ -197,10 +196,13 @@ promised PLACEDP, which is the spelling the rest of this tree uses."
           ((eq mode :end) room)
           (t 0))))
 
-(defun %place (p x y w h)
+(defgeneric arrange-children (node placed x y width height))
+(defun place-child (p x y w h)
   (setf (placed-x p) x (placed-y p) y (placed-w p) w (placed-h p) h)
-  (let ((node (placed-node p))
-        (kids (placed-children p)))
+  (arrange-children (placed-node p) p x y w h)
+  p)
+(defmethod arrange-children ((node wid:node) p x y w h)
+  (let ((kids (placed-children p)))
     (when kids
       (let* ((pad (%pad node))
              (gap (%gap node))
@@ -225,8 +227,8 @@ promised PLACEDP, which is the spelling the rest of this tree uses."
                  (off (%offset (if (eq align :stretch) :start align)
                                (- room across))))
             (if rowp
-                (%place k (+ cx at) (+ cy off) along across)
-                (%place k (+ cx off) (+ cy at) across along))
+                (place-child k (+ cx at) (+ cy off) along across)
+                (place-child k (+ cx off) (+ cy at) across along))
             (setf at (+ at along gap)))))))
   p)
 
@@ -243,7 +245,7 @@ FONT is what labels are measured with, and there is deliberately no default: a
 tree with a label in it and no font is an error naming the label rather than a
 tree that lays out to nothing and draws as nothing."
   (let ((p (%measure node font width)))
-    (%place p x y
+    (place-child p x y
             (if (%growp-value (wid:widget-w node)) width (placed-w p))
             (if (%growp-value (wid:widget-h node)) height (placed-h p)))))
 
@@ -253,6 +255,32 @@ bottom and right. Half open, so two boxes that touch never both answer for the
 pixel between them."
   (and (<= (placed-x p) x) (< x (+ (placed-x p) (placed-w p)))
        (<= (placed-y p) y) (< y (+ (placed-y p) (placed-h p)))))
+
+(defun rectangle (p)
+  (list (placed-x p) (placed-y p) (placed-w p) (placed-h p)))
+(defun intersection-of (a b)
+  (destructuring-bind (x y w h) a
+    (destructuring-bind (u v i j) b
+      (let ((l (max x u)) (top (max y v)) (r (min (+ x w) (+ u i))) (bot (min (+ y h) (+ v j))))
+        (when (and (< l r) (< top bot)) (list l top (- r l) (- bot top)))))))
+(defun contains-point-p (rect x y)
+  (destructuring-bind (a b w h) rect (and (<= a x) (< x (+ a w)) (<= b y) (< y (+ b h)))))
+
+(defun walk-visible (placed visit &optional (clip (rectangle placed)) parent)
+  "Visit in paint order. VISIT receives placement, clipped bounds and parent,
+and returns the parent value to pass to children."
+  (let ((visible (intersection-of (rectangle placed) clip)))
+    (when visible
+      (let ((next (funcall visit placed visible parent)))
+        (dolist (child (placed-children placed))
+          (walk-visible child visit visible next))))))
+
+(defgeneric paint (node backend placed bounds)
+  (:documentation "Emit a widget into BACKEND. BOUNDS is the visible part of PLACED."))
+(defgeneric deliver (node scene placed event)
+  (:documentation "Return true when the widget consumes a normalized input event.")
+  (:method ((node wid:node) scene placed event)
+    (declare (ignore scene placed event)) nil))
 
 (defun hit (p x y)
   "The widget under X Y that names a message, or NIL.
@@ -272,12 +300,13 @@ were drawn in. A widget with no ON is never answered and never blocks: a press
 on an inert label inside a button finds the button, which is what makes a button
 with a caption in it one thing rather than a hole."
   (let ((found nil))
-    (dolist (k (placed-children p))
-      (let ((deeper (hit k x y)))
-        (when deeper (setf found deeper))))
-    (or found
-        (let ((node (placed-node p)))
-          (and (wid:widget-on node) (%takesp node) (insidep p x y) p)))))
+    (walk-visible p (lambda (placed bounds parent)
+                      (declare (ignore parent))
+                      (let ((node (placed-node placed)))
+                        (when (and (wid:widget-on node) (takes-input-p node)
+                                   (contains-point-p bounds x y))
+                          (setf found placed)))))
+    found))
 
 (defun walk (p function)
   "Call FUNCTION on P and everything under it, parents before children, which is

@@ -56,34 +56,72 @@ custom native host and starts no browser or web server.
   changing vertices, motion controls and skeleton. Adapter data lives for
   the visit to the Walk tab. See [[file:native/studio/walk.lisp][the adapter]] and [[file:test/native-studio.lisp][the exercised example]].
 
+* Compose a scene
+
+The root of a running tree is an =lge2/core:scene=. Attach children with
+=attach= and remove them with =detach=. Each node has one parent. An
+attached child enters and leaves with its parent. A failed mount releases
+resources in reverse order. Implement =enter= and =leave= when a node owns
+resources. Keep release methods safe after partial initialization.
+
+=drive= dispatches events, advances the tree when given elapsed seconds,
+and renders dirty nodes from the children up. =invalidate= marks the path
+to the root. =next-wakeup= returns a delay in seconds or NIL when a node
+has no timed work. The host chooses when to call =drive=. Use =advance=
+for simulation and =handle-event= for events that bubble through the tree.
+Return a true value to consume an event.
+
+For a local simulation, instantiate =lge2/scene:world-scene= with a
+=:world=. The network game adapter supplies browser-specific configuration.
+Use =:spatial nil= with =register-kind= for a logical actor without transform
+properties. Attach one =lge2/ecs/schedule:simulation= to run the registered
+ECS phases when the scene advances.
+
 * Write an application
 
 Start =sh native/lisp= and evaluate the forms in order. Keep SDL on the
-main thread. The application owns the window, device, event loop and
-resource cleanup.
+main thread. The host owns the window, device, event loop and resource
+cleanup. The scene owns the counter.
 
 #+begin_src lisp
 (asdf:load-system :lge2/application)
 
-(defun counter-view (app)
+(defclass counter (lge2/ui:ui-scene)
+  ((clicks :initform 0 :accessor clicks)))
+
+(defmethod lge2/ui:view ((scene counter) host)
+  (declare (ignore host))
   (lge2/app:column
-   (list (lge2/app:caption (format nil "~D clicks" (lge2/app:app-value app))
+   (list (lge2/app:caption (format nil "~D clicks" (clicks scene))
                            :style :heading :h 44)
          (lge2/app:button "count" "Add one" :add :style :primary))
    :pad 20 :gap 10 :w :grow :h :grow))
 
+(defmethod lge2/ui:action ((scene counter) host (verb (eql :add)) argument)
+  (declare (ignore host argument))
+  (incf (clicks scene)))
+
 (defparameter *counter*
-  (lge2/app:make-app
-   :title "Counter" :width 420 :height 170 :value 0
-   :view 'counter-view
-   :handler (lambda (app action argument)
-              (declare (ignore argument))
-              (when (eq action :add) (incf (lge2/app:app-value app))))))
+  (lge2/app:make-app :scene (make-instance 'counter)
+                     :title "Counter" :width 420 :height 170))
 
 (lge2/app:run *counter*)
 #+end_src
 
-A symbol as the view lets a redefinition take effect on the next redraw.
+The =lge2/app= and =lge2/ui= names refer to the same package. The original
+callback keywords still work through default methods. Use =embed= in a view
+to include an attached child scene. Assign unique control IDs across the
+composed view. Each child's actions dispatch on that child.
+
+Define a custom widget with =lge2/ui/widget:defwidget=. The declaration
+creates a class and a constructor. Specialize =lge2/ui/layout:measure-content=,
+=arrange-children=, =paint= and =deliver= as needed. Return true from
+=deliver= to consume input before the default handling. A focused widget
+receives keyboard and composition events. For these events, return
+=:deferred= to consume input and wait to invalidate until an asynchronous
+response arrives. See [[file:test/protocol.lisp][the headless example]]
+and [[file:native/studio/view.lisp][Studio's timeline]] for working examples.
+
 After a REPL edit call =(lge2/app:invalidate *counter*)=. A theme is a
 property list. Set =(lge2/app:app-theme *counter*)= to
 =(lge2/app:theme :light :accent #x195e97)= and invalidate. Keep all drawing,
@@ -91,10 +129,12 @@ event polling and GPU operations on the owning thread.
 
 | ASDF system | Responsibility |
 |-------------+----------------|
+| =lge2/core= | Scene composition, lifecycle, events, scheduling and inspection |
 | =lge2/ui-base= | Widget declarations, shared layout and font metrics |
+| =lge2/ui= | Controls, interaction, clipped presentation and headless inspection |
 | =lge2/sdl= | SDL3 window, events, text composition and clipboard |
 | =lge2/gpu= | GPU resources, shader stages, render passes, presentation and readback |
-| =lge2/application= | Application state, controls, input, drawing and inspection |
+| =lge2/application= | SDL host, native painting and window capture |
 | =lge2/studio-lisp= | Editor using Studio commands, simulation and board formats |
 | =lge2/studio-app-tools= | Isolated fixture and opt-in scoped Studio tools |
 
@@ -103,12 +143,26 @@ clip those rectangles to their ancestors. A virtual list constructs visible
 rows as needed. Use stable, unique string IDs. The inspector returns only
 the current interaction layer while a menu or dialog is open.
 
+Use =visible-range= for the first visible row, capacity and maximum
+offset of a fixed-height list. Pass a selected index to reveal it.
+=wheel-steps= collects fractional motion until a whole step is available
+and discards the remainder when the target changes. =rail-width= reserves
+space for the main view before fitting a sidebar. Specialize
+=pointer-shape= on scene and widget to choose the system cursor.
+
 Cairo and Pango draw UI into a premultiplied BGRA surface. SDL GPU uploads
 the surface, draws indexed scene meshes with a depth buffer, then composites
 transparent controls and guides. Framebuffer capture reads back the finished
 image after its fence. See [[file:test/native-gpu.lisp][the indexed GPU example]] and [[file:native/studio/scene.lisp][the scene renderer]].
 The GPU API accepts stage source or compiled octets. Compiling source uses
 glslang. The Metal path also uses SPIRV-Cross.
+
+A UI scene can return true from =lge2/ui:incremental-p= to upload only
+changed bands of pixels. This retains an extra CPU copy of the window
+at four bytes per physical pixel. Resizing forces a fresh upload. Read
+=lge2/gpu:device-uploaded= after a frame for the number of bytes
+transferred. Each paint surface also caches up to 384 shaped ASCII
+glyphs. Other strings use the regular Pango layout.
 
 * Inspect and replay
 
@@ -123,8 +177,14 @@ fresh model. Replaying input requires the same starting model and geometry.
 For MCP, supply the existing Studio store and token in =LGE_STORE= and
 =LGE_STUDIO_TOKEN= and start =make -s application-mcp=. The fixture uses
 offscreen SDL in its own process. The standard Studio server keeps its
-original catalogue. The extra tools are limited to the synthetic Library.
-They cannot select another app, run Lisp, choose a file or send system keys.
+original catalogue. That launcher exposes only the synthetic Library.
+An embedding program may instead call
+=(lge2/studio/app-tools:call-with-scene session app function :name "Editor")=
+on the owning thread inside =with-app=. The tools exist only while the
+function runs. Only supply =:reset= for an isolated scene that can safely
+start over. Reset and replay are absent otherwise. The remote caller
+cannot select a different target or provide Lisp code. Input can activate
+the controls exposed by the selected scene, so use a test project.
 
 | Tool | Permission | Result |
 |------+------------+--------|

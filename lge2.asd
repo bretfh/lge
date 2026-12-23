@@ -1,6 +1,10 @@
+(asdf:defsystem #:lge2/core
+  :description "Composable scenes and host-independent execution"
+  :pathname "src/" :components ((:file "core")))
+
 (asdf:defsystem #:lge2/ui-base
   :description "Widget declarations and layout for games and applications"
-  :depends-on (#:fset #:sento)
+  :depends-on (#:lge2/core #:fset #:atomics)
   :pathname "src/" :serial t
   :components ((:file "data") (:file "run/fault") (:file "gl/registry")
                (:file "ui/metrics") (:file "ui/widget") (:file "ui/layout")))
@@ -14,8 +18,15 @@
   :pathname "native/application/" :serial t
   :components ((:file "gpu") (:file "pipeline")))
 
+(asdf:defsystem #:lge2/ui
+  :description "Common controls, input and presentation without windowing dependencies"
+  :depends-on (#:lge2/ui-base)
+  :pathname "src/ui/" :serial t
+  :components ((:file "runtime") (:file "input") (:file "presentation")))
+
 (asdf:defsystem #:lge2/application
-  :depends-on (#:lge2/ui-base #:lge2/gpu)
+  :description "SDL host for scenes"
+  :depends-on (#:lge2/ui #:lge2/gpu)
   :pathname "native/application/" :serial t
   :components ((:file "paint") (:file "application") (:file "input") (:file "inspect") (:file "fixture")))
 
@@ -24,7 +35,7 @@
   :author "Bret Horne"
   :license "GPL"
   :version "0.0.1"
-  :depends-on (#:lge2/ui-base #:alexandria
+  :depends-on (#:lge2/ui #:alexandria
                #:bordeaux-threads
                #:clack
                #:clack-handler-hunchentoot

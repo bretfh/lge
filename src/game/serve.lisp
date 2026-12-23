@@ -134,7 +134,7 @@ for whoever calls it without a game."
              (lambda (id frame)
                (when (string= type "look") (note-look id frame))
                (when (string= type "act") (note-act id frame))
-               (fault:attempt (lambda () (act game id frame)) "a client frame"))))
+               (fault:attempt (lambda () (lge2/core:dispatch game (list :client id frame))) "a client frame"))))
   (sock:start :port (port-of game) :address (address-of game) :check-client nil))
 
 (defvar *held* (make-hash-table :test 'equal))
@@ -257,6 +257,11 @@ order it was first named, the passes in the order they named it."
             (setf (cdr group) (append (cdr group) (list (car pair))))
             (push (cons (cdr pair) (list (car pair))) groups))))))
 
+(defmethod sock:release-client-state :after (id)
+  "Release viewer input and UI state at disconnect, even when the scene is paused."
+  (forget-acked id)
+  (widgets:forget-owner id))
+
 (defun %step (game seconds)
   "The game's tick, and then whatever its shaders are holding.
 
@@ -265,10 +270,12 @@ where it moved to, not where it was."
   (lge2/run/trace:span ("tick")
     (sock:sweep-idle)
     (lge2/serve/asset::sweep-retired)
-    (forget-acked)
     (let ((lge2/serve/batch:*stamp* (lge2/serve/batch:clock)))
-      (tick game seconds)
-      (lge2/run/trace:span ("shading") (%shading game)))))
+      (lge2/core:drive game :seconds seconds))))
+
+(defmethod lge2/core:render ((game game) (host network-host))
+  (lge2/run/trace:span ("shading") (%shading game))
+  (lge2/serve/batch:flush-pending))
 
 (defun %tick (game)
   "Register the tick, calling the generic rather than closing over a function.
@@ -307,18 +314,18 @@ then refused to serve any of it because of a timestamp."
   (let ((game (apply #'make-instance class initargs)))
     (when (check-client-p game) (build:assert-current))
     (phase:with-phase ("~a: setting up" (name-of game))
-      (setup game))
-    (actors:boot)
-    (listen-for (lambda () *game*))
-    (setf *game* game)
+      (lge2/core:mount game (host-of game)))
     (handler-case
-        (progn (%serve game)
+        (progn (actors:boot)
+               (listen-for (lambda () *game*))
+               (setf *game* game)
+               (%serve game)
                (%tick game)
                (setf (startedp game) t))
       (error (c)
         (setf *game* nil)
         (fault:report c "starting the game")
-        (stop)
+        (stop game)
         (error c)))
     (format t "~&; ~a on http://localhost:~d~%" (name-of game) (port-of game))
     game))
@@ -330,7 +337,7 @@ EVERY STEP RUNS. A stop that gives up halfway leaves the actor system holding a
 wheel thread and a pinned tick actor, and the next START would then be starting
 beside them rather than instead of them."
   (when game
-    (fault:attempt (lambda () (teardown game)) "tearing the game down"))
+    (fault:attempt (lambda () (lge2/core:unmount game)) "tearing the game down"))
   (fault:attempt (lambda () (actors:cancel :lge2-game)) "cancelling the tick")
   (fault:attempt (lambda () (registry:unwatch +listener+)) "unwatching")
   (fault:attempt (lambda () (asset:unserve)) "giving back the asset route")

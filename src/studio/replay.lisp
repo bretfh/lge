@@ -3,7 +3,8 @@
   (:local-nicknames (#:o #:lge2/studio/objects) (#:c #:lge2/studio/core))
   (:documentation "Isolated scenario timelines. One owner serializes each recording and its adapter callbacks.")
   (:export #:make-adapter #:start #:append-step #:seek #:describe-run #:sample #:state
-           #:branch #:compare-runs #:fixed-pose #:cursor #:duration #:capability #:recording))
+           #:branch #:compare-runs #:fixed-pose #:cursor #:duration #:capability #:recording
+           #:profile-summary))
 (in-package #:lge2/studio/replay)
 
 (defstruct (adapter (:constructor %adapter)) name build create advance observe save restore)
@@ -101,6 +102,73 @@ LIMIT bounds retained observations. Only the last eight checkpoints are kept."
              (funcall (adapter-observe a) world))
       input))
 
+(defun cpu-us ()
+  #+linux
+  (multiple-value-bind (s ns) (sb-unix:clock-gettime sb-unix:clock-thread-cputime-id)
+    (+ (* s 1000000) (floor ns 1000)))
+  #-linux (round (* (get-internal-run-time) 1000000) internal-time-units-per-second))
+
+(defun measured-step (run tick seconds data)
+  "Measure only the original recording. Reconstruction and state comparisons
+exclude profiling metadata."
+  (let ((spans nil) (*child-cpu* 0))
+    (declare (special *child-cpu*))
+    (flet ((measure (label thunk)
+             (let ((name (string label)) (start (cpu-us)) (bytes (sb-ext:get-bytes-consed))
+                   (nested 0))
+               (multiple-value-prog1
+                   (let ((*child-cpu* 0))
+                     (declare (special *child-cpu*))
+                     (multiple-value-prog1 (funcall thunk) (setf nested *child-cpu*)))
+                 (let ((cost (- (cpu-us) start))
+                       (entry (or (assoc name spans :test #'equal)
+                                  (first (push (list name 0 0 0 0) spans)))))
+                   (incf *child-cpu* cost)
+                   (incf (second entry))
+                   (incf (third entry) cost)
+                   (incf (fourth entry) (max 0 (- cost nested)))
+                   (incf (fifth entry) (- (sb-ext:get-bytes-consed) bytes)))))))
+      (let* ((lge2/run/trace:*observer* #'measure)
+             (wall (lge2/run/trace:now)) (start (cpu-us)) (bytes (sb-ext:get-bytes-consed))
+             (result (evaluate-step (run-adapter run) (state run) seconds data))
+             (cpu (- (cpu-us) start)) (elapsed (- (lge2/run/trace:now) wall))
+             (allocated (- (sb-ext:get-bytes-consed) bytes)))
+        (object "tick" tick "seconds" seconds "input" data "observation" result
+                "micros" elapsed "cpuUs" cpu "allocated" allocated
+                "spans" (map 'vector
+                             (lambda (e)
+                               (destructuring-bind (name calls total self memory) e
+                                 (object "name" name "calls" calls "cpuUs" total
+                                         "selfUs" self "allocated" memory)))
+                             (sort spans #'> :key #'third)))))))
+
+(defun profile-summary (run &key (from 1) (to (duration run)) name)
+  "CPU distribution and peak per bucket for a recorded interval.
+NAME selects one inclusive span, counting absent steps as zero."
+  (unless (and (integerp from) (integerp to) (<= 1 from to (duration run)))
+    (error "Choose a nonempty range of recorded ticks"))
+  (let* ((n (1+ (- to from))) (samples (make-array n)) (peak 0) (worst from)
+         (sum 0) (bytes 0) (late 0) (bins (make-array (min n 40) :initial-element nil)))
+    (loop for tick from from to to for i from 0
+          for row = (aref (run-frames run) (1- tick))
+          for scope = (if name (find name (field row "spans") :test #'equal
+                                     :key (lambda (s) (field s "name"))) row)
+          for cpu = (if scope (field scope "cpuUs") 0)
+          for j = (floor (* i (length bins)) n) for bin = (aref bins j) do
+      (when (or (null bin) (> cpu (field bin "cpuUs")))
+        (setf (aref bins j) (object "tick" tick "cpuUs" cpu)))
+      (when (> cpu peak) (setf peak cpu worst tick))
+      (when (and (plusp (field row "seconds")) (> (field row "micros") (* 1e6 (field row "seconds"))))
+        (incf late))
+      (setf (aref samples i) cpu)
+      (incf sum cpu)
+      (when scope (incf bytes (field scope "allocated"))))
+    (sort samples #'<)
+    (object "count" n "meanUs" (round sum n) "meanBytes" (round bytes n)
+            "p50Us" (aref samples (1- (ceiling n 2)))
+            "p95Us" (aref samples (1- (ceiling (* 95 n) 100)))
+            "peakUs" peak "peakTick" worst "overBudget" late "bins" bins)))
+
 (defun append-step (run seconds input)
   "Advance the tail once. Supply seconds as a nonnegative float and
 INPUT as JSON data. To change earlier input, use BRANCH."
@@ -108,12 +176,7 @@ INPUT as JSON data. To change earlier input, use BRANCH."
   (unless (and (realp seconds) (<= 0 seconds 60) (= (cursor run) (duration run))
                (< (cursor run) (run-limit run))) (error "Invalid step, full recording or past cursor"))
   (let* ((data (copy-value input)) (tick (1+ (cursor run)))
-         (start (get-internal-real-time)) (bytes (sb-ext:get-bytes-consed))
-         (result (evaluate-step (run-adapter run) (state run) seconds data))
-         (cost (- (get-internal-real-time) start))
-         (row (object "tick" tick "seconds" seconds "input" data "observation" result
-                      "micros" (round (* cost 1000000) internal-time-units-per-second)
-                      "allocated" (- (sb-ext:get-bytes-consed) bytes))))
+         (row (measured-step run tick seconds data)))
     (vector-push-extend row (run-frames run))
     (setf (run-tick run) tick)
     (checkpoint run)

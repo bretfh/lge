@@ -31,11 +31,9 @@
   "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/")
 
 (defun unbase64 (text)
-  "The octets a blob field carries.
-
-The one thing a server-side test of the renderer cannot do without. Everything
-the client is told about geometry arrives as base64, so a test that only looked
-at the frame's fields would be reading a string and calling it a mesh."
+  "Read the octets from a raw frame or its JSON representation."
+  (when (lge2/wire/blob:raw-p text)
+    (return-from unbase64 (lge2/wire/blob:raw-octets text)))
   (let ((bits 0) (have 0)
         (out (make-array (floor (* 3 (length text)) 4)
                          :element-type '(unsigned-byte 8) :fill-pointer 0)))
@@ -368,8 +366,8 @@ at the frame's fields would be reading a string and calling it a mesh."
 (check "the palette moves when the clock does"
        (let ((before (frame:read-of "pose" "palette" (stage:pose-frame))))
          (step-once 0.37)
-         (not (string= before
-                       (frame:read-of "pose" "palette" (stage:pose-frame))))))
+         (not (equalp (unbase64 before)
+                      (unbase64 (frame:read-of "pose" "palette" (stage:pose-frame)))))))
 
 (defvar *draws* (stage:draws-frame))
 
@@ -414,14 +412,14 @@ at the frame's fields would be reading a string and calling it a mesh."
 (check "the camera moves when the clock does"
        (let ((before (frame:read-of "view" "camera" (stage:view-frame))))
          (step-once 0.5)
-         (not (string= before
-                       (frame:read-of "view" "camera" (stage:view-frame))))))
+         (not (equalp (unbase64 before)
+                      (unbase64 (frame:read-of "view" "camera" (stage:view-frame)))))))
 
 (check "the instance rows move when the clock does"
        (let ((before (frame:read-of "draws" "data" (stage:draws-frame))))
          (step-once 0.5)
-         (not (string= before
-                       (frame:read-of "draws" "data" (stage:draws-frame))))))
+         (not (equalp (unbase64 before)
+                      (unbase64 (frame:read-of "draws" "data" (stage:draws-frame)))))))
 
 (check "look is a frame the client builds and this image only reads"
        (and (frame:frame-declared-p "look")

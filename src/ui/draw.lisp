@@ -40,7 +40,7 @@ would have meant a second list somewhere pairing textures with passes.")
   (:export #:+panel-layout+ #:+rows-layout+ #:+quad-mesh+ #:declare-ui
            #:batch #:batchp #:batch-entries
            #:entry #:entry-pass #:entry-layout #:entry-count
-           #:pack #:frames-of #:empty-frame))
+           #:atlas-backend #:make-atlas-backend #:atlas-backend-batch #:pack #:frames-of #:empty-frame))
 (in-package #:lge2/ui/draw)
 
 (defparameter +panel-layout+ "ui-panel"
@@ -100,11 +100,8 @@ promised BATCHP."
   (dotimes (i 4)
     (vector-push-extend (min 255 (max 0 (round (* 255 (elt colour i))))) out)))
 
-(defun %rect (out p)
-  (blob:f32-into out (place:placed-x p))
-  (blob:f32-into out (place:placed-y p))
-  (blob:f32-into out (place:placed-w p))
-  (blob:f32-into out (place:placed-h p)))
+(defun %rect (out bounds)
+  (dolist (value bounds) (blob:f32-into out value)))
 
 (defun %panel (b p colour panel-pass)
   (let ((e (%into b panel-pass +panel-layout+)))
@@ -119,7 +116,7 @@ promised BATCHP."
   (loop :for byte :across data :do (vector-push-extend byte (entry-data e)))
   (incf (entry-count e) count))
 
-(defun %label (b p f text-pass)
+(defun %label (b p f text-pass clip colour)
   (let ((lines (place:placed-lines p))
         (node (place:placed-node p)))
     (when lines
@@ -128,11 +125,11 @@ promised BATCHP."
             (glyph:text-rows f (%joined lines)
                              :at (list (+ (place:placed-x p) pad)
                                        (+ (place:placed-y p) pad))
-                             :size (wid:label-size node)
-                             :colour (or (wid:widget-fg node) +ink+))
+                             :size (wid:label-size node) :clip clip
+                             :colour colour)
           (%absorb (%into b text-pass which) data count))))))
 
-(defun %image (b p)
+(defun %image (b p bounds colour)
   (let* ((node (place:placed-node p))
          (pass (or (wid:image-pass node)
                    (error "the image ~a names no pass. A pass is what binds ~
@@ -141,25 +138,64 @@ promised BATCHP."
                           (or (wid:widget-id node) "with no id"))))
          (region (or (wid:image-region node) '(0.0 0.0 1.0 1.0)))
          (e (%into b pass +rows-layout+)))
-    (%rect (entry-data e) p)
-    (dolist (u region) (blob:f32-into (entry-data e) u))
-    (%tint (entry-data e) (or (wid:widget-fg node) +ink+))
+    (%rect (entry-data e) bounds)
+    (destructuring-bind (u v s t1) (coerce region 'list)
+      (destructuring-bind (x y w h) bounds
+        (let ((left (- x (place:placed-x p))) (top (- y (place:placed-y p)))
+              (du (/ (- s u) (place:placed-w p))) (dv (/ (- t1 v) (place:placed-h p))))
+          (dolist (value (list (+ u (* left du)) (+ v (* top dv))
+                               (+ u (* (+ left w) du)) (+ v (* (+ top h) dv))))
+            (blob:f32-into (entry-data e) value)))))
+    (%tint (entry-data e) colour)
     (incf (entry-count e))))
+
+(defstruct atlas-backend (batch (batch)) font (panel "ui-panel") (text "ui-text") host)
+(defun rgba (out colour)
+  (if (typep colour 'sequence) colour
+      (let ((rgb (lge2/ui:ink (atlas-backend-host out) colour)))
+        (list (/ (ldb (byte 8 16) rgb) 255.0)
+              (/ (ldb (byte 8 8) rgb) 255.0)
+              (/ (ldb (byte 8 0) rgb) 255.0) 1.0))))
+(defmethod place:paint :before ((node wid:node) (out atlas-backend) placed bounds)
+  (when (wid:widget-bg node)
+    (%panel (atlas-backend-batch out) bounds (rgba out (wid:widget-bg node)) (atlas-backend-panel out))))
+(defmethod place:paint ((node wid:node) (out atlas-backend) placed bounds) nil)
+(defmethod place:paint ((node wid:label) (out atlas-backend) placed bounds)
+  (%label (atlas-backend-batch out) placed (atlas-backend-font out) (atlas-backend-text out)
+          bounds (rgba out (or (wid:widget-fg node) +ink+))))
+(defmethod place:paint ((node wid:image) (out atlas-backend) placed bounds)
+  (%image (atlas-backend-batch out) placed bounds (rgba out (or (wid:widget-fg node) +ink+))))
+
+(defmethod place:paint ((node lge2/ui:control) (out atlas-backend) placed bounds)
+  (let* ((app (atlas-backend-host out))
+         (item lge2/ui/presentation:*painting*)
+         (id (wid:widget-id node))
+         (field (eq (lge2/ui:role item) :field))
+         (active (and id (equal id (lge2/ui:app-focus app))))
+         (title (if (and active field) (lge2/ui::app-editing app) (lge2/ui::control-title node)))
+         (batch (atlas-backend-batch out)))
+    (when (or field (eq (lge2/ui:role item) :button))
+      (%panel batch bounds (rgba out (cond ((and id (equal id (lge2/ui:app-active app))) :press)
+                                          ((and id (equal id (lge2/ui:app-hover app))) :hover)
+                                          (active :accent-bg) (field :base) (t :raised)))
+              (atlas-backend-panel out)))
+    (when (and title (plusp (length title)))
+      (multiple-value-bind (data count layout)
+          (glyph:text-rows (atlas-backend-font out) title :clip bounds
+                           :at (list (+ 4 (place:placed-x placed)) (place:placed-y placed))
+                           :colour (rgba out (or (wid:widget-fg node) :text)))
+        (%absorb (%into batch (atlas-backend-text out) layout) data count)))))
 
 (defun pack (b p f &key (panel-pass "ui-panel") (text-pass "ui-text"))
   "Pack the laid-out tree P into the batch B, measured in the font F.
 
 A widget with a BG contributes a panel quad whatever else it is, so a label with
 a background behind it is one label and not a box wrapping one. Everything else
-follows the tag."
-  (place:walk p
-              (lambda (each)
-                (let* ((node (place:placed-node each))
-                       (tag (wid:node-tag node))
-                       (bg (wid:widget-bg node)))
-                  (when bg (%panel b each bg panel-pass))
-                  (cond ((string= tag "label") (%label b each f text-pass))
-                        ((string= tag "image") (%image b each))))))
+dispatches on the widget and backend classes."
+  (let* ((out (make-atlas-backend :batch b :font f :panel panel-pass :text text-pass))
+         (app (lge2/ui:make-app :backend out)))
+    (setf (atlas-backend-host out) app (lge2/ui:app-surface app) f)
+    (lge2/ui:paint-tree app p (place:rectangle p) nil))
   b)
 
 (defun frames-of (b &optional (mesh +quad-mesh+))

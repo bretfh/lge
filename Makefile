@@ -4,7 +4,11 @@ SBCL := ./lge2-sbcl --eval "(require :asdf)"
 
 CLIENT_SRC := $(wildcard src/client/*.lisp src/wire/*.lisp src/shared/*.lisp)
 
-check:
+.PHONY: protocol-check
+protocol-check:
+	$(SBCL) --non-interactive --load test/protocol.lisp
+
+check: protocol-check
 	$(SBCL) --non-interactive --load test/check.lisp
 
 .PHONY: studio scene-check play-project studio-check documentation-check studio-baseline

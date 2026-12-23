@@ -22,7 +22,7 @@
                                                (string-prefix? ".#" b)))))))
     (build-system asdf-build-system/sbcl)
     (arguments (list #:tests? #f #:asd-systems ''("lge2")))
-    (inputs (list sbcl-alexandria sbcl-bordeaux-threads sbcl-clack sbcl-jzon
+    (inputs (list sbcl-alexandria sbcl-atomics sbcl-bordeaux-threads sbcl-clack sbcl-jzon
                   sbcl-fset sbcl-flexi-streams sbcl-hunchentoot sbcl-lack sbcl-lass
                   sbcl-opticl sbcl-sento sbcl-spinneret sbcl-usocket sbcl-websocket-driver))
     (home-page "https://github.com/bretfh/lge")

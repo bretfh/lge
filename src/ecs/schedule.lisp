@@ -25,7 +25,7 @@ these same jobs on one thread.
 
 Packing would also be deterministic and would not have that property, so there
 would be nothing to diff against.")
-  (:export #:waves #:schedule #:run-phase #:run-tick #:*splits*
+  (:export #:simulation #:waves #:schedule #:run-phase #:run-tick #:*splits*
            #:conflictp #:forget-schedules))
 (in-package #:lge2/ecs/schedule)
 
@@ -128,3 +128,9 @@ same list."
   "Every phase, in the order they declared."
   (dolist (which (system:phase-order))
     (run-phase which dt)))
+
+(defclass simulation (lge2/core:node) ()
+  (:documentation "Attach once to advance the image's registered ECS phases."))
+(defmethod lge2/core:advance ((node simulation) seconds)
+  (run-tick seconds)
+  (lge2/core:invalidate node))

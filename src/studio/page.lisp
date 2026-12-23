@@ -1,10 +1,41 @@
 (defpackage #:lge2/studio/page
   (:use #:cl #:lge2/scene #:lge2/studio/model)
   (:import-from #:spinneret #:with-html-string #:with-html)
-  (:export #:page #:button #:options #:modal #:draw #:panels #:number-text #:glyph))
+  (:export #:page #:button #:options #:modal #:draw #:panels #:number-text #:glyph #:profile-panel))
 (in-package #:lge2/studio/page)
 
 (defvar *takes* nil)
+
+(defun profile-panel (run row)
+  "Inspect recorded costs without running a single additional tick."
+  (let* ((report (lge2/studio/replay:profile-summary run))
+         (peak (field report "peakUs")) (tick (field row "tick"))
+         (bins (field report "bins"))
+         (selected (floor (* (1- tick) (length bins)) (field report "count"))))
+    (flet ((ms (data key) (/ (field data key) 1000.0)))
+      (with-html
+        (:h3 "CPU profile")
+        (:div :class "cost-strip"
+          (loop for bin across bins for i from 0
+                for label = (format nil "Tick ~D / ~,2F ms CPU" (field bin "tick") (ms bin "cpuUs")) do
+            (:button :type "button" :data-act "seek" :data-key (field bin "tick")
+                     :class (when (= i selected) "selected") :aria-label label :title label
+                     (:span :style (format nil "height:~D%" (max 3 (round (* 100 (field bin "cpuUs")) (max 1 peak))))))))
+        (:p (format nil "p50 ~,2F ~C p95 ~,2F ~C peak ~,2F ms" (ms report "p50Us") (code-char 183) (ms report "p95Us") (code-char 183) (ms report "peakUs")))
+        (:div (:b (format nil "Tick ~D   ~,2F ms CPU" tick (ms row "cpuUs")))
+              (format nil "   ~,2F ms elapsed" (ms row "micros")))
+        (:p (format nil "~,1F KiB allocated ~C ~D steps over time budget"
+                    (/ (field row "allocated") 1024.) (code-char 183) (field report "overBudget")))
+        (when (plusp (length (field row "spans")))
+          (:table :class "cost-table"
+            (:thead (:tr (:th "Stage") (:th "Calls") (:th "ms") (:th "Self") (:th "KiB")))
+            (:tbody
+              (loop for part across (field row "spans") do
+                (:tr (:td (field part "name")) (:td (field part "calls"))
+                     (:td (format nil "~,2F" (ms part "cpuUs")))
+                     (:td (format nil "~,2F" (ms part "selfUs")))
+                     (:td (format nil "~,1F" (/ (field part "allocated") 1024.))))))))
+        (:p "Select a bar to inspect its busiest tick. Self excludes nested CPU. Allocation includes other threads.")))))
 
 (defun glyph (code)
   "Return a Unicode icon string for the given character code."
