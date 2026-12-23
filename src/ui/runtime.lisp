@@ -1,0 +1,173 @@
+(defpackage #:lge2/ui/runtime
+  (:use #:cl)
+  (:nicknames #:lge2/ui #:lge2/app)
+  (:local-nicknames (#:core #:lge2/core) (#:w #:lge2/ui/widget) (#:l #:lge2/ui/layout))
+  (:export #:entry-placed #:app-backend #:compose-tree #:paint-tree #:present #:accepts-text-p #:ui-scene #:app-scene #:view #:action #:shortcut #:blur #:request-close
+           #:render-content #:decorate #:entry-node #:entry-parent #:role #:enabled #:id
+           #:embed #:entry-scene #:focusable-p #:decorated-p #:widget-role
+           #:wheel-steps #:visible-range #:rail-width #:pointer-shape #:incremental-p
+           #:application #:make-app #:app-width #:app-height #:app-theme
+           #:app-frame #:app-focus #:app-hover #:app-window #:app-device #:app-value
+           #:app-surface #:app-quit #:app-overlay #:app-inspect #:invalidate
+           #:handle #:control #:row #:column #:button #:caption
+           #:field #:scroll #:gap #:menu #:dialog #:virtual-list #:theme #:ink
+           #:snapshot #:target #:bounds #:center #:event-log
+           #:begin-recording #:stop-recording #:selection #:inspect-at
+           #:text-input #:clipboard #:text-extent #:focus #:compose-overlay
+           #:app-render #:app-decorate #:app-blur #:app-recording #:app-mx #:app-my #:app-tick #:app-view #:app-key #:app-handler #:app-on-close
+           #:app-events #:app-controls #:app-inspecting #:app-scale #:app-active #:app-overlay-id))
+(in-package #:lge2/app)
+
+(defparameter *dark*
+  '(:base #x10141d :bar #x191f2b :panel #x151b26 :raised #x252d3b :edge #x303b4c
+    :text #xe9eff8 :subtle #x9faec2 :accent #x81deca :accent-bg #x20413e
+    :hover #x2b3749 :press #x334e58 :warn #xffbf78 :link #xaebeff :dark #x10212a))
+(defparameter *light*
+  '(:base #xe9eef2 :bar #xffffff :panel #xf5f8fb :raised #xe3eaf2 :edge #xcbd6e1
+    :text #x162536 :subtle #x506278 :accent #x126c61 :accent-bg #xd1eee6
+    :hover #xdce6f0 :press #xcce1e6 :warn #x964719 :link #x485ea5 :dark #xffffff))
+(defun theme (&optional (name :dark) &rest overrides)
+  (append overrides (copy-list (ecase name (:dark *dark*) (:light *light*)))))
+(defclass ui-scene (core:scene) ()
+  (:documentation "A scene capable of presenting a widget tree on a host."))
+(defstruct (application (:conc-name app-) (:constructor make-app
+    (&key (backend (make-instance 'core:headless)) (scene (make-instance 'ui-scene)) view handler key render decorate blur minimum tick request-close on-close value (title "LGE") (width 1180) (height 740)
+          (theme (theme)) (fixture nil))))
+  backend scene title view handler key render decorate blur minimum tick request-close on-close value width height theme fixture
+  window device surface (scale 1) (pw 0) (ph 0) quit
+  wheel-target (wheel-remainder 0) pointer-shape cursors
+  (frame 0) controls hover active focus overlay overlay-id inspect inspecting
+  (scrolls (make-hash-table :test 'equal)) (mx 0) (my 0) drag
+  (editing "") (caret 0) (anchor 0) (composition "") (offset 0)
+  events recording (log nil) (last-time 0))
+(defmethod print-object ((host application) stream)
+  (print-unreadable-object (host stream :type t :identity t)
+    (format stream "~A ~Dx~D" (app-title host) (app-width host) (app-height host))))
+(defun ink (app key)
+  (if (or (integerp key) (and (typep key 'sequence) (= 4 (length key)))) key
+      (or (getf (app-theme app) key) (error "Unknown theme color ~S" key))))
+(defun invalidate (app) (core:invalidate (app-scene app)))
+(defgeneric view (scene host)
+  (:method ((scene ui-scene) (host application)) (funcall (app-view host) host)))
+(defgeneric action (scene host verb argument)
+  (:method ((scene ui-scene) (host application) verb argument)
+    (when (app-handler host) (funcall (app-handler host) host verb argument))))
+(defgeneric shortcut (scene host event)
+  (:method ((scene ui-scene) (host application) event)
+    (when (app-key host) (funcall (app-key host) host event))))
+(defgeneric blur (scene host)
+  (:method ((scene ui-scene) (host application))
+    (when (app-blur host) (funcall (app-blur host) host))))
+(defgeneric request-close (scene host)
+  (:method ((scene ui-scene) (host application))
+    (if (app-request-close host) (funcall (app-request-close host) host)
+        (setf (app-quit host) t))))
+(defgeneric render-content (scene host device command)
+  (:method ((scene ui-scene) (host application) device command)
+    (when (app-render host) (funcall (app-render host) host device command))))
+(defgeneric decorate (scene host)
+  (:method ((scene ui-scene) (host application))
+    (when (app-decorate host) (funcall (app-decorate host) host))))
+(defgeneric decorated-p (scene host)
+  (:method ((scene ui-scene) (host application)) (app-decorate host)))
+(defmethod core:leave ((scene ui-scene) (host application))
+  (when (and (eq scene (app-scene host)) (app-on-close host))
+    (funcall (app-on-close host) host)))
+
+(w:defwidget control role title style disabled painter drag drop rows row-height build)
+(w:defwidget region owner)
+(defun embed (scene &key (w :grow) (h :grow))
+  "Compose a mounted child view in the current layout. Its controls keep their owner."
+  (let ((host (core:context scene)))
+    (unless (and (core:parent scene) (typep host 'application))
+      (error "Attach and mount ~S before including its view" scene))
+    (region :owner scene :children (list (view scene host)) :align :stretch :w w :h h)))
+(defun row (children &rest args)
+  (apply #'w:box :dir :row :align :stretch :children (remove nil children) args))
+(defun column (children &rest args)
+  (apply #'w:box :dir :column :align :stretch :children (remove nil children) args))
+(defun gap () (w:box :h :grow :w :grow))
+(defun button (id title action &key (style :button) (h 34) w disabled arg)
+  (control :id id :role :button :title title :on action :style style :disabled disabled
+           :arg arg :h h :w w))
+(defun caption (title &key (h 24) w (style :caption) fg)
+  (control :role :label :style style :title title :fg fg :h h :w w))
+(defun field (id title action &key (h 34) w arg)
+  (control :id id :title title :role :field :on action :arg arg :h h :w w))
+(defgeneric incremental-p (scene)
+  (:documentation "Can the host retain unchanged pixel bands between frames of this scene?")
+  (:method (scene) (declare (ignore scene)) nil))
+
+(defgeneric pointer-shape (scene node)
+  (:method (scene node)
+    (declare (ignore scene))
+    (case (widget-role node) (:button :pointer) (:field :text) (otherwise :default))))
+
+(defun wheel-steps (app target delta)
+  "Accumulate fractional wheel deltas for a discrete control. Never transfer momentum between controls."
+  (unless (equal target (app-wheel-target app))
+    (setf (app-wheel-target app) target (app-wheel-remainder app) 0))
+  (multiple-value-bind (steps remainder) (truncate (+ delta (app-wheel-remainder app)))
+    (setf (app-wheel-remainder app) remainder)
+    steps))
+
+(defun visible-range (count height step offset &optional reveal)
+  "Bound a list to whole rows and optionally expose a selected index."
+  (let* ((capacity (max 0 (floor height step)))
+         (maximum (max 0 (- count capacity)))
+         (first (if reveal (max (- (1+ reveal) capacity) (min offset reveal)) offset)))
+    (values (max 0 (min maximum first)) capacity maximum)))
+
+(defun rail-width (available preferred minimum content)
+  "Reserve CONTENT pixels for the main view before fitting a navigation rail."
+  (let ((room (- available content)))
+    (if (< room minimum) 0 (min preferred room))))
+
+(defun virtual-list (id count height build &key (h :grow) w)
+  "BUILD receives a zero-based row index. Only visible rows are materialized."
+  (assert (and (typep count '(integer 0 *)) (typep height '(integer 1 *))))
+  (control :id id :role :scroll :rows count :row-height height :build build :h h :w w))
+(defun scroll (id items height &key (h :grow) w)
+  (let ((v (coerce items 'vector)))
+    (virtual-list id (length v) height (lambda (i) (aref v i)) :h h :w w)))
+(defstruct (entry (:constructor entry (node bounds rect parent placed scene)))
+  node bounds rect parent placed scene)
+(defun id (entry) (when entry (w:widget-id (entry-node entry))))
+(defgeneric widget-role (node)
+  (:method ((node w:node))
+    (or (control-role node) (and (w:widget-on node) :button) :group)))
+(defun role (entry) (when entry (widget-role (entry-node entry))))
+(defun bounds (entry) (entry-bounds entry))
+(defun target (app id)
+  (when id (find id (app-controls app) :test #'equal :key #'id)))
+(defun center (entry)
+  (destructuring-bind (x y w h) (bounds entry)
+    (values (+ x (floor w 2)) (+ y (floor h 2)))))
+(defun within (rect x y) (l:contains-point-p rect x y))
+(defun inspect-at (app x y)
+  (find-if (lambda (it) (within (bounds it) x y)) (app-controls app)))
+(defun selection (app) (values (min (app-caret app) (app-anchor app)) (max (app-caret app) (app-anchor app))))
+(defun scroll-limit (entry)
+  (let ((node (entry-node entry)))
+    (max 0 (- (* (control-rows node) (control-row-height node)) (fourth (entry-rect entry))))))
+(defun scroll-to (app entry amount)
+  (setf (gethash (id entry) (app-scrolls app)) (round (max 0 (min amount (scroll-limit entry))))))
+(defun scroll-at (app entry) (gethash (id entry) (app-scrolls app) 0))
+(defun thumb (app entry)
+  (destructuring-bind (x y width height) (entry-rect entry)
+    (let* ((limit (scroll-limit entry)) (len (min height (max 26 (floor (* height height) (+ height limit))))))
+      (when (plusp limit)
+        (list (+ x width -9) (+ y (round (* (scroll-at app entry) (- height len)) limit)) 8 len)))))
+(declaim (ftype function focus))
+(defun dialog (app id view width height &optional x y)
+  (focus app nil)
+  (setf (app-drag app) nil)
+  (setf (app-overlay app) (and view (list view width height x y))
+        (app-overlay-id app) id (app-active app) nil (app-focus app) nil)
+  (invalidate app))
+(defun menu (app id choices)
+  (destructuring-bind (x y w h) (bounds (target app id))
+    (declare (ignore w))
+    (dialog app id (lambda (a) (declare (ignore a))
+                     (column choices :pad 8 :gap 4 :bg :panel :w :grow :h :grow))
+            214 (+ 12 (* 38 (length choices))) x (+ y h 4))))
