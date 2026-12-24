@@ -1,7 +1,7 @@
-(defpackage #:lge2/ui/widget
+(defpackage #:lisp-graphics/ui/widget
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:registry #:lge2/gl/registry))
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:registry #:lisp-graphics/gl/registry))
   (:documentation "What a widget is: a tag, a list of props declared once, and
 children.
 
@@ -13,12 +13,12 @@ registry, which is what lets a test walk every prop and ask whether anything
 reads it. ~/git/cl/lge got the first two right and had no third, so its thirty
 prop vocabulary was transcribed by hand into %APPLY-STYLE and nothing anywhere
 compared the two lists. A prop added to one and forgotten in the other
-serialised perfectly and did nothing at all. See lge2/test/widget, which asserts
+serialised perfectly and did nothing at all. See lisp-graphics/test/widget, which asserts
 that every prop in this registry is read by the files that lay out and draw.
 
 NOT THE DOM AND NOT CSS. There is no browser here to defer to, so the values are
 Lisp -- pixels are numbers, directions and alignments are keywords, colours are
-four numbers -- and lge2/ui/layout does the layout with the font metrics that
+four numbers -- and lisp-graphics/ui/layout does the layout with the font metrics that
 are already in this image. CSS strings would be a notation for a layout engine
 that is not present.
 
@@ -46,7 +46,7 @@ drawing side has to cover.")
            #:box #:label #:image
            #:label-text #:label-size #:label-wrap
            #:image-pass #:image-region))
-(in-package #:lge2/ui/widget)
+(in-package #:lisp-graphics/ui/widget)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defparameter +props+
@@ -132,7 +132,7 @@ from being answerable by a box, and lands in the package the prop was written
 in, which is where DEFWIDGET put it."
   (if (sharedp prop)
       (intern (concatenate 'string "WIDGET-" (symbol-name prop))
-              (find-package '#:lge2/ui/widget))
+              (find-package '#:lisp-graphics/ui/widget))
       (intern (concatenate 'string (string-upcase tag) "-" (symbol-name prop))
               (symbol-package prop))))
 
@@ -179,7 +179,7 @@ would be a box with a name on it and a second place to change when a box changes
 
 A LABEL is text. TEXT is what it says, SIZE is what one line is to be in target
 pixels -- NIL for the font's own -- and WRAP breaks it to the width the label
-was offered. The engine measures it: lge2/gl/font has the advances, so a label's
+was offered. The engine measures it: lisp-graphics/gl/font has the advances, so a label's
 size is a sum rather than a guess, which is the thing a server laying out DOM
 text cannot do.
 

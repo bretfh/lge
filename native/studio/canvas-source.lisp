@@ -1,11 +1,11 @@
-(in-package #:lge2/studio/native)
+(in-package #:lisp-graphics/studio/native)
 
 (defun canvas-bind (doc)
   (destructuring-bind (sheet stages settings effects) (canvas-values doc)
-    (setf lge2/canvas::*sheet* sheet lge2/canvas::*stages* stages
-          lge2/canvas::*settings* settings lge2/canvas::*effects* effects)))
+    (setf lisp-graphics/canvas::*sheet* sheet lisp-graphics/canvas::*stages* stages
+          lisp-graphics/canvas::*settings* settings lisp-graphics/canvas::*effects* effects)))
 (defun process-game-source (source name evaluate)
-  (let ((*package* (find-package :lge2/canvas)) (*read-eval* nil) (n 0))
+  (let ((*package* (find-package :lisp-graphics/canvas)) (*read-eval* nil) (n 0))
     (with-input-from-string (in source)
       (loop with stop = (gensym) for start = (file-position in) do
         (incf n)

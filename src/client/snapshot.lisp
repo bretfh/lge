@@ -1,8 +1,8 @@
-(defpackage #:lge2/client/snapshot
+(defpackage #:lisp-graphics/client/snapshot
   (:use #:cl #:jscl/ffi)
-  (:import-from #:lge2/client/target #:readback #:target-named #:width-of #:height-of)
+  (:import-from #:lisp-graphics/client/target #:readback #:target-named #:width-of #:height-of)
   (:export #:png))
-(in-package #:lge2/client/snapshot)
+(in-package #:lisp-graphics/client/snapshot)
 
 (defun png (&optional (target "offscreen"))
   (let ((entry (target-named target)))

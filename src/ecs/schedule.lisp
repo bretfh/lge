@@ -1,11 +1,11 @@
-(defpackage #:lge2/ecs/schedule
+(defpackage #:lisp-graphics/ecs/schedule
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:pool #:lge2/run/pool)
-                    (#:iterate #:lge2/ecs/iterate)
-                    (#:world #:lge2/ecs/world)
-                    (#:command #:lge2/ecs/command)
-                    (#:system #:lge2/ecs/system))
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:pool #:lisp-graphics/run/pool)
+                    (#:iterate #:lisp-graphics/ecs/iterate)
+                    (#:world #:lisp-graphics/ecs/world)
+                    (#:command #:lisp-graphics/ecs/command)
+                    (#:system #:lisp-graphics/ecs/system))
   (:documentation "Which systems may run at the same time, worked out from what
 they said they touch.
 
@@ -27,7 +27,7 @@ Packing would also be deterministic and would not have that property, so there
 would be nothing to diff against.")
   (:export #:simulation #:waves #:schedule #:run-phase #:run-tick #:*splits*
            #:conflictp #:forget-schedules))
-(in-package #:lge2/ecs/schedule)
+(in-package #:lisp-graphics/ecs/schedule)
 
 (defvar *cache* (d:table))
 (defvar *cached-epoch* (d:box -1))
@@ -129,8 +129,8 @@ same list."
   (dolist (which (system:phase-order))
     (run-phase which dt)))
 
-(defclass simulation (lge2/core:node) ()
+(defclass simulation (lisp-graphics/core:node) ()
   (:documentation "Attach once to advance the image's registered ECS phases."))
-(defmethod lge2/core:advance ((node simulation) seconds)
+(defmethod lisp-graphics/core:advance ((node simulation) seconds)
   (run-tick seconds)
-  (lge2/core:invalidate node))
+  (lisp-graphics/core:invalidate node))

@@ -1,6 +1,6 @@
-(defpackage #:lge2/gl/mip
+(defpackage #:lisp-graphics/gl/mip
   (:use #:cl)
-  (:local-nicknames (#:picture #:lge2/gl/texture))
+  (:local-nicknames (#:picture #:lisp-graphics/gl/texture))
   (:documentation "The chain under a level, built here and never by the driver.
 
 THERE IS NO generateMipmap IN THIS ENGINE AND THERE WILL NOT BE ONE. Every level
@@ -22,12 +22,12 @@ digits over a door into five thin scratches. A label that dims to a grey smudge
 at three metres is a label nobody reads. RGB8 has no coverage channel at all and
 is refused rather than quietly rescaled by its blue.
 
-Split out of lge2/gl/texture because the two are different subjects -- that one
+Split out of lisp-graphics/gl/texture because the two are different subjects -- that one
 is a registry of declarations that holds no arithmetic, this one is arithmetic
 that knows nothing about a registry -- and because together they were over the
 line limit.")
   (:export #:mips #:halve #:coverage #:*cutout*))
-(in-package #:lge2/gl/mip)
+(in-package #:lisp-graphics/gl/mip)
 
 (defparameter *cutout* 0.22
   "Coverage below which a texel is a hole rather than a colour. Here rather than

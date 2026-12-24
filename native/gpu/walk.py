@@ -8,8 +8,8 @@ root = Path(__file__).resolve().parents[2]
 # Ask Lisp for the evaluated source strings so this follows changes in Studio.
 studio = subprocess.run([
     "sh", "native/lisp", "--non-interactive",
-    "--eval", "(asdf:load-system :lge2/studio-lisp)",
-    "--eval", "(in-package #:lge2/studio/native)",
+    "--eval", "(asdf:load-system :lisp-graphics/studio)",
+    "--eval", "(in-package #:lisp-graphics/studio/native)",
     "--eval", '(format t "~&LGE-WALK ~A~%" (json:stringify (vector *walk-vertex* *walk-fragment*)))',
 ], cwd=root, stdout=subprocess.PIPE, check=True)
 payload = studio.stdout.decode().rsplit("LGE-WALK ", 1)[-1]

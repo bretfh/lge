@@ -1,8 +1,8 @@
 (require :asdf)
-(asdf:load-system :lge2/gpu)
-(in-package #:lge2/gpu)
+(asdf:load-system :lisp-graphics/gpu)
+(in-package #:lisp-graphics/gpu)
 (sb-int:with-float-traps-masked (:invalid :divide-by-zero :overflow :underflow :inexact)
-  (let* ((w (lge2/sdl:open-window "Depth test" 256 128)) (d (open-device w))
+  (let* ((w (lisp-graphics/sdl:open-window "Depth test" 256 128)) (d (open-device w))
          (mesh nil) (pipeline nil))
     (unwind-protect
          (progn
@@ -33,4 +33,4 @@ void main(){ pixel=vec4(color,1); }" '(2) :instances '(2 3)))
                                          (driver d) w h)))))
       (when mesh (release-mesh d mesh))
       (when pipeline (release-pipeline d pipeline))
-      (close-device d) (lge2/sdl:close-window w))))
+      (close-device d) (lisp-graphics/sdl:close-window w))))

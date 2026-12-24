@@ -132,7 +132,7 @@ The temporary build tree is discarded on exit unless you set =LGE_TEST_ROOT=.
 
 * Open a project
 
-Run from the LGE2 checkout in a fresh process. The first start may take
+Run from the LGE checkout in a fresh process. The first start may take
 a while to build the JSCL game client in =output/scene-client/= and the
 JSCL editor in =output/studio-client/=. Both directories are disposable.
 
@@ -167,7 +167,23 @@ An external edit detected at save time requires downloading the draft and
 reloading. Use a single writer. The revision check cannot prevent a change
 racing the final rename.
 
+** Try the browser editor in five minutes
+
+1. Open Courtyard. Press *F1* and select *First scene* for a guided tour.
+2. In *Scene*, select the root, click *+*, choose *Box* and click *Add*.
+   Press *F* to center it. Right-drag to orbit and scroll to zoom.
+3. Press *W* and drag an arrow. Change Height and Colour in the Inspector.
+   Hover over a field to see its help. *Ctrl+Z* undoes an edit.
+4. Press *F6*, click the game and move with *WASD*. Press *E* near a
+   switch. *F8* discards play state and returns to the draft.
+5. Open *Project* to check the destination before saving. Use Download
+   for a separate copy. For character work see [[*Solve and key a wrist][Solve and key a wrist]].
+
 * Find a control or a Lisp function
+
+In native Studio, choose *LGE Studio → API search*. Try =Edit text=,
+=ui:button=, =world:find-actor= or =scene/set-property=. A qualified
+name goes directly to its definition. The browser also offers a guide.
 
 Press *F1* or click *Help* in the header. Start with *First scene* to add
 a box, move it and play the result. A button in a guide highlights the
@@ -179,7 +195,7 @@ to authoring. Press *F1* again to close Help.
 Hover over an Inspector field for its meaning, default and bounds.
 Open *Lisp API* for the running engine's package documentation, function
 arguments and docstrings. Search by name or words in the description.
-Try =lge2/game/protocol=, =load-rig= or =inverse bind=. Search is plain
+Try =lisp-graphics/game/protocol=, =load-rig= or =inverse bind=. Search is plain
 text. It shows up to 30 matches and never evaluates input. Press *Esc*
 to close the reference. See the [[file:README.org::*Explore the engine from Lisp][Courtyard REPL example]] for a working call.
 
@@ -226,12 +242,14 @@ controller comparison and recording your own scenarios.
 make play-project
 #+end_src
 
-Visit [[http://127.0.0.1:8391/][the standalone game]]. This starts =lge2/scene= without loading
-=lge2/studio=. It still needs the engine checkout and runtime dependencies.
+Visit [[http://127.0.0.1:8391/][the standalone game]]. This uses =lisp-graphics/browser-scene=.
+From a fresh development REPL, load that system and call
+=(lisp-graphics/browser-scene:run-project "examples/courtyard/project.json")=.
+The browser editor is a separate system, =lisp-graphics/browser-studio=.
 
 * Generate and reuse a mesh
 
-For two sibling checkouts, launch from LGE2 with the following settings.
+For two sibling checkouts, launch from LGE with the following settings.
 The external fin example is optional. Use only trusted ASDF files. The
 worker runs their Lisp code with your account's permissions.
 
@@ -302,7 +320,7 @@ Source meshes, weights and animation files remain unchanged.
 
 ** Solve and key a wrist
 
-Start with both LGE_RIG and LGE_PIPELINE set. For example, from LGE2 run
+Start with both LGE_RIG and LGE_PIPELINE set. For example, from LGE run
 
 #+begin_src sh
 LGE_RIG=../farreach/assets/jester-rig.glb LGE_PIPELINE=../3dpipeline \
@@ -349,26 +367,26 @@ review are pending.
 
 * Extend and verify
 
-Load =lge2/scene= and register trusted Common Lisp node kinds before
+Load =lisp-graphics/scene= and register trusted Common Lisp node kinds before
 loading the project. The Inspector reads the registered fields. Numeric
 rows specify a default and bounds. Colour rows use six-digit hex.
 
 #+name: beacon-kind
 #+begin_src lisp
-(lge2/scene:register-kind
+(lisp-graphics/scene:register-kind
  "Beacon" '(("height" 2 0.1 8) ("colour" "#e6a749"))
  :documentation "A solid marker that rises from the ground."
  :field-help '(("height" . "Distance from the base to the tip in scene units."))
  :draw (lambda (actor)
-         (let ((h (lge2/scene:property actor "height")))
-           (list (lge2/scene:block-shape
+         (let ((h (lisp-graphics/scene:property actor "height")))
+           (list (lisp-graphics/scene:block-shape
                   actor 0 (/ h 2) 0 0.4 h 0.4
-                  (lge2/scene:property actor "colour") t)))))
+                  (lisp-graphics/scene:property actor "colour") t)))))
 #+end_src
 
 The description appears in Help under *Current selection*. Inspector
 tips combine field help with the default and limits from the schema.
-Use =(lge2/scene:kind-help "Beacon" "height")= to inspect the text.
+Use =(lisp-graphics/scene:kind-help "Beacon" "height")= to inspect the text.
 A misspelled field name in the help raises an error during registration.
 
 A step callback takes the actor and elapsed seconds. A receive callback
@@ -417,7 +435,7 @@ report an incorrect pick, lost history or duplicate level draws.
 * Source and build
 
 The [[file:native/studio/launcher.lisp][desktop launcher]] loads [[file:native/studio/studio.lisp][the Common Lisp editor]] through
-=lge2/studio-lisp=. Both editors share the Lisp operations.
+=lisp-graphics/studio=. Both editors share the Lisp operations.
 The browser ASDF system loads the workspace,
 commands, picking and presentation code in SBCL. Spinneret generates
 HTML and SVG, and LASS generates the stylesheet. The browser entry point

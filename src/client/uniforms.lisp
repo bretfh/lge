@@ -1,10 +1,10 @@
-(defpackage #:lge2/client/uniforms
+(defpackage #:lisp-graphics/client/uniforms
   (:use #:cl #:jscl/ffi)
-  (:import-from #:lge2/client/js #:aget #:alen)
-  (:import-from #:lge2/wire/frame #:absent-p)
-  (:import-from #:lge2/client/gl #:set-1i #:set-many #:set-matrices)
-  (:import-from #:lge2/client/gl #:context #:program-named #:location)
-  (:import-from #:lge2/wire/uniforms #:uniforms-floats
+  (:import-from #:lisp-graphics/client/js #:aget #:alen)
+  (:import-from #:lisp-graphics/wire/frame #:absent-p)
+  (:import-from #:lisp-graphics/client/gl #:set-1i #:set-many #:set-matrices)
+  (:import-from #:lisp-graphics/client/gl #:context #:program-named #:location)
+  (:import-from #:lisp-graphics/wire/uniforms #:uniforms-floats
                 #:uniforms-ints #:row-of-glsl #:row-components #:row-integer-p
                 #:row-call #:row-matrix-p
                 #:uniforms-passes #:rows-passes #:rows-names
@@ -22,7 +22,7 @@ the order it sent them. The last frame for a pass is what that pass writes on
 every frame after it until another arrives, which is what lets a game send a fog
 colour once instead of sixty times a second.
 
-NOTHING HERE DECIDES WHETHER A PASS IS REAL. lge2/client/render holds the graph
+NOTHING HERE DECIDES WHETHER A PASS IS REAL. lisp-graphics/client/render holds the graph
 and does that before it calls HOLD, so this file has one job and the complaint
 about a pass nobody declared is made once, in the place that can tell.
 
@@ -32,7 +32,7 @@ forty small headers and moves no numbers at all. Nothing is read element by
 element anywhere in here, which is the difference between a uniform system that
 costs nothing a frame and one that shows up in a profile.")
   (:export #:hold #:patch-held #:forget-uniforms #:write-values #:passes-of #:accept-rows #:page-uniform))
-(in-package #:lge2/client/uniforms)
+(in-package #:lisp-graphics/client/uniforms)
 
 (defvar *page-values* (new #j:Object))
 
@@ -59,7 +59,7 @@ character at a time.")
 
 (defvar *rows-at* (new #j:Object)
   "THE ROW TABLE, PER BLOCK, HELD UNTIL THE SHADER IS REDECLARED. It arrives on
-its own key and not on every values frame; see LGE2/WIRE/UNIFORMS:ROWS-KEY.")
+its own key and not on every values frame; see LISP-GRAPHICS/WIRE/UNIFORMS:ROWS-KEY.")
 
 (defun %at (table key)
   (let ((found (oget table key)))
@@ -198,7 +198,7 @@ one uniform not written is a value that did not move, and a guess is a call into
 GL with the wrong arity.
 
 THE ROW'S NAME IS PASSED ON AS THE JS STRING IT ARRIVED AS. It was CLSTRING'd
-here and handed to the setters, which hand it to LGE2/CLIENT/GL:LOCATION -- and
+here and handed to the setters, which hand it to LISP-GRAPHICS/CLIENT/GL:LOCATION -- and
 a JSCL string is an array of characters, so every lookup down that path either
 compared it character by character or joined it back into a JS string, once per
 uniform per pass per frame. Nothing between here and that property lookup reads
@@ -247,7 +247,7 @@ Optimized-out samplers still reserve their assigned units."
         (call (oget entry "call")) (from (oget entry "offset"))
         (n (oget entry "size")) (rate (oget entry "rate")))
     (cond ((null call) ((oget gl "uniform1i") where (+ unit (oget entry "sampler"))))
-          ((oget entry "matrix") ((oget gl call) where lge2/client/js:+false+ (%slice floats from n)))
+          ((oget entry "matrix") ((oget gl call) where lisp-graphics/client/js:+false+ (%slice floats from n)))
           ((absent-p rate) ((oget gl call) where (%slice (if (oget entry "integer") ints floats) from n)))
           (t ((oget gl call) where (%moved (%slice floats from n) (%slice floats rate n) n (- clock epoch)))))
     (oset entry where "$serverEntry") (oset nil entry "dirty")))

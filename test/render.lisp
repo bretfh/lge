@@ -1,19 +1,19 @@
 (require :asdf)
 (asdf:load-system :stage)
 
-(defpackage #:lge2/test/render
+(defpackage #:lisp-graphics/test/render
   (:use #:cl)
-  (:local-nicknames (#:frame #:lge2/wire/frame)
-                    (#:layout #:lge2/gl/layout)
-                    (#:target #:lge2/gl/target)
-                    (#:pass #:lge2/gl/pass)
-                    (#:geometry #:lge2/gl/mesh)
-                    (#:program #:lge2/gl/program)
-                    (#:picture #:lge2/gl/texture)
-                    (#:skin #:lge2/gl/skin)
-                    (#:pose #:lge2/wire/pose)
-                    (#:build #:lge2/build/client)))
-(in-package #:lge2/test/render)
+  (:local-nicknames (#:frame #:lisp-graphics/wire/frame)
+                    (#:layout #:lisp-graphics/gl/layout)
+                    (#:target #:lisp-graphics/gl/target)
+                    (#:pass #:lisp-graphics/gl/pass)
+                    (#:geometry #:lisp-graphics/gl/mesh)
+                    (#:program #:lisp-graphics/gl/program)
+                    (#:picture #:lisp-graphics/gl/texture)
+                    (#:skin #:lisp-graphics/gl/skin)
+                    (#:pose #:lisp-graphics/wire/pose)
+                    (#:build #:lisp-graphics/build/client)))
+(in-package #:lisp-graphics/test/render)
 
 (defvar *checks* 0)
 (defvar *failures* 0)
@@ -32,8 +32,8 @@
 
 (defun unbase64 (text)
   "Read the octets from a raw frame or its JSON representation."
-  (when (lge2/wire/blob:raw-p text)
-    (return-from unbase64 (lge2/wire/blob:raw-octets text)))
+  (when (lisp-graphics/wire/blob:raw-p text)
+    (return-from unbase64 (lisp-graphics/wire/blob:raw-octets text)))
   (let ((bits 0) (have 0)
         (out (make-array (floor (* 3 (length text)) 4)
                          :element-type '(unsigned-byte 8) :fill-pointer 0)))
@@ -67,13 +67,13 @@
 (defvar *probe* nil)
 
 (defun step-once (seconds)
-  (lge2/game/protocol:tick *probe* seconds))
+  (lisp-graphics/game/protocol:tick *probe* seconds))
 
 (defun named-in (vector name)
   (find name vector :key (lambda (h) (gethash "name" h)) :test #'string=))
 
 (setf *probe* (make-instance 'stage:stage :check-client nil))
-(lge2/game/protocol:setup *probe*)
+(lisp-graphics/game/protocol:setup *probe*)
 
 (defvar *graph* (pass:frame))
 (defvar *layouts* (frame:read-of "render" "layouts" *graph*))
@@ -138,17 +138,17 @@
               (eql stage::*canvas-high* (gethash "height" tg)))))
 
 (check "a game that says nothing about the canvas leaves the page to decide"
-       (let ((held (lge2/gl/target:named "screen")))
+       (let ((held (lisp-graphics/gl/target:named "screen")))
          (unwind-protect
-              (progn (lge2/gl/target:target "screen")
+              (progn (lisp-graphics/gl/target:target "screen")
                      (let ((tg (named-in (frame:read-of "render" "targets"
                                                         (pass:frame))
                                          "screen")))
                        (and (zerop (gethash "width" tg))
                             (zerop (gethash "height" tg)))))
-           (lge2/gl/target:target "screen"
-                                  :width (lge2/gl/target:width held)
-                                  :height (lge2/gl/target:height held)))))
+           (lisp-graphics/gl/target:target "screen"
+                                  :width (lisp-graphics/gl/target:width held)
+                                  :height (lisp-graphics/gl/target:height held)))))
 
 (check "passes arrive in run order, priority first"
        (loop :for i :from 1 :below (length *passes*)
@@ -423,7 +423,7 @@
 
 (check "look is a frame the client builds and this image only reads"
        (and (frame:frame-declared-p "look")
-            (fboundp 'lge2/wire/view:look-dx)))
+            (fboundp 'lisp-graphics/wire/view:look-dx)))
 
 (format t "~&~d checks, ~d failures~%" *checks* *failures*)
 (sb-ext:exit :code (if (plusp *failures*) 1 0))

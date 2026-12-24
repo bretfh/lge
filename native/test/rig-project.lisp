@@ -1,8 +1,8 @@
 ;; A saved Studio document tied to the exact revision of the local Jester.
-(asdf:load-system :lge2/scene)
-(in-package #:lge2/scene/document)
-(let* ((kind (lge2/scene:load-rig (uiop:getenv "LGE_RIG")))
-       (info (lge2/scene:rig-info))
+(asdf:load-system :lisp-graphics/scene)
+(in-package #:lisp-graphics/scene/document)
+(let* ((kind (lisp-graphics/scene:load-rig (uiop:getenv "LGE_RIG")))
+       (info (lisp-graphics/scene:rig-info))
        (run (position "run" (field info "clips") :test #'equal))
        (guard (position "guard" (field info "clips") :test #'equal))
        (arm (position "forearm.lead" (field info "joints") :test #'equal))

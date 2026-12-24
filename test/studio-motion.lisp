@@ -1,7 +1,7 @@
 (require :asdf)
 (pushnew :studio-external *features*)
 (load (merge-pathnames "studio.lisp" *load-truename*))
-(in-package #:lge2/test/studio)
+(in-package #:lisp-graphics/test/studio)
 
 (defun markup (selector)
   (field (query "DOM.getOuterHTML" "nodeId" (target selector)) "outerHTML"))

@@ -1,12 +1,12 @@
-(defpackage #:lge2/studio/drafts
-  (:use #:cl #:lge2/scene)
-  (:local-nicknames (#:m #:lge2/studio/model) (#:s #:lge2/studio/store)
-                    (#:c #:lge2/studio/core) (#:o #:lge2/studio/objects)
-                    (#:r #:lge2/studio/review) (#:json #:com.inuoe.jzon))
+(defpackage #:lisp-graphics/studio/drafts
+  (:use #:cl #:lisp-graphics/scene)
+  (:local-nicknames (#:m #:lisp-graphics/studio/model) (#:s #:lisp-graphics/studio/store)
+                    (#:c #:lisp-graphics/studio/core) (#:o #:lisp-graphics/studio/objects)
+                    (#:r #:lisp-graphics/studio/review) (#:json #:com.inuoe.jzon))
   (:import-from #:spinneret #:with-html #:with-html-string)
   (:documentation "Draft selection and review controls for revision-enabled Studio sessions.")
   (:export #:resume #:action-p #:handle))
-(in-package #:lge2/studio/drafts)
+(in-package #:lisp-graphics/studio/drafts)
 
 (defun resume (directory import)
   "Resume Working at DIRECTORY or initialize it from the project returned
@@ -195,7 +195,7 @@ by IMPORT. Loading an existing store never reads the original v1 project."
     (cond
       ((equal op "drafts") (object "modal" (list-dialog dir draft)))
       ((equal op "revoke-session")
-       (lge2/studio/sessions:revoke dir key)
+       (lisp-graphics/studio/sessions:revoke dir key)
        (object "modal" (list-dialog dir draft)))
       ((equal op "switch-draft") (activate (s:checkout dir key)) nil)
       ((equal op "fork-draft")

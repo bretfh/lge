@@ -1,5 +1,8 @@
-(in-package #:lge2/app)
-(export '(fixture reset-fixture compare-frames))
+(defpackage #:lisp-graphics/demo
+  (:use #:cl #:lisp-graphics/ui/runtime #:lisp-graphics/window/host)
+  (:import-from #:lisp-graphics/ui/runtime #:app-fixture #:app-scrolls)
+  (:export #:fixture #:reset-fixture #:compare-frames))
+(in-package #:lisp-graphics/demo)
 (defun fixture-view (app)
   (let ((data (app-value app)))
     (column
@@ -46,6 +49,7 @@
       (:close (dialog app nil nil 0 0)))))
 (defun fresh-values () (list :selected 0 :name "Scene 0000" :pin nil))
 (defun fixture ()
+  "Create the Library demo with a virtual list, text input, drag target and theme menu."
   (make-app :title "Library  /  LGE" :width 800 :height 520 :fixture t
             :value (fresh-values) :view #'fixture-view :handler #'fixture-action))
 (defun reset-fixture (app)

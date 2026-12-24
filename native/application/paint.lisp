@@ -1,9 +1,9 @@
-(defpackage #:lge2/paint
+(defpackage #:lisp-graphics/paint
   (:use #:cl #:cffi)
-  (:import-from #:lge2/sdl #:bindings)
+  (:import-from #:lisp-graphics/sdl #:bindings)
   (:export #:png-bytes #:surface #:make #:dispose #:pixels #:png #:rect #:line #:text #:extent
            #:with-clip #:clear #:color #:circle #:scale #:image))
-(in-package #:lge2/paint)
+(in-package #:lisp-graphics/paint)
 
 (define-foreign-library cairo (:darwin "libcairo.2.dylib") (:unix "libcairo.so.2"))
 (define-foreign-library pango (:darwin "libpangocairo-1.0.0.dylib") (:unix "libpangocairo-1.0.so.0"))
@@ -149,10 +149,10 @@
                   (setf (gethash key cache)
                         (prepare s text size face nil (make-layout (surface-ctx s)))))
                 (prepare s text size face width)))))
-(defmethod lge2/ui/metrics:measure ((s surface) text &key (size 14))
+(defmethod lisp-graphics/ui/metrics:measure ((s surface) text &key (size 14))
   (extent s text (or size 14)))
-(defmethod lge2/ui/metrics:line-height ((s surface)) (nth-value 1 (extent s "Mg")))
-(defmethod lge2/ui/metrics:wrap ((s surface) text width &key size)
+(defmethod lisp-graphics/ui/metrics:line-height ((s surface)) (nth-value 1 (extent s "Mg")))
+(defmethod lisp-graphics/ui/metrics:wrap ((s surface) text width &key size)
   (let ((layout (prepare s text (or size 14) "Sans" width))
         (bytes (babel:string-to-octets text :encoding :utf-8)))
     (loop for i below (layout-lines layout) for line = (layout-line layout i)

@@ -1,8 +1,8 @@
-(defpackage #:lge2/serve/port
+(defpackage #:lisp-graphics/serve/port
   (:use #:cl)
   (:documentation "Whether a port is answering, waited for and refused.")
   (:export #:*patience* #:accepting-p #:await #:refuse-a-taken-port))
-(in-package #:lge2/serve/port)
+(in-package #:lisp-graphics/serve/port)
 
 (defparameter *patience* 5.0
   "Seconds to wait for the acceptor to come up before giving up on it.")

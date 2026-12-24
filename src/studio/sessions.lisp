@@ -1,12 +1,12 @@
-(defpackage #:lge2/studio/sessions
-  (:use #:cl #:lge2/scene)
-  (:local-nicknames (#:s #:lge2/studio/store) (#:o #:lge2/studio/objects)
-                    (#:c #:lge2/studio/core))
+(defpackage #:lisp-graphics/studio/sessions
+  (:use #:cl #:lisp-graphics/scene)
+  (:local-nicknames (#:s #:lisp-graphics/studio/store) (#:o #:lisp-graphics/studio/objects)
+                    (#:c #:lisp-graphics/studio/core))
   (:documentation "Developer-issued grants for a single project and a pinned shared snapshot.
 Keep the credential on the client side. Studio persists only its public identifier.")
   (:export #:issue-session #:connect #:revoke #:sessions #:describe-session
            #:with-scope #:operation-status #:owned-draft #:shared-project #:submit))
-(in-package #:lge2/studio/sessions)
+(in-package #:lisp-graphics/studio/sessions)
 
 (defstruct (session (:constructor make-link (dir id))) dir id)
 (defparameter *permissions* '("inspect" "draft" "evaluate" "submit"))

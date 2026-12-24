@@ -1,14 +1,14 @@
 (require :asdf)
-(asdf:load-system :lge2/studio-lisp)
-(in-package #:lge2/studio/native)
+(asdf:load-system :lisp-graphics/studio)
+(in-package #:lisp-graphics/studio/native)
 
 (let ((args (uiop:command-line-arguments)))
   (when (member "--package-collider" args :test #'equal)
     (asdf:load-system :cl-collider)
     (load "native/studio/collider/score.lisp")
     (register-cue-renderer "SuperCollider preview"
-                           (symbol-function (find-symbol "RENDER-CUE" :lge2/studio/collider))
-                           (symbol-function (find-symbol "SERVER-PROGRAM" :lge2/studio/collider))))
+                           (symbol-function (find-symbol "RENDER-CUE" :lisp-graphics/studio/collider))
+                           (symbol-function (find-symbol "SERVER-PROGRAM" :lisp-graphics/studio/collider))))
   (cond ((or (uiop:getenv "LGE_STUDIO_CORE") *cue-renderer* (member "--package" args :test #'equal))
          (load "native/studio/package.lisp"))
         ((equal args '("--metal-check")) (cache-shaders t))

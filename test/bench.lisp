@@ -5,15 +5,15 @@
 (asdf:load-system :orrery)
 (load (merge-pathnames "live-harness.lisp" *load-truename*))
 
-(defpackage #:lge2/test/bench
+(defpackage #:lisp-graphics/test/bench
   (:use #:cl)
-  (:local-nicknames (#:page #:lge2/test/live-harness)
-                    (#:serve #:lge2/game/serve)
-                    (#:sock #:lge2/serve/socket)
-                    (#:meter #:lge2/serve/meter)
+  (:local-nicknames (#:page #:lisp-graphics/test/live-harness)
+                    (#:serve #:lisp-graphics/game/serve)
+                    (#:sock #:lisp-graphics/serve/socket)
+                    (#:meter #:lisp-graphics/serve/meter)
                     (#:jzon #:com.inuoe.jzon)
                     (#:wsd #:websocket-driver)))
-(in-package #:lge2/test/bench)
+(in-package #:lisp-graphics/test/bench)
 
 (defvar *game* (make-instance 'flock:flock :check-client nil)
   "One game to tick. The bench measures the tick, and the tick is a method now,
@@ -32,8 +32,8 @@ so it needs something to dispatch on.")
 
 (defun bench-tick (n)
   (flock:spill n)
-  (dotimes (i 5) (lge2/game/protocol:tick *game* +step+))
-  (ms (lambda () (lge2/game/protocol:tick *game* +step+)) +ticks+))
+  (dotimes (i 5) (lisp-graphics/game/protocol:tick *game* +step+))
+  (ms (lambda () (lisp-graphics/game/protocol:tick *game* +step+)) +ticks+))
 
 (defun bench-ecs (n)
   (flock/boids:build n)
@@ -200,13 +200,13 @@ the flattering direction."
     (wsd:on :message client
             (lambda (text)
               (let ((parsed (jzon:parse text)))
-                (when (string= "welcome" (lge2/wire/frame:frame-type parsed))
+                (when (string= "welcome" (lisp-graphics/wire/frame:frame-type parsed))
                   (wsd:send client (jzon:stringify
-                                    (lge2/wire/frame:build
+                                    (lisp-graphics/wire/frame:build
                                      "hello"
-                                     :schema (lge2/wire/frame:schema-hash))))
+                                     :schema (lisp-graphics/wire/frame:schema-hash))))
                   (wsd:send client (jzon:stringify
-                                    (lge2/wire/frame:build "ready" :frames 1)))))))
+                                    (lisp-graphics/wire/frame:build "ready" :frames 1)))))))
     (wsd:start-connection client)
     client))
 
@@ -223,9 +223,9 @@ for opposite things."
 (defun redefine-cost (on)
   "What +REDEFINITIONS+ evaluations of a DEFTEXTURE whose bytes did not change
 put on the wire, to one client that has drawn, with the echo cache ON or off."
-  (let ((was lge2/serve/echo:*on*)
+  (let ((was lisp-graphics/serve/echo:*on*)
         (client nil))
-    (setf lge2/serve/echo:*on* on)
+    (setf lisp-graphics/serve/echo:*on* on)
     (unwind-protect
          (progn
            (serve:start 'stage:stage :port +redefine-port+ :check-client nil)
@@ -246,7 +246,7 @@ put on the wire, to one client that has drawn, with the echo cache ON or off."
       (progn (when client
                (handler-case (wsd:close-connection client) (error () nil)))
              (serve:stop)
-             (setf lge2/serve/echo:*on* was)))))
+             (setf lisp-graphics/serve/echo:*on* was)))))
 
 (defun print-redefine ()
   (let* ((off (redefine-cost nil))

@@ -1,17 +1,17 @@
-(defpackage #:lge2/client/blend
+(defpackage #:lisp-graphics/client/blend
   (:use #:cl #:jscl/ffi)
-  (:import-from #:lge2/client/js #:aget #:alen)
-  (:import-from #:lge2/client/kernel #:define-kernel)
-  (:import-from #:lge2/wire/frame #:absent-p)
-  (:import-from #:lge2/wire/view #:view-blend #:view-camera #:view-eye #:view-projection)
-  (:import-from #:lge2/client/view #:accept-view)
-  (:import-from #:lge2/client/ear #:accept-eye)
-  (:import-from #:lge2/client/probe #:note-view)
-  (:import-from #:lge2/client/mesh #:add-instances)
-  (:import-from #:lge2/client/view #:*camera* #:*eye* #:*projection*)
-  (:export #:blended-p #:keep-rows #:accept-whole-view #:advance #:forget-blends #:*delay*
+  (:import-from #:lisp-graphics/client/js #:aget #:alen)
+  (:import-from #:lisp-graphics/client/kernel #:define-kernel)
+  (:import-from #:lisp-graphics/wire/frame #:absent-p)
+  (:import-from #:lisp-graphics/wire/view #:view-blend #:view-camera #:view-eye #:view-projection)
+  (:import-from #:lisp-graphics/client/view #:accept-view)
+  (:import-from #:lisp-graphics/client/ear #:accept-eye)
+  (:import-from #:lisp-graphics/client/probe #:note-view)
+  (:import-from #:lisp-graphics/client/mesh #:add-instances)
+  (:import-from #:lisp-graphics/client/view #:*camera* #:*eye* #:*projection*)
+  (:export #:forget-rows #:blended-p #:keep-rows #:accept-whole-view #:advance #:forget-blends #:*delay*
            #:*rows-from* #:*tick-at* #:*frame-at* #:spread #:keep-sample #:frame-samples))
-(in-package #:lge2/client/blend)
+(in-package #:lisp-graphics/client/blend)
 
 (defparameter +history+ 10)
 (defparameter +floor+ 0.012)
@@ -82,7 +82,7 @@ together cancels clock offset jumps when a delayed batch drains."
           *tick-at* (+ stamp *offset*)
           *delay* (max +floor+ (min +ceiling+ (+ *gap* (* 2.5 (max 0.0 *spread*))))))))
 
-(setf lge2/client/net:*before-batch* #'%batch-arrived)
+(setf lisp-graphics/client/net:*before-batch* #'%batch-arrived)
 
 (defun accept-blend (parsed)
   (unless *batched*
@@ -119,6 +119,12 @@ together cancels clock offset jumps when a delayed batch drains."
 
 (defvar *row-at* (new #j:Object))
 (defvar *settled* (new #j:Object))
+
+(defun forget-rows (key)
+  "Retire interpolation history when the owning draw leaves the scene."
+  (setf *rows* (remove key *rows* :key #'car :test #'string=)
+        (oget *row-at* key) #j:undefined
+        (oget *settled* key) #j:undefined))
 
 (defun keep-rows (key layout count data)
   "Record incoming rows and mark playback for refresh. An immediate GPU

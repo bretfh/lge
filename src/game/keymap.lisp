@@ -1,8 +1,8 @@
-(defpackage #:lge2/game/keymap
+(defpackage #:lisp-graphics/game/keymap
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:registry #:lge2/gl/registry)
-                    (#:wire #:lge2/wire/keymap))
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:registry #:lisp-graphics/gl/registry)
+                    (#:wire #:lisp-graphics/wire/keymap))
   (:documentation "Which key means what, declared in the image and sent as a
 frame.
 
@@ -44,12 +44,12 @@ the keyboard and not about the game, so USE takes an owner: a map used for one
 client is that client's over the current one, and every other client goes on
 holding the game's. CURRENT and FRAME take the same owner and answer for that
 viewer.")
-  (:export #:keymap #:defkeymap #:keymaps #:named #:forget #:forget-owner
+  (:export #:bind-actions #:keymap #:defkeymap #:keymaps #:named #:forget #:forget-owner
            #:name #:bindings #:payload
            #:action-of #:keys-of #:actions
            #:current #:use #:frame #:frames
            #:action #:action-name #:+none+))
-(in-package #:lge2/game/keymap)
+(in-package #:lisp-graphics/game/keymap)
 
 (defvar *keymaps* (d:table))
 
@@ -307,3 +307,11 @@ The empty map when nothing is current, and never nothing: +NONE+ says why."
 (defun frames (&optional owner)
   "The keymap frames a client is greeted with, which is always exactly one."
   (list (frame owner)))
+
+(dolist (table '(*keymaps* *current* *owned*))
+  (lisp-graphics/gl/bulk:local-table table))
+
+(defun bind-actions (host &optional (name (current)))
+  "Install the active physical key map as portable press actions on HOST."
+  (dolist (pair (bindings (named name)))
+    (lisp-graphics/app:bind-action host (cdr pair) :key (car pair))))

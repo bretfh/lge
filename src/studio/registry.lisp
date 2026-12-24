@@ -1,8 +1,8 @@
-(defpackage #:lge2/studio/registry
-  (:use #:cl #:lge2/scene)
+(defpackage #:lisp-graphics/studio/registry
+  (:use #:cl #:lisp-graphics/scene/document)
   (:local-nicknames (#:json #:com.inuoe.jzon))
   (:documentation "Operation signatures and field schemas for the public Studio core."))
-(in-package #:lge2/studio/registry)
+(in-package #:lisp-graphics/studio/registry)
 
 (define-condition operation-error (error)
   ((data :initarg :data :reader error-data))
@@ -112,8 +112,8 @@ the same catalogue as scene validation. Includes extension-provided help."
                                            ("height" "Full size along the local Y axis.")
                                            ("depth" "Full size along the local Z axis.")) :test #'equal))
                       (format nil "Set ~A for this ~A." key kind)))
-             (unit (or (cdr (assoc key (lge2/scene/document::kind-field-units
-                                        (lge2/scene/document:kind-of kind)) :test #'equal))
+             (unit (or (cdr (assoc key (lisp-graphics/scene/document::kind-field-units
+                                        (lisp-graphics/scene/document:kind-of kind)) :test #'equal))
                        (cond ((equal key "yaw") "degrees")
                              ((member key '("x" "y" "z") :test #'equal) "scene units")
                              (t ""))))

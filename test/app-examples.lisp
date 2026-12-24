@@ -1,0 +1,40 @@
+(require :asdf)
+(asdf:load-system :lisp-graphics/app-sdl)
+(defpackage #:lisp-graphics/test/app-examples
+  (:use #:cl)
+  (:local-nicknames (#:app #:lisp-graphics/app) (#:r #:lisp-graphics/render)
+                    (#:sdl #:lisp-graphics/app-sdl)))
+(in-package #:lisp-graphics/test/app-examples)
+
+(defun check-application (name)
+  (asdf:load-system (format nil "~A/application" name))
+  (let* ((symbol (string-upcase name)) (class (find-symbol symbol symbol))
+         (count 0) (pixels nil) (draws nil))
+    (flet ((factory () (make-instance class)))
+      (let ((host (app:run #'factory :seed 42)) (other (app:run #'factory :seed 42)))
+        (unwind-protect
+             (progn
+               (assert (r:draws host))
+               (setf draws (mapcar #'r:draw-name (r:draws host)))
+               (assert (equalp (r:draws host) (r:draws other)) () "Initial rows differ in ~A" name)
+               (app:drive host :seconds 1/60)
+               (app:drive other :seconds 1/60)
+               (assert (equalp (r:draws host) (r:draws other)) () "Seeded step differs in ~A" name))
+          (app:stop other)
+          (app:stop host)))
+      (app:run #'factory :backend :sdl :width 640 :height 360 :frames 2
+               :capture (lambda (host)
+                          (incf count)
+                          (assert (equal draws (mapcar #'r:draw-name (r:draws host))))
+                          (setf pixels (sdl:read-pixels host)))))
+    (assert (and (= 2 count) (loop for i below (length pixels) by 4
+                                  thereis (> (abs (- (aref pixels i) (aref pixels 0))) 25))))
+    (assert (not (find-package :lisp-graphics/serve/socket)))
+    (assert (not (find-package :lisp-graphics/build/jscl)))
+    (format t "~&PASS ~A headless and SDL ~S~%" name draws)))
+
+(let ((errors nil))
+  (dolist (name '("bounce" "flock" "stage" "arcade" "orrery"))
+    (handler-case (check-application name)
+      (error (e) (push name errors) (format t "~&FAIL ~A ~A~%" name e))))
+  (assert (null errors)))

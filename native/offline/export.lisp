@@ -1,5 +1,5 @@
-(asdf:load-system :lge2/miser)
-(in-package #:lge2/build/export)
+(asdf:load-system :lisp-graphics/miser)
+(in-package #:lisp-graphics/build/export)
 (let* ((*game-root* (truename (uiop:ensure-directory-pathname (uiop:getenv "GAME_DIR"))))
        (asdf:*central-registry* (cons *game-root* asdf:*central-registry*))
        (*destination* (uiop:getenv "LGE_OUTPUT"))

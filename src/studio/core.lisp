@@ -1,8 +1,7 @@
-(defpackage #:lge2/studio/core
-  (:nicknames #:lge2/studio-core)
-  (:use #:cl #:lge2/scene)
+(defpackage #:lisp-graphics/studio/core
+  (:use #:cl #:lisp-graphics/scene/document)
   (:local-nicknames (#:json #:com.inuoe.jzon) (#:bt #:bordeaux-threads))
-  (:import-from #:lge2/studio/registry
+  (:import-from #:lisp-graphics/studio/registry
                 #:operation-error #:error-data #:reject #:copy-data
                 #:operations #:describe-operation #:register-operation #:property-schema
                 #:target-node #:resolved #:number-input #:normalize-inputs #:lookup
@@ -15,10 +14,10 @@ run the same operation. No running game or browser is required.")
            #:operations #:describe-operation #:register-operation #:property-schema
            #:resolve-property #:make-request #:preview #:validate-request #:commit
            #:undo #:redo #:operation-error #:error-data))
-(in-package #:lge2/studio/core)
+(in-package #:lisp-graphics/studio/core)
 
 (defun fingerprint (text)
-  (lge2/serve/digest:hash-of (sb-ext:string-to-octets text :external-format :utf-8)))
+  (lisp-graphics/serve/digest:hash-of (sb-ext:string-to-octets text :external-format :utf-8)))
 
 (defun token () (ironclad:byte-array-to-hex-string (ironclad:random-data 16)))
 
@@ -37,7 +36,7 @@ An explicit override remains distinguishable even when equal to the default."
   "Start a private, in-memory writer from a validated copy of PROJECT.
 Each draft has an independent identity, generation, history and retry log."
   (let ((doc (validate (copy-data project))))
-    (%draft :document doc :head (lge2/studio/objects:content-id doc))))
+    (%draft :document doc :head (lisp-graphics/studio/objects:content-id doc))))
 
 (defun project (draft)
   "Return a detached project for inspection, simulation or saving."
@@ -85,7 +84,7 @@ Pass CONTEXT from an earlier view to reject a stale Inspector edit."
       (when context (check-stamp draft request))
       (setf (gethash "operation" request) operation
             (gethash "version" request) (field (operation-description op) "version")
-            (gethash "schema" request) (lge2/studio/objects:content-id (operation-description op))
+            (gethash "schema" request) (lisp-graphics/studio/objects:content-id (operation-description op))
             (gethash "request" request) id
             (gethash "scene" request) scene (gethash "node" request) node
             (gethash "scope" request) (if (field target "source") "instance" "node")
@@ -103,7 +102,7 @@ Pass CONTEXT from an earlier view to reject a stale Inspector edit."
 (defun publish (draft doc change &optional retry)
   "Install one validated document. Caller holds the writer lock."
   (let* ((before (json:stringify (draft-document draft)))
-         (text (json:stringify doc)) (next (lge2/studio/objects:content-id doc))
+         (text (json:stringify doc)) (next (lisp-graphics/studio/objects:content-id doc))
          (private (parse-project text))
          (snapshot (list (field change "label") before (copy-data change))))
     (let ((past (cons snapshot (draft-past draft))))
@@ -146,7 +145,7 @@ Pass CONTEXT from an earlier view to reject a stale Inspector edit."
          (unless (eql version (field request "version"))
            (reject "wrong-version" "version" "Operation version changed." :expected version
                    :actual (field request "version") :recovery "Read DESCRIBE-OPERATION again."))
-         (unless (equal (field request "schema") (lge2/studio/objects:content-id description))
+         (unless (equal (field request "schema") (lisp-graphics/studio/objects:content-id description))
            (reject "stale-schema" "schema" "The operation contract changed. Preview a new request."))
          (let* ((doc (copy-data (draft-document draft))) (target (target-node doc scene node))
                 (scope (if (field target "source") "instance" "node"))
@@ -162,7 +161,7 @@ Pass CONTEXT from an earlier view to reject a stale Inspector edit."
                    (gethash "scene" change) scene (gethash "node" change) node
                    (gethash "scope" change) scope (gethash "inputs" change) inputs
                    (gethash "label" change) (or (field change "label") id))
-             (let* ((next (lge2/studio/objects:content-id candidate))
+             (let* ((next (lisp-graphics/studio/objects:content-id candidate))
                     (result (object "request" *request-id* "change" change
                                     "status" (if write-p "committed" "preview")
                                     "previous" (draft-head draft) "head" next
@@ -196,7 +195,7 @@ A stale generation, invalid edit or reused ID signals OPERATION-ERROR."
       (when entry
         (let* ((doc (parse-project (second entry)))
                (reverse-entry (list (first entry) (json:stringify (draft-document draft)) (third entry))))
-          (transition draft doc (lge2/studio/objects:content-id doc)
+          (transition draft doc (lisp-graphics/studio/objects:content-id doc)
                       (if backward (rest (draft-past draft)) (cons reverse-entry (draft-past draft)))
                       (if backward (cons reverse-entry (draft-future draft)) (rest (draft-future draft)))
                       (third entry) (if backward :undo :redo) nil)

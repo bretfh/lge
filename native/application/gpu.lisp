@@ -1,10 +1,10 @@
-(defpackage #:lge2/gpu
+(defpackage #:lisp-graphics/gpu
   (:use #:cl #:cffi)
-  (:import-from #:lge2/sdl #:bindings #:slot #:sub #:with-record #:checked)
+  (:import-from #:lisp-graphics/sdl #:bindings #:slot #:sub #:with-record #:checked)
   (:export #:open-device #:close-device #:device #:driver #:device-uploaded #:present #:frame-size
            #:pipeline #:build-pipeline #:release-pipeline #:mesh #:mesh-parameters #:mesh-pipeline #:release-mesh
            #:rgba-layers #:sampler #:free-sampler #:draw #:composite #:cache-overlay-shaders #:texture #:release-texture #:upload #:blit #:with-pass))
-(in-package #:lge2/gpu)
+(in-package #:lisp-graphics/gpu)
 
 ;; Values from SDL_gpu.h. Cairo ARGB32 is BGRA in memory on our targets.
 (defconstant +bgra+ 12)
@@ -57,7 +57,7 @@
 (defun open-device (window &key debug)
   (let ((ptr (checked (create-device (logior +spirv+ +msl+) debug (null-pointer)))))
     (handler-case
-        (let ((window (unless (lge2/sdl:offscreen-p) window)))
+        (let ((window (unless (lisp-graphics/sdl:offscreen-p) window)))
           (when window (checked (claim ptr window)))
           (make-device :ptr ptr :window window))
       (error (e) (destroy-device ptr) (error e)))))

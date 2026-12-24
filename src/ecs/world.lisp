@@ -1,6 +1,6 @@
-(defpackage #:lge2/ecs/world
+(defpackage #:lisp-graphics/ecs/world
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data) (#:store #:lge2/ecs/store))
+  (:local-nicknames (#:d #:lisp-graphics/data) (#:store #:lisp-graphics/ecs/store))
   (:documentation "Which entities exist, and every component's rows.
 
 An entity is an index and nothing else. What survives a tick is a REF, which
@@ -14,7 +14,7 @@ later.")
            #:store-of #:ensure-store #:store-count-of
            #:spawn #:kill #:alive-p #:live-count #:high #:reset
            #:ref-of #:index-of #:generation-of))
-(in-package #:lge2/ecs/world)
+(in-package #:lisp-graphics/ecs/world)
 
 (defstruct (world (:constructor %world))
   (stores (make-array 0 :adjustable t :fill-pointer 0))
@@ -27,6 +27,7 @@ later.")
   (cap 0 :type fixnum))
 
 (defvar *world* nil)
+(lisp-graphics/app/runtime:register-local '*world* (constantly nil))
 
 (defvar *materialise* nil
   "How to build a store this world has not got, given a component id.

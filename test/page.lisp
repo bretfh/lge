@@ -1,13 +1,13 @@
 (require :asdf)
-(asdf:load-system :lge2)
+(asdf:load-system :lisp-graphics/browser)
 
-(defpackage #:lge2/test/page
+(defpackage #:lisp-graphics/test/page
   (:use #:cl)
-  (:local-nicknames (#:frame #:lge2/wire/frame)
-                    (#:wire #:lge2/wire/page)
-                    (#:page #:lge2/serve/page)
-                    (#:build #:lge2/build/client)))
-(in-package #:lge2/test/page)
+  (:local-nicknames (#:frame #:lisp-graphics/wire/frame)
+                    (#:wire #:lisp-graphics/wire/page)
+                    (#:page #:lisp-graphics/serve/page)
+                    (#:build #:lisp-graphics/build/client)))
+(in-package #:lisp-graphics/test/page)
 
 (defvar *checks* 0)
 (defvar *failures* 0)
@@ -53,7 +53,7 @@
 (check "a declared layer is in the first page, html and css"
        (let ((page:*layers* '(("intro" "<p>hello</p>" ".x{color:red}"))))
          (let ((html (page:render)))
-           (and (search "lge2-layer-intro" html)
+           (and (search "lisp-graphics-layer-intro" html)
                 (search "<p>hello</p>" html)
                 (search ".x{color:red}" html)))))
 

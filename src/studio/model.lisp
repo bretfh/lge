@@ -1,6 +1,6 @@
-(defpackage #:lge2/studio/model
-  (:use #:cl #:lge2/scene)
-  (:local-nicknames (#:json #:com.inuoe.jzon) (#:s #:lge2/scene/display) (#:core #:lge2/studio/core))
+(defpackage #:lisp-graphics/studio/model
+  (:use #:cl #:lisp-graphics/scene/document)
+  (:local-nicknames (#:json #:com.inuoe.jzon) (#:core #:lisp-graphics/studio/core))
   (:export #:workspace #:writer #:document #:scene-id #:selected #:camera #:review
            #:original #:joint #:elbows #:tool #:snapping #:folded #:tabs #:past #:future
            #:run-id #:subject #:paused #:panel #:topic #:messages #:revision #:saved #:gesture
@@ -8,7 +8,7 @@
            #:identity-of #:label-of #:kind #:kind-name #:props #:value #:branch #:actor-at
            #:note #:commit #:undo #:redo #:edit #:dirty-p #:num #:edit-world #:install
            #:add-instance #:add-mesh #:initial #:choice #:member-of #:*work* #:*game* #:*path*))
-(in-package #:lge2/studio/model)
+(in-package #:lisp-graphics/studio/model)
 
 (defvar *work* nil "Workspace dynamically bound during one editor request.")
 (defvar *game* nil "Scene game serving the active editor request. Its scene lock protects edits.")
@@ -80,12 +80,15 @@
 (defun kind (n)
   "Return the effective kind of node N, following its shared scene reference if present."
   (field (if (field n "source") (root (field n "source")) n) "type"))
+(defvar *rig-info* (constantly nil))
+(defun rig-info () (funcall *rig-info*))
+(defgeneric preview-world (game))
 (defun kind-name (type)
   "Turn a kind ID into the user-facing name, including the registered GLB filename."
   (if (and (rig-info) (equal type (field (rig-info) "kind"))) (field (rig-info) "name") type))
 (defun actor-at (&optional (key (selected *work*)))
   "Find the live actor at KEY, defaulting to the selected node. Preview actors change during a drag."
-  (locate (s:live-world *game*) key))
+  (locate (preview-world *game*) key))
 (defun value (n key)
   "Read a resolved live property, including a shared scene's inherited values."
   (if *game* (property (actor-at (identity-of n)) key)
@@ -109,14 +112,10 @@
   "Validate the entire draft and instantiate the active scene for editing."
   (instantiate (validate (document *work*)) (scene-id *work*)))
 
+(defgeneric show-world (game world play))
 (defun install (world &optional play)
-  "Show WORLD in the editor or, with PLAY true, as a fresh game preview.
-Clear held input and update the camera, selection and render state."
-  (setf (s:live-world *game*) world (s:held-keys *game*) nil (s:playing *game*) play
-        (s:camera *game*) (if play (initial) (camera *work*))
-        (s:selection *game*) (if play "" (selected *work*))
-        (s:original *game*) (and (not play) (original *work*))
-        (s:review *game*) (review *work*) (s:dirty *game*) t))
+  "Display WORLD in the editor host when a preview is connected."
+  (when *game* (show-world *game* world play)))
 
 (defun select-node (key)
   "Select KEY and unfold its ancestors so the tree can reveal it."

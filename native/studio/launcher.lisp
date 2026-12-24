@@ -1,4 +1,4 @@
-(in-package #:lge2/studio/native)
+(in-package #:lisp-graphics/studio/native)
 
 (defun cache-shaders (metal)
   "Compile the editor's fixed programs before saving an executable image."
@@ -14,34 +14,20 @@
       (cache 1 (stage-code-source f) *shade-source*)))
   (format t "~&PASS seven Studio shader stages for ~A~%" (if metal "Metal" "Vulkan")))
 
-(defun focus-jester ()
-  (when (find "player" (nodes) :key #'identity-of :test #'equal)
-    (command "choose" "key" "player")
-    (when (pose:available-p)
-      (command "pose") (command "frame")
-      (let* ((names (field (rig-info) "joints"))
-             (hand (position "hand.lead" names :test #'equal))
-             (elbow (position "forearm.lead" names :test #'equal)))
-        (when hand
-          (setf (joint *work*) hand)
-          (when (and elbow (lge2/studio/recipes:reach-enabled-p))
-            (command "bend" "value" (princ-to-string elbow))))))))
-
 (defun start (&key (path (or (uiop:getenv "LGE_PROJECT") (merge-pathnames "project.json" *studio-dir*)))
-                   check jester)
+                   check)
   "Open a local editor. CHECK runs with the same SDL and project lifetime as interactive use."
-  (let ((*jester* jester) (rig (uiop:getenv "LGE_RIG")))
+  (let ((rig (uiop:getenv "LGE_RIG")))
     (when (and rig (plusp (length rig)))
       (setf *rig-file* (truename rig))
       (load-rig rig))
     (with-project (path)
-      (when jester (focus-jester))
       (let ((*editor* (editor)))
         (when check
-          (return-from start (a:with-app (app *editor*) (a:frame app) (funcall check))))
+          (return-from start (win:with-app (app *editor*) (win:frame app) (funcall check))))
         (when (production-hook :presentation)
           (setf (start-presentation (a:app-scene *editor*)) t))
-        (a:run *editor*)))))
+        (win:run *editor*)))))
 
 (defun smoke-test ()
   (let ((app *editor*))
@@ -49,8 +35,8 @@
                       (equal (file-namestring (sb-alien::shared-object-pathname lib)) "studio.so"))
                     sb-alien::*shared-objects*))
     (flet ((press (id)
-             (a:click app id)
-             (a:frame app)
+             (win:click app id)
+             (win:frame app)
              (when (desk-problem (a:app-value app)) (error "~A" (desk-problem (a:app-value app))))))
       (press "studio") (press "lisp")
       (evaluate-form "(+ 40 2)")
@@ -68,16 +54,13 @@
   (let ((pipeline (uiop:getenv "LGE_PIPELINE")) (plugin (uiop:getenv "LGE_STUDIO_PLUGIN")))
     (unwind-protect
          (sb-int:with-float-traps-masked (:invalid :divide-by-zero :overflow :underflow :inexact)
-           (when pipeline (lge2/studio/pipeline:start-configured))
+           (when pipeline (lisp-graphics/studio/pipeline:start-configured))
            (when (and plugin (plusp (length plugin))) (load (truename plugin)))
-           (cond ((equal args '("--jester"))
-                  (start :jester t :path (or (uiop:getenv "LGE_JESTER_PROJECT")
-                                              (merge-pathnames "jester/project.json" *studio-dir*))))
-                 ((or (equal args '("--check")) (equal args '("--self-test")))
+           (cond ((or (equal args '("--check")) (equal args '("--self-test")))
                   (start :path "unused-test-project.json" :check #'smoke-test))
                  ((null args) (start))
-                 (t (error "Usage: Studio [--self-test | --jester]"))))
-      (when pipeline (lge2/studio/pipeline:stop)))))
+                 (t (error "Usage: Studio [--self-test]"))))
+      (when pipeline (lisp-graphics/studio/pipeline:stop)))))
 
 (defun dispatch (req)
   "Handle trusted session commands through the same editor model as the panels."
@@ -103,7 +86,7 @@
        (play-production (equal op "test")))
       ((member-of op '("new-project" "save-as" "load-project"))
        (project-command req) (preview-action *editor* :stop nil) (reset-take) (reset-workshop))
-      ((equal op "save") (act "save") (remember-project))
+      ((equal op "save") (command "save") (remember-project))
       ((equal op "engine") (configure-engine (field req "value")))
       ((equal op "export")
        (if (production-hook :build) (build-production (field req "value"))
@@ -111,7 +94,7 @@
       ((equal op "play-export") (play-export))
       ((equal op "evaluate") (evaluate-form (field req "value")))
       ((equal op "help") (search-help (field req "value")))
-      ((lge2/studio/recipes:recipe-command-p op) (lge2/studio/recipes:evaluate req))
+      ((lisp-graphics/studio/recipes:recipe-command-p op) (lisp-graphics/studio/recipes:evaluate req))
       ((equal op "quit") (setf (a:app-quit *editor*) t))
       ((equal op "use") (tr:step-run *work* *game* 0 ""))
       (t
@@ -120,17 +103,17 @@
                (gethash "name" req) (if (uiop:string-prefix-p "@" k)
                                         (label-of (find-scene (document *work*) (subseq k 1)))
                                         (kind-name k))))
-       (lge2/studio::command req :render nil)))))
+       (lisp-graphics/studio/workspace:command req)))))
 
 (defun frame (&optional (file ""))
   (let ((desk (a:app-value *editor*)))
     (when (and (production-hook :presentation) (null (desk-walker desk)))
       (handle-action *editor* :page :walk))
     (tick *editor* (/ 1f0 60))
-    (if (plusp (length file)) (a:capture *editor* file) (a:frame *editor*))
+    (if (plusp (length file)) (win:capture *editor* file) (win:frame *editor*))
     (when (desk-problem desk) (error "~A" (desk-problem desk)))))
 (defun send-input (kind code x y text)
-  (a:inject *editor*
+  (win:inject *editor*
             (ecase kind
               (0 (list :move x y))
               ((1 2) (list (if (= 1 kind) :down :up) x y code))

@@ -1,9 +1,9 @@
-(defpackage #:lge2/client/probe
+(defpackage #:lisp-graphics/client/probe
   (:use #:cl #:jscl/ffi)
-  (:import-from #:lge2/client/js #:say #:aget)
-  (:import-from #:lge2/client/net #:send #:connected-p #:*said* #:*said-ms*)
-  (:import-from #:lge2/wire/frame #:absent-p)
-  (:import-from #:lge2/wire/probe #:ping #:pong-stamp #:pong-seq)
+  (:import-from #:lisp-graphics/client/js #:say #:aget)
+  (:import-from #:lisp-graphics/client/net #:send #:connected-p #:*said* #:*said-ms*)
+  (:import-from #:lisp-graphics/wire/frame #:absent-p)
+  (:import-from #:lisp-graphics/wire/probe #:ping #:pong-stamp #:pong-seq)
   (:documentation "What the page can measure about the connection it is drawing
 from, kept where a harness and a person can both read it.
 
@@ -17,7 +17,7 @@ with the summaries, so a harness reads it over the DevTools protocol without
 knowing anything about this file, and a person appends ?stats to the URL to see
 the same numbers in a corner of the page.")
   (:export #:accept-pong #:note-view #:note-frame #:note-start))
-(in-package #:lge2/client/probe)
+(in-package #:lisp-graphics/client/probe)
 
 (defparameter +every+ 1000.0)
 (defparameter +window+ 120)

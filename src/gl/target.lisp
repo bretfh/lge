@@ -1,7 +1,7 @@
-(defpackage #:lge2/gl/target
+(defpackage #:lisp-graphics/gl/target
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:registry #:lge2/gl/registry))
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:registry #:lisp-graphics/gl/registry))
   (:documentation "Somewhere to draw, declared in the image and sent as a frame.
 
 THE DEFAULT FRAMEBUFFER IS A DECLARED TARGET NAMED \"screen\", REGISTERED BY
@@ -23,7 +23,7 @@ rather than an incomplete framebuffer at the first bind.")
   (:export #:target #:deftarget #:targets #:named #:forget
            #:name #:width #:height #:colour #:depth #:screenp
            #:+screen+ #:+colours+ #:colour-gl #:wire))
-(in-package #:lge2/gl/target)
+(in-package #:lisp-graphics/gl/target)
 
 (defvar *targets* (d:table))
 

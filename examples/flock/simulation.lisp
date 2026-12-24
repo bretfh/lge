@@ -1,17 +1,18 @@
 (defpackage #:flock
   (:use #:cl)
   #-miser
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:knob #:lge2/game/knob)
-                    (#:actors #:lge2/run/actors)
-                    (#:program #:lge2/gl/program)
-                    (#:scene #:lge2/wire/scene)
-                    (#:s #:lge2/shared/scalar)
-                    (#:sock #:lge2/serve/socket)
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:knob #:lisp-graphics/game/knob)
+                    (#:program #:lisp-graphics/gl/program)
+                    (#:scene #:lisp-graphics/wire/scene)
+                    (#:s #:lisp-graphics/shared/scalar)
+                    (#:app #:lisp-graphics/app)
+                    (#:core #:lisp-graphics/core)
+                    (#:render #:lisp-graphics/render)
                     (#:boids #:flock/boids)
-                    (#:frame #:lge2/wire/frame)
-                    (#:shader #:lge2/gl/shader)
-                    (#:game #:lge2/game/protocol))
+                    (#:frame #:lisp-graphics/wire/frame)
+                    (#:shader #:lisp-graphics/gl/shader)
+                    (#:game #:lisp-graphics/game/protocol))
   (:documentation "Boids, and no client code.
 
 Three rules over a uniform grid: keep apart, point the way your neighbours
@@ -182,29 +183,29 @@ the obvious thing and would hand the collector one cons per boid per tick."
          (vy (aref *vy* i))
          (speed (sqrt (+ (* vx vx) (* vy vy)))))
     (when (> speed 0.0001)
-      (let ((want (lge2/shared/scalar:clamp speed *min-speed* *max-speed*)))
+      (let ((want (lisp-graphics/shared/scalar:clamp speed *min-speed* *max-speed*)))
         (setf vx (* vx (/ want speed))
               vy (* vy (/ want speed)))))
     (setf (aref *vx* i) (float vx 1.0)
           (aref *vy* i) (float vy 1.0)
-          (aref *x* i) (float (lge2/shared/scalar:clamp (+ (aref *x* i) (* vx seconds))
+          (aref *x* i) (float (lisp-graphics/shared/scalar:clamp (+ (aref *x* i) (* vx seconds))
                                        0.0 (float *width* 1.0)) 1.0)
-          (aref *y* i) (float (lge2/shared/scalar:clamp (+ (aref *y* i) (* vy seconds))
+          (aref *y* i) (float (lisp-graphics/shared/scalar:clamp (+ (aref *y* i) (* vy seconds))
                                        0.0 (float *height* 1.0)) 1.0))))
 
 (defun %hue (angle)
   "Three cosines a third of a turn apart. Colour follows heading, so a flock
 turning together reads as one thing rather than as a thousand."
-  (let ((third (/ lge2/shared/scalar:+tau+ 3.0)))
-    (values (+ 0.45 (* 0.45 (lge2/shared/scalar:cos* angle)))
-            (+ 0.45 (* 0.45 (lge2/shared/scalar:cos* (- angle third))))
-            (+ 0.50 (* 0.40 (lge2/shared/scalar:cos* (+ angle third)))))))
+  (let ((third (/ lisp-graphics/shared/scalar:+tau+ 3.0)))
+    (values (+ 0.45 (* 0.45 (lisp-graphics/shared/scalar:cos* angle)))
+            (+ 0.45 (* 0.45 (lisp-graphics/shared/scalar:cos* (- angle third))))
+            (+ 0.50 (* 0.40 (lisp-graphics/shared/scalar:cos* (+ angle third)))))))
 
 (defmacro with-flock-columns (&body body)
   #+miser
   `(let ((px *x*) (py *y*) (vx *vx*) (vy *vy*)) ,@body)
   #-miser
-  `(lge2/ecs/iterate:with-columns ((px boids:position x) (py boids:position y)
+  `(lisp-graphics/ecs/iterate:with-columns ((px boids:position x) (py boids:position y)
                                    (vx boids:velocity dx) (vy boids:velocity dy))
      ,@body))
 
@@ -224,12 +225,12 @@ half the bytes of a float, every frame, forever."
     (with-flock-columns
       (dotimes (i *count* out)
         (let ((at (* i 4))
-              (angle (lge2/shared/scalar:atan2* (aref vy i) (aref vx i))))
+              (angle (lisp-graphics/shared/scalar:atan2* (aref vy i) (aref vx i))))
           (setf (aref out at)
                 (min 65535 (max 0 (round (* (aref px i) sx))))
                 (aref out (+ at 1))
                 (min 65535 (max 0 (round (* (aref py i) sy))))
                 (aref out (+ at 2))
-                (logand (round (* (+ angle lge2/shared/scalar:+pi+) lge2/shared/scalar:+angle-scale+)) #xffff)
+                (logand (round (* (+ angle lisp-graphics/shared/scalar:+pi+) lisp-graphics/shared/scalar:+angle-scale+)) #xffff)
                 (aref out (+ at 3))
                 (min 65535 (max 0 (round *size*)))))))))

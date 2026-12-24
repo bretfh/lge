@@ -1,6 +1,6 @@
-(defpackage #:lge2/shared/rnd
+(defpackage #:lisp-graphics/shared/rnd
   (:use #:cl)
-  (:import-from #:lge2/shared/scalar #:flo)
+  (:import-from #:lisp-graphics/shared/scalar #:flo)
   (:documentation "A pseudo-random generator that answers the same numbers in
 both images.
 
@@ -24,7 +24,7 @@ on the client. MOD is exact on integers in both and is all this needs.")
   (:export #:rng #:make-rng #:rng-state #:rnd-raw #:rnd #:rnd-int #:rnd-pick
            #:rnd-chance #:rnd-range))
 
-(in-package #:lge2/shared/rnd)
+(in-package #:lisp-graphics/shared/rnd)
 
 (defstruct (rng (:constructor %make-rng (state)))
   state)

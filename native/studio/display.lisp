@@ -1,4 +1,4 @@
-(in-package #:lge2/studio/native)
+(in-package #:lisp-graphics/studio/native)
 
 (defun copy-scene-pixels (pixels width height rgba)
   ;; SDL returns top-down BGRA. Video exports expect bottom-up RGBA.

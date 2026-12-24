@@ -1,9 +1,9 @@
-(defpackage #:lge2/wire/page
-  (:use #:cl #:lge2/wire/frame)
+(defpackage #:lisp-graphics/wire/page
+  (:use #:cl #:lisp-graphics/wire/frame)
   (:export #:navigate #:navigate-url #:navigate-how #:navigate-confirm
            #:layer #:layer-name #:layer-html #:layer-css #:layer-key
            #:+where+ #:+press+ #:+size+))
-(in-package #:lge2/wire/page)
+(in-package #:lisp-graphics/wire/page)
 
 (defparameter +where+ "where")
 (defparameter +press+ "press")

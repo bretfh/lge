@@ -1,8 +1,8 @@
-(defpackage #:lge2/ecs/iterate
+(defpackage #:lisp-graphics/ecs/iterate
   (:use #:cl)
-  (:local-nicknames (#:store #:lge2/ecs/store)
-                    (#:world #:lge2/ecs/world)
-                    (#:component #:lge2/ecs/component))
+  (:local-nicknames (#:store #:lisp-graphics/ecs/store)
+                    (#:world #:lisp-graphics/ecs/world)
+                    (#:component #:lisp-graphics/ecs/component))
   (:documentation "DO-ENTITIES: every entity that has all of these components.
 
 The first component named DRIVES, statically. Choosing the smallest set at run
@@ -21,7 +21,7 @@ The hoist is only sound because nothing may add or drop a component inside the
 loop. That is what the command buffer is for.")
   (:export #:do-entities #:count-of #:with-columns #:rows-of
            #:*slice* #:span))
-(in-package #:lge2/ecs/iterate)
+(in-package #:lisp-graphics/ecs/iterate)
 
 (defvar *slice* nil
   "Which piece of a splittable range this thread is running, as (index . count),

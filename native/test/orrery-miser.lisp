@@ -1,5 +1,5 @@
 (in-package #:orrery)
-(lge2/offline:start 15)
+(lisp-graphics/offline:start 15)
 (with-open-file (in "output/miser/test/orrery-reference.sexp")
   (let ((*read-eval* nil) (worst 0.0) (paused nil))
     (flet ((compare-vector (actual)
@@ -14,9 +14,9 @@
           (58 (input "action" 4 0))
           (66 (input "look" 135 0))
           (75 (input "action" 6 0)))
-        (lge2/offline:step-game 1)
+        (lisp-graphics/offline:step-game 1)
         (when (<= 45 i 74) (assert (equalp paused (body-rows))))
-        (let ((events (lge2/offline::drain)))
+        (let ((events (lisp-graphics/offline::drain)))
           (assert (equal (read in) (loop for j from 2 below (length events) by 2
                                          collect (aref events j)))))
         (compare-vector (frame-matrices))

@@ -1,18 +1,18 @@
 (require :asdf)
-(asdf:load-system :lge2)
+(asdf:load-system :lisp-graphics/browser)
 
-(defpackage #:lge2/test/echo
+(defpackage #:lisp-graphics/test/echo
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:echo #:lge2/serve/echo)
-                    (#:sock #:lge2/serve/socket)
-                    (#:meter #:lge2/serve/meter)
-                    (#:frame #:lge2/wire/frame)
-                    (#:view #:lge2/wire/view)
-                    (#:fault #:lge2/run/fault)
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:echo #:lisp-graphics/serve/echo)
+                    (#:sock #:lisp-graphics/serve/socket)
+                    (#:meter #:lisp-graphics/serve/meter)
+                    (#:frame #:lisp-graphics/wire/frame)
+                    (#:view #:lisp-graphics/wire/view)
+                    (#:fault #:lisp-graphics/run/fault)
                     (#:jzon #:com.inuoe.jzon)
                     (#:wsd #:websocket-driver)))
-(in-package #:lge2/test/echo)
+(in-package #:lisp-graphics/test/echo)
 
 (defvar *checks* 0)
 (defvar *failures* 0)

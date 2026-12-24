@@ -1,11 +1,11 @@
-(defpackage #:lge2/studio/transport
-  (:use #:cl #:lge2/scene #:lge2/studio/model)
-  (:local-nicknames (#:m #:lge2/studio/model) (#:s #:lge2/scene/display)
-                    (#:doc #:lge2/scene/document) (#:rig #:lge2/scene/rig)
-                    (#:r #:lge2/studio/replay) (#:c #:lge2/studio/core))
+(defpackage #:lisp-graphics/studio/transport
+  (:use #:cl #:lisp-graphics/scene #:lisp-graphics/studio/model)
+  (:local-nicknames (#:m #:lisp-graphics/studio/model) (#:s #:lisp-graphics/scene/display)
+                    (#:doc #:lisp-graphics/scene/document) (#:rig #:lisp-graphics/scene/rig)
+                    (#:r #:lisp-graphics/studio/replay) (#:c #:lisp-graphics/studio/core))
   (:documentation "Studio's scene adapter and bounded receipts for same-origin viewport picks.")
   (:export #:begin #:observe #:step-run #:go-to #:resolve #:*palettes* #:scene-adapter))
-(in-package #:lge2/studio/transport)
+(in-package #:lisp-graphics/studio/transport)
 
 (defun snapshot (value)
   (typecase value
@@ -34,7 +34,7 @@
                          "transform" (coerce (multiple-value-list (position-of a)) 'vector))))
         (when (rig::figure-p a)
           (let* ((clip (property a "clip")) (length (aref (field (rig-info) "durations") clip))
-                 (time (lge2/scene/animation:clip-time a world length)))
+                 (time (lisp-graphics/scene/animation:clip-time a world length)))
             (setf (gethash "clip" row) (aref (field (rig-info) "clips") clip)
                   (gethash "seconds" row) time (gethash "phase" row) (/ time length))))
         (setf (gethash (actor-path a) actors) row)))
@@ -43,16 +43,16 @@
 (defun scene-adapter (project scene)
   "Make a Courtyard-compatible scene adapter. Node callbacks must keep
 mutable state in JSON properties and state tables. Assets remain immutable."
-  (let* ((source (c::copy-data project))
-         (create (lambda (seed) (declare (ignore seed)) (instantiate source scene))))
+  (let* ((factory (project-factory project :scene scene))
+         (create (lambda (seed) (declare (ignore seed)) (s:live-world (funcall factory)))))
     (r:make-adapter scene (concatenate 'string "scene/1/" (if (rig-info) (field (rig-info) "revision") "plain"))
       create
       (lambda (world dt input)
         (let ((target (field input "trigger")))
           (when target (trigger world (unless (equal target "") target)))
           (when (plusp dt)
-            (lge2/run/trace:span ("Simulation") (advance world dt (coerce (field input "keys" #()) 'list))))))
-      (lambda (world) (lge2/run/trace:span ("Observation") (observe-world world)))
+            (lisp-graphics/run/trace:span ("Simulation") (advance world dt (coerce (field input "keys" #()) 'list))))))
+      (lambda (world) (lisp-graphics/run/trace:span ("Observation") (observe-world world)))
       :save #'save-world :restore (lambda (saved) (restore-world create saved)))))
 
 (defun begin (id)

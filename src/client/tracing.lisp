@@ -1,10 +1,10 @@
-(defpackage #:lge2/client/tracing
+(defpackage #:lisp-graphics/client/tracing
   (:use #:cl #:jscl/ffi)
-  (:import-from #:lge2/client/net #:on #:send)
-  (:import-from #:lge2/client/trace #:*on* #:*names* #:*data* #:begin)
-  (:import-from #:lge2/wire/trace #:tracing-on #:spans)
+  (:import-from #:lisp-graphics/client/net #:on #:send)
+  (:import-from #:lisp-graphics/client/trace #:*on* #:*names* #:*data* #:begin)
+  (:import-from #:lisp-graphics/wire/trace #:tracing-on #:spans)
   (:documentation "Tracing switched by the server, and the page's spans sent home when it stops."))
-(in-package #:lge2/client/tracing)
+(in-package #:lisp-graphics/client/tracing)
 
 (defparameter +chunk+ 300)
 

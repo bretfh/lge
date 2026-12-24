@@ -1,10 +1,10 @@
-(defpackage #:lge2/studio/build
+(defpackage #:lisp-graphics/studio/build
   (:use #:cl)
-  (:local-nicknames (#:client #:lge2/build/client) (#:jscl #:lge2/build/jscl))
+  (:local-nicknames (#:client #:lisp-graphics/build/client) (#:jscl #:lisp-graphics/build/jscl))
   (:export #:ensure-browser #:bundle))
-(in-package #:lge2/studio/build)
+(in-package #:lisp-graphics/studio/build)
 
-(defparameter *root* (asdf:system-relative-pathname :lge2 "output/studio-client/")
+(defparameter *root* (asdf:system-relative-pathname :lisp-graphics "output/studio-client/")
   "Resolve once when loading Studio. Concurrent requests for the runtime
 and editor must not ask ASDF to reload a changed system definition.")
 

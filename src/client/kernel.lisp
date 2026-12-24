@@ -1,8 +1,8 @@
-(defpackage #:lge2/client/kernel
+(defpackage #:lisp-graphics/client/kernel
   (:use #:cl #:jscl/ffi)
   (:documentation "Hot loops written in a small typed Lisp and run as the browser's own code.")
   (:export #:define-kernel #:for))
-(in-package #:lge2/client/kernel)
+(in-package #:lisp-graphics/client/kernel)
 
 (defmacro define-kernel (name (&rest args) &body body)
   "Compile a kernel using native strings even during hot reload. Only a

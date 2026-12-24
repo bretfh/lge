@@ -1,4 +1,4 @@
-(defpackage #:lge2/ecs/store
+(defpackage #:lisp-graphics/ecs/store
   (:use #:cl)
   (:documentation "One component's rows, as a sparse set over typed columns.
 
@@ -18,7 +18,7 @@ iteration order depends on it.")
            #:store-columns #:store-sparse #:store-dense #:store-count
            #:column #:row #:hasp #:add-row #:drop-row #:grow #:clear
            #:+kinds+ #:kind-type #:kind-zero))
-(in-package #:lge2/ecs/store)
+(in-package #:lisp-graphics/ecs/store)
 
 (deftype entity () '(unsigned-byte 32))
 

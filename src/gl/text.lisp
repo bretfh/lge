@@ -1,9 +1,9 @@
-(defpackage #:lge2/gl/text
+(defpackage #:lisp-graphics/gl/text
   (:use #:cl)
-  (:local-nicknames (#:blob #:lge2/wire/blob)
-                    (#:layout #:lge2/gl/layout)
-                    (#:geometry #:lge2/gl/mesh)
-                    (#:font #:lge2/gl/font))
+  (:local-nicknames (#:blob #:lisp-graphics/wire/blob)
+                    (#:layout #:lisp-graphics/gl/layout)
+                    (#:geometry #:lisp-graphics/gl/mesh)
+                    (#:font #:lisp-graphics/gl/font))
   (:documentation "A string as instance rows, and the quad they are drawn
 against.
 
@@ -28,14 +28,14 @@ same rows feed either. That is why this file does not decide between them --
 a pass already decides what it draws into and what it multiplies by, and a
 second answer here would be one that could disagree with it.
 
-THE ATLAS RECTANGLE IS WHOLE TEXELS DIVIDED ONCE, BY LGE2/GL/FONT AND NOT HERE.
+THE ATLAS RECTANGLE IS WHOLE TEXELS DIVIDED ONCE, BY LISP-GRAPHICS/GL/FONT AND NOT HERE.
 Nothing in this file computes a UV. horror-lge computed one at the call site
 from a fraction while the sheet was laid out with FLOOR, and three digits over a
 door came out as five thin scratches; a packer that recomputed the rectangle it
 was handed would be the same bug in a new place.")
   (:export #:+quad-layout+ #:+rows-layout+ #:+quad-mesh+
            #:declare-text #:text-rows #:stride))
-(in-package #:lge2/gl/text)
+(in-package #:lisp-graphics/gl/text)
 
 (defparameter +quad-layout+ "text-quad")
 (defparameter +rows-layout+ "text-rows")

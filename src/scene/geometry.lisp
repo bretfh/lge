@@ -1,8 +1,8 @@
-(defpackage #:lge2/scene/geometry
-  (:use #:cl #:lge2/scene/document #:lge2/scene/play)
-  (:local-nicknames (#:math #:lge2/shared/math))
+(defpackage #:lisp-graphics/scene/geometry
+  (:use #:cl #:lisp-graphics/scene/document #:lisp-graphics/scene/play)
+  (:local-nicknames (#:math #:lisp-graphics/shared/math))
   (:export #:view-matrices #:emit-blocks #:emit-surfaces))
-(in-package #:lge2/scene/geometry)
+(in-package #:lisp-graphics/scene/geometry)
 
 (defun view-matrices (camera)
   "Return view, projection and eye for a scene camera vector of center X,

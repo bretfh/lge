@@ -1,9 +1,9 @@
-(defpackage #:lge2/studio/guide
-  (:use #:cl #:lge2/scene #:lge2/studio/model)
-  (:local-nicknames (#:pose #:lge2/studio/pose) (#:recipes #:lge2/studio/recipes))
+(defpackage #:lisp-graphics/studio/guide
+  (:use #:cl #:lisp-graphics/scene #:lisp-graphics/studio/model)
+  (:local-nicknames (#:pose #:lisp-graphics/studio/pose) (#:recipes #:lisp-graphics/studio/recipes))
   (:documentation "Task guides and field hints built from the current workspace and node registry.")
   (:export #:render #:select-topic #:field-tip #:action-tip))
-(in-package #:lge2/studio/guide)
+(in-package #:lisp-graphics/studio/guide)
 
 (defparameter *topics*
   '(("here" "Current selection") ("first" "First scene") ("instances" "Reuse a scene")
@@ -40,7 +40,7 @@
 
 (defun field-tip (type row)
   "Describe a property from its live schema, including declared help, default and bounds."
-  (let ((schema (lge2/studio/core:property-schema type (aref row 0)))
+  (let ((schema (lisp-graphics/studio/core:property-schema type (aref row 0)))
         (*read-default-float-format* 'double-float))
     (with-output-to-string (s)
       (format s "~A Default ~A." (field schema "help") (field schema "default"))
@@ -89,7 +89,7 @@
              (step-link nil "Example" "Choose hand.lead, then forearm.lead / arm.lead. The twist joint stays animated."))))))
 
 (defun play-guide ()
-  (when (lge2/studio/model::motion *work*)
+  (when (lisp-graphics/studio/model::motion *work*)
     (intro "Inspect recorded motion" "Choose a scenario in the Inspector. Scrub the timeline or step one tick at a time.")
     (step-link "#inspector" "Stage" "Switch layers or compare controller results at this tick. Joint values use local translation, XYZW rotation and scale.")
     (step-link "#seek" "Capture" "The figure stays centered. Orbit, zoom or click a part. External cloth and trails are measured separately.")
@@ -170,7 +170,7 @@
      (step-link "#palette" "Actions" "Search for set-property. Adapt the example to your node, preview the change and choose Apply once.")
      (step-link "#palette" "Record history" "Turn recent edits on one node into a reusable action. Recorded tools last until this Lisp image exits.")
      (step-link nil "Lisp API" "Use the button above to browse definitions and known callers.")
-     (if (lge2/studio/model::store *work*)
+     (if (lisp-graphics/studio/model::store *work*)
          (step-link "#drafts" "Drafts" "Review submitted changes and expand a check to see the result. Revoke ends access and keeps the draft.")
          (step-link nil "Agents" "Start Studio with LGE_STORE to enable drafts and local agent sessions.")))
     ((equal key "play") (play-guide))

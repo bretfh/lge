@@ -1,10 +1,10 @@
-(defpackage #:lge2/wire/uniforms
-  (:use #:cl #:lge2/wire/frame)
+(defpackage #:lisp-graphics/wire/uniforms
+  (:use #:cl #:lisp-graphics/wire/frame)
   (:documentation "A game's own uniform values, for one object and every pass that reads it, in one frame.
 
 TWO BLOBS AND NOT ONE. uniform1fv reads a Float32Array and uniform1iv reads an
 Int32Array, and a call handed the wrong one is a TypeError inside a draw rather
-than a picture. lge2/wire/frame's DECODE already produces the right view per
+than a picture. lisp-graphics/wire/frame's DECODE already produces the right view per
 blob kind -- an :F32-BLOB arrives as a Float32Array and a :U32-BLOB as a
 Uint32Array -- so splitting the numbers by which call will read them is how the
 client gets a typed array it can pass straight through, with no per-element
@@ -29,7 +29,7 @@ written down.")
            #:+types+ #:type-row #:row-of-glsl
            #:row-glsl #:row-components #:row-integer-p #:row-call
            #:row-matrix-p))
-(in-package #:lge2/wire/uniforms)
+(in-package #:lisp-graphics/wire/uniforms)
 
 (defun uniforms-block (passes)
   "PASSES as one name, joined with commas in the order given.
@@ -62,7 +62,7 @@ leading empty names."
   "The one slot a client holds the row table for the block PASSES read.
 
 ITS OWN KEY, AND THAT IS THE WHOLE MECHANISM. The names, types, counts and
-offsets cannot change while the shader stands, and LGE2/SERVE/ECHO already
+offsets cannot change while the shader stands, and LISP-GRAPHICS/SERVE/ECHO already
 declines to send a client bytes it is holding: given a key of their own the row
 table goes out once, again when the shader is redeclared, and again to a page
 that reconnects, and never on a tick. It was 45 per cent of every uniforms frame
@@ -104,8 +104,8 @@ and the frame goes out fifty times a second."
     (:sampler-2d-array "sampler2DArray" 1 t nil nil))
   "Every uniform type there is, as (keyword glsl components integerp call
 matrixp). A slot declaring one that is not here does not compile, which is the
-point of writing the list down, the way lge2/gl/layout's +KINDS+ and
-lge2/gl/texture's +TEXELS+ are written down.
+point of writing the list down, the way lisp-graphics/gl/layout's +KINDS+ and
+lisp-graphics/gl/texture's +TEXELS+ are written down.
 
 COMPONENTS IS WHAT MAKES A VALUE CHECKABLE: the only thing turning a declared
 type and a count into how many numbers the slot must hold, so a vec3 given two

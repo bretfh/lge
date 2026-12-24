@@ -1,8 +1,8 @@
-(defpackage #:lge2/camera/rig
+(defpackage #:lisp-graphics/camera/rig
   (:use #:cl)
-  (:import-from #:lge2/shared/scalar #:wrap-angle #:clamp)
-  (:import-from #:lge2/shared/look #:orbit)
-  (:local-nicknames (#:view #:lge2/wire/view))
+  (:import-from #:lisp-graphics/shared/scalar #:wrap-angle #:clamp)
+  (:import-from #:lisp-graphics/shared/look #:orbit)
+  (:local-nicknames (#:view #:lisp-graphics/wire/view))
   (:documentation "A camera: a pivot, a yaw and pitch about it, and a boom out behind.
 
 ONE RIG IS EVERY CAMERA A GAME HAS ASKED FOR. First person is a rig whose boom
@@ -21,7 +21,7 @@ them or decides whose camera is whose. A game that wants a camera nothing here
 describes still sends any view it likes, and the page draws it.
 
 THE FRAME CARRIES THE POSE, NOT THE MATRIX. FRAME sends the pivot, yaw, pitch,
-boom, shoulder and rise, and the page builds the matrix with LGE2/SHARED/LOOK:ORBIT,
+boom, shoulder and rise, and the page builds the matrix with LISP-GRAPHICS/SHARED/LOOK:ORBIT,
 the same function this side would have used. So the page can finish a pose the
 server has not seen yet -- the server's yaw and pitch plus every look sent
 since -- and the eye still swings about the pivot at the boom's length instead
@@ -42,7 +42,7 @@ The ray is (lambda (x y z dx dy dz far)) answering the distance to the first
 thing along it, or NIL. Terrain, props and triangle soups are the game's; the
 rig asks one question of them.
 
-ITS PARTNER ON THE PAGE IS LGE2/CLIENT/CARRY. A game sends a CARRY frame saying
+ITS PARTNER ON THE PAGE IS LISP-GRAPHICS/CLIENT/CARRY. A game sends a CARRY frame saying
 where its player stands, how fast it runs, backs and turns, how it jumps, and
 which rows of which draws are that player; the page then moves the pivot, the
 body and its shadow from the keys held this frame, so walking answers the key
@@ -55,7 +55,7 @@ where the page believes the player is until the server says.")
            #:rig-shoulder #:rig-rise #:rig-lift #:rig-clearance #:rig-returning
            #:look! #:zoom! #:place! #:follow! #:tick! #:direction #:eye
            #:frame #:steer))
-(in-package #:lge2/camera/rig)
+(in-package #:lisp-graphics/camera/rig)
 
 (defstruct rig
   (x 0.0) (y 0.0) (z 0.0)

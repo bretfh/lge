@@ -1,11 +1,11 @@
-(defpackage #:lge2/studio/replay
-  (:use #:cl #:lge2/scene)
-  (:local-nicknames (#:o #:lge2/studio/objects) (#:c #:lge2/studio/core))
+(defpackage #:lisp-graphics/studio/replay
+  (:use #:cl #:lisp-graphics/scene)
+  (:local-nicknames (#:o #:lisp-graphics/studio/objects) (#:c #:lisp-graphics/studio/core))
   (:documentation "Isolated scenario timelines. One owner serializes each recording and its adapter callbacks.")
   (:export #:make-adapter #:start #:append-step #:seek #:describe-run #:sample #:state
            #:branch #:compare-runs #:fixed-pose #:cursor #:duration #:capability #:recording
            #:profile-summary))
-(in-package #:lge2/studio/replay)
+(in-package #:lisp-graphics/studio/replay)
 
 (defstruct (adapter (:constructor %adapter)) name build create advance observe save restore)
 (defstruct (run (:constructor %run)) adapter id revision seed world (tick 0) (stride 30)
@@ -128,10 +128,10 @@ exclude profiling metadata."
                    (incf (third entry) cost)
                    (incf (fourth entry) (max 0 (- cost nested)))
                    (incf (fifth entry) (- (sb-ext:get-bytes-consed) bytes)))))))
-      (let* ((lge2/run/trace:*observer* #'measure)
-             (wall (lge2/run/trace:now)) (start (cpu-us)) (bytes (sb-ext:get-bytes-consed))
+      (let* ((lisp-graphics/run/trace:*observer* #'measure)
+             (wall (lisp-graphics/run/trace:now)) (start (cpu-us)) (bytes (sb-ext:get-bytes-consed))
              (result (evaluate-step (run-adapter run) (state run) seconds data))
-             (cpu (- (cpu-us) start)) (elapsed (- (lge2/run/trace:now) wall))
+             (cpu (- (cpu-us) start)) (elapsed (- (lisp-graphics/run/trace:now) wall))
              (allocated (- (sb-ext:get-bytes-consed) bytes)))
         (object "tick" tick "seconds" seconds "input" data "observation" result
                 "micros" elapsed "cpuUs" cpu "allocated" allocated

@@ -1,4 +1,4 @@
-(in-package #:lge2/studio/native)
+(in-package #:lisp-graphics/studio/native)
 
 (defparameter *camera-source*
   "#version 450

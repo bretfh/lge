@@ -1,17 +1,17 @@
 (require :asdf)
 (load (merge-pathnames "common.lisp" *load-truename*))
-(asdf:load-system :lge2/studio)
+(asdf:load-system :lisp-graphics/browser-studio)
 (load (merge-pathnames "../live-harness.lisp" *load-truename*))
-(defpackage #:lge2/test/baseline/picking
-  (:use #:cl #:lge2/scene #:lge2/test/baseline)
-  (:local-nicknames (#:browser #:lge2/test/live-harness) (#:game #:lge2/game/protocol)
-                    (#:s #:lge2/scene/display) (#:rig #:lge2/scene/rig)
-                    (#:serve #:lge2/game/serve) (#:program #:lge2/gl/program)
-                    (#:glb #:lge2/gl/gltf) (#:mesh #:lge2/gl/mesh)
-                    (#:pick #:lge2/studio/picking) (#:pose #:lge2/wire/pose)))
-(in-package #:lge2/test/baseline/picking)
+(defpackage #:lisp-graphics/test/baseline/picking
+  (:use #:cl #:lisp-graphics/scene #:lisp-graphics/test/baseline)
+  (:local-nicknames (#:browser #:lisp-graphics/test/live-harness) (#:game #:lisp-graphics/game/protocol)
+                    (#:s #:lisp-graphics/scene/display) (#:rig #:lisp-graphics/scene/rig)
+                    (#:serve #:lisp-graphics/game/serve) (#:program #:lisp-graphics/gl/program)
+                    (#:glb #:lisp-graphics/gl/gltf) (#:mesh #:lisp-graphics/gl/mesh)
+                    (#:pick #:lisp-graphics/studio/picking) (#:pose #:lisp-graphics/wire/pose)))
+(in-package #:lisp-graphics/test/baseline/picking)
 
-(defclass id-game (scene-game) ((palettes :initarg :palettes :reader palettes)))
+(defclass id-game (lisp-graphics/browser-scene:browser-game) ((palettes :initarg :palettes :reader palettes)))
 
 (defmethod game:setup :after ((g id-game))
   "Keep the production vertex transforms and depth test. Encode part and actor in RGB."
@@ -29,7 +29,7 @@
   "Freeze a known presentation sample in the client while the server holds the latest pose."
   (loop for palette in (palettes g) for slot in '("figure-a" "figure-b")
         for n = (/ (length palette) 16) do
-    (lge2/serve/socket:send-to id (pose:pose :skeleton slot :clip "source" :joints n
+    (lisp-graphics/serve/socket:send-to id (pose:pose :skeleton slot :clip "source" :joints n
                                             :palette (pose:pack-palette palette n))
                               :key (concatenate 'string "pose/" slot))))
 
@@ -50,7 +50,7 @@
   (let ((old (loop for a in (rig:figures world) collect (copy-seq (figure-palette a world)))))
     (advance world (/ 1.0 30))
     (loop for a in (rig:figures world) for first in old
-          collect (lge2/shared/mix:mix-floats first first (figure-palette a world) .5 (length first)))))
+          collect (lisp-graphics/shared/mix:mix-floats first first (figure-palette a world) .5 (length first)))))
 
 (defun verify-buffer (file model)
   "Check every packed joint against the original GLB joint name, including remapped slots."
@@ -132,7 +132,7 @@
 (defun capture (g file)
   (let ((shot (path (format nil "~A-parts.png" (pathname-name file)))))
     (loop repeat 24 do (sleep .4)
-          (multiple-value-bind (img w h) (lge2/gl/png:png-octets-of (browser:shoot shot))
+          (multiple-value-bind (img w h) (lisp-graphics/gl/png:png-octets-of (browser:shoot shot))
             (assert (and (= 1280 w) (= 800 h)))
             (let ((samples (pixels img w h)))
               (when (and (> (length samples) 10)
@@ -145,9 +145,9 @@
   (let* ((world (two-figures (load-rig file) clip)) (frames (midpoint world))
          (port (parse-integer (or (uiop:getenv "A01_PORT") "8498")))
          (debug (1+ port)))
-    (setf lge2/build/client:*root* (path "scene-client/"))
+    (setf lisp-graphics/build/client:*root* (path "scene-client/"))
     (unless (probe-file (path "scene-client/static/client.js"))
-      (lge2/build/jscl:compile-client))
+      (lisp-graphics/build/jscl:compile-client))
     (serve:start 'id-game :name "Studio A01" :port port :world world :playing nil :palettes frames)
     (unwind-protect
          (progn

@@ -1,6 +1,6 @@
 (require :asdf)
-(asdf:load-system :lge2)
-(in-package #:lge2/serve/batch)
+(asdf:load-system :lisp-graphics/browser)
+(in-package #:lisp-graphics/serve/batch)
 (defun test-frame (value)
  (let ((frame (make-hash-table :test 'equal)))
   (setf (gethash "type" frame) "shared-test" (gethash "value" frame) value
@@ -8,13 +8,13 @@
 (defun drain-test-client (client)
  (prog1 (mapcar #'cdr (sock::client-queue client)) (setf (sock::client-queue client) nil)))
 (let* ((sock:*server* (make-instance 'sock:server))
-       (echo::*seen* (lge2/data:table)) (*held* (make-hash-table :test 'equal))
+       (echo::*seen* (lisp-graphics/data:table)) (*held* (make-hash-table :test 'equal))
        (*queued* (make-hash-table :test 'equal)) (*stamp* 123d0)
        (a (sock::make-client nil "a")) (b (sock::make-client nil "b"))
        (frame (test-frame 1)) (pairs (list (cons "shared" frame)))
        (encoder (symbol-function '%encode-shape)) (encodes 0))
- (lge2/data:keep! (sock:clients sock:*server*) "a" a)
- (lge2/data:keep! (sock:clients sock:*server*) "b" b)
+ (lisp-graphics/data:keep! (sock:clients sock:*server*) "a" a)
+ (lisp-graphics/data:keep! (sock:clients sock:*server*) "b" b)
  (unwind-protect
   (progn
    (setf (symbol-function '%encode-shape)

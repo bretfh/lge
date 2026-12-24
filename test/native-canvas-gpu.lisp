@@ -1,5 +1,5 @@
-(asdf:load-system :lge2/studio-lisp)
-(in-package #:lge2/studio/native)
+(asdf:load-system :lisp-graphics/studio)
+(in-package #:lisp-graphics/studio/native)
 (load "native/studio/kit.lisp")
 (destructuring-bind (snapshot out) (uiop:command-line-arguments)
   (let ((*players* (list (cons "-guix" (kit-bytes (merge-pathnames "player-guix" out))))))

@@ -1,18 +1,18 @@
-(defpackage #:lge2/ui/draw
+(defpackage #:lisp-graphics/ui/draw
   (:use #:cl)
-  (:local-nicknames (#:blob #:lge2/wire/blob)
-                    (#:gl-layout #:lge2/gl/layout)
-                    (#:glyph #:lge2/gl/text)
-                    (#:place #:lge2/ui/layout)
-                    (#:wid #:lge2/ui/widget)
-                    (#:view #:lge2/wire/view))
+  (:local-nicknames (#:blob #:lisp-graphics/wire/blob)
+                    (#:gl-layout #:lisp-graphics/gl/layout)
+                    (#:glyph #:lisp-graphics/gl/text)
+                    (#:place #:lisp-graphics/ui/layout)
+                    (#:wid #:lisp-graphics/ui/widget)
+                    (#:view #:lisp-graphics/wire/view))
   (:documentation "A laid-out tree as instance rows, and the draw lists they go
 in.
 
 THE CLIENT NEEDS NOTHING NEW TO DRAW A MENU, AND THAT IS THE RESULT THIS FILE
 REPORTS. A laid-out widget tree is quads and text; a DRAWS frame already names a
 pass, a mesh, an instance count, a declared layout and a blob of rows; and
-lge2/gl/text already turns a string into rows against a unit quad. So a panel is
+lisp-graphics/gl/text already turns a string into rows against a unit quad. So a panel is
 an instance row, a button is an instance row, a caption is one row a glyph, and
 every one of them travels on a frame the browser has understood since before
 there were widgets. Not one line of src/client changed to put a menu on screen.
@@ -22,7 +22,7 @@ a colour and nothing else. Labels and images go out under the text rows layout
 -- rectangle, atlas rectangle, colour -- because an image IS a glyph as far as a
 vertex is concerned, and giving them separate descriptions of the same four
 corners would be two things to keep in step. Both are drawn against the one unit
-quad lge2/gl/text declares.
+quad lisp-graphics/gl/text declares.
 
 A DRAWS FRAME IS KEYED BY PASS AND MESH ON THE CLIENT AND REPLACES WHAT WAS
 THERE. Every widget primitive shares one mesh, so two frames for one pass would
@@ -41,7 +41,7 @@ would have meant a second list somewhere pairing textures with passes.")
            #:batch #:batchp #:batch-entries
            #:entry #:entry-pass #:entry-layout #:entry-count
            #:atlas-backend #:make-atlas-backend #:atlas-backend-batch #:pack #:frames-of #:empty-frame))
-(in-package #:lge2/ui/draw)
+(in-package #:lisp-graphics/ui/draw)
 
 (defparameter +panel-layout+ "ui-panel"
   "A rectangle in target pixels and a colour: what a box is.")
@@ -152,7 +152,7 @@ promised BATCHP."
 (defstruct atlas-backend (batch (batch)) font (panel "ui-panel") (text "ui-text") host)
 (defun rgba (out colour)
   (if (typep colour 'sequence) colour
-      (let ((rgb (lge2/ui:ink (atlas-backend-host out) colour)))
+      (let ((rgb (lisp-graphics/ui/runtime:ink (atlas-backend-host out) colour)))
         (list (/ (ldb (byte 8 16) rgb) 255.0)
               (/ (ldb (byte 8 8) rgb) 255.0)
               (/ (ldb (byte 8 0) rgb) 255.0) 1.0))))
@@ -166,17 +166,17 @@ promised BATCHP."
 (defmethod place:paint ((node wid:image) (out atlas-backend) placed bounds)
   (%image (atlas-backend-batch out) placed bounds (rgba out (or (wid:widget-fg node) +ink+))))
 
-(defmethod place:paint ((node lge2/ui:control) (out atlas-backend) placed bounds)
+(defmethod place:paint ((node lisp-graphics/ui/runtime:control) (out atlas-backend) placed bounds)
   (let* ((app (atlas-backend-host out))
-         (item lge2/ui/presentation:*painting*)
+         (item lisp-graphics/ui/presentation:*painting*)
          (id (wid:widget-id node))
-         (field (eq (lge2/ui:role item) :field))
-         (active (and id (equal id (lge2/ui:app-focus app))))
-         (title (if (and active field) (lge2/ui::app-editing app) (lge2/ui::control-title node)))
+         (field (eq (lisp-graphics/ui/runtime:role item) :field))
+         (active (and id (equal id (lisp-graphics/ui/runtime:app-focus app))))
+         (title (if (and active field) (lisp-graphics/ui/runtime::app-editing app) (lisp-graphics/ui/runtime::control-title node)))
          (batch (atlas-backend-batch out)))
-    (when (or field (eq (lge2/ui:role item) :button))
-      (%panel batch bounds (rgba out (cond ((and id (equal id (lge2/ui:app-active app))) :press)
-                                          ((and id (equal id (lge2/ui:app-hover app))) :hover)
+    (when (or field (eq (lisp-graphics/ui/runtime:role item) :button))
+      (%panel batch bounds (rgba out (cond ((and id (equal id (lisp-graphics/ui/runtime:app-active app))) :press)
+                                          ((and id (equal id (lisp-graphics/ui/runtime:app-hover app))) :hover)
                                           (active :accent-bg) (field :base) (t :raised)))
               (atlas-backend-panel out)))
     (when (and title (plusp (length title)))
@@ -193,9 +193,9 @@ A widget with a BG contributes a panel quad whatever else it is, so a label with
 a background behind it is one label and not a box wrapping one. Everything else
 dispatches on the widget and backend classes."
   (let* ((out (make-atlas-backend :batch b :font f :panel panel-pass :text text-pass))
-         (app (lge2/ui:make-app :backend out)))
-    (setf (atlas-backend-host out) app (lge2/ui:app-surface app) f)
-    (lge2/ui:paint-tree app p (place:rectangle p) nil))
+         (app (lisp-graphics/ui/runtime:make-app :backend out)))
+    (setf (atlas-backend-host out) app (lisp-graphics/ui/runtime:app-surface app) f)
+    (lisp-graphics/ui/runtime:paint-tree app p (place:rectangle p) nil))
   b)
 
 (defun frames-of (b &optional (mesh +quad-mesh+))

@@ -1,6 +1,6 @@
-(defpackage #:lge2/shared/math
+(defpackage #:lisp-graphics/shared/math
   (:use #:cl)
-  (:import-from #:lge2/shared/scalar #:sin* #:cos* #:tan* #:flo)
+  (:import-from #:lisp-graphics/shared/scalar #:sin* #:cos* #:tan* #:flo)
   (:documentation "Vectors, 4x4 matrices, and the frustum test, compiled into
 both images.
 
@@ -33,7 +33,7 @@ file under src/shared is bound by this. For the same reason nothing here calls
 SIN, COS, TAN or FLOAT: JSCL exports those symbols and defines none of them.
 
 The vector operations are INLINED ON THE SERVER, for the reason
-LGE2/SHARED/SCALAR:FLO is: these are the innermost functions in any generator
+LISP-GRAPHICS/SHARED/SCALAR:FLO is: these are the innermost functions in any generator
 built on this engine, and a call that conses a three-element vector should not
 also cost a call frame.")
   (:export #:v3 #:vx #:vy #:vz
@@ -46,7 +46,7 @@ also cost a call frame.")
            #:m4transform-point #:m4transform-dir
            #:frustum-planes #:plane-ref #:aabb-visible-p))
 
-(in-package #:lge2/shared/math)
+(in-package #:lisp-graphics/shared/math)
 
 #-jscl-target
 (declaim (inline v3 v3+ v3- v3neg v3scale v3dot v3cross v3len v3dist))

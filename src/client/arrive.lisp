@@ -1,13 +1,13 @@
-(defpackage #:lge2/client/arrive
+(defpackage #:lisp-graphics/client/arrive
   (:use #:cl #:jscl/ffi)
-  (:import-from #:lge2/wire/frame #:decode #:absent-p)
-  (:import-from #:lge2/client/render #:accept-draws #:keep-draw #:layout-named)
-  (:import-from #:lge2/client/mesh #:mesh-named #:add-instances)
-  (:import-from #:lge2/client/blend #:keep-rows)
-  (:import-from #:lge2/client/instances #:accept-shared-draws)
+  (:import-from #:lisp-graphics/wire/frame #:decode #:absent-p)
+  (:import-from #:lisp-graphics/client/render #:accept-draws #:keep-draw #:layout-named)
+  (:import-from #:lisp-graphics/client/mesh #:mesh-named #:add-instances)
+  (:import-from #:lisp-graphics/client/blend #:keep-rows)
+  (:import-from #:lisp-graphics/client/instances #:accept-shared-draws)
   (:documentation "A draws frame for a key already seen, handled without one Lisp string.")
   (:export #:arrive-draws))
-(in-package #:lge2/client/arrive)
+(in-package #:lisp-graphics/client/arrive)
 
 (defvar *seen* (new #j:Object))
 
@@ -21,7 +21,7 @@
               (oget rec "mesh") (clstring mesh)
               (oget rec "which") which
               (oget rec "layout") layout
-              (oget rec "layouts") lge2/client/render::*layouts*)
+              (oget rec "layouts") lisp-graphics/client/render::*layouts*)
         rec))))
 
 (defun arrive-draws (parsed)
@@ -31,6 +31,7 @@
         (count (oget parsed "instances"))
         (data (oget parsed "data")))
     (cond
+      ((not (absent-p (oget parsed "drawId"))) (accept-draws parsed))
       ((not (absent-p (oget parsed "from")))
        (accept-shared-draws parsed))
       ((or (absent-p pass) (absent-p mesh) (absent-p which) (absent-p data)
@@ -40,7 +41,7 @@
         (let* ((js ((oget pass "concat") "/" mesh))
                (held (oget *seen* js))
                (rec (if (and (not (eq held #j:undefined))
-                             (eq (oget held "layouts") lge2/client/render::*layouts*)
+                             (eq (oget held "layouts") lisp-graphics/client/render::*layouts*)
                              (eq (oget held "which") which))
                         held
                         (setf (oget *seen* js) (%remember pass mesh which)))))

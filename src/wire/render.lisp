@@ -1,5 +1,5 @@
-(defpackage #:lge2/wire/render
-  (:use #:cl #:lge2/wire/frame)
+(defpackage #:lisp-graphics/wire/render
+  (:use #:cl #:lisp-graphics/wire/frame)
   (:documentation "The declared render graph, whole, in one frame.
 
 LAYOUTS, TARGETS AND PASSES TRAVEL TOGETHER BECAUSE THEY NAME EACH OTHER. A
@@ -21,7 +21,7 @@ frame drawn with nothing bound is a black one, and a black screen is the one
 failure that says nothing at all about its cause.")
   (:export #:render #:render-layouts #:render-targets #:render-passes
            #:+graph-key+))
-(in-package #:lge2/wire/render)
+(in-package #:lisp-graphics/wire/render)
 
 (defparameter +graph-key+ "graph"
   "The one slot a client holds layouts, targets and passes in.

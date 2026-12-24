@@ -1,20 +1,20 @@
-(defpackage #:lge2/client/slynk
+(defpackage #:lisp-graphics/client/slynk
   (:use #:cl #:jscl/ffi)
-  (:import-from #:lge2/client/js #:say)
-  (:import-from #:lge2/wire/repl #:said #:evaluate-id #:evaluate-form)
+  (:import-from #:lisp-graphics/client/js #:say)
+  (:import-from #:lisp-graphics/wire/repl #:said #:evaluate-id #:evaluate-form)
   (:documentation "SLY's half of the browser, and the engine's own.
 
 TWO WAYS IN AND THEY DO NOT MEET. One is the relay: a websocket to /slynk
 carrying slynk's wire format, driven by emacs, which is where completion and a
 REPL buffer would come from if this file implemented them. The other is one
 EVALUATE frame on the game socket, answered with one SAID, which is what
-LGE2/GAME/REPL's ! is made of. They share a reader, a printer and nothing else,
+LISP-GRAPHICS/GAME/REPL's ! is made of. They share a reader, a printer and nothing else,
 and the second works whether or not the first was ever started -- which matters,
 because the first is off by default and the game socket never is.
 
 THE RELAY IS NOT DIALLED UNTIL THE SERVER SAYS THERE IS ONE. See OFFERED.")
   (:export #:connect #:drop #:offered #:*socket* #:*channel*))
-(in-package #:lge2/client/slynk)
+(in-package #:lisp-graphics/client/slynk)
 
 (defvar *socket* nil)
 (defvar *channel* nil)
@@ -292,7 +292,7 @@ the relay existing."
          (lambda (response)
            (if (= (oget response "status") 200)
                (connect)
-               (say "slynk: no relay; (lge2/serve/relay:start) on the server")))
+               (say "slynk: no relay; (lisp-graphics/serve/relay:start) on the server")))
          (lambda (reason)
            (declare (ignore reason))
            (say "slynk: could not ask whether there is a relay"))))
@@ -329,7 +329,7 @@ read back, and folding it would turn the value #\\A into #\\a."
   "One EVALUATE frame, answered with one SAID carrying the id it asked under."
   (let ((id (evaluate-id parsed))
         (answer (evaluated (evaluate-form parsed))))
-    (lge2/client/net:send (said :id id
+    (lisp-graphics/client/net:send (said :id id
                                 :value (first answer)
                                 :bad (second answer)))))
 
@@ -360,7 +360,7 @@ leaves with the file that implements it."
   (or (find-package "SLYNK-MREPL") (make-package "SLYNK-MREPL" :use '("CL")))
   (export (list (intern "CREATE-MREPL" "SLYNK-MREPL"))
           (find-package "SLYNK-MREPL"))
-  (lge2/client/net:on "evaluate" #'accept-evaluate)
+  (lisp-graphics/client/net:on "evaluate" #'accept-evaluate)
   (say "slynk: packages ready")
   (offered))
 

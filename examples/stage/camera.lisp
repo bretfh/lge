@@ -1,32 +1,33 @@
 (defpackage #:stage
   (:use #:cl)
   #-miser
-  (:local-nicknames (#:blob #:lge2/wire/blob)
-                    (#:knob #:lge2/game/knob)
-                    (#:game #:lge2/game/protocol)
-                    (#:frame #:lge2/wire/frame)
-                    (#:layout #:lge2/gl/layout)
-                    (#:target #:lge2/gl/target)
-                    (#:pass #:lge2/gl/pass)
-                    (#:geometry #:lge2/gl/mesh)
-                    (#:program #:lge2/gl/program)
-                    (#:picture #:lge2/gl/texture)
-                    (#:mip #:lge2/gl/mip)
-                    (#:keymap #:lge2/game/keymap)
-                    (#:font #:lge2/gl/font)
-                    (#:text #:lge2/gl/text)
-                    (#:shader #:lge2/gl/shader)
-                    (#:skin #:lge2/gl/skin)
-                    (#:pose #:lge2/wire/pose)
-                    (#:view #:lge2/wire/view)
-                    (#:scene #:lge2/wire/scene)
-                    (#:wid #:lge2/ui/widget)
-                    (#:uidraw #:lge2/ui/draw)
-                    (#:ui #:lge2/ui/screen)
-                    (#:m #:lge2/shared/math)
-                    (#:s #:lge2/shared/scalar)
-                    (#:actors #:lge2/run/actors)
-                    (#:sock #:lge2/serve/socket))
+  (:local-nicknames (#:blob #:lisp-graphics/wire/blob)
+                    (#:knob #:lisp-graphics/game/knob)
+                    (#:game #:lisp-graphics/game/protocol)
+                    (#:frame #:lisp-graphics/wire/frame)
+                    (#:layout #:lisp-graphics/gl/layout)
+                    (#:target #:lisp-graphics/gl/target)
+                    (#:pass #:lisp-graphics/gl/pass)
+                    (#:geometry #:lisp-graphics/gl/mesh)
+                    (#:program #:lisp-graphics/gl/program)
+                    (#:picture #:lisp-graphics/gl/texture)
+                    (#:mip #:lisp-graphics/gl/mip)
+                    (#:keymap #:lisp-graphics/game/keymap)
+                    (#:font #:lisp-graphics/gl/font)
+                    (#:text #:lisp-graphics/gl/text)
+                    (#:shader #:lisp-graphics/gl/shader)
+                    (#:skin #:lisp-graphics/gl/skin)
+                    (#:pose #:lisp-graphics/wire/pose)
+                    (#:view #:lisp-graphics/wire/view)
+                    (#:scene #:lisp-graphics/wire/scene)
+                    (#:wid #:lisp-graphics/ui/widget)
+                    (#:uidraw #:lisp-graphics/ui/draw)
+                    (#:ui #:lisp-graphics/ui/screen)
+                    (#:m #:lisp-graphics/shared/math)
+                    (#:s #:lisp-graphics/shared/scalar)
+                    (#:app #:lisp-graphics/app)
+                    (#:core #:lisp-graphics/core)
+                    (#:render #:lisp-graphics/render))
   (:documentation "Three cubes, a rigged arm, an offscreen target, and no client
 code.
 
@@ -81,7 +82,7 @@ pose lands instead of collapsing while it waits.
 STEP FOUR IS THE LETTERING AND IT IS DRAWN, NOT OVERLAID. Two more passes read
 one R8 glyph sheet: a HUD line in the offscreen target's own pixels and a label
 standing at a point in the world, billboarded off the camera matrix. Both are
-the same instance rows out of LGE2/GL/TEXT and the same unit quad -- what
+the same instance rows out of LISP-GRAPHICS/GL/TEXT and the same unit quad -- what
 differs is the shader that decides where text space IS. Nothing about either is
 a DOM element: they are inside the low-resolution target, so they are magnified
 by the present pass exactly as the cubes are, and if the letters are crisp then
@@ -163,14 +164,14 @@ declared -- which is what an unbound key resolves to and is not an error."
 
 (defun view-matrices ()
   (let* ((angle (+ (* *clock* *orbit*) *spin*))
-         (eye (lge2/shared/math:v3 (* *distance* (lge2/shared/scalar:sin* angle))
+         (eye (lisp-graphics/shared/math:v3 (* *distance* (lisp-graphics/shared/scalar:sin* angle))
                                    *eye-height*
-                                   (* *distance* (lge2/shared/scalar:cos* angle))))
-         (camera (lge2/shared/math:m4look-at
-                  eye (lge2/shared/math:v3 0.0 *look-at* 0.0)
-                  (lge2/shared/math:v3 0.0 1.0 0.0)))
-         (projection (lge2/shared/math:m4perspective
-                      (lge2/shared/scalar:deg 52.0)
+                                   (* *distance* (lisp-graphics/shared/scalar:cos* angle))))
+         (camera (lisp-graphics/shared/math:m4look-at
+                  eye (lisp-graphics/shared/math:v3 0.0 *look-at* 0.0)
+                  (lisp-graphics/shared/math:v3 0.0 1.0 0.0)))
+         (projection (lisp-graphics/shared/math:m4perspective
+                      (lisp-graphics/shared/scalar:deg 52.0)
                       (/ (float *wide* 1.0) (float *high* 1.0))
                       0.1 100.0)))
     (values camera projection eye)))

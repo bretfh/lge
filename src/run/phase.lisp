@@ -1,8 +1,8 @@
-(defpackage #:lge2/run/phase
+(defpackage #:lisp-graphics/run/phase
   (:use #:cl)
   (:export #:*on* #:*depth* #:say #:with-phase))
 
-(in-package #:lge2/run/phase)
+(in-package #:lisp-graphics/run/phase)
 
 (defvar *on* t)
 

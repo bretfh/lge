@@ -1,11 +1,11 @@
-(defpackage #:lge2/data
+(defpackage #:lisp-graphics/data
             (:use #:cl)
             (:shadow #:map #:keys)
             (:export #:map #:no-map #:mapp
                      #:at #:with #:without #:size #:emptyp #:keys #:vals #:pairs #:do-map
                      #:box #:held #:swap! #:cas #:put!
                      #:table #:all #:keep! #:drop! #:claim #:clear!))
-(in-package #:lge2/data)
+(in-package #:lisp-graphics/data)
 
 (defvar +no-map+ (fset:empty-map))
 

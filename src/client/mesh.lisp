@@ -1,9 +1,9 @@
-(defpackage #:lge2/client/mesh
+(defpackage #:lisp-graphics/client/mesh
   (:use #:cl #:jscl/ffi)
-  (:import-from #:lge2/client/js #:+true+ #:+false+ #:+null+ #:aget #:alen #:say)
-  (:import-from #:lge2/client/asset #:fetch-bytes)
-  (:import-from #:lge2/client/gl #:context #:constant #:constant-named)
-  (:import-from #:lge2/client/kernel #:define-kernel)
+  (:import-from #:lisp-graphics/client/js #:+true+ #:+false+ #:+null+ #:aget #:alen #:say)
+  (:import-from #:lisp-graphics/client/asset #:fetch-bytes)
+  (:import-from #:lisp-graphics/client/gl #:context #:constant #:constant-named)
+  (:import-from #:lisp-graphics/client/kernel #:define-kernel)
   (:documentation "Meshes on the card, held by name, and nothing that knows what
 a mesh is of.
 
@@ -25,7 +25,7 @@ editing is how this engine is meant to be used.")
   (:export #:add-mesh #:add-mesh-url #:drop-mesh #:draw-mesh #:mesh-named
            #:mesh-box #:add-instances #:drop-instances #:draw-instanced
            #:instances-named #:bind-nothing #:*planes* #:visible-p))
-(in-package #:lge2/client/mesh)
+(in-package #:lisp-graphics/client/mesh)
 
 (defvar *meshes* '())
 (defvar *instances* '())
@@ -53,14 +53,14 @@ and what nothing reads per frame; these two tables are the index onto it.")
 (defun mesh-box (mesh)
   "MESH's axis-aligned bounds as the six floats x0 y0 z0 x1 y1 z1, or NIL.
 
-KEPT BECAUSE SOMETHING FINALLY READS THEM. LGE2/GL/MESH refuses to declare a
-mesh without a box and LGE2/WIRE/MESH has carried one across since the frame was
+KEPT BECAUSE SOMETHING FINALLY READS THEM. LISP-GRAPHICS/GL/MESH refuses to declare a
+mesh without a box and LISP-GRAPHICS/WIRE/MESH has carried one across since the frame was
 written, and this file dropped it on arrival -- so the frame loop had no way to
 ask where a mesh was and drew every draw list it held, whichever way the camera
-was pointing. See LGE2/CLIENT/RENDER:%DRAWS-FOR.
+was pointing. See LISP-GRAPHICS/CLIENT/RENDER:%DRAWS-FOR.
 
 NIL for a mesh uploaded without one, which is not an error here: a caller that
-went round LGE2/GL/MESH is a caller that gets drawn unconditionally, which is
+went round LISP-GRAPHICS/GL/MESH is a caller that gets drawn unconditionally, which is
 what it got before."
   (let ((box (oget mesh "box")))
     (if (or (null box) (eq box #j:undefined)) nil box)))

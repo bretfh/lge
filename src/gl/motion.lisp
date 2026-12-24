@@ -1,6 +1,6 @@
-(defpackage #:lge2/gl/motion
+(defpackage #:lisp-graphics/gl/motion
   (:use #:cl)
-  (:local-nicknames (#:skin #:lge2/gl/skin) (#:sample #:lge2/gl/sample))
+  (:local-nicknames (#:skin #:lisp-graphics/gl/skin) (#:sample #:lisp-graphics/gl/sample))
   (:export #:+joint-floats+ #:pose-buffer #:velocity-buffer
            #:sample-pose #:sample-velocity #:pose-palette
            #:inertializer #:make-inertializer #:inertializer-halflife
@@ -10,28 +10,32 @@
            #:joint-mask #:blend-masked #:additive-delta #:apply-additive
            #:socket #:set-world-rotation #:reach
            #:spring #:make-spring #:spring-kick #:spring-update #:spring-x))
-(in-package #:lge2/gl/motion)
+(in-package #:lisp-graphics/gl/motion)
 
 (defconstant +joint-floats+ 10)
 
 (deftype floats () '(simple-array single-float (*)))
 
 (defun pose-buffer (skeleton)
+  "Allocate a writable single-float pose for SKELETON, ten values per joint.
+Reuse the buffer across samples of clips with this skeleton."
   (make-array (* +joint-floats+ (skin:joint-count skeleton)) :element-type 'single-float :initial-element 0.0))
 
 (defun velocity-buffer (skeleton)
   (make-array (* 6 (skin:joint-count skeleton)) :element-type 'single-float :initial-element 0.0))
 
 (defun sample-pose (clip time out)
+  "Sample an engine CLIP at TIME in seconds into OUT from POSE-BUFFER.
+Write local translation, quaternion and scale for each joint and return OUT."
   (declare (type floats out))
   (let ((tracks (skin:tracks clip))
         (now (skin:seconds clip time)))
     (dotimes (j (skin:joint-count (skin:clip-skeleton clip)) out)
       (let ((track (svref tracks j))
             (at (* j +joint-floats+)))
-        (sample:vec3 (and track (lge2/gl/skin::track-translate track)) now out at 0.0)
-        (sample:quat (and track (lge2/gl/skin::track-rotate track)) now out (+ at 3))
-        (sample:vec3 (and track (lge2/gl/skin::track-scale track)) now out (+ at 7) 1.0)))))
+        (sample:vec3 (and track (lisp-graphics/gl/skin::track-translate track)) now out at 0.0)
+        (sample:quat (and track (lisp-graphics/gl/skin::track-rotate track)) now out (+ at 3))
+        (sample:vec3 (and track (lisp-graphics/gl/skin::track-scale track)) now out (+ at 7) 1.0)))))
 
 (defun q* (ax ay az aw bx by bz bw)
   (sample:q* ax ay az aw bx by bz bw))
@@ -84,6 +88,8 @@
             (setf (aref out (+ v 3)) (/ x dt) (aref out (+ v 4)) (/ y dt) (aref out (+ v 5)) (/ z dt))))))))
 
 (defun pose-palette (skeleton pose out)
+  "Compose POSE through SKELETON and apply inverse binds. Return OUT, a
+single-float buffer of sixteen values per joint suitable for skinning."
   (declare (type floats pose out))
   (let ((n (skin:joint-count skeleton))
         (parents (skin:parents skeleton))

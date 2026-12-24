@@ -1,15 +1,15 @@
-(defpackage #:lge2/ui/screen
+(defpackage #:lisp-graphics/ui/screen
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:registry #:lge2/gl/registry)
-                    (#:draw #:lge2/ui/draw) (#:ui #:lge2/ui) (#:core #:lge2/core)
-                    (#:place #:lge2/ui/layout)
-                    (#:wid #:lge2/ui/widget))
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:registry #:lisp-graphics/gl/registry)
+                    (#:draw #:lisp-graphics/ui/draw) (#:ui #:lisp-graphics/ui/runtime) (#:core #:lisp-graphics/core)
+                    (#:place #:lisp-graphics/ui/layout)
+                    (#:wid #:lisp-graphics/ui/widget))
   (:documentation "A named widget tree, declared like anything else this engine
 draws.
 
 A SCREEN IS A DECLARATION AND NOT A CALL. It goes in a registry, it announces
-itself, and lge2/game/serve resends it: redeclare a menu at a live REPL and the
+itself, and lisp-graphics/game/serve resends it: redeclare a menu at a live REPL and the
 browser has the new one on the next frame, exactly as with a mesh or a texture
 or a shader. That is the whole spine of this engine and a UI that sat outside it
 would be the one part of a live image that was not live.
@@ -27,9 +27,9 @@ means a screen costs nothing on the wire beyond its own rows.
 
 HIT TESTING IS AGAINST THE RECTANGLES THE LAYOUT PASS ALREADY COMPUTED, on this
 side, and PRESSED is the whole interface a game needs to it. What that costs is
-in LGE2/UI/LAYOUT:HIT's docstring: a round trip before anything on screen moves.
+in LISP-GRAPHICS/UI/LAYOUT:HIT's docstring: a round trip before anything on screen moves.
 
-A SCREEN MAY BELONG TO ONE CLIENT. It is state and not shape -- lge2/game/serve
+A SCREEN MAY BELONG TO ONE CLIENT. It is state and not shape -- lisp-graphics/game/serve
 says so in as many words -- and a menu is one player's: two people in one world
 do not open the same options page by one of them pressing Escape. A screen
 declared with an OWNER is packed, sent and hit-tested for that client alone,
@@ -42,11 +42,11 @@ CALLER CONVERTS. A press arrives in canvas pixels and a screen is usually laid
 out in some target's, which is a ratio only the game knows -- it declared both
 the target and the pass that magnifies it. Guessing here would be this file
 holding an opinion about a render graph it cannot see.")
-  (:export #:screen #:defscreen #:named #:screens #:forget #:forget-owner
+  (:export #:draw-screens #:screen #:defscreen #:named #:screens #:forget #:forget-owner
            #:owners #:viewers-of #:frames #:pressed #:viewer #:input
            #:name-of #:owner-of #:tree-of #:font-of #:width-of #:height-of
            #:panel-of #:text-of #:placed-of))
-(in-package #:lge2/ui/screen)
+(in-package #:lisp-graphics/ui/screen)
 
 (defvar *screens* (d:table)
   "Every declared screen, under a key that is its name for a shared one and its
@@ -252,3 +252,15 @@ on why the caller converts."
         (values (wid:widget-on node)
                 (wid:widget-arg node)
                 (wid:widget-id node))))))
+
+(dolist (table '(*screens* *order* *emitted*))
+  (lisp-graphics/gl/bulk:local-table table))
+
+(defun draw-screens (host &optional owner)
+  "Submit this viewer's retained screens through the same draw path as the scene."
+  (let ((batch (draw:batch)))
+    (dolist (screen (screens owner)) (submit (viewer screen owner) batch))
+    (dolist (entry (draw:batch-entries batch))
+      (lisp-graphics/render:draw host (draw:entry-pass entry) :pass (draw:entry-pass entry)
+                                :mesh draw:+quad-mesh+ :instances (draw:entry-count entry)
+                                :layout (draw:entry-layout entry) :data (draw::entry-data entry)))))

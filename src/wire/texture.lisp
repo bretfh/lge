@@ -1,5 +1,5 @@
-(defpackage #:lge2/wire/texture
-  (:use #:cl #:lge2/wire/frame)
+(defpackage #:lisp-graphics/wire/texture
+  (:use #:cl #:lisp-graphics/wire/frame)
   (:documentation "One picture, and the word that takes it away.
 
 LEVELS ARE A VECTOR OF BASE64 STRINGS AND NOT ONE BLOB. Coarsest last, and one
@@ -7,7 +7,7 @@ string per level, because a level is what texImage takes: the client hands each
 string to atob and uploads the array it gets, and a single concatenated blob
 would have the client computing offsets into it out of dimensions it would then
 have to trust. Every one of them is a u8-blob's string by another name, which is
-the case lge2/wire/blob's fast path exists for -- texture octets are already
+the case lisp-graphics/wire/blob's fast path exists for -- texture octets are already
 octets, and rounding half a megabyte of them through a scratch buffer to arrive
 at what they already were is the whole cost of sending a picture.
 
@@ -21,7 +21,7 @@ grows: a 2048 pixel atlas is a thousand times the pixels, and the answer when
 one is wanted is not a bigger frame through this wire.
 
 SO THERE IS A URL, AND WHEN IT IS FILLED IN THE LEVELS ARE COUNTS RATHER THAN
-BYTES. Over LGE2/GL/BULK:*LIMIT* octets the whole chain is registered as one
+BYTES. Over LISP-GRAPHICS/GL/BULK:*LIMIT* octets the whole chain is registered as one
 asset and fetched over HTTP, which is the one thing that makes a browser cache
 useful: a websocket message is paid for again on every connect and every
 reconnect, and a content-addressed URL is fetched once and reused across
@@ -49,18 +49,18 @@ and configuring a sampler out of NaN.")
            #:texture-min-filter #:texture-mag-filter
            #:texture-wrap-s #:texture-wrap-t #:texture-url
            #:untexture #:untexture-name #:texture-key))
-(in-package #:lge2/wire/texture)
+(in-package #:lisp-graphics/wire/texture)
 
 (defun texture-key (name)
   "The one slot a client holds the picture called NAME in.
 
-TEXTURE AND UNTEXTURE SHARE IT, for the reason LGE2/WIRE/MESH:MESH-KEY gives.
+TEXTURE AND UNTEXTURE SHARE IT, for the reason LISP-GRAPHICS/WIRE/MESH:MESH-KEY gives.
 This is the key an author's afternoon pays for: a DEFTEXTURE is re-evaluated
 every time the buffer it sits in is saved, and most of those evaluations produce
 the bytes that were already there. Unchanged, the second one is a string
 comparison and no frame at all. Five saves of examples/stage's tileset is one
 frame of 362 bytes where it was five of 1,810; the frame is small because its
-levels went over HTTP, and a declaration under LGE2/GL/BULK:*LIMIT* that stays
+levels went over HTTP, and a declaration under LISP-GRAPHICS/GL/BULK:*LIMIT* that stays
 inline saves proportionally more."
   (concatenate 'string "texture/" name))
 

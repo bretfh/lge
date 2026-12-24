@@ -1,4 +1,4 @@
-(in-package #:lge2/studio/native)
+(in-package #:lisp-graphics/studio/native)
 
 (defun default-workshop (path)
   (make-pathname :name (concatenate 'string (pathname-name path) ".workshop") :type "json" :defaults path))

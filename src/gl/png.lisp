@@ -1,15 +1,15 @@
-(defpackage #:lge2/gl/png
+(defpackage #:lisp-graphics/gl/png
   (:use #:cl)
   (:documentation "A picture on disk as the octets a texture is made of.
 
 READING A FILE IS NOT DECLARING A TEXTURE, which is why this is not in
 gl/texture.lisp any more. Nothing else in that file touches the disk, nothing
 else in it names opticl, and a game that builds its levels in the image never
-reaches this at all. It is still reached as LGE2/GL/TEXTURE:PNG-OCTETS, because
+reaches this at all. It is still reached as LISP-GRAPHICS/GL/TEXTURE:PNG-OCTETS, because
 that is where every caller in this tree already looks and moving a file should
 not move a name.")
   (:export #:png-octets #:png-octets-of))
-(in-package #:lge2/gl/png)
+(in-package #:lisp-graphics/gl/png)
 
 (defun png-octets (path)
   "The PNG at PATH as RGBA8 octets, and its width and height.

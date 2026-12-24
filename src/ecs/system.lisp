@@ -1,8 +1,8 @@
-(defpackage #:lge2/ecs/system
+(defpackage #:lisp-graphics/ecs/system
   (:use #:cl)
   (:shadow #:phase)
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:component #:lge2/ecs/component))
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:component #:lisp-graphics/ecs/component))
   (:documentation "DEFSYSTEM and DEFPHASE, in the registry shape.
 
 A system says which components it reads and which it writes, and that
@@ -23,7 +23,7 @@ the order it visits them in.")
            #:phase #:defphase #:phases #:phase-order #:*epoch*
            #:sys-name #:sys-run #:sys-phase #:sys-reads #:sys-writes #:sys-split
            #:key-of))
-(in-package #:lge2/ecs/system)
+(in-package #:lisp-graphics/ecs/system)
 
 (defvar *systems* (d:table))
 (defvar *phases* (d:table))

@@ -1,4 +1,4 @@
-(defpackage #:lge2/shared/scalar
+(defpackage #:lisp-graphics/shared/scalar
   (:use #:cl)
   (:documentation "Scalar maths, and the only package allowed to name the JS
 side. Every file the client loads calls SIN* and never SIN, because JSCL 0.8.2
@@ -14,7 +14,7 @@ dispatches its options with ECASE, so a nickname is a compile error.")
   (:export #:+pi+ #:+tau+ #:+angle-scale+
            #:sin* #:cos* #:tan* #:asin* #:acos* #:atan* #:atan2* #:flo
            #:deg #:rad #:clamp #:lerp #:approach #:wrap-angle #:smoothstep))
-(in-package #:lge2/shared/scalar)
+(in-package #:lisp-graphics/shared/scalar)
 
 (defconstant +pi+ 3.14159265358979323846264338327950288
   "Written out because JSCL's PI is in the same exported-but-undefined list as
@@ -32,7 +32,7 @@ the trig functions.")
 nowhere else. It is also a no-op there: every JSCL number is already a double.
 
 INLINE ON THE SERVER, AND THE READER CONDITIONAL IS NOT CAUTION FOR ITS OWN
-SAKE. Every vector operation in LGE2/SHARED/MATH calls this three times, so
+SAKE. Every vector operation in LISP-GRAPHICS/SHARED/MATH calls this three times, so
 an out-of-line call here is three calls per V3 -- measured at four and a half
 per cent of horror-v2's whole generator. On the client it is already the
 identity and JSCL 0.8.2 is not asked to have an opinion about DECLAIM INLINE."

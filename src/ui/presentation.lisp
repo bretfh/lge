@@ -1,10 +1,10 @@
-(defpackage #:lge2/ui/presentation
-  (:use #:cl #:lge2/ui)
-  (:local-nicknames (#:core #:lge2/core) (#:w #:lge2/ui/widget) (#:l #:lge2/ui/layout))
-  (:import-from #:lge2/ui #:app-drag #:entry #:entry-rect #:control-build #:control-row-height
+(defpackage #:lisp-graphics/ui/presentation
+  (:use #:cl #:lisp-graphics/ui/runtime)
+  (:local-nicknames (#:core #:lisp-graphics/core) (#:w #:lisp-graphics/ui/widget) (#:l #:lisp-graphics/ui/layout))
+  (:import-from #:lisp-graphics/ui/runtime #:app-drag #:entry #:entry-rect #:control-build #:control-row-height
                 #:control-rows #:region-owner #:scroll-at #:scroll-to #:thumb)
   (:export #:*painting*))
-(in-package #:lge2/ui/presentation)
+(in-package #:lisp-graphics/ui/presentation)
 
 (defgeneric present (backend app)
   (:documentation "Present one resolved view using the backend's submission mechanism."))

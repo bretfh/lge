@@ -1,6 +1,6 @@
-(defpackage #:lge2/game/knob
+(defpackage #:lisp-graphics/game/knob
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data))
+  (:local-nicknames (#:d #:lisp-graphics/data))
   (:documentation "Numbers worth turning while the game runs, by the name you
 turn them under.
 
@@ -18,9 +18,10 @@ A knob names a symbol and not a value, so the variable stays the one the game's
 own code reads. Turning one is visible on the next frame for the same reason
 redefining a function is: nothing captured it.")
   (:export #:defknob #:knob #:knobs #:knob-value #:forget-knob))
-(in-package #:lge2/game/knob)
+(in-package #:lisp-graphics/game/knob)
 
 (defvar *knobs* (d:table))
+(lisp-graphics/gl/bulk:local-table '*knobs*)
 
 (defun knob-of (name)
   (or (car (d:at (d:all *knobs*) name))

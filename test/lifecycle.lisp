@@ -1,21 +1,21 @@
 (require :asdf)
-(asdf:load-system :lge2)
+(asdf:load-system :lisp-graphics/browser)
 
-(defpackage #:lge2/test/lifecycle
+(defpackage #:lisp-graphics/test/lifecycle
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:fault #:lge2/run/fault)
-                    (#:actors #:lge2/run/actors)
-                    (#:sock #:lge2/serve/socket)
-                    (#:registry #:lge2/gl/registry)
-                    (#:layout #:lge2/gl/layout)
-                    (#:target #:lge2/gl/target)
-                    (#:pass #:lge2/gl/pass)
-                    (#:program #:lge2/gl/program)
-                    (#:game #:lge2/game/protocol)
-                    (#:knob #:lge2/game/knob)
-                    (#:serve #:lge2/game/serve)))
-(in-package #:lge2/test/lifecycle)
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:fault #:lisp-graphics/run/fault)
+                    (#:actors #:lisp-graphics/run/actors)
+                    (#:sock #:lisp-graphics/serve/socket)
+                    (#:registry #:lisp-graphics/gl/registry)
+                    (#:layout #:lisp-graphics/gl/layout)
+                    (#:target #:lisp-graphics/gl/target)
+                    (#:pass #:lisp-graphics/gl/pass)
+                    (#:program #:lisp-graphics/gl/program)
+                    (#:game #:lisp-graphics/game/protocol)
+                    (#:knob #:lisp-graphics/game/knob)
+                    (#:serve #:lisp-graphics/game/serve)))
+(in-package #:lisp-graphics/test/lifecycle)
 
 (defvar *checks* 0)
 (defvar *failures* 0)
@@ -128,12 +128,12 @@
          (and (pass:named "probe-pass") (layout:named "probe-row")))
 
   (check "the tick is registered under the engine's name"
-         (member :lge2-game (actors:ticks)))
+         (member :lisp-graphics-game (actors:ticks)))
 
   (check "a look's sequence is remembered for its client as it is handed on"
          (progn
            (funcall (d:at (sock:handlers) "look") "someone"
-                    (lge2/wire/frame:build "look" :dx 1.0 :dy 0.0 :buttons 0 :seq 9))
+                    (lisp-graphics/wire/frame:build "look" :dx 1.0 :dy 0.0 :buttons 0 :seq 9))
            (eql 9 (serve:acked "someone"))))
 
   (check "and forgotten once that client is gone"
@@ -142,7 +142,7 @@
   (check "an act's sequence is remembered for its client as it is handed on"
          (progn
            (funcall (d:at (sock:handlers) "act") "someone"
-                    (lge2/wire/frame:build "act" :name "KeyW" :action "accel" :down t
+                    (lisp-graphics/wire/frame:build "act" :name "KeyW" :action "accel" :down t
                                                  :x 0.0 :y 0.0 :seq 14))
            (eql 14 (serve:acked-act "someone"))))
 
@@ -155,22 +155,22 @@
 
   (check "redefining the tick method is live with no restart"
          (progn
-           (eval '(defmethod lge2/game/protocol:tick
-                      ((g lge2/test/lifecycle::probe) seconds)
+           (eval '(defmethod lisp-graphics/game/protocol:tick
+                      ((g lisp-graphics/test/lifecycle::probe) seconds)
                     (declare (ignore seconds))
-                    (incf lge2/test/lifecycle::*ticks* 100)))
+                    (incf lisp-graphics/test/lifecycle::*ticks* 100)))
            (setf *ticks* 0)
            (settle)
            (prog1 (and (plusp *ticks*) (zerop (mod *ticks* 100)))
-             (eval '(defmethod lge2/game/protocol:tick
-                        ((g lge2/test/lifecycle::probe) seconds)
+             (eval '(defmethod lisp-graphics/game/protocol:tick
+                        ((g lisp-graphics/test/lifecycle::probe) seconds)
                       (declare (ignore seconds))
-                      (incf lge2/test/lifecycle::*ticks*))))))
+                      (incf lisp-graphics/test/lifecycle::*ticks*))))))
 
   (check "the default declared order puts programs and textures before the graph"
          (let* ((pairs (game:declared g))
                 (types (mapcar (lambda (pair)
-                                 (lge2/wire/frame:frame-type (cdr pair)))
+                                 (lisp-graphics/wire/frame:frame-type (cdr pair)))
                                pairs))
                 (shaders (position "shaders" types :test #'string=))
                 (render (position "render" types :test #'string=)))

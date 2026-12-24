@@ -1,10 +1,10 @@
-(defpackage #:lge2/client/play
+(defpackage #:lisp-graphics/client/play
   (:use #:cl #:jscl/ffi)
-  (:import-from #:lge2/client/js #:say #:+true+)
-  (:import-from #:lge2/wire/sound #:play-name #:play-source #:play-gain
+  (:import-from #:lisp-graphics/client/js #:say #:+true+)
+  (:import-from #:lisp-graphics/wire/sound #:play-name #:play-source #:play-gain
                 #:play-x #:play-y #:play-z #:mix-bus #:mix-gain)
-  (:import-from #:lge2/audio/throttle #:allow-play)
-  (:import-from #:lge2/client/audio #:context #:said #:now #:master #:*master*
+  (:import-from #:lisp-graphics/audio/throttle #:allow-play)
+  (:import-from #:lisp-graphics/client/audio #:context #:said #:now #:master #:*master*
                 #:*buses* #:bus-node #:sound-entry #:entry-bus #:entry-gain
                 #:entry-clips #:interval-of #:loops-p #:buffer-of #:want-clip
                 #:panner #:on-decode)
@@ -12,7 +12,7 @@
 and the level of each bus. What a PLAY or a MIX frame reaches.")
   (:export #:pick-clip #:accept-play #:stop-loops #:bus-gain #:set-bus
            #:set-master #:accept-mix))
-(in-package #:lge2/client/play)
+(in-package #:lisp-graphics/client/play)
 
 (defvar *loops* '()
   "Bus name to (bus url node). The URL is what a repeat request is compared

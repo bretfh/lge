@@ -1,4 +1,4 @@
-(defpackage #:lge2/wire/blob
+(defpackage #:lisp-graphics/wire/blob
   (:use #:cl)
   (:documentation "Numbers in bulk, as base64, on the way out. Nothing decodes
 here: the client hands the string to atob and takes a typed array as a view onto
@@ -13,7 +13,7 @@ elements. A string is a string at any length.")
   (:export #:base64 #:f32-blob #:u8-blob #:u16-blob #:u32-blob #:single-bits
            #:f32-into #:u16-into #:u32-into
            #:raw #:raw-p #:raw-octets #:raw-u8 #:raw-u16 #:raw-f32 #:raw-base64 #:*placing*))
-(in-package #:lge2/wire/blob)
+(in-package #:lisp-graphics/wire/blob)
 
 (defparameter +b64-chars+
   "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/")

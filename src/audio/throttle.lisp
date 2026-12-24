@@ -1,4 +1,4 @@
-(defpackage #:lge2/audio/throttle
+(defpackage #:lisp-graphics/audio/throttle
   (:use #:cl)
   (:documentation "How often one thing may make one sound, and nothing else.
 
@@ -36,7 +36,7 @@ that name, which is what a UI click or a piece of music wants. Entity ids arrive
 as strings because that is what the wire carries and because this file has no
 business knowing that a source is an entity.")
   (:export #:allow-play #:forget-plays #:forget-source #:throttle-key #:plays))
-(in-package #:lge2/audio/throttle)
+(in-package #:lisp-graphics/audio/throttle)
 
 (defvar *plays* '()
   "Entries of (key source stamp), most recently allowed first. Rebuilt on write

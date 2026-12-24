@@ -1,12 +1,14 @@
 (defpackage #:bounce
   (:use #:cl)
   #-miser
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:frame #:lge2/wire/frame)
-                    (#:program #:lge2/gl/program)
-                    (#:scene #:lge2/wire/scene)
-                    (#:sock #:lge2/serve/socket)
-                    (#:game #:lge2/game/protocol))
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:frame #:lisp-graphics/wire/frame)
+                    (#:program #:lisp-graphics/gl/program)
+                    (#:scene #:lisp-graphics/wire/scene)
+                    (#:app #:lisp-graphics/app)
+                    (#:core #:lisp-graphics/core)
+                    (#:render #:lisp-graphics/render)
+                    (#:game #:lisp-graphics/game))
   (:documentation "Bounce simulation shared between SBCL and the offline
 Miser player. The SBCL game adapter owns shader declarations, socket queues
 and the game protocol. Miser uses a seeded random stream for input replay.")
@@ -30,11 +32,11 @@ and the game protocol. Miser uses a seeded random stream for input replay.")
   x y dx dy size spin (angle 0.0) r g b)
 
 #+miser
-(defvar *rng* (lge2/shared/rnd:make-rng 1))
+(defvar *rng* (lisp-graphics/shared/rnd:make-rng 1))
 
 (defun game-random (limit)
   "Give a local replay a seed while keeping the server's random state."
-  #+miser (* limit (lge2/shared/rnd:rnd *rng*))
+  #+miser (* limit (lisp-graphics/shared/rnd:rnd *rng*))
   #-miser (random limit))
 
 (defun spawn (&optional x y)
@@ -93,8 +95,8 @@ world's own size."
                     (aref out (+ at 1))
                     (min 65535 (max 0 (round (* (body-y b) sy))))
                     (aref out (+ at 2))
-                    (logand (round (* (+ (body-angle b) lge2/shared/scalar:+pi+)
-                                      lge2/shared/scalar:+angle-scale+))
+                    (logand (round (* (+ (body-angle b) lisp-graphics/shared/scalar:+pi+)
+                                      lisp-graphics/shared/scalar:+angle-scale+))
                             #xffff)
                     (aref out (+ at 3))
                     (min 65535 (max 0 (round (body-size b))))))

@@ -1,5 +1,5 @@
-(in-package #:lge2/offline/studio)
-(lge2/offline:start)
+(in-package #:lisp-graphics/offline/studio)
+(lisp-graphics/offline:start)
 (assert (= 2 (length *clips*)))
 (assert (= 1 (length *figures*)))
 (with-open-file (in "output/miser/test/jester-reference.sexp")
@@ -30,7 +30,7 @@
           (163 (input "keyup" 0 0))
           (168 (input "keydown" 4 0))
           (180 (input "keyup" 4 0)))
-        (lge2/offline:step-game 1)
+        (lisp-graphics/offline:step-game 1)
         (case i
           (3 (assert (< 0 (weight) 1)))
           (15 (assert (= 1 (weight))))

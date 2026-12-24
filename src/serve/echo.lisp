@@ -1,6 +1,6 @@
-(defpackage #:lge2/serve/echo
+(defpackage #:lisp-graphics/serve/echo
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data))
+  (:local-nicknames (#:d #:lisp-graphics/data))
   (:documentation "The last payload a client was sent under a key, so that the
 same bytes do not go twice.
 
@@ -32,8 +32,8 @@ and mesh alone, and a game that sends A, then B, then A again has the third one
 suppressed as a repeat of the first while the client is still holding B. That
 failure looks like a tick that died. It is why the keys the engine's own frames
 want are spelled once, in the wire, where both images read them:
-LGE2/WIRE/VIEW:DRAWS-KEY is the concatenation LGE2/CLIENT/RENDER's ACCEPT-DRAWS
-files a draw under, and LGE2/WIRE/POSE:PALETTE-TEXTURE is the name a palette goes
+LISP-GRAPHICS/WIRE/VIEW:DRAWS-KEY is the concatenation LISP-GRAPHICS/CLIENT/RENDER's ACCEPT-DRAWS
+files a draw under, and LISP-GRAPHICS/WIRE/POSE:PALETTE-TEXTURE is the name a palette goes
 up under.
 
 OFF UNLESS A CALLER NAMES A KEY, AND THAT IS THE DEFENSIBLE DEFAULT RATHER THAN
@@ -57,7 +57,7 @@ everything known about one client, which is the bigger hammer and what a
 reconnect wants.")
   (:export #:sendp #:forget #:forget-key #:clear #:held #:keys-of #:count-of #:fullp
            #:*on* #:*bound*))
-(in-package #:lge2/serve/echo)
+(in-package #:lisp-graphics/serve/echo)
 
 (defvar *on* t
   "Whether to compare at all. Off sends every frame whatever its key, which is
@@ -145,7 +145,7 @@ the only place a race would have been tolerable and is still not left open."
   (when (d:cas (memo-told memo) nil t)
     (format t "~&; ~a is holding ~d frame keys and will not learn ~a. ~
                Frames under a key it has not got go every time, which costs ~
-               bytes and draws correctly. Raise lge2/serve/echo:*bound* if the ~
+               bytes and draws correctly. Raise lisp-graphics/serve/echo:*bound* if the ~
                game really has that many things to draw~%"
             id *bound* key)))
 

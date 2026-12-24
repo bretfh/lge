@@ -1,19 +1,19 @@
 (require :asdf)
-(asdf:load-system :lge2)
+(asdf:load-system :lisp-graphics/browser)
 
-(defpackage #:lge2/test/audio
+(defpackage #:lisp-graphics/test/audio
   (:use #:cl)
-  (:local-nicknames (#:frame #:lge2/wire/frame)
-                    (#:build #:lge2/build/client)
-                    (#:registry #:lge2/gl/registry)
-                    (#:thr #:lge2/audio/throttle)
-                    (#:snd #:lge2/audio/sound)
-                    (#:emitter #:lge2/audio/emitter)
-                    (#:space #:lge2/audio/space)
-                    (#:wire-space #:lge2/wire/space)
-                    (#:game #:lge2/game/protocol)
-                    (#:resend #:lge2/game/resend)))
-(in-package #:lge2/test/audio)
+  (:local-nicknames (#:frame #:lisp-graphics/wire/frame)
+                    (#:build #:lisp-graphics/build/client)
+                    (#:registry #:lisp-graphics/gl/registry)
+                    (#:thr #:lisp-graphics/audio/throttle)
+                    (#:snd #:lisp-graphics/audio/sound)
+                    (#:emitter #:lisp-graphics/audio/emitter)
+                    (#:space #:lisp-graphics/audio/space)
+                    (#:wire-space #:lisp-graphics/wire/space)
+                    (#:game #:lisp-graphics/game/protocol)
+                    (#:resend #:lisp-graphics/game/resend)))
+(in-package #:lisp-graphics/test/audio)
 
 (defvar *checks* 0)
 (defvar *failures* 0)
@@ -28,7 +28,7 @@
             (error (e) (fail "~a~%      ~a" ,name e)))))
 
 (defun root ()
-  (asdf:system-source-directory :lge2))
+  (asdf:system-source-directory :lisp-graphics))
 
 (defun refused (thunk)
   "Whether THUNK signalled. What every declaration check below is asking."
@@ -467,7 +467,7 @@ milliseconds.")
 
 (check "the throttle answers a yes or a no and can stop nothing"
        (let ((named '()))
-         (do-external-symbols (s (find-package "LGE2/AUDIO/THROTTLE"))
+         (do-external-symbols (s (find-package "LISP-GRAPHICS/AUDIO/THROTTLE"))
            (push (symbol-name s) named))
          (and named
               (notany (lambda (n) (or (search "STOP" n) (search "PAUSE" n)

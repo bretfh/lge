@@ -1,39 +1,40 @@
-(defpackage #:lge2/game/serve
-  (:use #:cl #:lge2/game/protocol)
-  (:import-from #:lge2/game/declare #:screen-pair #:moved)
-  (:import-from #:lge2/game/looks #:acked #:note-look #:forget-acked #:acked-act #:note-act)
-  (:import-from #:lge2/game/resend #:offer #:listen-for #:+listener+)
+(defpackage #:lisp-graphics/game/serve
+  (:use #:cl #:lisp-graphics/game/protocol)
+  (:import-from #:lisp-graphics/game/declare #:screen-pair #:moved)
+  (:import-from #:lisp-graphics/game/looks #:acked #:note-look #:forget-acked #:acked-act #:note-act)
+  (:import-from #:lisp-graphics/game/resend #:offer #:listen-for #:+listener+)
+  (:import-from #:lisp-graphics/game/protocol #:*game*)
   (:shadow #:restart)
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:phase #:lge2/run/phase)
-                    (#:build #:lge2/build/client)
-                    (#:fault #:lge2/run/fault)
-                    (#:actors #:lge2/run/actors)
-                    (#:sock #:lge2/serve/socket)
-                    (#:asset #:lge2/serve/asset)
-                    (#:registry #:lge2/gl/registry)
-                    (#:program #:lge2/gl/program)
-                    (#:picture #:lge2/gl/texture)
-                    (#:geometry #:lge2/gl/mesh)
-                    (#:pass #:lge2/gl/pass)
-                    (#:shader #:lge2/gl/shader)
-                    (#:widgets #:lge2/ui/screen)
-                    (#:sound #:lge2/audio/sound)
-                    (#:emitter #:lge2/audio/emitter)
-                    (#:space #:lge2/audio/space)
-                    (#:mix #:lge2/audio/mix)
-                    (#:keymap #:lge2/game/keymap)
-                    (#:wire-graph #:lge2/wire/render)
-                    (#:wire-shaders #:lge2/wire/shaders)
-                    (#:wire-mesh #:lge2/wire/mesh)
-                    (#:wire-texture #:lge2/wire/texture)
-                    (#:wire-sound #:lge2/wire/sound)
-                    (#:wire-space #:lge2/wire/space)
-                    (#:wire-keymap #:lge2/wire/keymap)
-                    (#:wire-uniforms #:lge2/wire/uniforms)
-                    (#:wire-view #:lge2/wire/view)
-                    (#:shake #:lge2/wire/handshake)
-                    (#:frame #:lge2/wire/frame)
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:phase #:lisp-graphics/run/phase)
+                    (#:build #:lisp-graphics/build/client)
+                    (#:fault #:lisp-graphics/run/fault)
+                    (#:actors #:lisp-graphics/run/actors)
+                    (#:sock #:lisp-graphics/serve/socket)
+                    (#:asset #:lisp-graphics/serve/asset)
+                    (#:registry #:lisp-graphics/gl/registry)
+                    (#:program #:lisp-graphics/gl/program)
+                    (#:picture #:lisp-graphics/gl/texture)
+                    (#:geometry #:lisp-graphics/gl/mesh)
+                    (#:pass #:lisp-graphics/gl/pass)
+                    (#:shader #:lisp-graphics/gl/shader)
+                    (#:widgets #:lisp-graphics/ui/screen)
+                    (#:sound #:lisp-graphics/audio/sound)
+                    (#:emitter #:lisp-graphics/audio/emitter)
+                    (#:space #:lisp-graphics/audio/space)
+                    (#:mix #:lisp-graphics/audio/mix)
+                    (#:keymap #:lisp-graphics/game/keymap)
+                    (#:wire-graph #:lisp-graphics/wire/render)
+                    (#:wire-shaders #:lisp-graphics/wire/shaders)
+                    (#:wire-mesh #:lisp-graphics/wire/mesh)
+                    (#:wire-texture #:lisp-graphics/wire/texture)
+                    (#:wire-sound #:lisp-graphics/wire/sound)
+                    (#:wire-space #:lisp-graphics/wire/space)
+                    (#:wire-keymap #:lisp-graphics/wire/keymap)
+                    (#:wire-uniforms #:lisp-graphics/wire/uniforms)
+                    (#:wire-view #:lisp-graphics/wire/view)
+                    (#:shake #:lisp-graphics/wire/handshake)
+                    (#:frame #:lisp-graphics/wire/frame)
                     (#:jzon #:com.inuoe.jzon))
   (:documentation "Starting, stopping, greeting and resending: everything that is
 the same in every game.
@@ -53,15 +54,7 @@ list of its own class names. The listener sends the declaration that changed and
 not the whole world, except where the frame is already whole: the graph frame
 carries layouts, targets and passes together, so any of the three resends it.")
   (:export #:start #:stop #:restart #:current #:resend #:*game* #:acked #:acked-act))
-(in-package #:lge2/game/serve)
-
-(defvar *game* nil
-  "The game this image is running, or NIL. One, because there is one socket and
-one actor system, and a second game would be a second engine.")
-
-(defun current ()
-  "Return the active game instance in this image, or NIL when no game is running."
-  *game*)
+(in-package #:lisp-graphics/game/serve)
 
 (defun %send-owned (id &optional force)
   "What the client called ID alone holds: its own keymap, its own emitters, and
@@ -119,7 +112,7 @@ Both go through the generic and not through a closure over a method, so
 redefining GREET or ACT at the REPL reaches the next client and the next frame.
 
 THE ASSET ROUTE IS TAKEN HERE AND NOT LEFT TO THE GAME. A declaration over
-LGE2/GL/BULK:*LIMIT* octets sends a URL instead of its bytes whatever the game
+LISP-GRAPHICS/GL/BULK:*LIMIT* octets sends a URL instead of its bytes whatever the game
 did, so a game that had to remember to serve them would be a game whose big
 textures 404 until it did.
 
@@ -134,7 +127,7 @@ for whoever calls it without a game."
              (lambda (id frame)
                (when (string= type "look") (note-look id frame))
                (when (string= type "act") (note-act id frame))
-               (fault:attempt (lambda () (lge2/core:dispatch game (list :client id frame))) "a client frame"))))
+               (fault:attempt (lambda () (lisp-graphics/core:dispatch game (list :client id frame))) "a client frame"))))
   (sock:start :port (port-of game) :address (address-of game) :check-client nil))
 
 (defvar *held* (make-hash-table :test 'equal))
@@ -187,7 +180,7 @@ building the frame is how the engine finds out whether the slot moved."
 (defun %octets (frame name)
   (let ((raw (gethash name frame)))
     (cond ((null raw) #())
-          ((lge2/wire/blob:raw-p raw) (lge2/wire/blob:raw-octets raw))
+          ((lisp-graphics/wire/blob:raw-p raw) (lisp-graphics/wire/blob:raw-octets raw))
           (t raw))))
 
 (defvar *encoded-rows* (make-hash-table :test 'eq :weakness :key))
@@ -234,7 +227,7 @@ building the frame is how the engine finds out whether the slot moved."
                 (and (plusp moved) (> (- (get-internal-real-time) (fourth base)) +anchor+)))
             (progn
               (setf (gethash key *held*) (list (gethash "seq" frame) floats ints (get-internal-real-time)))
-              (lge2/serve/batch:send-batch id (list (cons (wire-uniforms:uniforms-key passes) frame))))
+              (lisp-graphics/serve/batch:send-batch id (list (cons (wire-uniforms:uniforms-key passes) frame))))
             (when (or (plusp moved) (not (equalp (third base) ints)))
               (let* ((seq (incf *seq*))
                      (patch (wire-uniforms:patch :seq seq :base (first base)
@@ -242,7 +235,7 @@ building the frame is how the engine finds out whether the slot moved."
                                                  :floats (coerce changed (quote vector)))))
                 (unless (equalp (third base) ints) (setf (gethash "ints" patch) (gethash "ints" frame)))
                 (setf (gethash key *held*) (list seq floats ints (fourth base)))
-                (lge2/serve/batch:send-batch id (list (cons (wire-uniforms:patch-key passes) patch))))))))))
+                (lisp-graphics/serve/batch:send-batch id (list (cons (wire-uniforms:patch-key passes) patch))))))))))
 
 (defun %text (made)
   (or (third made) (setf (third made) (jzon:stringify (first made)))))
@@ -267,15 +260,15 @@ order it was first named, the passes in the order they named it."
 
 After and not before: a tick that moves a fog colour should have the frame carry
 where it moved to, not where it was."
-  (lge2/run/trace:span ("tick")
+  (lisp-graphics/run/trace:span ("tick")
     (sock:sweep-idle)
-    (lge2/serve/asset::sweep-retired)
-    (let ((lge2/serve/batch:*stamp* (lge2/serve/batch:clock)))
-      (lge2/core:drive game :seconds seconds))))
+    (lisp-graphics/serve/asset::sweep-retired)
+    (let ((lisp-graphics/serve/batch:*stamp* (lisp-graphics/serve/batch:clock)))
+      (lisp-graphics/core:drive game :seconds seconds))))
 
-(defmethod lge2/core:render ((game game) (host network-host))
-  (lge2/run/trace:span ("shading") (%shading game))
-  (lge2/serve/batch:flush-pending))
+(defmethod lisp-graphics/core:render ((game game) (host network-host))
+  (lisp-graphics/run/trace:span ("shading") (%shading game))
+  (lisp-graphics/serve/batch:flush-pending))
 
 (defun %tick (game)
   "Register the tick, calling the generic rather than closing over a function.
@@ -287,7 +280,7 @@ means C-c C-c on a method is in effect on the next frame, with nothing to
 re-register."
   (actors:repeat (/ 1.0 (rate-of game))
                  (lambda (seconds) (%step game seconds))
-                 :as :lge2-game
+                 :as :lisp-graphics-game
                  :what (format nil "~a's tick" (name-of game))))
 
 (defun start (class &rest initargs &key port rate &allow-other-keys)
@@ -314,7 +307,7 @@ then refused to serve any of it because of a timestamp."
   (let ((game (apply #'make-instance class initargs)))
     (when (check-client-p game) (build:assert-current))
     (phase:with-phase ("~a: setting up" (name-of game))
-      (lge2/core:mount game (host-of game)))
+      (lisp-graphics/core:mount game (host-of game)))
     (handler-case
         (progn (actors:boot)
                (listen-for (lambda () *game*))
@@ -337,8 +330,8 @@ EVERY STEP RUNS. A stop that gives up halfway leaves the actor system holding a
 wheel thread and a pinned tick actor, and the next START would then be starting
 beside them rather than instead of them."
   (when game
-    (fault:attempt (lambda () (lge2/core:unmount game)) "tearing the game down"))
-  (fault:attempt (lambda () (actors:cancel :lge2-game)) "cancelling the tick")
+    (fault:attempt (lambda () (lisp-graphics/core:unmount game)) "tearing the game down"))
+  (fault:attempt (lambda () (actors:cancel :lisp-graphics-game)) "cancelling the tick")
   (fault:attempt (lambda () (registry:unwatch +listener+)) "unwatching")
   (fault:attempt (lambda () (asset:unserve)) "giving back the asset route")
   (fault:attempt (lambda () (sock:stop)) "stopping the socket")

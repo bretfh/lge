@@ -1,16 +1,16 @@
-(defpackage #:lge2/serve/page
+(defpackage #:lisp-graphics/serve/page
   (:use #:cl)
-  (:local-nicknames (#:build #:lge2/build/client)
-                    (#:digest #:lge2/serve/digest))
+  (:local-nicknames (#:build #:lisp-graphics/build/client)
+                    (#:digest #:lisp-graphics/serve/digest))
   (:documentation "The shell the browser loads, and nothing else. It carries a
 canvas, a place to say what went wrong, and two script tags. Everything about
 how the page looks that a game could want to change arrives as a frame, so
 there is nothing here to configure.")
   (:export #:render #:loader #:asset-url #:static-path #:bundle #:*title* #:*canvas*
            #:*unsupported* #:*layers*))
-(in-package #:lge2/serve/page)
+(in-package #:lisp-graphics/serve/page)
 
-(defvar *title* "lge2")
+(defvar *title* "lisp-graphics")
 (defvar *canvas* "view")
 (defvar *unsupported* nil)
 (defvar *layers* nil)
@@ -68,7 +68,7 @@ one can be held for a year without ever being wrong."
      :user-select none :-webkit-touch-callout none)
    '(canvas :display block :-webkit-user-drag none :touch-action none
      :max-width "100vw" :max-height "100dvh" :object-fit contain :min-width 0)
-   '(".lge2-layer" :position relative :z-index 1)
+   '(".lisp-graphics-layer" :position relative :z-index 1)
    '("#readback" :display none)
    '("#fault" :position fixed :left 0 :right 0 :top 0
      :font "13px/1.5 monospace" :color "#ffb4a2" :background "#2a0f0f"
@@ -115,12 +115,12 @@ s.src=src;s.async=false;document.head.appendChild(s);});}());"
                   (:title *title*)
                   (:style (styles))
                   (dolist (layer *layers*)
-                    (:style :id (format nil "lge2-layer-~a-style" (first layer))
+                    (:style :id (format nil "lisp-graphics-layer-~a-style" (first layer))
                             (:raw (third layer)))))
            (:body
             (:div :id "fault")
             (dolist (layer *layers*)
-              (:div :id (format nil "lge2-layer-~a" (first layer)) :class "lge2-layer"
+              (:div :id (format nil "lisp-graphics-layer-~a" (first layer)) :class "lisp-graphics-layer"
                     (:raw (second layer))))
             (:pre :id "readback")
             (:canvas :id *canvas* :width 960 :height 540 :hidden t)

@@ -1,5 +1,5 @@
-(asdf:load-system :lge2/studio-lisp)
-(in-package #:lge2/studio/native)
+(asdf:load-system :lisp-graphics/studio)
+(in-package #:lisp-graphics/studio/native)
 (defun ui-steps (dir)
   (let ((step 0) (problems 0) (seen nil))
     (labels ((paint (&optional (file ""))
@@ -19,7 +19,7 @@
                (cmd (subseq line 0 space)) (arg (if space (subseq line (1+ space)) "")))
           (cond
             ((or (equal cmd "") (char= (char cmd 0) #\#)))
-            ((equal cmd "press") (a:click *editor* arg) (paint))
+            ((equal cmd "press") (win:click *editor* arg) (paint))
             ((equal cmd "type") (ev 5 0 0 0 arg) (paint))
             ((equal cmd "paste")
              (ev 5 0 0 0 (with-output-to-string (s)

@@ -1,12 +1,12 @@
-(defpackage #:lge2/client/gl
+(defpackage #:lisp-graphics/client/gl
   (:use #:cl #:jscl/ffi)
-  (:import-from #:lge2/client/js #:complain #:say #:+true+ #:+false+ #:aget
+  (:import-from #:lisp-graphics/client/js #:complain #:say #:+true+ #:+false+ #:aget
                 #:alen)
   (:export #:init #:context #:add-program #:use #:program-named #:location
            #:viewport #:clear #:bits #:constant #:constant-named
            #:set-1f #:set-2f #:set-3f #:set-4f #:set-1i #:set-mat4
            #:set-2i #:set-3i #:set-4i #:set-mat3 #:set-many #:set-matrices))
-(in-package #:lge2/client/gl)
+(in-package #:lisp-graphics/client/gl)
 
 (defvar *gl* nil)
 (defvar *constants* '())
@@ -37,7 +37,7 @@ Lisp string calls INTERNALS.XSTRING, which JOINS the character array into a JS
 string on every single lookup -- so keying this with converted names would have
 replaced one per-call cost with another. The shaders frame's uniform list and
 the uniforms frame's row names are both JSON strings, they compare by value in a
-property lookup, and LGE2/CLIENT/UNIFORMS:WRITE-VALUES now carries the row's
+property lookup, and LISP-GRAPHICS/CLIENT/UNIFORMS:WRITE-VALUES now carries the row's
 name through as it arrived rather than calling CLSTRING on it.")
 
 (defparameter +constant-names+
@@ -97,8 +97,8 @@ name through as it arrived rather than calling CLSTRING on it.")
   "Every enum this client names, keyword to the name GL spells it under.
 
 THE PASS AND TARGET ENUMS ARE HERE BECAUSE THE DECLARATIONS THAT NAME THEM ARE
-CHECKED AGAINST THIS TABLE AND NOTHING ELSE. lge2/gl/pass offers eight depth
-functions, three faces and three blend modes, and lge2/gl/target six colour
+CHECKED AGAINST THIS TABLE AND NOTHING ELSE. lisp-graphics/gl/pass offers eight depth
+functions, three faces and three blend modes, and lisp-graphics/gl/target six colour
 formats. Until this list grew, six of those depth functions, FRONT_AND_BACK, the
 ONE factor that both non-alpha blend modes need, and every colour format were
 absent from it, so a pass or a target declaring one of them raised inside a
@@ -176,7 +176,7 @@ BLEND call after this issues a real GL call whatever it asks for."
     ((oget gl "blendFunc") (constant :src-alpha) (constant :one-minus-src-alpha))
     gl))
 
-(defun %shader (kind source)
+(defun %shader (kind source &optional sibling)
   (let ((gl *gl*)
         (shader nil))
     (setf shader ((oget gl "createShader") (constant kind)))
@@ -185,6 +185,7 @@ BLEND call after this issues a real GL call whatever it asks for."
     (unless (clbool ((oget gl "getShaderParameter") shader (constant :compile-status)))
       (let ((log ((oget gl "getShaderInfoLog") shader)))
         ((oget gl "deleteShader") shader)
+        (when sibling ((oget gl "deleteShader") sibling))
         (error "~a" log)))
     shader))
 
@@ -235,7 +236,7 @@ and resending is the normal way to work here, so a program leaked per resend is
 a leak per keystroke."
   (let* ((gl *gl*)
          (vs (%shader :vertex-shader vertex))
-         (fs (%shader :fragment-shader fragment))
+         (fs (%shader :fragment-shader fragment vs))
          (handle ((oget gl "createProgram")))
          (older (program-named name))
          (missing '()))
@@ -245,7 +246,9 @@ a leak per keystroke."
     ((oget gl "deleteShader") vs)
     ((oget gl "deleteShader") fs)
     (unless (clbool ((oget gl "getProgramParameter") handle (constant :link-status)))
-      (error "~a" ((oget gl "getProgramInfoLog") handle)))
+      (let ((log ((oget gl "getProgramInfoLog") handle)))
+        ((oget gl "deleteProgram") handle)
+        (error "~a" log)))
     (when older ((oget gl "deleteProgram") older))
     (setf (oget *program-at* name) handle)
     (setf *programs* (cons (cons name handle)
@@ -344,7 +347,7 @@ sets nothing and reads black."
 +FALSE+ AND NOT NIL FOR THE TRANSPOSE FLAG. CL NIL reaches JS as the JSCL NIL
 object, which is an object, which is truthy, so NIL there transposes every matrix
 this client ever writes -- and nothing fails: the world draws inside out, or does
-not draw, with no message anywhere. lge2/client/js's +FALSE+ has the rest of it.
+not draw, with no message anywhere. lisp-graphics/client/js's +FALSE+ has the rest of it.
 
 M is passed straight through and must already be a Float32Array in column-major
 order, which is what GL means by a matrix and what a shader's mat4 reads."
@@ -356,7 +359,7 @@ order, which is what GL means by a matrix and what a shader's mat4 reads."
 
 (defun set-many (name uniform call values)
   "VALUES, a typed array, through CALL: uniform1fv, uniform3iv and the rest.
-CALL is named and not chosen here; lge2/wire/uniforms pairs a type with it."
+CALL is named and not chosen here; lisp-graphics/wire/uniforms pairs a type with it."
   (%write name uniform call values))
 
 (defun set-matrices (name uniform call values)

@@ -13,7 +13,7 @@
     (1 (when (< (length *tints*) count)
          (setf *tints* (make-array count :element-type '(unsigned-byte 32))))
        *tints*)
-    ((2 3) (lge2/client/sprite:expand *packed* *tints* count width height
+    ((2 3) (lisp-graphics/client/sprite:expand *packed* *tints* count width height
                                       (when (= op 3) "dart")))
     (4 (reset-graph count))
     (5 (register-draw count width))

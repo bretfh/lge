@@ -1,5 +1,5 @@
-(defpackage #:lge2/wire/pose
-  (:use #:cl #:lge2/wire/frame)
+(defpackage #:lisp-graphics/wire/pose
+  (:use #:cl #:lisp-graphics/wire/frame)
   (:documentation "A skeleton the client is told about, and the bone palette it
 is posed with.
 
@@ -12,7 +12,7 @@ model matrix, the view-projection, the light and every other uniform still to be
 bound, which means the real ceiling is somewhere in the fifties and nobody knows
 where. A single humanoid is already past it. The palette is therefore destined
 for a texture, sampled per vertex, where the ceiling is texture size rather than
-uniform count; lge2/gl/program's *PRECISION* has declared
+uniform count; lisp-graphics/gl/program's *PRECISION* has declared
 precision highp sampler2DArray since before anything needed it, so the shader
 side is already in the right state for this.
 
@@ -48,7 +48,7 @@ No :LOCAL-NICKNAMES: the client loads this file.")
            #:palette-texture #:pose-fault
            #:+palette-floats+ #:+palette-columns+
            #:pack-palette))
-(in-package #:lge2/wire/pose)
+(in-package #:lisp-graphics/wire/pose)
 
 (defframe pose ()
   (skeleton :string)
@@ -64,7 +64,7 @@ No :LOCAL-NICKNAMES: the client loads this file.")
 (defparameter +palette-floats+ 12
   "How many floats one joint contributes to a palette on the wire: the three
 rows of an affine matrix, four floats each. The fourth row is (0 0 0 1) for
-every bone there is and is not sent; lge2/gl/skin still composes in sixteen,
+every bone there is and is not sent; lisp-graphics/gl/skin still composes in sixteen,
 which it calls +MATRIX-FLOATS+, and PACK-PALETTE is the one place the two meet.
 Said here on the side of the wire that has never heard of a skeleton: the
 client checks a palette's length against the joint count it was told about, and
@@ -80,7 +80,7 @@ already has.")
 
 #-jscl-target
 (defun pack-palette (matrices joints &optional out)
-  "MATRICES, sixteen floats a joint column-major as lge2/gl/skin composes them,
+  "MATRICES, sixteen floats a joint column-major as lisp-graphics/gl/skin composes them,
 as the twelve a joint the wire carries: rows 0, 1 and 2 of each, in row order."
   (let ((out (or out (make-array (* +palette-floats+ joints)
                                  :element-type 'single-float))))

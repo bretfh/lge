@@ -151,7 +151,6 @@ argument of the file it lives in.")
   "  frag = vec4(lit(tone(clamp(v_bone, 0.0, 2.0)), v_normal), 1.0);"
   "}")
 
-
 (shader:define-shader-entity caption () ())
 
 (shader:define-class-shader (caption :fragment 100)
@@ -421,7 +420,7 @@ transform lives; the bind pose is only what the inverse binds undo."
 
 (defun identity-palette (joints)
   "A palette of JOINTS identity matrices as RGBA8 octets: three texels a joint,
-one row of the matrix each, the shape LGE2/WIRE/POSE derives.
+one row of the matrix each, the shape LISP-GRAPHICS/WIRE/POSE derives.
 
 AN IDENTITY MATRIX HOLDS NOTHING BUT ZERO AND ONE, which is why the placeholder
 can be eight bit at all. texelFetch on an RGBA8 texture answers the octet over
@@ -673,41 +672,9 @@ somebody drew, and it lands in the same DEFFONT."
 The column is in the target's pixels and the wrap is done here, before a byte is
 packed, which is what having metrics on the server is for. The clock is on the
 first line so that a still picture says whether the thing is running."
-  (format nil "LGE2 TEXT PASS  t=~,1f~%~{~a~^~%~}"
+  (format nil "LGE TEXT PASS  t=~,1f~%~{~a~^~%~}"
           *clock*
           (font:wrap (font:named font:+built-in+) *caption* *hud-column*)))
-
-(defun hud-draws-frame ()
-  "The HUD line as instance rows: one quad a glyph, in the offscreen target's
-own pixels, at one unit to the texel.
-
-AT ONE TO ONE AND AT WHOLE PIXELS, which is the whole legibility argument. The
-present pass magnifies this target by exactly four, NEAREST, so a glyph drawn on
-its own texels comes out four screen pixels a texel and every edge lands on a
-pixel boundary. Drawn at 1.5 or at a fractional offset it would be the same
-glyph resampled, and resampled at five texels tall is horror-lge's red smear."
-  (multiple-value-bind (data count which)
-      (text:text-rows (font:named font:+built-in+) (hud-text)
-                      :at *hud-at* :colour (list 0.98 0.95 0.80 1.0))
-    (view:draws :pass "hud" :mesh text:+quad-mesh+ :instances count
-                :layout which :data data)))
-
-(defun label-draws-frame ()
-  "The world label, centred over its cube by measuring it.
-
-FONT:MEASURE IS WHY THE CENTRING IS EXACT. Half the measured width to the left
-of the anchor puts the string's midpoint on it, whatever the string says. There
-is nothing to tune and nothing to re-tune when the words change, which is the
-difference between metrics and a number picked by eye."
-  (let ((f (font:named font:+built-in+)))
-    (multiple-value-bind (wide high) (font:measure f *label* :size *label-size*)
-      (declare (ignore high))
-      (multiple-value-bind (data count which)
-          (text:text-rows f *label* :size *label-size*
-                          :at (list (* -0.5 wide) 0.0)
-                          :colour (list 1.0 0.85 0.35 1.0))
-        (view:draws :pass "label" :mesh text:+quad-mesh+ :instances count
-                    :layout which :data data)))))
 
 (defparameter *menu-wide* 156
   "How wide the menu panel is, in the offscreen target's pixels. The wrapping
@@ -788,7 +755,7 @@ ends, which is the same reason *HUD-AT* is 24 down from the top."
   "Declare the menu against the offscreen target's pixels.
 
 Redeclaring is how the menu changes: a pressed button turns a knob and calls
-this, the registry says a widget moved, and lge2/game/serve broadcasts the new
+this, the registry says a widget moved, and lisp-graphics/game/serve broadcasts the new
 draw lists. Nothing here touches a socket."
   (ui:screen "menu"
              :tree (menu-tree)
@@ -800,7 +767,7 @@ draw lists. Nothing here touches a socket."
 
 The conversion is here because it is this game that declared both the offscreen
 target and the pass that magnifies it onto the canvas, and the ratio between
-them is not something lge2/ui/screen can see."
+them is not something lisp-graphics/ui/screen can see."
   (ui:pressed (* x (/ (float *wide* 1.0) *canvas-wide*))
               (* y (/ (float *high* 1.0) *canvas-high*))))
 
@@ -823,53 +790,6 @@ stops, and the arm straightens."
       :layout "arm" :verts verts :indices indices
       :bounds (list -3.0 -0.5 -3.0 3.0 3.4 3.0)))
   (values))
-
-(defun rig-frame ()
-  "The arm's skeleton, as the client will be told about it. It has to reach a
-client before any pose naming it, the way a layout precedes a mesh: a pose
-naming a skeleton the client holds nothing about is refused, and a refused pose
-is a rig in its bind pose rather than an error."
-  (skin:skeleton-frame (skin:skeleton-named "arm")))
-
-(defun pose-frame ()
-  "The arm's palette at the current clock, as a pose frame.
-
-The clip is sampled here and never in the browser. What crosses is sixteen
-floats a joint already multiplied through the inverse bind; the client holds no
-keyframes and does not know what a clip is, exactly as it holds no shader
-source."
-  (let ((clip (skin:clip-named "wave")))
-    (unless *palette*
-      (setf *palette* (skin:palette-buffer clip)))
-    (skin:frame clip *clock* *palette*)))
-
-(defun arm-draws-frame ()
-  "The arm, drawn once, with no instance rows at all.
-
-A draw with no instances is a plain drawElements, which is what one of a thing
-is. It goes out once when a client arrives and never again: what moves is the
-palette, and re-sending an unchanged draw list every tick is exactly the cost the
-wire was shaped to avoid.
-
-THAT SENTENCE WAS FALSE FOR AS LONG AS IT HAD BEEN WRITTEN. The tick broadcast
-this every tick beside everything else, and the docstring said otherwise because
-nothing counted. src/serve/meter.lisp counted, and now the key this frame goes out
-under is what makes the sentence true rather than intended."
-  (view:draws :pass "arm" :mesh "arm"))
-
-(defun view-frame ()
-  "Where the frame is seen from: a perspective projection matching the offscreen
-target's shape, and a camera orbiting the origin.
-
-The aspect is the TARGET's and not the canvas's. The world pass draws into a 320
-by 180 framebuffer, and a projection built from the canvas would stretch
-everything by whatever the window happened to be."
-  (multiple-value-bind (camera projection eye) (view-matrices)
-    (view:view :projection projection :camera camera :eye eye)))
-
-(defun draws-frame ()
-  (view:draws :pass "world" :mesh "cube" :instances (length +rows+)
-              :layout "cube-rows" :data (rows-bytes)))
 
 (defun declare-keys ()
   "Two maps of the same six actions, and the first of them is the live one.
@@ -899,31 +819,35 @@ FLY-BY and not an edit anywhere in the game."
 rebound by the resend and never hears about it."
   (keymap:use name))
 
-(defun frames ()
-  "Everything this game draws, each under the key that names it on the client.
+(defun hud-rows ()
+  "The HUD line as instance rows: one quad a glyph, in the offscreen target's
+own pixels, at one unit to the texel.
 
-ONE LIST FOR THE GREETING AND FOR THE TICK. A client that has just arrived and a
-client that has been here a minute are then holding the same frames under the same
-keys, so the tick immediately after a greeting finds nothing changed and sends
-nothing, which is the send a new client used to pay for twice.
+AT ONE TO ONE AND AT WHOLE PIXELS, which is the whole legibility argument. The
+present pass magnifies this target by exactly four, NEAREST, so a glyph drawn on
+its own texels comes out four screen pixels a texel and every edge lands on a
+pixel boundary. Drawn at 1.5 or at a fractional offset it would be the same
+glyph resampled, and resampled at five texels tall is horror-lge's red smear."
+  (multiple-value-bind (data count which)
+      (text:text-rows (font:named font:+built-in+) (hud-text)
+                      :at *hud-at* :colour (list 0.98 0.95 0.80 1.0))
+    (values data count which)))
 
-THE KEY IS THE SLOT THE FRAME LANDS IN AND NOT A NAME MADE UP HERE.
-VIEW:DRAWS-KEY is what lge2/client/render files a draw list under and
-POSE:PALETTE-TEXTURE is what a palette goes up as; both are in the wire because
-both images need them. The view is keyed by its own type, because a client holds
-one projection and one camera and there is no second slot for it to land in.
+(defun label-rows ()
+  "The world label, centred over its cube by measuring it.
 
-THE FOUR DRAWS FRAMES DIFFER BY PASS AND THAT IS THE WHOLE OF WHY THIS IS A LIST
-OF KEYS RATHER THAN A LIST OF FRAMES. The label and the HUD draw the same quad
-mesh, and keyed by mesh or by type they would cancel each other: one of them would
-be sent, the other seen as a repeat of it, and the picture would lose a pass in a
-way that looks exactly like a tick that stopped."
-  (list (cons (view:draws-key "world" "cube") (draws-frame))
-        (cons (view:draws-key "arm" "arm") (arm-draws-frame))
-        (cons (view:draws-key "label" text:+quad-mesh+) (label-draws-frame))
-        (cons (view:draws-key "hud" text:+quad-mesh+) (hud-draws-frame))
-        (cons "view" (view-frame))
-        (cons (pose:palette-texture "arm") (pose-frame))))
+FONT:MEASURE IS WHY THE CENTRING IS EXACT. Half the measured width to the left
+of the anchor puts the string's midpoint on it, whatever the string says. There
+is nothing to tune and nothing to re-tune when the words change, which is the
+difference between metrics and a number picked by eye."
+  (let ((f (font:named font:+built-in+)))
+    (multiple-value-bind (wide high) (font:measure f *label* :size *label-size*)
+      (declare (ignore high))
+      (multiple-value-bind (data count which)
+          (text:text-rows f *label* :size *label-size*
+                          :at (list (* -0.5 wide) 0.0)
+                          :colour (list 1.0 0.85 0.35 1.0))
+        (values data count which)))))
 
 (defclass stage (game:game) ()
   (:default-initargs :name "stage" :rate 30)
@@ -941,78 +865,6 @@ none of it is lifecycle."))
   (declare-menu)
   (setf *clock* 0.0 *spin* 0.0 *palette* nil *last-press* '()))
 
-(defmethod game:greet ((g stage) id)
-  "The engine's declarations, then this game's first frame of state.
-
-CALL-NEXT-METHOD sends programs, textures, the graph and the meshes in the order
-the client can take them, which is the engine's to know and used to be eighteen
-lines here. What is left is what only this game knows: its rig, its pose, where
-it is seen from and what it is drawing.
-
-SKELETON BEFORE POSE, and that one is still ours: a pose whose skeleton the
-client has not heard of is refused outright, because a palette on its own is a
-run of floats whose length is the only clue to its shape.
-
-THE RIG IS SENT UNKEYED AND EVERYTHING AFTER IT IS KEYED. A skeleton frame is
-declaration and goes once to each client by construction; the rest is state, and
-saying so here is what lets the tick behind it stop repeating itself.
-
-AND THE MOUSE BELONGS TO THE MENU. CALL-NEXT-METHOD has just sent a screen with
-buttons on it, so this page must not grab the pointer the moment somebody
-presses one. It costs this example its mouse-look, which is the honest trade: a
-game with a menu that comes and goes sends GRAB both ways as it does. The keys
-are untouched by it: a keymap is resolved on the page and never asked the
-pointer's permission, so flying with WASD works whether the menu is up or not."
-  (call-next-method)
-  (sock:send-to id (view:grab :lock nil))
-  (sock:send-to id (rig-frame))
-  (dolist (pair (frames))
-    (sock:send-to id (cdr pair) :key (car pair))))
-
-(defmethod game:tick ((g stage) seconds)
-  "Advance the clock and offer everything this game draws.
-
-OFFER AND NOT SEND. Each frame is built every tick, because building one is how
-the game finds out whether it changed, and each carries the key of the slot it
-lands in; a frame whose bytes are what that client is already holding is not
-written. The arm's draw list and the world label never change at all, and the HUD
-changes when its text does and not thirty times a second."
-  (incf *clock* seconds)
-  (dolist (pair (frames))
-    (sock:broadcast (cdr pair) :key (car pair))))
-
-(defmethod game:act ((g stage) id what)
-  "A look turns the camera, a press is offered to the menu, and a key does
-whatever it was bound to.
-
-THE TWO KINDS OF ACT ARE TOLD APART BY NAME AND NOT BY ARITY. A press arrives as
-the name \"pointer\" and two numbers; a key arrives as its code and the action the
-page resolved it to. Both are ACT frames because both are a thing the player did,
-and a game that wanted a third kind would add a third arm here rather than a verb
-to the engine.
-
-The hit test is here and not in the browser, which is why a press arrives as two
-numbers and nothing else. What it costs is a round trip before the button's
-caption changes; what it buys is a client that still does not know what a widget
-is.
-
-KEYMAP:ACTION AND NOT SCENE:ACT-NAME. What arrives is a code and the action the
-client resolved it to, and this game reads only the second: it is why there is
-no key code in this file outside DECLARE-KEYS, and why rebinding it costs a form
-at a REPL rather than an edit here and a client build."
-  (declare (ignore id))
-  (let ((type (frame:frame-type what)))
-    (cond ((string= "look" type)
-           (look (view:look-dx what)))
-          ((not (string= "act" type)) nil)
-          ((not (scene:act-down what)) nil)
-          ((string= "pointer" (scene:act-name what))
-           (multiple-value-bind (on arg which)
-               (pressed-at (scene:act-x what) (scene:act-y what))
-             (setf *last-press* (list on arg which))
-             (when (equal "menu" on) (%turn arg))))
-          (t (fly (keymap:action (scene:act-action what)))))))
-
 (defun reshade ()
   "Re-declare the programs.
 
@@ -1023,3 +875,37 @@ used to broadcast by hand, and the list of class names it watched was
 hand-maintained: add a shader entity, forget to list it, and its edits silently
 stopped arriving."
   (declare-programs))
+
+(defmethod game:tick ((g stage) seconds)
+  (incf *clock* seconds))
+
+(defmethod core:enter ((g stage) (host app:context))
+  (keymap:bind-actions host))
+
+(defmethod core:handle-event ((g stage) event)
+  (cond ((keywordp event) (fly event))
+        ((and (consp event) (eq :down (car event)))
+         (multiple-value-bind (on arg which) (pressed-at (second event) (third event))
+           (setf *last-press* (list on arg which))
+           (when (equal "menu" on) (%turn arg))))
+        (t (return-from core:handle-event (call-next-method))))
+  (core:invalidate g))
+
+(defmethod core:render ((g stage) (host app:context))
+  (multiple-value-bind (view projection eye) (view-matrices)
+    (render:camera host :view view :projection projection :eye eye))
+  (render:draw host "cubes" :pass "world" :mesh "cube" :instances (length +rows+)
+               :layout "cube-rows" :data (rows-bytes))
+  (render:pose host "arm" (skin:palette (skin:clip-named "wave") *clock*))
+  (render:draw host "arm" :pass "arm" :mesh "arm")
+  (ui:draw-screens host)
+  (multiple-value-bind (data count layout) (hud-rows)
+    (render:draw host "hud" :pass "hud" :mesh text:+quad-mesh+
+                 :layout layout :instances count :data data))
+  (multiple-value-bind (data count layout) (label-rows)
+    (render:draw host "label" :pass "label" :mesh text:+quad-mesh+
+                 :layout layout :instances count :data data)))
+
+(defmethod lisp-graphics/app/runtime:initial-bindings ((root stage))
+  (list (cons '*clock* 0.0) (cons '*spin* 0.0) (cons '*palette* nil)
+        (cons '*last-press* nil) (cons '*distance* *distance*) (cons '*orbit* *orbit*)))

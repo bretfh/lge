@@ -1,8 +1,8 @@
-(defpackage #:lge2/serve/tcp
+(defpackage #:lisp-graphics/serve/tcp
   (:use #:cl)
-  (:local-nicknames (#:fault #:lge2/run/fault))
+  (:local-nicknames (#:fault #:lisp-graphics/run/fault))
   (:export #:tune #:*unsent* #:*user-timeout-ms* #:bound-stall #:abort-write #:raw-socket))
-(in-package #:lge2/serve/tcp)
+(in-package #:lisp-graphics/serve/tcp)
 
 (defun tune (env)
   "TCP_NODELAY on the connection this websocket rides.

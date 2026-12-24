@@ -1,0 +1,18 @@
+(defpackage #:lisp-graphics/test/app-controls
+  (:use #:cl)
+  (:local-nicknames (#:ui #:lisp-graphics/ui))
+  (:export #:counter #:total #:result #:make-counter))
+(in-package #:lisp-graphics/test/app-controls)
+
+(defclass counter (ui:component)
+  ((total :accessor total :initform 0)
+   (result :accessor result :initform nil)))
+(defun make-counter () (make-instance 'counter))
+(defmethod ui:view ((self counter))
+  (ui:column (list (ui:button (format nil "Add two (~D)" (total self))
+                             :id "add" :on-activate :add :value 2 :height 100)
+                   (ui:text-field "Edit" :id "field" :on-commit :commit :subject :original :height 100))))
+(defmethod ui:handle-action ((self counter) (verb (eql :add)) event)
+  (incf (total self) (ui:event-value event)))
+(defmethod ui:handle-action ((self counter) (verb (eql :commit)) event)
+  (setf (result self) (list (ui:event-subject event) (ui:event-value event))))

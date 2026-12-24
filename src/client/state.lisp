@@ -1,7 +1,7 @@
-(defpackage #:lge2/client/state
+(defpackage #:lisp-graphics/client/state
   (:use #:cl #:jscl/ffi)
-  (:import-from #:lge2/client/js #:+true+ #:+false+)
-  (:import-from #:lge2/client/gl #:context #:constant)
+  (:import-from #:lisp-graphics/client/js #:+true+ #:+false+)
+  (:import-from #:lisp-graphics/client/gl #:context #:constant)
   (:documentation "Pipeline state, cached, and nothing that knows what is drawn.
 
 It is a second file because gl.lisp went past four hundred lines the moment
@@ -24,7 +24,7 @@ INIT leaves blending enabled where the sprite path needs it. This cache is empty
 until something asks, so the first call to any function here issues a real GL
 call whatever it asks for, and nothing has to be told what INIT left behind.")
   (:export #:blend #:depth-test #:depth-func #:depth-mask #:cull #:winding))
-(in-package #:lge2/client/state)
+(in-package #:lisp-graphics/client/state)
 
 (defvar *context* nil)
 (defvar *state* (new #j:Object))

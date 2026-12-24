@@ -5,13 +5,13 @@
 (defvar *palette* nil)
 
 (defun random-range (lo hi)
-  (+ lo (* (- hi lo) (lge2/shared/rnd:rnd *rng*))))
+  (+ lo (* (- hi lo) (lisp-graphics/shared/rnd:rnd *rng*))))
 
 (defun spill (n)
   (when (> n *cap*) (%grow n))
   (setf *count* n)
   (dotimes (i n)
-    (let ((heading (random-range 0.0 lge2/shared/scalar:+tau+))
+    (let ((heading (random-range 0.0 lisp-graphics/shared/scalar:+tau+))
           (speed (random-range *min-speed* *max-speed*)))
       (setf (aref *x* i) (random-range 40.0 (- *width* 40.0))
             (aref *y* i) (random-range 40.0 (- *height* 40.0))
@@ -19,10 +19,10 @@
             (aref *vy* i) (* speed (sin heading))))))
 
 (defun reset-game (n seed)
-  (setf *rng* (lge2/shared/rnd:make-rng seed) *clock* 0.0
-        *palette* (lge2/offline:asset "flock/heading.rgb"))
+  (setf *rng* (lisp-graphics/shared/rnd:make-rng seed) *clock* 0.0
+        *palette* (lisp-graphics/offline:asset "flock/heading.rgb"))
   (spill n)
-  (let ((mask (lge2/offline:asset "flock/formation"))
+  (let ((mask (lisp-graphics/offline:asset "flock/formation"))
         (spots nil) (x 0) (y 0))
     (loop for byte across mask do
       (case byte
@@ -68,6 +68,6 @@
     (4 (setf *before* (aref *x* 0)))
     (5 (assert (/= *before* (aref *x* 0))))))
 
-(lge2/offline:install :reset #'reset-game :advance #'advance :input #'input
+(lisp-graphics/offline:install :reset #'reset-game :advance #'advance :input #'input
                       :count #'count-of :packed (lambda () (setf *rows-data* (packed)))
                       :tints #'tints :check #'check-input)

@@ -1,11 +1,11 @@
-(defpackage #:lge2/studio/palette
-  (:use #:cl #:lge2/scene)
-  (:local-nicknames (#:m #:lge2/studio/model) (#:c #:lge2/studio/core)
-                    (#:live #:lge2/studio/live) (#:json #:com.inuoe.jzon))
+(defpackage #:lisp-graphics/studio/palette
+  (:use #:cl #:lisp-graphics/scene)
+  (:local-nicknames (#:m #:lisp-graphics/studio/model) (#:c #:lisp-graphics/studio/core)
+                    (#:live #:lisp-graphics/studio/live) (#:json #:com.inuoe.jzon))
   (:import-from #:spinneret #:with-html #:with-html-string)
   (:documentation "Action palette, source navigation and recording for the current selection.")
   (:export #:action-p #:handle))
-(in-package #:lge2/studio/palette)
+(in-package #:lisp-graphics/studio/palette)
 
 (defun action (op label &optional key primary)
   (with-html
@@ -95,7 +95,7 @@
 
 (defun symbol-key (sym)
   (when (and sym (symbolp sym) (symbol-package sym)
-             (uiop:string-prefix-p "LGE2/" (package-name (symbol-package sym))))
+             (uiop:string-prefix-p "LISP-GRAPHICS/" (package-name (symbol-package sym))))
     (string-downcase (format nil "~A:~A" (package-name (symbol-package sym)) sym))))
 
 (defun source-dialog (key)
@@ -136,7 +136,7 @@
     (with-html-string
       (:div :class "drafts palette"
         (:h2 "Added " id)
-        (:p "Only in this Lisp image. Copy this JSON to reuse it with lge2/studio/live:install-tool.")
+        (:p "Only in this Lisp image. Copy this JSON to reuse it with lisp-graphics/studio/live:install-tool.")
         (:textarea :readonly t :rows 9 (json:stringify record :pretty t))
         (:footer (action "palette" "Actions") (action "cancel-modal" "Close"))))))
 

@@ -1,12 +1,12 @@
-(defpackage #:lge2/wire/mesh
-  (:use #:cl #:lge2/wire/frame)
+(defpackage #:lisp-graphics/wire/mesh
+  (:use #:cl #:lisp-graphics/wire/frame)
   (:documentation "One piece of geometry, and the word that takes it away.
 
 THE LAYOUT IS A NAME AND NOT A DEFINITION. The render frame carries every
 declared layout and a mesh names one of them, exactly as the shaders frame
 defines the programs and a config names one by string. Carrying the definition
 inline would let two meshes sharing a layout ship it twice and disagree about
-it, which is the divergence lge2/gl/layout exists to make impossible.
+it, which is the divergence lisp-graphics/gl/layout exists to make impossible.
 
 That makes an order, and the order is part of the contract. RENDER has to reach
 a client before any MESH or DRAWS naming one of its layouts. A frame naming a
@@ -40,7 +40,7 @@ crash: the client says which mesh arrived empty and draws the rest.")
   (:export #:mesh #:mesh-name #:mesh-layout #:mesh-verts #:mesh-indices
            #:mesh-bounds #:mesh-tris #:mesh-url
            #:unmesh #:unmesh-name #:mesh-key))
-(in-package #:lge2/wire/mesh)
+(in-package #:lisp-graphics/wire/mesh)
 
 (defun mesh-key (name)
   "The one slot a client holds the mesh called NAME in.

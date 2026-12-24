@@ -1,14 +1,14 @@
-(defpackage #:lge2/client/instances
+(defpackage #:lisp-graphics/client/instances
   (:use #:cl #:jscl/ffi)
-  (:import-from #:lge2/client/js #:aget #:alen)
-  (:import-from #:lge2/wire/view #:instances-name #:instances-layout #:instances-count
+  (:import-from #:lisp-graphics/client/js #:aget #:alen)
+  (:import-from #:lisp-graphics/wire/view #:instances-name #:instances-layout #:instances-count
                 #:instances-data #:instances-key #:draws-pass #:draws-mesh #:draws-key
                 #:draws-from #:draws-pick #:draws-patch-at #:draws-patch)
-  (:import-from #:lge2/client/render #:keep-draw #:layout-named)
-  (:import-from #:lge2/client/mesh #:add-instances #:mesh-named)
-  (:import-from #:lge2/client/blend #:keep-rows #:blended-p #:spread)
+  (:import-from #:lisp-graphics/client/render #:keep-draw #:layout-named)
+  (:import-from #:lisp-graphics/client/mesh #:add-instances #:mesh-named)
+  (:import-from #:lisp-graphics/client/blend #:keep-rows #:blended-p #:spread)
   (:export #:accept-instances #:accept-shared-draws))
-(in-package #:lge2/client/instances)
+(in-package #:lisp-graphics/client/instances)
 
 (defvar *sets* (new #j:Object))
 (defvar *users* (new #j:Object))

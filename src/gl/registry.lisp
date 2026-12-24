@@ -1,7 +1,7 @@
-(defpackage #:lge2/gl/registry
+(defpackage #:lisp-graphics/gl/registry
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:fault #:lge2/run/fault))
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:fault #:lisp-graphics/run/fault))
   (:documentation "One place to hear that a declaration changed.
 
 EVERY REGISTRY UNDER src/gl IS A d:table AND KEEPING SOMETHING IN ONE IS THREE
@@ -38,7 +38,7 @@ socket, no client and no session, and it is worth keeping it that way: the same
 declarations are read by tests, by tools and by a build that never opens a
 port. Whatever turns a change into a frame lives above this and subscribes.")
   (:export #:watch #:unwatch #:listeners #:changed))
-(in-package #:lge2/gl/registry)
+(in-package #:lisp-graphics/gl/registry)
 
 (defvar *listeners* (d:table)
   "Named listeners, each called with the kind and the name of whatever was
@@ -111,7 +111,7 @@ listener that wants to know may log the size it is about to send.
 
 THE NUMBER THAT USED TO BE IN THIS PARAGRAPH WAS 757 KB AND IT WAS STALE. It was
 written when a texture's levels travelled inline and it survived two changes that
-falsified it: LGE2/GL/BULK caps an inline declaration at sixty-four kilobytes and
+falsified it: LISP-GRAPHICS/GL/BULK caps an inline declaration at sixty-four kilobytes and
 sends anything larger as a URL, and the resend path keys its frames so that an
 unchanged one is compared and not sent. Measured now, in make bench, five
 evaluations of examples/stage's DEFTEXTURE put 362 bytes and one frame on the

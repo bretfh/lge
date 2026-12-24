@@ -1,11 +1,11 @@
 (require :asdf)
-(asdf:load-system :lge2/studio-core)
-(defpackage #:lge2/test/revisions
-  (:use #:cl #:lge2/scene)
-  (:local-nicknames (#:s #:lge2/studio/store) (#:r #:lge2/studio/review)
-                    (#:o #:lge2/studio/objects) (#:c #:lge2/studio/core)
+(asdf:load-system :lisp-graphics/studio-core)
+(defpackage #:lisp-graphics/test/revisions
+  (:use #:cl #:lisp-graphics/scene)
+  (:local-nicknames (#:s #:lisp-graphics/studio/store) (#:r #:lisp-graphics/studio/review)
+                    (#:o #:lisp-graphics/studio/objects) (#:c #:lisp-graphics/studio/core)
                     (#:bt #:bordeaux-threads)))
-(in-package #:lge2/test/revisions)
+(in-package #:lisp-graphics/test/revisions)
 
 (defparameter *dir* (uiop:ensure-directory-pathname (or (uiop:getenv "LGE_REVISION_TEST") (error "Run make studio-revision-check"))))
 (defun sample () (load-project "examples/courtyard/project.json"))

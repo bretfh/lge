@@ -1,4 +1,4 @@
-;;; Frozen client reference, evaluated in LGE2/CLIENT/BLEND.
+;;; Frozen client reference, evaluated in LISP-GRAPHICS/CLIENT/BLEND.
 (progn
 (defun reference-pair (history at)
   (let ((history (remove-if #'minusp history :key #'first)))

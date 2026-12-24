@@ -1,17 +1,17 @@
-(defpackage #:lge2/scene/display
-  (:use #:cl #:lge2/scene/document #:lge2/scene/play)
-  (:local-nicknames (#:game #:lge2/game/protocol) (#:serve #:lge2/game/serve)
-                    (#:sock #:lge2/serve/socket) (#:view #:lge2/wire/view)
-                    (#:geo #:lge2/scene/geometry))
-  (:export #:world-scene #:scene-game #:run-project #:ensure-client
+(defpackage #:lisp-graphics/scene/display
+  (:use #:cl #:lisp-graphics/scene/document #:lisp-graphics/scene/play)
+  (:local-nicknames (#:game #:lisp-graphics/game/protocol)
+                    (#:view #:lisp-graphics/wire/view)
+                    (#:geo #:lisp-graphics/scene/geometry))
+  (:export #:world-scene #:scene-game
            #:live-world #:playing #:held-keys #:camera #:selection #:dirty #:scene-lock
-           #:review #:original #:octets #:floats #:packed #:*rig* #:setup-rig #:rig-frames))
-(in-package #:lge2/scene/display)
+           #:review #:original #:octets #:floats #:packed #:*rig* #:setup-rig))
+(in-package #:lisp-graphics/scene/display)
 
 (defvar *rig* nil)
-(declaim (ftype function setup-rig rig-frames))
+(declaim (ftype function setup-rig))
 
-(defclass world-scene (lge2/core:scene)
+(defclass world-scene (lisp-graphics/core:scene)
   ((world :initarg :world :accessor live-world)
    (playing :initarg :playing :initform t :accessor playing)
    (keys :initform nil :accessor held-keys)
@@ -31,25 +31,28 @@
     (if (observer scene)
         (funcall (observer scene) scene :advance (min .1 seconds))
         (advance (live-world scene) (min .1 seconds) (held-keys scene)))
-    (lge2/core:invalidate scene)))
+    (lisp-graphics/core:invalidate scene)))
 
-(defmethod lge2/core:advance ((scene world-scene) seconds)
+(defmethod lisp-graphics/core:advance ((scene world-scene) seconds)
   (advance-world scene seconds))
 
-(defmethod lge2/core:next-wakeup ((scene world-scene))
+(defmethod lisp-graphics/core:next-wakeup ((scene world-scene))
   (when (playing scene) (/ 1.0 60)))
 
-(defmethod lge2/core:describe-node ((scene world-scene))
+(defmethod lisp-graphics/core:describe-node ((scene world-scene))
   (append (call-next-method)
           (list :playing (playing scene) :actors (length (world-actors (live-world scene))))))
 
 (defclass scene-game (world-scene game:game) ()
-  (:documentation "A world presented through the network game host."))
+  (:documentation "A world with render declarations for game hosts and offline export."))
 
-(defmethod lge2/core:advance ((scene scene-game) seconds)
+(defmethod game:tick ((scene scene-game) seconds)
+  (advance-world scene seconds))
+
+(defmethod lisp-graphics/core:advance ((scene scene-game) seconds)
   "Preserve the server lock across simulation and the resulting wire sample."
   (game:tick scene seconds)
-  (lge2/core:invalidate scene))
+  (lisp-graphics/core:invalidate scene))
 
 (setf (documentation 'live-world 'function) "Return the current edit preview or running world. Acquire SCENE-LOCK before changing it."
       (documentation 'playing 'function) "True while ticks should advance the simulation. False during editing and pause."
@@ -66,7 +69,7 @@
   (make-array 256 :element-type '(unsigned-byte 8) :fill-pointer 0 :adjustable t))
 (defun floats (out &rest numbers)
   "Append NUMBERS as single-precision floats to the byte buffer OUT."
-  (dolist (x numbers) (lge2/wire/blob:f32-into out (float x 1.0))))
+  (dolist (x numbers) (lisp-graphics/wire/blob:f32-into out (float x 1.0))))
 (defun packed (v)
   "Return a simple byte vector containing the active bytes of V."
   (coerce v '(simple-array (unsigned-byte 8) (*))))
@@ -80,18 +83,18 @@
         (let ((b (+ base (ash 1 (mod (1+ axis) 3))))
               (c (+ base (ash 1 (mod (+ 2 axis) 3)))))
           (setf indices (append indices (list base b c b (+ b c (- base)) c))))))
-    (lge2/gl/mesh:mesh "unit" :layout "corner" :verts (packed out)
+    (lisp-graphics/gl/mesh:mesh "unit" :layout "corner" :verts (packed out)
                         :indices (coerce indices 'vector) :bounds '(-.5 -.5 -.5 .5 .5 .5))))
 
 (defun setup-surfaces ()
-  (lge2/gl/layout:deflayout "surface-corner" (corner 1 :f32))
-  (lge2/gl/layout:deflayout "surface-data" (a 3 :f32) (b 3 :f32) (c 3 :f32)
+  (lisp-graphics/gl/layout:deflayout "surface-corner" (corner 1 :f32))
+  (lisp-graphics/gl/layout:deflayout "surface-data" (a 3 :f32) (b 3 :f32) (c 3 :f32)
                             (tint 3 :f32) (mark 1 :f32))
   (let ((v (octets)))
     (floats v 0 1 2)
-    (lge2/gl/mesh:mesh "facet" :layout "surface-corner" :verts (packed v)
+    (lisp-graphics/gl/mesh:mesh "facet" :layout "surface-corner" :verts (packed v)
                        :indices #(0 1 2) :bounds '(-1 -1 -1 1 1 1)))
-  (lge2/gl/program:program "surface" :uniforms '("u_projection" "u_camera")
+  (lisp-graphics/gl/program:program "surface" :uniforms '("u_projection" "u_camera")
     :vertex "layout(location=0) in float corner;
 layout(location=1) in vec3 a;
 layout(location=2) in vec3 b;
@@ -111,7 +114,7 @@ void main(){
   vec3 n=normalize(cross(dFdx(pos),dFdy(pos)));
   frag=vec4(colour*(.68+.45*dot(n,normalize(vec3(-.45,.85,.35)))),1.);
 }")
-  (lge2/gl/pass:pass "surfaces" :program "surface" :target "screen"
+  (lisp-graphics/gl/pass:pass "surfaces" :program "surface" :target "screen"
                      :priority 1 :depth-test t :depth-write t :cull nil))
 
 (defun surface-changed-p (g)
@@ -137,14 +140,14 @@ void main(){
     (observed (view:draws :pass "surfaces" :mesh "facet" :layout "surface-data" :instances n :data (packed out))
               "surfaces")))
 
-(defmethod game:setup ((g scene-game))
-  (lge2/gl/layout:deflayout "corner" (point 3 :f32))
-  (lge2/gl/layout:deflayout "units" (base 3 :f32) (size 3 :f32)
+(defun declare-world ()
+  (lisp-graphics/gl/layout:deflayout "corner" (point 3 :f32))
+  (lisp-graphics/gl/layout:deflayout "units" (base 3 :f32) (size 3 :f32)
                             (angle 1 :f32) (tint 3 :f32) (mark 1 :f32))
-  (lge2/gl/target:deftarget "screen" :width 1280 :height 800)
+  (lisp-graphics/gl/target:deftarget "screen" :width 1280 :height 800)
   (cube)
   (setup-surfaces)
-  (lge2/gl/program:program "blocks"
+  (lisp-graphics/gl/program:program "blocks"
     :uniforms '("u_projection" "u_camera")
     :vertex "layout(location=0) in vec3 point;
 layout(location=1) in vec3 base;
@@ -183,9 +186,11 @@ void main(){
   frag=vec4(col,1.);
 }")
   (when *rig* (setup-rig))
-  (lge2/gl/pass:pass "objects" :program "blocks" :target "screen"
+  (lisp-graphics/gl/pass:pass "objects" :program "blocks" :target "screen"
                      :clear '(.093 .112 .15 1) :clear-mask '(:colour :depth)
                      :depth-test t :depth-write t :cull nil))
+
+(defmethod game:setup ((g scene-game)) (declare-world))
 
 (defun view-frame (g)
   (multiple-value-bind (view projection eye) (geo:view-matrices (camera g))
@@ -201,29 +206,6 @@ void main(){
 (defun begin-sample (g)
   (when (observer g) (funcall (observer g) g :sample nil)))
 
-(defmethod game:greet ((g scene-game) id)
-  (call-next-method)
-  (bordeaux-threads:with-lock-held ((scene-lock g))
-    (let ((*sample-id* (begin-sample g)))
-      (sock:send-to id (view:grab :lock nil))
-      (sock:send-to id (view-frame g) :key view:+view-key+)
-      (sock:send-to id (surface-frame g) :key (view:draws-key "surfaces" "facet"))
-      (when *rig* (rig-frames g id))
-      (sock:send-to id (draw-frame g) :key (view:draws-key "objects" "unit")))))
-
-(defmethod game:tick ((g scene-game) seconds)
-  (bordeaux-threads:with-lock-held ((scene-lock g))
-    (advance-world g seconds)
-    (when (or (dirty g) (playing g))
-      (let ((*sample-id* (begin-sample g)))
-        (unless (and (eq (dirty g) :pose) (null *sample-id*))
-          (when (dirty g) (sock:broadcast (view-frame g) :key view:+view-key+))
-          (when (or (surface-changed-p g) (dirty g))
-            (sock:broadcast (surface-frame g) :key (view:draws-key "surfaces" "facet")))
-          (sock:broadcast (draw-frame g) :key (view:draws-key "objects" "unit")))
-        (when *rig* (rig-frames g nil))))
-    (setf (dirty g) nil)))
-
 (defun key-change (g code down)
   (if down
       (unless (member code (held-keys g) :test #'equal)
@@ -233,26 +215,11 @@ void main(){
               (trigger (live-world g)))))
       (setf (held-keys g) (remove code (held-keys g) :test #'equal))))
 
-(defmethod game:act ((g scene-game) id frame)
-  (declare (ignore id))
-  (when (equal "act" (lge2/wire/frame:frame-type frame))
-    (bordeaux-threads:with-lock-held ((scene-lock g))
-      (when (playing g)
-        (key-change g (lge2/wire/scene:act-name frame) (lge2/wire/scene:act-down frame))))))
-
-(defun ensure-client ()
-  "Build the scene browser client if missing or stale. This sets the client
-build root to output/scene-client/ under the LGE2 system directory."
-  (setf lge2/build/client:*root* (asdf:system-relative-pathname :lge2 "output/scene-client/"))
-  (when (or (lge2/build/client:stale-sources)
-            (not (probe-file (merge-pathnames "static/jscl.js" (lge2/build/client:root)))))
-    (lge2/build/jscl:compile-client)))
-
-(defun run-project (path &key (port 8391))
-  "Load PATH and serve its entry scene on PORT, normally 8391. Call in a
-fresh Lisp image after registering any required kinds and rig. The game
-runs without Studio or generator providers. Stop it with LGE2/GAME/SERVE:STOP."
-  (when (serve:current) (error "Run this project in a fresh Lisp image"))
-  (let ((world (instantiate (load-project path))))
-    (ensure-client)
-    (serve:start 'scene-game :name "LGE Scene" :port port :world world)))
+(defmethod lisp-graphics/core:handle-event ((scene world-scene) event)
+  (let ((code (and (consp event) (member (first event) '(:key :key-up))
+                   (cdr (assoc (second event) '((4 . "KeyA") (7 . "KeyD") (8 . "KeyE")
+                                                 (22 . "KeyS") (26 . "KeyW")))))))
+    (if code
+        (progn (key-change scene code (eq (first event) :key))
+               (lisp-graphics/core:invalidate scene) t)
+        (call-next-method))))

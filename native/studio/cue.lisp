@@ -1,4 +1,4 @@
-(in-package #:lge2/studio/native)
+(in-package #:lisp-graphics/studio/native)
 
 ;; An optional renderer consumes a snapshot. Project data cannot
 ;; select a program or load a plug-in. Only the UI thread ever calls SDL.

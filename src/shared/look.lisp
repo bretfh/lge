@@ -1,7 +1,7 @@
-(defpackage #:lge2/shared/look
+(defpackage #:lisp-graphics/shared/look
   (:use #:cl)
-  (:import-from #:lge2/shared/scalar #:wrap-angle #:clamp)
-  (:import-from #:lge2/shared/math #:m4mul #:m4translation #:m4rotation-x #:m4rotation-y)
+  (:import-from #:lisp-graphics/shared/scalar #:wrap-angle #:clamp)
+  (:import-from #:lisp-graphics/shared/math #:m4mul #:m4translation #:m4rotation-x #:m4rotation-y)
   (:documentation "The arithmetic a page shares with its server about where it
 is looking, written once so that the guess and the answer cannot differ.
 
@@ -10,7 +10,7 @@ were sent, wrapping the yaw and clamping the pitch after each one, which is what
 a server does with each look as it arrives; a page that folds its unacknowledged
 looks this way reaches the pose the server will report, to rounding.")
   (:export #:unacked #:settle #:orbit))
-(in-package #:lge2/shared/look)
+(in-package #:lisp-graphics/shared/look)
 
 (defun unacked (pending acked)
   (remove-if (lambda (entry) (<= (first entry) acked)) pending))

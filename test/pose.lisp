@@ -1,15 +1,15 @@
 (require :asdf)
-(asdf:load-system :lge2)
+(asdf:load-system :lisp-graphics/browser)
 
-(defpackage #:lge2/test/pose
+(defpackage #:lisp-graphics/test/pose
   (:use #:cl)
-  (:local-nicknames (#:blob #:lge2/wire/blob)
-                    (#:frame #:lge2/wire/frame)
-                    (#:build #:lge2/build/client)
-                    (#:picture #:lge2/gl/texture)
-                    (#:skin #:lge2/gl/skin)
-                    (#:pose #:lge2/wire/pose)))
-(in-package #:lge2/test/pose)
+  (:local-nicknames (#:blob #:lisp-graphics/wire/blob)
+                    (#:frame #:lisp-graphics/wire/frame)
+                    (#:build #:lisp-graphics/build/client)
+                    (#:picture #:lisp-graphics/gl/texture)
+                    (#:skin #:lisp-graphics/gl/skin)
+                    (#:pose #:lisp-graphics/wire/pose)))
+(in-package #:lisp-graphics/test/pose)
 
 (defvar *checks* 0)
 (defvar *failures* 0)

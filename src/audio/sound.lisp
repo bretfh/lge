@@ -1,9 +1,9 @@
-(defpackage #:lge2/audio/sound
+(defpackage #:lisp-graphics/audio/sound
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:registry #:lge2/gl/registry)
-                    (#:bulk #:lge2/gl/bulk)
-                    (#:wire #:lge2/wire/sound))
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:registry #:lisp-graphics/gl/registry)
+                    (#:bulk #:lisp-graphics/gl/bulk)
+                    (#:wire #:lisp-graphics/wire/sound))
   (:documentation "Every sound the game can make, declared in the image and sent
 as one frame.
 
@@ -46,7 +46,7 @@ which is why turning its volume down did nothing to anything already sounding.")
            #:name #:clips #:urls #:bus #:gain #:interval #:looping #:mime
            #:payload #:frame #:play-frame #:+buses+ #:+default-bus+
            #:clip-asset #:file-octets))
-(in-package #:lge2/audio/sound)
+(in-package #:lisp-graphics/audio/sound)
 
 (defvar *sounds* (d:table))
 
@@ -68,24 +68,19 @@ declared.")
 (defclass sound ()
   ((name :initarg :name :reader name)
    (clips :initarg :clips :reader clips)
-   (urls :initarg :urls :reader urls)
    (bus :initarg :bus :reader bus)
    (gain :initarg :gain :reader gain)
    (interval :initarg :interval :reader interval)
    (looping :initarg :looping :reader looping)
    (mime :initarg :mime :reader mime)
-   (payload :initarg :payload :reader payload))
-  (:documentation "One named sound, with its wire entry already built.
+   (publication :initarg :publication :reader publication))
+  (:documentation "Canonical clips with a lazily resolved browser publication."))
 
-PAYLOAD IS THE ENCODED ENTRY AND IT IS BUILT ONCE, HERE, the way a texture's
-frame is. It is small, unlike a texture's, but it is built at declaration for the
-other half of that reason: a resend must not be able to disagree with what was
-checked, and an entry assembled at send time is an entry assembled from slots
-that could have been written to since.
-
-URLS IS WHAT THE WIRE CARRIES AND CLIPS IS WHAT THE ASSET PATH HOLDS. Keeping the
-octets is what makes FORGET able to take them back down again; lge freed nothing
-it ever loaded."))
+(defun urls (sound)
+  "Resolve clip URLs for the current publisher, even if it was loaded after SOUND."
+  (car (bulk:resolve (publication sound))))
+(defun payload (sound)
+  (cdr (bulk:resolve (publication sound))))
 
 (defmethod print-object ((s sound) stream)
   (print-unreadable-object (s stream :type t)
@@ -111,7 +106,7 @@ ever declared handed the browser a URL that answered 404, and the page said
 because nothing had ever fetched a clip: the checks read the URL and agreed it
 was a string. There is a check now that asks the server for one.
 
-ALWAYS, AND NOT WHEN IT IS BIG. LGE2/GL/BULK's limit is the answer to whether a
+ALWAYS, AND NOT WHEN IT IS BIG. LISP-GRAPHICS/GL/BULK's limit is the answer to whether a
 frame or a second request is cheaper, and a sound is not asking that question --
 the sounds frame has no field an octet could ride in at any size."
   (if (eq verb :keep)
@@ -123,7 +118,7 @@ the sounds frame has no field an octet could ride in at any size."
 
 The sound's name and the index, so that redeclaring a sound with fewer clips
 leaves no orphan behind: the names it keeps are the names it had. The kind goes
-in front of it by LGE2/GL/BULK:ASSET-NAME and not here, which is what keeps a
+in front of it by LISP-GRAPHICS/GL/BULK:ASSET-NAME and not here, which is what keeps a
 sound called floor from taking a texture called floor's octets down with it."
   (format nil "~a/~d" name index))
 
@@ -246,16 +241,14 @@ distinction lge's zone music got wrong."
   (%gain name gain)
   (let ((held (named name)))
     (when held (%drop-clips held)))
-  (let ((urls (%keep-clips name clips mime)))
+  (let ((clips (mapcar #'copy-seq clips)) (gain (%gain name gain)) (interval (%interval name interval)))
     (d:keep! *sounds* name
-             (make-instance 'sound
-                            :name name :clips clips :urls urls :bus bus
-                            :gain (%gain name gain)
-                            :interval (%interval name interval)
-                            :looping (and looping t) :mime mime
-                            :payload (%payload name bus (%gain name gain)
-                                               (%interval name interval)
-                                               looping urls))))
+             (make-instance 'sound :name name :clips clips :bus bus :gain gain
+                            :interval interval :looping (and looping t) :mime mime
+                            :publication
+                            (bulk:defer
+                              (let ((urls (%keep-clips name clips mime)))
+                                (cons urls (%payload name bus gain interval looping urls)))))))
   (registry:changed :sound name)
   name)
 

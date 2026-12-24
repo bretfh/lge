@@ -1,14 +1,14 @@
 (require :asdf)
-(asdf:load-system :lge2)
+(asdf:load-system :lisp-graphics/browser)
 
-(defpackage #:lge2/test/keymap
+(defpackage #:lisp-graphics/test/keymap
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:frame #:lge2/wire/frame)
-                    (#:build #:lge2/build/client)
-                    (#:registry #:lge2/gl/registry)
-                    (#:keys #:lge2/game/keymap)))
-(in-package #:lge2/test/keymap)
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:frame #:lisp-graphics/wire/frame)
+                    (#:build #:lisp-graphics/build/client)
+                    (#:registry #:lisp-graphics/gl/registry)
+                    (#:keys #:lisp-graphics/game/keymap)))
+(in-package #:lisp-graphics/test/keymap)
 
 (defvar *checks* 0)
 (defvar *failures* 0)

@@ -1,28 +1,18 @@
-(defpackage #:lge2/game/protocol
+(defpackage #:lisp-graphics/game/protocol
   (:use #:cl)
-  (:documentation "What a game is, as generics a game defines methods on.
-
-A GAME IS A CLASS AND NOT A PACKAGE OF FUNCTIONS, and the reason is liveness
-rather than taste. A generic is looked up at every call, so a method redefined at
-the REPL is in effect on the next frame with nothing to re-register and nothing
-to remember. The shape this replaces closed over a function object: a game's
-START handed REPEAT the value of #'TICK, so redefining TICK changed nothing while
-everything TICK called updated immediately. That is the worst kind of staleness,
-because the parts that work convince you the part that does not is somewhere
-else.
-
-Everything in this file has a default, and the defaults are the whole point. The
-three examples in this tree independently wrote the same START, the same STOP and
-the same RESHADE, and the same partial order for greeting a joiner -- an order
-the engine knows completely and made every author reconstruct out of a docstring.
-A game should have to say only what is different about it.
-
-Nothing here mentions the ECS. A game builds its frames from components, from a
-struct, from a closure or from nothing at all, and no part of this file may
-assume which.")
-  (:export #:game #:network-host #:host-of #:name-of #:port-of #:address-of #:rate-of #:startedp #:check-client-p
+  (:documentation "Specialize SETUP, TICK and TEARDOWN on a game class.
+Methods are looked up at every frame, so live redefinition takes effect immediately.")
+  (:export #:game #:current #:network-host #:host-of #:name-of #:port-of #:address-of #:rate-of #:startedp #:check-client-p
            #:setup #:greet #:tick #:teardown #:act #:declared #:shading #:shading-for))
-(in-package #:lge2/game/protocol)
+(in-package #:lisp-graphics/game/protocol)
+
+(defvar *game* nil
+  "The game this image is running, or NIL. One, because there is one socket and
+one actor system, and a second game would be a second engine.")
+
+(defun current ()
+  "Return the active game instance in this image, or NIL when no game is running."
+  *game*)
 
 (defclass network-host ()
   ((name :initarg :name :reader name-of :initform "game")
@@ -50,7 +40,7 @@ gate exists to catch."))
       (documentation 'startedp 'function) "True while this instance has started and has not been stopped."
       (documentation 'check-client-p 'function) "True when startup checks that compiled browser assets are current.")
 
-(defclass game (lge2/core:scene)
+(defclass game (lisp-graphics/core:scene)
   ((host :initarg :host :reader host-of))
   (:documentation "Compatibility root for scenes served by the browser host."))
 (setf (documentation 'host-of 'function) "Return the network presentation owned by this game.")
@@ -96,7 +86,7 @@ game with per-tick state calls CALL-NEXT-METHOD and then sends its own first vie
 and draw list. Overriding without calling it means reconstructing an ordering the
 engine already knows, which is the mistake this protocol exists to stop.
 
-The default lives in lge2/game/serve, because this file may not know what a
+The default lives in lisp-graphics/game/serve, because this file may not know what a
 frame is: a protocol that depends on the renderer cannot be the thing the
 renderer is declared against."))
 
@@ -125,7 +115,7 @@ inside a socket handler or ignoring input in silence.")
   (:method ((game game) id frame)
     (declare (ignore id))
     (format t "~&; ~a has no ACT method for a ~a frame~%"
-            (type-of game) (lge2/wire/frame:frame-type frame))))
+            (type-of game) (type-of frame))))
 
 (defgeneric teardown (game)
   (:documentation "Anything the game holds that is not the engine's: a file, a
@@ -179,24 +169,25 @@ must receive them, as a list of (key . frame).
 
 Separate from GREET so that a resend after a redefinition can use the same order
 without pretending a connected client has just arrived. The default lives in
-lge2/game/serve for the same reason GREET's does.
+lisp-graphics/game/serve for the same reason GREET's does.
 
 THE KEY IS THE SLOT THE FRAME LANDS IN ON THE CLIENT, and a pair rather than a
 frame because those two things travel together everywhere else in this engine
 already: SHADING answers pairs, and every example's own per-tick list is pairs.
-It is what lets a frame be offered rather than sent -- LGE2/SERVE/ECHO compares
+It is what lets a frame be offered rather than sent -- LISP-GRAPHICS/SERVE/ECHO compares
 what a client is holding under a key against what is about to go under it, so a
 declaration a client already has costs a string comparison instead of a frame.
 A method adding to this list adds pairs; the wire spells the keys, beside the
 frames they name, so that neither image invents one."))
 
-(defmethod lge2/core:enter ((g game) (host network-host)) (setup g))
-(defmethod lge2/core:leave ((g game) (host network-host)) (teardown g))
-(defmethod lge2/core:next-wakeup ((g game)) (/ 1.0 (rate-of g)))
-(defmethod lge2/core:advance ((g game) seconds)
+(defmethod lisp-graphics/core:enter :before ((g game) host) (setup g))
+(defmethod lisp-graphics/core:leave :around ((g game) host)
+  (unwind-protect (call-next-method) (teardown g)))
+(defmethod lisp-graphics/core:next-wakeup ((g game)) (/ 1.0 (rate-of g)))
+(defmethod lisp-graphics/core:advance ((g game) seconds)
   (tick g seconds)
-  (lge2/core:invalidate g))
-(defmethod lge2/core:handle-event ((g game) event)
-  (when (eq (first event) :client)
+  (lisp-graphics/core:invalidate g))
+(defmethod lisp-graphics/core:handle-event ((g game) event)
+  (when (and (consp event) (eq (first event) :client))
     (act g (second event) (third event))
     t))

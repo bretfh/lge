@@ -1,4 +1,4 @@
-(in-package #:lge2/studio/native)
+(in-package #:lisp-graphics/studio/native)
 
 ;; Only an explicitly loaded launcher can register code, never a project.
 (export '(register-production production-data production-command))
@@ -69,11 +69,11 @@
 (defun cue-audio (track board)
   (let ((key (field track "loop")))
     (when key
-      (lge2/studio/objects:get-bytes (audio-dir board) key :expected-size (* 4 (cue-frames track))))))
+      (lisp-graphics/studio/objects:get-bytes (audio-dir board) key :expected-size (* 4 (cue-frames track))))))
 (defun store-loop (board bytes)
   (let ((dir (audio-dir board)))
     (ensure-directories-exist (merge-pathnames "objects/" dir))
-    (lge2/studio/objects:put-bytes dir bytes)))
+    (lisp-graphics/studio/objects:put-bytes dir bytes)))
 (defun copy-cue-audio (doc board target)
   (unless (equal (audio-dir board) (audio-dir target))
     (loop for track across (field doc "tracks") for pcm = (cue-audio track board)
@@ -91,10 +91,10 @@
   "Validated sound patterns, references and tunable parameters. Edit via production-command."
   (let ((file (workshop-file)))
     (unless (equal file *workshop-path*)
-      (let* ((text (lge2/studio::disk file))
+      (let* ((text (lisp-graphics/studio/workspace:disk file))
              (value (if text (checked-workshop (json:parse text)) (empty-workshop))))
         (reset-workshop)
-        (setf *workshop* value *workshop-path* file *workshop-revision* (lge2/studio::disk-revision text)))))
+        (setf *workshop* value *workshop-path* file *workshop-revision* (lisp-graphics/studio/workspace:disk-revision text)))))
   *workshop*)
 
 (defun workshop-art-path (entry)
@@ -197,13 +197,13 @@
 
 (defun fresh-workshop-text ()
   (production-data)
-  (let ((text (lge2/studio::disk *workshop-path*)))
-    (unless (equal *workshop-revision* (lge2/studio::disk-revision text))
+  (let ((text (lisp-graphics/studio/workspace:disk *workshop-path*)))
+    (unless (equal *workshop-revision* (lisp-graphics/studio/workspace:disk-revision text))
       (error "Workshop edited externally. Reload before editing or copying."))
     text))
 
 (defun workshop-versions (side)
-  (let ((text (lge2/studio::disk (history-file side))))
+  (let ((text (lisp-graphics/studio/workspace:disk (history-file side))))
     (when text
       (let ((doc (json:parse text)))
         (assert (and (equal (field doc "format") "lge-workshop-1")
@@ -212,40 +212,40 @@
 
 (defun backup-workshop (side old)
   ;; A single bounded file avoids accumulated per-edit snapshots.
-  (let* ((id (lge2/studio::disk-revision old))
+  (let* ((id (lisp-graphics/studio/workspace:disk-revision old))
          (prior (remove id (workshop-versions side) :key (lambda (r) (field r "id")) :test #'equal))
          (record (object "id" id "time" (get-universal-time) "text" old))
          (doc (object "format" "lge-workshop-1" "versions"
                       (coerce (cons record (subseq prior 0 (min 7 (length prior)))) 'vector))))
-    (lge2/studio/objects:replace-file (history-file side)
-      (lge2/studio/objects:octets (json:stringify doc)))))
+    (lisp-graphics/studio/objects:replace-file (history-file side)
+      (lisp-graphics/studio/objects:octets (json:stringify doc)))))
 
 (defun write-workshop (side expected text)
   (ensure-directories-exist side)
-  (lge2/studio/objects:locked
+  (lisp-graphics/studio/objects:locked
    (uiop:pathname-directory-pathname side)
    (lambda ()
      (flet ((current ()
-              (let ((old (lge2/studio::disk side)))
-                (unless (equal expected (lge2/studio::disk-revision old))
+              (let ((old (lisp-graphics/studio/workspace:disk side)))
+                (unless (equal expected (lisp-graphics/studio/workspace:disk-revision old))
                   (error "Workshop edited externally. Reload or refresh recovery before continuing."))
                 old)))
        (let ((old (current)))
          (unless (equal old text)
            (when old (backup-workshop side old) (current))
-           (if old (lge2/studio/objects:replace-file side (lge2/studio/objects:octets text))
+           (if old (lisp-graphics/studio/objects:replace-file side (lisp-graphics/studio/objects:octets text))
                (publish-new side text))))))))
 
 (defun recovery-data (row)
   (let ((text (field row "text")))
-    (unless (equal (field row "id") (lge2/studio::disk-revision text))
+    (unless (equal (field row "id") (lisp-graphics/studio/workspace:disk-revision text))
       (error "Recovery snapshot checksum mismatch"))
     (checked-workshop (json:parse text))))
 
 (defun review-recovery ()
   (setf *recovery* nil)
   (let* ((side (workshop-file))
-         (current (lge2/studio::disk-revision (lge2/studio::disk side)))
+         (current (lisp-graphics/studio/workspace:disk-revision (lisp-graphics/studio/workspace:disk side)))
          (options
            (loop for row in (workshop-versions side)
                  for doc = (ignore-errors (recovery-data row))
@@ -282,7 +282,7 @@
            (text (format nil "~A~%" (json:stringify (or new (error "Nothing to restore")) :pretty t))))
       (write-workshop *workshop-path* *workshop-revision* text)
       (setf *recovery* nil)
-      (setf *workshop* new *workshop-revision* (lge2/studio::disk-revision text)
+      (setf *workshop* new *workshop-revision* (lisp-graphics/studio/workspace:disk-revision text)
             *workshop-undo* (if undo (rest *workshop-undo*) (cons old (subseq *workshop-undo* 0 (min 63 (length *workshop-undo*)))))
             *workshop-redo* (if undo (cons old *workshop-redo*) (if redo (rest *workshop-redo*) nil)))
       (incf *workshop-serial*)

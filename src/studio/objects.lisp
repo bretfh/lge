@@ -1,10 +1,10 @@
-(defpackage #:lge2/studio/objects
-  (:use #:cl #:lge2/scene)
+(defpackage #:lisp-graphics/studio/objects
+  (:use #:cl #:lisp-graphics/scene/document)
   (:local-nicknames (#:json #:com.inuoe.jzon))
   (:documentation "Canonical JSON, immutable SHA-256 objects and atomic local file updates.")
   (:export #:content-id #:encode #:put-object #:get-object #:put-bytes #:get-bytes
            #:stage-project #:read-project #:locked #:replace-file #:octets #:*stage-hook*))
-(in-package #:lge2/studio/objects)
+(in-package #:lisp-graphics/studio/objects)
 
 (defvar *stage-hook* nil "Test hook called at storage boundaries for deterministic fault injection.")
 

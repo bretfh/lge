@@ -1,11 +1,11 @@
 (load "src/scene/document.lisp")
 (load "src/scene/play.lisp")
 (load "src/scene/geometry.lisp")
-(defpackage #:lge2/offline/studio
-  (:use #:cl #:lge2/scene/document #:lge2/scene/play #:lge2/scene/geometry)
-  (:import-from #:lge2/offline #:*scene*)
+(defpackage #:lisp-graphics/offline/studio
+  (:use #:cl #:lisp-graphics/scene/document #:lisp-graphics/scene/play #:lisp-graphics/scene/geometry)
+  (:import-from #:lisp-graphics/offline #:*scene*)
   (:export #:*world* #:input))
-(in-package #:lge2/offline/studio)
+(in-package #:lisp-graphics/offline/studio)
 
 (defvar *world* nil)
 (defvar *keys* nil)
@@ -38,7 +38,7 @@
     (dolist (row records)
       (destructuring-bind (id kind parent target props mesh) row
         (declare (ignore target))
-        (let ((a (lge2/scene/document::make-actor
+        (let ((a (lisp-graphics/scene/document::make-actor
                   :path id :kind kind :parent (when parent (field index parent))
                   :properties (apply #'object props)
                   :asset (when mesh (object "artifact" (apply #'object mesh))))))
@@ -47,7 +47,7 @@
     (dolist (row records)
       (when (fourth row)
         (setf (actor-target (field index (first row))) (field index (fourth row)))))
-    (lge2/scene/document::make-world :actors (nreverse actors) :index index)))
+    (lisp-graphics/scene/document::make-world :actors (nreverse actors) :index index)))
 
 (defun update-view ()
   (multiple-value-bind (view projection) (view-matrices *camera*)
@@ -70,7 +70,7 @@
           ((equal event "keydown")
            (case code
              (8 (trigger *world*))
-             (21 (lge2/offline:start))
+             (21 (lisp-graphics/offline:start))
              ((81 82)
               (setf (aref *camera* 2)
                     (min 4000.0 (max 1.0 (* (aref *camera* 2) (if (= code 81) 1.2 (/ 1.2))))))
@@ -101,5 +101,5 @@
   *facets*)
 
 (unless (getf *scene* :rig)
-  (lge2/offline:install-graph :reset #'restart-scene :advance #'tick :input #'input
+  (lisp-graphics/offline:install-graph :reset #'restart-scene :advance #'tick :input #'input
                               :matrices (lambda () *matrices*) :streams (list #'blocks #'surfaces)))

@@ -1,10 +1,10 @@
 (require :asdf)
 (load (merge-pathnames "common.lisp" *load-truename*))
-(asdf:load-system :lge2/scene)
-(defpackage #:lge2/test/baseline/remap
-  (:use #:cl #:lge2/test/baseline)
-  (:local-nicknames (#:glb #:lge2/gl/gltf) (#:json #:com.inuoe.jzon)))
-(in-package #:lge2/test/baseline/remap)
+(asdf:load-system :lisp-graphics/scene)
+(defpackage #:lisp-graphics/test/baseline/remap
+  (:use #:cl #:lisp-graphics/test/baseline)
+  (:local-nicknames (#:glb #:lisp-graphics/gl/gltf) (#:json #:com.inuoe.jzon)))
+(in-package #:lisp-graphics/test/baseline/remap)
 
 (defun write-le (bytes start width value)
   (dotimes (k width)

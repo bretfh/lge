@@ -1,4 +1,4 @@
-(in-package #:lge2/studio/native)
+(in-package #:lisp-graphics/studio/native)
 
 ;; Clip preview is private to the viewport. No play session, ticks or
 ;; authoring commands are recorded until an edit is actually committed.
@@ -29,14 +29,14 @@
            ;; The shared edit rebuilds the world at the authored start phase.
            ;; Carry only the running playhead across that rebuild.
            (let ((phase (property (actor-at) "phase")))
-             (lge2/studio::command (object "op" "property" "key" "rate" "value" rate) :render nil)
+             (lisp-graphics/studio/workspace:command (object "op" "property" "key" "rate" "value" rate))
              (when *preview-clip*
                (setf (gethash "phase" (actor-properties (actor-at))) phase)))))))
 
 (defun preview-key (request)
   (setf (gethash "op" request) "key")
-  (let* ((edit (lge2/studio/commands:operation-request request))
-         (candidate (nth-value 1 (lge2/studio/core:preview (writer *work*) edit))))
+  (let* ((edit (lisp-graphics/studio/commands:operation-request request))
+         (candidate (nth-value 1 (lisp-graphics/studio/core:preview (writer *work*) edit))))
     (pose::preview-world (instantiate candidate (scene-id *work*)))))
 
 (defun advance-clip (dt)

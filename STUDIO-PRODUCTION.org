@@ -59,7 +59,7 @@ Studio. This is arbitrary local SBCL code. Studio never loads code named by
 a project or board. Hooks apply only while the registered project is open.
 
 #+begin_src lisp
-(lge2/studio/native:register-production
+(lisp-graphics/studio/native:register-production
  :project (truename "path/to/project.json")
  :play #'launch-preview :build #'build-command :publish #'publish-edit
  :take #'recording)
@@ -81,7 +81,7 @@ Use absolute paths or resolve paths relative to the plugin's *load-truename*.
   of command arguments to run in the project directory. Package any external
   assets as well. Write NAME-guix and NAME-linux-x86_64 in that directory.
   Studio handles background execution, build.log, status and Run completed build.
-- :take returns a fresh populated lge2/studio/replay run plus an optional
+- :take returns a fresh populated lisp-graphics/studio/replay run plus an optional
   vector of input presets. Preserve a private snapshot of the tuning used
   by each adapter. Replay shows inputs, before and after state, changes and
   first divergence. Try another JSON input on a rewindable run and restore
@@ -89,7 +89,7 @@ Use absolute paths or resolve paths relative to the plugin's *load-truename*.
   native/studio/take-check.lisp and STUDIO-REPLAY.org.
 
 Use production-data for the current validated board. Dispatch workshop
-requests with production-command, passing an lge2/scene:object. See
+requests with production-command, passing an lisp-graphics/scene:object. See
 native/studio/canvas-check.lisp for programmatic authoring and UI tests.
 Run make studio-native-check for the editor, isolated replay and input tests.
 

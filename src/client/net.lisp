@@ -1,11 +1,11 @@
-(defpackage #:lge2/client/net
-  (:use #:cl #:jscl/ffi #:lge2/wire/frame)
-  (:import-from #:lge2/client/js #:say #:complain #:aget)
-  (:import-from #:lge2/wire/handshake #:hello #:welcome-schema #:fault-about
+(defpackage #:lisp-graphics/client/net
+  (:use #:cl #:jscl/ffi #:lisp-graphics/wire/frame)
+  (:import-from #:lisp-graphics/client/js #:say #:complain #:aget)
+  (:import-from #:lisp-graphics/wire/handshake #:hello #:welcome-schema #:fault-about
                 #:fault-detail)
   (:export #:connect #:on #:send #:socket #:connected-p #:*url* #:url #:hang-up
            #:*after-hello* #:act-seq #:*on-send* #:*said* #:*said-ms* #:*before-batch* #:*in-batch*))
-(in-package #:lge2/client/net)
+(in-package #:lisp-graphics/client/net)
 
 (defvar *socket* nil)
 (defvar *handlers* '())
@@ -23,7 +23,7 @@
 (defvar *said* 0)
 (defvar *said-ms* 0.0)
 
-(defparameter +reloaded-for+ "lge2-reloaded-for"
+(defparameter +reloaded-for+ "lisp-graphics-reloaded-for"
   "The sessionStorage key under which a page remembers the schema it already
 reloaded for, so a bundle the server keeps refusing reloads once and then says
 so rather than reloading for ever.")
@@ -150,7 +150,7 @@ a host written into it is a bundle that only works on one machine."
   (let ((expander (%expander)))
     (if (eq expander :none)
         (complain "this browser refused the Function constructor, so a binary tick could not be read")
-        (let ((frames (lge2/client/trace:span ("expand") (funcall expander buffer))))
+        (let ((frames (lisp-graphics/client/trace:span ("expand") (funcall expander buffer))))
           (when *before-batch* (funcall *before-batch* (oget frames "t")))
           (let ((*in-batch* t))
             (dotimes (i (oget frames "length"))
@@ -160,7 +160,7 @@ a host written into it is a bundle that only works on one machine."
   (%dispatch (#j:JSON:parse text)))
 
 (defun %dispatch (parsed)
-  (lge2/client/trace:span ((oget parsed "type")) (%dispatch-now parsed)))
+  (lisp-graphics/client/trace:span ((oget parsed "type")) (%dispatch-now parsed)))
 
 (defun %dispatch-now (parsed)
   (let* ((type (frame-type parsed)))
@@ -196,7 +196,7 @@ a host written into it is a bundle that only works on one machine."
           (lambda (event)
             (let ((t0 ((oget #j:performance "now"))))
               (handler-case (let ((data (oget event "data")))
-                              (lge2/client/trace:span ("message")
+                              (lisp-graphics/client/trace:span ("message")
                                 (if (eq (oget data "byteLength") #j:undefined)
                                     (%deliver data)
                                     (%deliver-batch data))))

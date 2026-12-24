@@ -1,4 +1,4 @@
-(in-package #:lge2/studio/native)
+(in-package #:lisp-graphics/studio/native)
 
 (export '(walk-atlas walk-mesh walk-update walk-view walk-motion walk-motion-line walk-motion-open-p))
 (defstruct part vertices indices stride layer mesh material (dirty t))
@@ -71,7 +71,7 @@
       (let ((v (num text)))
         (unless (<= low v high) (error "~A must be between ~A and ~A" name low high))
         (setf (aref values index) (float v 1f0))))))
-(lge2/sdl:bindings
+(lisp-graphics/sdl:bindings
  (capture-mouse "SDL_SetWindowRelativeMouseMode" :bool :pointer :bool)
  (mouse-delta "SDL_GetRelativeMouseState" :uint32 :pointer :pointer))
 (defun presenting-p (walk)
@@ -80,7 +80,7 @@
   (setf (walker-paused walk) paused (walker-buttons walk) 0
         (walker-pitch walk) 0. (walker-turn walk) 0.)
   (when paused (stop-audio))
-  (unless (lge2/sdl:offscreen-p)
+  (unless (lisp-graphics/sdl:offscreen-p)
     (setf (walker-captured walk)
           (and (capture-mouse (a:app-window app) (not paused)) (not paused)))))
 (declaim (ftype function walk-key))

@@ -1,10 +1,10 @@
-(defpackage #:lge2/run/fault
+(defpackage #:lisp-graphics/run/fault
             (:use #:cl)
-            (:local-nicknames (#:d #:lge2/data))
+            (:local-nicknames (#:d #:lisp-graphics/data))
             (:export #:fault #:attempt #:report #:faults #:forget-faults
                      #:condition-of #:label #:backtrace-of #:at-time
                      #:*kept* #:*on-fault* #:*debugging* #:with-debugger))
-(in-package #:lge2/run/fault)
+(in-package #:lisp-graphics/run/fault)
 
 (defvar *kept* 50)
 (defvar *faults* (d:box nil))

@@ -1,13 +1,13 @@
-(defpackage #:lge2/game/looks
+(defpackage #:lisp-graphics/game/looks
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:sock #:lge2/serve/socket)
-                    (#:wire-view #:lge2/wire/view)
-                    (#:wire-scene #:lge2/wire/scene))
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:sock #:lisp-graphics/serve/socket)
+                    (#:wire-view #:lisp-graphics/wire/view)
+                    (#:wire-scene #:lisp-graphics/wire/scene))
   (:documentation "The last LOOK each client sent, by its sequence number, so a
 game can tell a page which of its looks the view it is drawing already holds.")
   (:export #:acked #:note-look #:forget-acked #:acked-act #:note-act))
-(in-package #:lge2/game/looks)
+(in-package #:lisp-graphics/game/looks)
 
 (defvar *acked* (d:table)
   "Client id to the sequence of the last LOOK it sent that this image has seen.

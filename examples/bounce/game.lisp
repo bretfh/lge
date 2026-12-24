@@ -42,14 +42,6 @@ void main() {
     :uniforms '("u_resolution" "u_time")
     :attributes '("a_pos" "a_color")))
 
-(defun scene-frame ()
-  (scene:scene :packed (packed) :tint (tints)
-               :count (fill-pointer *bodies*) :time *clock*))
-
-(defun config-frame ()
-  (scene:config :width *width* :height *height*
-                :clear *clear* :program "body" :shape "quad"))
-
 (defun %take-pending ()
   (let ((taken '()))
     (d:swap! *pending* (lambda (all) (setf taken all) '()))
@@ -60,37 +52,6 @@ void main() {
   (setf *clock* 0.0)
   (spill (how-many g)))
 
-(defmethod game:declared ((g bounce))
-  "The engine's declarations, and then how big the canvas is.
-
-CONFIG belongs to the sprite path and carries the canvas size, which is the one
-thing in it a game still has to say."
-  (append (call-next-method)
-          (list (cons scene:+config-key+ (config-frame)))))
-
-(defmethod game:greet ((g bounce) id)
-  (call-next-method)
-  (sock:send-to id (scene-frame)))
-
-(defmethod game:act ((g bounce) id what)
-  "A key or a click, held until the tick drains it.
-
-Sockets deliver on their own threads and the tick owns the body vector, so
-nothing here touches it."
-  (declare (ignore id))
-  (when (and (string= "act" (frame:frame-type what)) (scene:act-down what))
-    (d:swap! *pending*
-             (lambda (all)
-               (cons (list (scene:act-name what) (scene:act-x what)
-                           (scene:act-y what))
-                     all)))))
-
-(defmethod game:tick ((g bounce) seconds)
-  (let ((seconds (min seconds 0.1)))
-    (dolist (act (%take-pending)) (%apply act))
-    (advance seconds)
-    (sock:broadcast (scene-frame))))
-
 (defun reshade ()
   "Re-declare the program.
 
@@ -98,3 +59,26 @@ That is the whole of it now. DEFPROGRAM tells the registry, the engine is
 listening, and the browser has the new shader before you have let go of the key.
 This used to broadcast by hand, and every game had its own copy of it."
   (declare-program))
+
+(defmethod game:tick ((g bounce) seconds)
+  (dolist (act (%take-pending)) (%apply act))
+  (advance (min seconds .1)))
+
+(defmethod core:enter ((g bounce) (host app:context))
+  (app:bind-action host :space :key :space)
+  (app:bind-action host :reset :key :r))
+
+(defmethod core:handle-event ((g bounce) event)
+  (cond ((eq event :space) (%apply '("Space")))
+        ((eq event :reset) (%apply '("KeyR")))
+        ((and (consp event) (eq :down (car event))) (%apply (cons "pointer" (cdr event))))
+        (t (return-from core:handle-event (call-next-method))))
+  (core:invalidate g))
+
+(defmethod core:render ((g bounce) (host app:context))
+  (render:sprites host "bounce" (packed) (tints) :width *width* :height *height*
+                  :clear *clear* :shape :quad :fragment (program:fragment-body (program:named "body"))))
+
+(defmethod lisp-graphics/app/runtime:initial-bindings ((root bounce))
+  (list (cons '*bodies* (make-array 0 :adjustable t :fill-pointer t))
+        (cons '*pending* (d:box nil)) (cons '*gravity* *gravity*) (cons '*clock* 0.0)))

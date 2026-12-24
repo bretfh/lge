@@ -1,18 +1,18 @@
 (require :asdf)
 (asdf:load-system :orrery)
 
-(defpackage #:lge2/test/orrery
+(defpackage #:lisp-graphics/test/orrery
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:frame #:lge2/wire/frame)
-                    (#:fault #:lge2/run/fault)
-                    (#:serve #:lge2/game/serve)
-                    (#:sock #:lge2/serve/socket)
-                    (#:asset #:lge2/serve/asset)
-                    (#:snd #:lge2/audio/sound)
-                    (#:geometry #:lge2/gl/mesh)
-                    (#:ui #:lge2/ui/screen)
-                    (#:view #:lge2/wire/view)
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:frame #:lisp-graphics/wire/frame)
+                    (#:fault #:lisp-graphics/run/fault)
+                    (#:serve #:lisp-graphics/game/serve)
+                    (#:sock #:lisp-graphics/serve/socket)
+                    (#:asset #:lisp-graphics/serve/asset)
+                    (#:snd #:lisp-graphics/audio/sound)
+                    (#:geometry #:lisp-graphics/gl/mesh)
+                    (#:ui #:lisp-graphics/ui/screen)
+                    (#:view #:lisp-graphics/wire/view)
                     (#:jzon #:com.inuoe.jzon)
                     (#:wsd #:websocket-driver))
   (:documentation "The showcase, checked as a whole.
@@ -24,7 +24,7 @@ because the clip half of the asset path was a stub with a docstring saying which
 two lines to write at the merge, and nobody wrote them. Twelve checks in
 test/audio.lisp read those URLs and agreed they were strings. None of them asked
 the server for one."))
-(in-package #:lge2/test/orrery)
+(in-package #:lisp-graphics/test/orrery)
 
 (defvar *checks* 0)
 (defvar *failures* 0)
@@ -82,7 +82,7 @@ the server for one."))
 
 (check "the octahedron reads off disk and lands as a mesh under its layout"
        (progn (orrery::declare-programs)
-              (lge2/gl/font:built-in)
+              (lisp-graphics/gl/font:built-in)
               (orrery::declare-graph)
               (orrery::declare-mesh)
               (let ((m (geometry:named "body")))
@@ -170,11 +170,11 @@ the server for one."))
                 (orrery::%pressed "run")
                 (prog1 (let ((text (with-output-to-string (out)
                                      (labels ((walk (n)
-                                                (when (lge2/ui/widget:nodep n)
-                                                  (let ((s (lge2/ui/widget:label-text n)))
+                                                (when (lisp-graphics/ui/widget:nodep n)
+                                                  (let ((s (lisp-graphics/ui/widget:label-text n)))
                                                     (when s (write-string s out)))
                                                   (mapc #'walk
-                                                        (lge2/ui/widget:node-children n)))))
+                                                        (lisp-graphics/ui/widget:node-children n)))))
                                        (walk (ui:tree-of (ui:named "menu")))))))
                          (search "STOPPED" text))
                   (orrery::%pressed "run"))))

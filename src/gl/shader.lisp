@@ -1,9 +1,9 @@
-(defpackage #:lge2/gl/shader
+(defpackage #:lisp-graphics/gl/shader
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:fault #:lge2/run/fault)
-                    (#:program #:lge2/gl/program)
-                    (#:uniform #:lge2/gl/uniform))
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:fault #:lisp-graphics/run/fault)
+                    (#:program #:lisp-graphics/gl/program)
+                    (#:uniform #:lisp-graphics/gl/uniform))
   (:documentation "A shader written down as a class hierarchy.
 
 The idea is Trial's, and its shape is worth naming: a class carries GLSL of its
@@ -41,7 +41,7 @@ changes and never when a frame is drawn.")
            #:*on-change* #:watch #:unwatch #:recompute
            #:uniform-slot #:effective-uniforms #:compute-effective-uniforms
            #:uniform-names #:uniforms-frame #:uniform-rows-frame))
-(in-package #:lge2/gl/shader)
+(in-package #:lisp-graphics/gl/shader)
 
 (defvar *listeners* (d:table)
   "Named listeners, each called with a class name whenever its shaders are
@@ -286,7 +286,7 @@ the walk it would otherwise do runs with it."
                         object))
 
 (defun uniform-rows-frame (passes object)
-  "The row table alone for the same block; see LGE2/WIRE/UNIFORMS:ROWS-KEY."
+  "The row table alone for the same block; see LISP-GRAPHICS/WIRE/UNIFORMS:ROWS-KEY."
   (nth-value 1 (uniforms-frame passes object)))
 
 (defmacro define-shader-entity (name supers slots &rest options)

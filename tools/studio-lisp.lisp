@@ -1,4 +1,4 @@
 (require :asdf)
-(asdf:load-system :lge2/studio-lisp)
-(let ((lge2/studio/native::*studio-dir* (merge-pathnames "output/studio-lisp/")))
-  (lge2/studio/native::run-studio (uiop:command-line-arguments)))
+(asdf:load-system :lisp-graphics/studio)
+(let ((lisp-graphics/studio/native::*studio-dir* (merge-pathnames "output/studio-lisp/")))
+  (lisp-graphics/studio/native::run-studio (uiop:command-line-arguments)))

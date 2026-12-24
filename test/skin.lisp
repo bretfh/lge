@@ -1,13 +1,13 @@
 (require :asdf)
-(asdf:load-system :lge2)
+(asdf:load-system :lisp-graphics/browser)
 
-(defpackage #:lge2/test/skin
+(defpackage #:lisp-graphics/test/skin
   (:use #:cl)
-  (:local-nicknames (#:skin #:lge2/gl/skin)
-                    (#:sample #:lge2/gl/sample)
-                    (#:frame #:lge2/wire/frame)
-                    (#:wire #:lge2/wire/pose)))
-(in-package #:lge2/test/skin)
+  (:local-nicknames (#:skin #:lisp-graphics/gl/skin)
+                    (#:sample #:lisp-graphics/gl/sample)
+                    (#:frame #:lisp-graphics/wire/frame)
+                    (#:wire #:lisp-graphics/wire/pose)))
+(in-package #:lisp-graphics/test/skin)
 
 (defvar *checks* 0)
 (defvar *failures* 0)
@@ -254,7 +254,7 @@ after the collection."
               (string= "bend" (gethash "clip" f))
               (= 2 (gethash "joints" f))
               (= (* 4 2 wire:+palette-floats+)
-                 (length (lge2/wire/blob:raw-octets (gethash "palette" f)))))))
+                 (length (lisp-graphics/wire/blob:raw-octets (gethash "palette" f)))))))
 
 (check "a skeleton frame names every joint"
        (let ((f (skin:skeleton-frame (skin:skeleton-named "arm"))))

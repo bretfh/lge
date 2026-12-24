@@ -19,7 +19,7 @@ $(MISER_WORLD): native/lge.sexp native/bootstrap
 $(MISER_OUT)/client.mir: $(MISER_WORLD) $(MISER_LISP) native/graph.lisp native/client.lisp native/vm
 	native/vm native/client.lisp
 
-$(MISER_OUT)/schema.h: native/schema.lisp native/sbcl $(wildcard src/wire/*.lisp) lge2.asd
+$(MISER_OUT)/schema.h: native/schema.lisp native/sbcl $(wildcard src/wire/*.lisp) lisp-graphics.asd
 	@mkdir -p $(MISER_OUT)
 	native/sbcl --non-interactive --load native/schema.lisp
 
@@ -104,8 +104,8 @@ miser-jester-check: miser-jester-project
 .PHONY: studio-native studio-gpu studio-native-check studio-gpu-check studio-native-jester studio-gpu-walk
 studio-native studio-gpu:
 	sh native/lisp --script native/studio/start.lisp
-studio-native-jester:
-	sh native/lisp --script native/studio/start.lisp --jester
+studio-native-jester: miser-jester-project
+	LGE_PROJECT=output/miser/test/jester-project.json sh native/lisp --script native/studio/start.lisp
 studio-native-check: studio-lisp-check studio-ui-check studio-gpu-walk
 	sh native/lisp --script native/studio/take-check.lisp
 studio-gpu-check: studio-native-check studio-canvas-check

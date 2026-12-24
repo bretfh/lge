@@ -1,13 +1,13 @@
-(defpackage #:lge2/client/ear
+(defpackage #:lisp-graphics/client/ear
   (:use #:cl #:jscl/ffi)
-  (:import-from #:lge2/client/js #:say #:aget #:alen)
-  (:import-from #:lge2/wire/frame #:absent-p)
-  (:import-from #:lge2/wire/view #:view-eye #:view-camera)
-  (:import-from #:lge2/client/audio #:audio-context #:place #:said)
+  (:import-from #:lisp-graphics/client/js #:say #:aget #:alen)
+  (:import-from #:lisp-graphics/wire/frame #:absent-p)
+  (:import-from #:lisp-graphics/wire/view #:view-eye #:view-camera)
+  (:import-from #:lisp-graphics/client/audio #:audio-context #:place #:said)
   (:documentation "The listener: where the ears are and which way they face,
 and who is told when they move.")
   (:export #:ear #:on-ear #:accept-eye #:face-camera))
-(in-package #:lge2/client/ear)
+(in-package #:lisp-graphics/client/ear)
 
 (defvar *ear* '(0.0 0.0 0.0)
   "Where the listener is. Held as a number as well as written into the listener,
@@ -49,7 +49,7 @@ audio with and the one thing it got wrong.
 THE CAMERA MATRIX IS ALREADY ON THIS FRAME, so this costs no wire and no second
 message. It is the VIEW matrix -- world into eye space -- so its rows are the
 camera's axes in world space, and column-major with M[c][r] flattened the way
-LGE2/SHARED/MATH writes it means row r is elements r, r+4, r+8. Forward is the
+LISP-GRAPHICS/SHARED/MATH writes it means row r is elements r, r+4, r+8. Forward is the
 negative third row, because a camera looks down its own -Z; up is the second row.
 
 TRANSLATION IS NOT READ. The fourth column is where the eye is and ACCEPT-EYE

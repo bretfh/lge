@@ -1,21 +1,14 @@
-(defpackage #:lge2/build/miser
+(defpackage #:lisp-graphics/build/miser
   (:use #:cl)
-  (:import-from #:lge2/build/export #:export-game)
+  (:import-from #:lisp-graphics/build/paths #:make-path-argument)
+  (:import-from #:lisp-graphics/build/export #:export-game)
   (:documentation "SBCL entry points for the native Linux player. The browser
 compiler and the running game remain independent of the native toolchain.")
   (:export #:build #:launch #:play #:export-game))
-(in-package #:lge2/build/miser)
+(in-package #:lisp-graphics/build/miser)
 
 (defun root ()
-  (asdf:system-source-directory :lge2))
-
-(defun make-path-argument (variable path)
-  "Pass a literal path to Make by doubling each dollar sign."
-  (with-output-to-string (out)
-    (format out "~A:=" variable)
-    (loop for c across (namestring (truename path))
-          do (when (char= c #\$) (write-char c out))
-             (write-char c out))))
+  (asdf:system-source-directory :lisp-graphics))
 
 (defun gpu-client-p ()
   (equal "1" (uiop:getenv "LGE_SDL_GPU")))
@@ -49,17 +42,17 @@ selects the bounce, orrery or stage client behavior. Return a process handle."
     (unless (probe-file (merge-pathnames (if (gpu-client-p) "output/miser/client-gpu"
                                            "output/miser/client")
                                          (root)))
-      (error "Build the client with (lge2/build/miser:build) first."))
+      (error "Build the client with (lisp-graphics/build/miser:build) first."))
     (uiop:launch-program (append (list "native/run" (write-to-string port) name)
                                  (when test '("--test")))
                            :directory (root) :output :interactive :error-output :interactive)))
 
 (defun play (example &key (port 8520) test)
   "Start an example in this SBCL image and launch its native window. The
-server stays available for live edits until LGE2/GAME/SERVE:STOP. TEST
+server stays available for live edits until LISP-GRAPHICS/GAME/SERVE:STOP. TEST
 enables the private integration input script in a fresh test image."
   (check-type port (integer 1 65535))
-  (when (lge2/game/serve:current)
+  (when (lisp-graphics/game/serve:current)
     (error "A game is running. Use LAUNCH to connect or stop the game first."))
   (let* ((name (string-downcase example))
          (system (cond ((equal name "bounce") :bounce)
@@ -72,6 +65,6 @@ enables the private integration input script in a fresh test image."
     (when test
       (load (merge-pathnames (format nil "native/test/~a.lisp" name) (root))))
     (let ((class (find-symbol (symbol-name system) system)))
-      (lge2/game/serve:start class :port port :address "127.0.0.1" :check-client nil)
+      (lisp-graphics/game/serve:start class :port port :address "127.0.0.1" :check-client nil)
       (handler-case (launch name :port port :test test)
-        (error (e) (lge2/game/serve:stop) (error e))))))
+        (error (e) (lisp-graphics/game/serve:stop) (error e))))))

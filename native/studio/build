@@ -1,2 +1,2 @@
 #!/bin/sh
-exec sh native/lisp --non-interactive --eval '(asdf:load-system :lge2/studio-lisp)'
+exec sh native/lisp --non-interactive --eval '(asdf:load-system :lisp-graphics/studio)'

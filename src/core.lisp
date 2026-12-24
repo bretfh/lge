@@ -1,10 +1,11 @@
-(defpackage #:lge2/core
+(defpackage #:lisp-graphics/core
   (:use #:cl)
+  (:documentation "Compose a scene tree. MOUNT a root, DRIVE it with events and elapsed seconds, then UNMOUNT it.")
   (:export #:node #:scene #:parent #:children #:attach #:detach #:context
            #:mount #:unmount #:enter #:leave #:invalidate #:dirty-p
            #:advance #:handle-event #:dispatch #:render #:drive #:next-wakeup
            #:wait-time #:describe-node #:inspect-tree #:headless))
-(in-package #:lge2/core)
+(in-package #:lisp-graphics/core)
 
 (defclass node ()
   ((parent :initform nil :reader parent)
@@ -14,7 +15,13 @@
   (:documentation "One owner and ordered children. Mutate the tree through ATTACH and DETACH."))
 (defclass scene (node) ()
   (:documentation "A mountable root. A scene may itself be a child of another scene."))
-(defclass headless () ())
+(defclass headless () ()
+  (:documentation "Host for driving a scene without opening a window."))
+
+(setf (documentation 'parent 'function) "Return the node's owner, or NIL at a root."
+      (documentation 'children 'function) "Children in attachment order. Use ATTACH and DETACH to modify the tree."
+      (documentation 'context 'function) "Return the host while the node is mounted, otherwise NIL."
+      (documentation 'dirty-p 'function) "True when this subtree needs rendering on the next DRIVE.")
 
 (defgeneric enter (node host)
   (:documentation "Acquire resources on the owning thread before children enter.")
@@ -35,11 +42,14 @@
   (:documentation "Seconds until local work is due, or NIL to wait for input.")
   (:method ((node node)) nil))
 (defgeneric describe-node (node)
+  (:documentation "Return local inspection data as a property list. INSPECT-TREE adds children.")
   (:method ((node node)) (list :class (class-name (class-of node)))))
 (defun inspect-tree (node)
+  "Return a nested property list describing NODE and its descendants."
   (append (describe-node node) (list :children (mapcar #'inspect-tree (children node)))))
 
 (defun invalidate (node)
+  "Mark NODE and its ancestors dirty so the next DRIVE renders their changes."
   (loop for p = node then (parent p) while p do (setf (dirty-p p) t))
   t)
 
@@ -53,6 +63,7 @@
       (when failure (error failure)))))
 
 (defun mount (node host)
+  "Enter NODE and its descendants on HOST. Release acquired resources if startup fails."
   (when (or (null host) (context node)) (error "Invalid mount of ~S" node))
   (let ((ok nil))
     (unwind-protect
@@ -67,6 +78,7 @@
       (unless ok (unmount node)))))
 
 (defun detach (child)
+  "Unmount CHILD and remove it from its parent. Return CHILD for reuse."
   (let ((owner (parent child)))
     (when owner
       (unwind-protect (unmount child)
@@ -89,6 +101,7 @@
   child)
 
 (defun dispatch (target event)
+  "Bubble EVENT from TARGET to its ancestors until a handler consumes it."
   (loop for p = target then (parent p) while p thereis (handle-event p event)))
 
 (defun wait-time (node)

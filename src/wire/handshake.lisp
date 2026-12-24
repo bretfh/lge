@@ -1,5 +1,5 @@
-(defpackage #:lge2/wire/handshake
-  (:use #:cl #:lge2/wire/frame)
+(defpackage #:lisp-graphics/wire/handshake
+  (:use #:cl #:lisp-graphics/wire/frame)
   (:documentation "The frames the engine itself sends, before any game has said
 anything.
 
@@ -40,7 +40,7 @@ always terminates.
 
 THERE ARE TWO CLOCKS AND BOTH OF THEM ARE WANTED. How long the load is taking is
 the number a loading screen is drawn out of, so the page has to hold it whether
-or not anyone else does -- LGE2/CLIENT/LOADING keeps it, and MILLIS carries what
+or not anyone else does -- LISP-GRAPHICS/CLIENT/LOADING keeps it, and MILLIS carries what
 it says. The server times the same load itself, from the greeting that named the
 set to the report that says it is here, because that is the figure that includes
 what the page took to get going and is the one to put in a log. They measure from
@@ -54,7 +54,7 @@ No :LOCAL-NICKNAMES: the client loads this file.")
            #:progress-held #:progress-octets #:progress-waiting #:progress-lost
            #:progress-millis
            #:+loading-key+))
-(in-package #:lge2/wire/handshake)
+(in-package #:lisp-graphics/wire/handshake)
 
 (defframe welcome ()
   (id :string)

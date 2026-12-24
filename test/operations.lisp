@@ -1,13 +1,13 @@
 (require :asdf)
-(asdf:load-system :lge2/studio-core)
-(defpackage #:lge2/test/operations
-  (:use #:cl #:lge2/scene)
-  (:local-nicknames (#:op #:lge2/studio/core) (#:bt #:bordeaux-threads)
+(asdf:load-system :lisp-graphics/studio-core)
+(defpackage #:lisp-graphics/test/operations
+  (:use #:cl #:lisp-graphics/scene)
+  (:local-nicknames (#:op #:lisp-graphics/studio/core) (#:bt #:bordeaux-threads)
                     (#:json #:com.inuoe.jzon)))
-(in-package #:lge2/test/operations)
+(in-package #:lisp-graphics/test/operations)
 
 (defun sample ()
-  (load-project (asdf:system-relative-pathname :lge2 "examples/courtyard/project.json")))
+  (load-project (asdf:system-relative-pathname :lisp-graphics "examples/courtyard/project.json")))
 
 (defun speed-edit (draft value &optional (node "west"))
   (op:make-request draft "scene/set-property" "main" node (object "key" "speed" "value" value)))
@@ -28,7 +28,7 @@
         (assert (every (lambda (key) (stringp (field data key))) '("recovery" "message" "field")))
         data))))
 
-(assert (not (find-package :lge2/studio/server)))
+(assert (not (find-package :lisp-graphics/studio/server)))
 (dolist (rate '(2 2.0 2d0))
   (let ((world (instantiate (sample))))
     (setf (gethash "speed" (actor-properties (locate world "west"))) rate)
@@ -163,6 +163,6 @@
   (assert (handler-case
               (progn (op:register-operation "scene/set-property" nil "Duplicate" #'identity) nil)
             (error () t)))
-  (asdf:load-system :lge2/studio-core :force t)
+  (asdf:load-system :lisp-graphics/studio-core :force t)
   (assert (equalp before (op:operations))))
 (format t "~&Reload kept the extension and refreshed the built-in edit bindings.~%")

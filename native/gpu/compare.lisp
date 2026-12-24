@@ -1,4 +1,4 @@
-(in-package #:lge2/studio/native)
+(in-package #:lisp-graphics/studio/native)
 (defun compare-frame ()
   (dotimes (i 5) (frame))
   (let* ((path (uiop:getenv "LGE_RESULTS"))

@@ -1,12 +1,12 @@
-(defpackage #:lge2/client/keep
+(defpackage #:lisp-graphics/client/keep
   (:use #:cl #:jscl/ffi)
-  (:import-from #:lge2/client/net #:send)
-  (:import-from #:lge2/wire/scene #:act)
-  (:import-from #:lge2/wire/frame #:absent-p)
-  (:import-from #:lge2/wire/touch #:keep-name #:keep-value #:recall-name
+  (:import-from #:lisp-graphics/client/net #:send)
+  (:import-from #:lisp-graphics/wire/scene #:act)
+  (:import-from #:lisp-graphics/wire/frame #:absent-p)
+  (:import-from #:lisp-graphics/wire/touch #:keep-name #:keep-value #:recall-name
                 #:+kept+ #:+recalled+)
   (:export #:accept-keep #:accept-recall))
-(in-package #:lge2/client/keep)
+(in-package #:lisp-graphics/client/keep)
 
 (defparameter +slot+ "lge2.slot")
 

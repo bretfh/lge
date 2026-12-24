@@ -1,8 +1,8 @@
-(defpackage #:lge2/run/trace
+(defpackage #:lisp-graphics/run/trace
   (:use #:cl)
   (:documentation "Nested timed spans, for a picture of where a tick and a frame go.")
   (:export #:*on* #:span #:spans-since #:now #:clear #:keep #:+size+ #:*observer*))
-(in-package #:lge2/run/trace)
+(in-package #:lisp-graphics/run/trace)
 
 (defvar *on* nil)
 (defvar *observer* nil

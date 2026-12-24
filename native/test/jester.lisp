@@ -1,8 +1,8 @@
-(in-package #:lge2/scene/document)
+(in-package #:lisp-graphics/scene/document)
 
 (defun jester-project (&optional (project (load-project "examples/courtyard/project.json")))
   "Build a private Courtyard variant with the registered Jester rig."
-  (let* ((info (lge2/scene:rig-info))
+  (let* ((info (lisp-graphics/scene:rig-info))
          (kind (field info "kind"))
          (idle (position "idle" (field info "clips") :test #'equal))
          (run (position "run" (field info "clips") :test #'equal))

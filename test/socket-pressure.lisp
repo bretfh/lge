@@ -1,6 +1,6 @@
 (require :asdf)
-(asdf:load-system :lge2)
-(in-package #:lge2/serve/socket)
+(asdf:load-system :lisp-graphics/browser)
+(in-package #:lisp-graphics/serve/socket)
 (let* ((*server* (make-instance 'server)) (*pressured* (d:table))
        (*max-queued-messages* 3) (*max-queued-bytes* 32)
        (*on-leave* nil) (c (make-client nil "budget")))

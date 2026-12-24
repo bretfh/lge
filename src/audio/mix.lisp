@@ -1,12 +1,12 @@
-(defpackage #:lge2/audio/mix
+(defpackage #:lisp-graphics/audio/mix
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:sound #:lge2/audio/sound)
-                    (#:wire #:lge2/wire/sound))
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:sound #:lisp-graphics/audio/sound)
+                    (#:wire #:lisp-graphics/wire/sound))
   (:documentation "How loud each bus is, and the master over all of them.
 
 THE PLAYER'S MIX, WHICH THE CLIENT COULD ALREADY HOLD AND NOTHING COULD SET.
-LGE2/CLIENT/AUDIO has had SET-BUS and SET-MASTER since it was written and there
+LISP-GRAPHICS/CLIENT/AUDIO has had SET-BUS and SET-MASTER since it was written and there
 was no frame that reached either, so a game could declare four buses and offer
 no way to turn any of them down -- which is not a missing convenience, it is a
 game with no volume control.
@@ -15,7 +15,7 @@ HELD HERE AND RESENT IN THE GREETING, because it is a state like every other
 declaration in this tree: a player who turned the ambience down and reloaded
 should not be met by the mix they had already rejected.")
   (:export #:level #:master #:levels #:frames #:reset))
-(in-package #:lge2/audio/mix)
+(in-package #:lisp-graphics/audio/mix)
 
 (defvar *levels* (d:table))
 (defvar *master* 1.0)

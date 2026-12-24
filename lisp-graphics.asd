@@ -1,0 +1,319 @@
+(asdf:defsystem #:lisp-graphics
+  :description "Lisp Graphics Environment"
+  :author "Bret Horne"
+  :license "GPL"
+  :version "0.1.0"
+  :depends-on (#:lisp-graphics/ui #:lisp-graphics/world #:lisp-graphics/game)
+  :in-order-to ((asdf:test-op (asdf:test-op #:lisp-graphics/test))))
+
+(asdf:defsystem #:lisp-graphics/world
+  :description "Load and simulate a project without a display"
+  :depends-on (#:com.inuoe.jzon)
+  :pathname "src/"
+  :components ((:module "scene"
+                :components ((:file "document")
+                             (:file "play" :depends-on ("document"))))
+               (:file "world" :depends-on ("scene"))))
+
+(asdf:defsystem #:lisp-graphics/core
+  :description "Compose scenes and drive their lifecycle"
+  :pathname "src/"
+  :components ((:file "core")))
+
+(asdf:defsystem #:lisp-graphics/app
+  :description "Launch and drive one application on a selected host"
+  :depends-on (#:lisp-graphics/core)
+  :serial t :components ((:file "src/app/runtime") (:file "src/app")))
+
+(asdf:defsystem #:lisp-graphics/game
+  :description "Define a game without a server"
+  :depends-on (#:lisp-graphics/core)
+  :pathname "src/"
+  :components ((:module "protocol" :pathname "game/" :components ((:file "protocol")))
+               (:file "game" :depends-on ("protocol"))))
+
+(asdf:defsystem #:lisp-graphics/digest
+  :description "Short content identifiers for editing and asset URLs"
+  :components ((:file "src/serve/digest")))
+
+(asdf:defsystem #:lisp-graphics/draft
+  :description "Propose, validate and undo changes to a private project"
+  :depends-on (#:lisp-graphics/world #:lisp-graphics/digest #:bordeaux-threads
+               #:ironclad #:sb-posix #:cffi)
+  :pathname "src/"
+  :components ((:module "studio"
+                :components ((:file "registry")
+                             (:file "objects")
+                             (:file "core" :depends-on ("registry" "objects"))
+                             (:file "model" :depends-on ("core"))
+                             (:file "commands" :depends-on ("model"))))
+               (:file "draft" :depends-on ("studio"))))
+
+(asdf:defsystem #:lisp-graphics/data
+  :description "Persistent tables, faults and declaration notifications"
+  :depends-on (#:fset #:atomics)
+  :pathname "src/" :serial t
+  :components ((:file "data") (:file "run/fault") (:file "gl/registry")))
+
+(asdf:defsystem #:lisp-graphics/ui-base
+  :description "Widget declarations and layout for games and applications"
+  :depends-on (#:lisp-graphics/core #:lisp-graphics/data)
+  :pathname "src/" :serial t
+  :components ((:file "ui/metrics") (:file "ui/widget") (:file "ui/layout")))
+
+(asdf:defsystem #:lisp-graphics/sdl
+  :description "SDL window and input bindings"
+  :depends-on (#:cffi)
+  :pathname "native/application/" :components ((:file "sdl")))
+
+(asdf:defsystem #:lisp-graphics/gpu
+  :description "SDL graphics devices and shader pipelines"
+  :depends-on (#:lisp-graphics/sdl #:alexandria #:babel)
+  :pathname "native/application/" :serial t
+  :components ((:file "gpu") (:file "pipeline")))
+
+(asdf:defsystem #:lisp-graphics/ui
+  :description "Common controls, input and presentation without windowing dependencies"
+  :depends-on (#:lisp-graphics/ui-base #:lisp-graphics/app)
+  :pathname "src/"
+  :components ((:module "controls" :pathname "ui/"
+                :components ((:file "runtime") (:file "events")
+                             (:file "input" :depends-on ("runtime" "events"))
+                             (:file "presentation" :depends-on ("input"))))
+               (:file "ui" :depends-on ("controls"))))
+
+(asdf:defsystem #:lisp-graphics/window
+  :description "SDL host for scenes"
+  :depends-on (#:lisp-graphics/ui #:lisp-graphics/gpu)
+  :pathname "native/application/" :serial t
+  :components ((:file "paint") (:file "application") (:file "input") (:file "inspect") (:file "window")))
+
+(asdf:defsystem #:lisp-graphics/demo
+  :description "Example interface for inspection and replay"
+  :depends-on (#:lisp-graphics/window)
+  :components ((:file "native/application/fixture")))
+
+(asdf:defsystem #:lisp-graphics/media
+  :description "Shared math, binary formats and media declarations"
+  :depends-on (#:lisp-graphics/data #:lisp-graphics/app #:alexandria
+               #:com.inuoe.jzon #:bordeaux-threads #:flexi-streams)
+  :pathname "src/" :serial t
+  :components ((:module "shared"
+                :serial t
+                :components ((:file "scalar") (:file "rnd") (:file "math")
+                             (:file "look") (:file "mix")))
+               (:module "wire"
+                :serial t
+                :components ((:file "blob") (:file "frame") (:file "handshake")
+                             (:file "probe")
+                             (:file "shaders") (:file "scene") (:file "mesh")
+                             (:file "render") (:file "view") (:file "carry") (:file "mouse")
+                             (:file "texture") (:file "pose")
+                             (:file "sound") (:file "space") (:file "keymap")
+                             (:file "uniforms") (:file "repl") (:file "trace") (:file "page") (:file "touch")))
+               (:file "gl/bulk")))
+
+(asdf:defsystem #:lisp-graphics/audio
+  :description "Clips, emitters, spatial audio and mixing without a renderer"
+  :depends-on (#:lisp-graphics/media)
+  :pathname "src/" :serial t
+  :components ((:module "audio"
+                :serial t
+                :components ((:file "throttle") (:file "sound")
+                             (:file "emitter")
+                             (:file "space") (:file "mix")))
+               (:file "audio-api" :pathname "audio")))
+
+(asdf:defsystem #:lisp-graphics/ui-render
+  :description "Atlas and screen presentation for render graphs"
+  :depends-on (#:lisp-graphics/ui #:lisp-graphics/render)
+  :pathname "src/"
+  :components ((:module "ui"
+                :serial t
+                :components ((:file "atlas")
+                             (:file "draw") (:file "screen")))))
+
+(asdf:defsystem #:lisp-graphics/render
+  :description "Declare graphics resources and submit draws without a window or server"
+  :depends-on (#:lisp-graphics/media #:opticl)
+  :pathname "src/" :serial t
+  :components ((:module "gl"
+                :serial t
+                :components ((:file "png")
+                             (:file "layout") (:file "program")
+                             (:file "uniform")
+                             (:file "shader") (:file "mesh")
+                             (:file "target") (:file "texture")
+                             (:file "mip") (:file "glyphs")
+                             (:file "font") (:file "text")
+                             (:file "pass") (:file "sample") (:file "skin") (:file "motion")
+                             (:file "obj") (:file "gltf")))
+               (:module "camera"
+                :serial t
+                :components ((:file "rig")))
+               (:file "render")))
+
+(asdf:defsystem #:lisp-graphics/trace
+  :description "Time simulation and replay spans"
+  :components ((:file "src/run/trace")))
+
+(asdf:defsystem #:lisp-graphics/build-paths
+  :description "Pass project paths to external builds"
+  :components ((:file "src/build/paths")))
+
+(asdf:defsystem #:lisp-graphics/ecs
+  :description "Component storage, systems and worker scheduling"
+  :depends-on (#:lisp-graphics/app #:lisp-graphics/data #:bordeaux-threads #:alexandria)
+  :pathname "src/" :serial t
+  :components ((:file "run/pool")
+               (:module "ecs"
+                :serial t
+                :components ((:file "store") (:file "world")
+                             (:file "component") (:file "iterate")
+                             (:file "command") (:file "system")
+                             (:file "schedule")))))
+
+(asdf:defsystem #:lisp-graphics/bindings
+  :description "Named control maps and adjustable parameters"
+  :depends-on (#:lisp-graphics/media)
+  :pathname "src/game/" :serial t
+  :components ((:file "knob") (:file "keymap")))
+
+(asdf:defsystem #:lisp-graphics/browser
+  :description "Browser rendering, game hosting and the optional client compiler"
+  :depends-on (#:lisp-graphics/ui-render #:lisp-graphics/audio #:lisp-graphics/ecs #:lisp-graphics/bindings
+               #:lisp-graphics/game #:lisp-graphics/digest #:lisp-graphics/trace
+               #:alexandria
+               #:bordeaux-threads
+               #:clack
+               #:clack-handler-hunchentoot
+               #:com.inuoe.jzon
+               #:flexi-streams
+               #:fset
+               #:hunchentoot
+               #:lack
+               #:lass
+               #:opticl
+               #:sento
+               #:spinneret
+               #:uiop
+               #:usocket
+               #:websocket-driver)
+  :serial t
+  :pathname "src/"
+  :components ((:file "run/phase") (:file "run/actors")
+               (:module "build"
+                :serial t
+                :components ((:file "client") (:file "jscl")))
+               (:module "serve"
+                :serial t
+                :components ((:file "page") (:file "meter") (:file "echo")
+                             (:file "route") (:file "port") (:file "tcp") (:file "socket") (:file "batch") (:file "tracing")
+                             (:file "asset")
+                             (:file "relay") (:file "nrepl")))
+               (:module "game"
+                :serial t
+                :components ((:file "looks") (:file "declare") (:file "resend") (:file "serve") (:file "repl")))))
+
+(asdf:defsystem #:lisp-graphics/scene
+  :description "Data-only scenes, reusable instances and an LGE game"
+  :depends-on (#:lisp-graphics/world #:lisp-graphics/render #:lisp-graphics/game #:lisp-graphics/digest)
+  :serial t :pathname "src/"
+  :components ((:module "scene-implementation" :pathname "scene/" :serial t
+                :components ((:file "geometry") (:file "animation") (:file "display") (:file "rig")))
+               (:file "scene") (:file "scene/presentation")))
+
+(asdf:defsystem #:lisp-graphics/browser-scene
+  :description "Host a scene over HTTP and send frames to browser clients"
+  :depends-on (#:lisp-graphics/scene #:lisp-graphics/browser)
+  :components ((:file "src/browser-scene")))
+
+(asdf:defsystem #:lisp-graphics/app-browser
+  :description "Present a portable application to a web client"
+  :depends-on (#:lisp-graphics/browser-scene)
+  :components ((:file "src/app-browser")))
+
+(asdf:defsystem #:lisp-graphics/app-sdl
+  :description "Run a portable application locally with SDL3"
+  :depends-on (#:lisp-graphics/window #:lisp-graphics/scene #:lisp-graphics/audio)
+  :pathname "native/application/" :serial t
+  :components ((:file "graph") (:file "audio") (:file "app-sdl")))
+
+(asdf:defsystem #:lisp-graphics/studio-core
+  :description "Headless authoring, durable Studio drafts and three-way review"
+  :depends-on (#:lisp-graphics/draft #:lisp-graphics/scene #:lisp-graphics/trace)
+  :pathname "src/studio/" :serial t
+  :components ((:file "display") (:file "store") (:file "review") (:file "sessions") (:file "replay")))
+
+(asdf:defsystem #:lisp-graphics/studio-mcp
+  :description "Local scoped Studio tools over MCP stdio"
+  :depends-on (#:lisp-graphics/studio-core #:lisp-graphics/help #:lisp-graphics/ui)
+  :pathname "src/studio/" :serial t
+  :components ((:file "evaluation") (:file "tools") (:file "mcp")))
+
+(asdf:defsystem #:lisp-graphics/workspace
+  :description "Local scene editor and preview controls"
+  :depends-on (#:lisp-graphics/studio-core #:lisp-graphics/help #:lisp-graphics/ui)
+  :pathname "src/studio/"
+  :serial t
+  :components ((:file "reach") (:file "recipes") (:file "transport") (:file "picking")
+               (:file "pose") (:file "viewport") (:file "reference") (:file "takes")
+               (:file "workspace")))
+
+(asdf:defsystem #:lisp-graphics/browser-studio
+  :description "Render Studio as HTML and SVG and serve the browser editor"
+  :depends-on (#:lisp-graphics/workspace #:lisp-graphics/browser-scene #:spinneret #:lass)
+  :pathname "src/studio/"
+  :serial t
+  :components ((:file "build") (:static-file "browser.lisp")
+               (:file "style") (:file "live") (:file "reference-page") (:file "guide")
+               (:file "palette") (:file "overlays") (:file "page") (:file "inspector-panels")
+               (:file "inspector") (:file "drafts") (:file "server")))
+
+(asdf:defsystem #:lisp-graphics/studio-pipeline
+  :description "Optional local provider client for Studio"
+  :depends-on (#:lisp-graphics/workspace)
+  :pathname "src/studio/"
+  :components ((:file "pipeline")))
+
+(asdf:defsystem #:lisp-graphics/miser
+  :description "Build and launch the optional native Miser player from SBCL"
+  :depends-on (#:lisp-graphics/browser #:lisp-graphics/build-paths)
+  :serial t
+  :components ((:file "src/build/export")
+               (:file "native/offline/scene-export")
+               (:file "src/build/miser")))
+
+(asdf:defsystem #:lisp-graphics/studio
+  :description "Studio on the main-thread SDL application runtime"
+  :depends-on (#:lisp-graphics/window #:lisp-graphics/studio-pipeline #:lisp-graphics/build-paths #:cl-ppcre)
+  :pathname "native/studio/" :serial t
+  :components ((:file "workspace")
+               (:file "pose") (:file "sidecar") (:file "canvas-data")
+               (:file "board") (:file "take")
+               (:file "canvas-api") (:file "canvas-source")
+               (:file "projects") (:file "production")
+               (:file "tools") (:file "audio") (:file "cue")
+               (:file "walk") (:file "material") (:file "scene") (:file "display") (:file "preview")
+               (:file "recording")
+               (:file "art") (:file "references") (:file "panels")
+               (:file "view") (:file "studio")
+               (:file "launcher") (:file "api")))
+
+(asdf:defsystem #:lisp-graphics/studio-app-tools
+  :description "Scoped inspection and replay for an isolated SDL application"
+  :depends-on (#:lisp-graphics/demo #:lisp-graphics/studio-mcp)
+  :components ((:file "native/application/tools")))
+
+(asdf:defsystem #:lisp-graphics/test
+  :description "Public API, examples and engine contracts in fresh images"
+  :perform (asdf:test-op (op system)
+             (declare (ignore op))
+             (uiop:run-program '("make" "check" "scene-check")
+                               :directory (asdf:system-source-directory system)
+                               :output *standard-output* :error-output *error-output*)))
+
+(asdf:defsystem #:lisp-graphics/help
+  :description "Read-only task and signature lookup in the current image"
+  :depends-on (#:sb-introspect)
+  :components ((:file "src/help")))

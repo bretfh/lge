@@ -1,12 +1,12 @@
-(defpackage #:lge2/client/readback
+(defpackage #:lisp-graphics/client/readback
   (:use #:cl #:jscl/ffi)
-  (:import-from #:lge2/client/js #:say #:complain #:element #:aget #:+null+)
-  (:import-from #:lge2/client/target #:readback)
+  (:import-from #:lisp-graphics/client/js #:say #:complain #:element #:aget #:+null+)
+  (:import-from #:lisp-graphics/client/target #:readback)
   (:documentation "What is actually on the canvas, handed to a harness that
 cannot see one: the framebuffer sampled, summarised into the DOM and the title,
 and the socket shut so the server hears the page is done.")
   (:export #:give-back))
-(in-package #:lge2/client/readback)
+(in-package #:lisp-graphics/client/readback)
 
 (defun %sample (pixels count step)
   "How many of every STEP-th pixel of COUNT are not black, and how bright the
@@ -54,5 +54,5 @@ framebuffer itself is the only thing that knows."
               (setf (oget box "textContent") (jsstring text))))
           (setf (oget #j:document "title")
                 (jsstring (concatenate 'string "READBACK-" text))))))
-  (lge2/client/net:hang-up))
+  (lisp-graphics/client/net:hang-up))
 

@@ -71,9 +71,9 @@ a generated definition. The same lookup works in Lisp.
 
 #+name: studio-source
 #+begin_src lisp
-(asdf:load-system :lge2/studio)
-(lge2/studio/live:callers 'lge2/studio/core:make-request)
-(lge2/studio/live:definition 'lge2/studio/core:make-request)
+(asdf:load-system :lisp-graphics/browser-studio)
+(lisp-graphics/studio/live:callers 'lisp-graphics/studio/core:make-request)
+(lisp-graphics/studio/live:definition 'lisp-graphics/studio/core:make-request)
 #+end_src
 
 The following example creates a temporary draft, records an edit and
@@ -83,22 +83,22 @@ for each installation. To restore a copied recording, pass the result of
 
 #+name: studio-record
 #+begin_src lisp
-(let* ((project (lge2/scene:load-project
-                 (asdf:system-relative-pathname :lge2 "examples/courtyard/project.json")))
-       (draft (lge2/studio/core:open-draft project))
-       (inputs (lge2/scene:object "key" "speed" "value" 2))
-       (request (lge2/studio/core:make-request
+(let* ((project (lisp-graphics/scene:load-project
+                 (asdf:system-relative-pathname :lisp-graphics "examples/courtyard/project.json")))
+       (draft (lisp-graphics/studio/core:open-draft project))
+       (inputs (lisp-graphics/scene:object "key" "speed" "value" 2))
+       (request (lisp-graphics/studio/core:make-request
                  draft "scene/set-property" "main" "west" inputs)))
-  (lge2/studio/core:commit draft request)
-  (let* ((record (lge2/studio/live:record-tool
+  (lisp-graphics/studio/core:commit draft request)
+  (let* ((record (lisp-graphics/studio/live:record-tool
                   draft 1 "gate-rate" :bindings '((0 "value" "rate"))))
          (text (com.inuoe.jzon:stringify record)))
-    (lge2/studio/live:install-tool (com.inuoe.jzon:parse text))))
+    (lisp-graphics/studio/live:install-tool (com.inuoe.jzon:parse text))))
 #+end_src
 
 Each binding lists the zero-based step, input and parameter name. This
 example takes ={"rate":2}=. The REPL can bind multiple steps. Use
-=lge2/studio/live:inspect-node= with a draft, scene and node ID to
+=lisp-graphics/studio/live:inspect-node= with a draft, scene and node ID to
 inspect the result. See the [[file:STUDIO-OPERATIONS.org][operation walkthrough]] for a full edit.
 
 Use the trusted editor process for live code changes. Stop play, finish
@@ -106,13 +106,13 @@ edits and trace only what you need. For example, evaluate these forms
 one at a time, exercising the command between them.
 
 #+begin_src lisp
-(trace lge2/studio/core:preview)
-(untrace lge2/studio/core:preview)
+(trace lisp-graphics/studio/core:preview)
+(untrace lisp-graphics/studio/core:preview)
 #+end_src
 
-Wrap a trusted =defun= or =defmethod= in =lge2/studio/live:redefine=.
+Wrap a trusted =defun= or =defmethod= in =lisp-graphics/studio/live:redefine=.
 This invalidates pending requests in that image. Reload the page and
-preview again. *Actions* and =lge2/studio/live:image-changes= list
+preview again. *Actions* and =lisp-graphics/studio/live:image-changes= list
 recordings and definitions made through these helpers. Ordinary REPL
 redefinitions bypass this tracking. Save lasting changes in source and
 restart to verify them. A separate MCP process runs the saved code.
@@ -134,7 +134,7 @@ path. Issue the credential once per session. Keep shell tracing off.
 
 #+begin_src sh
 export LGE_STORE="$PWD/output/my-courtyard"
-LGE_STUDIO_TOKEN=$(./lge2-sbcl --script tools/studio-agent.lisp grant "Local agent") || exit 1
+LGE_STUDIO_TOKEN=$(./lisp-graphics-sbcl --script tools/studio-agent.lisp grant "Local agent") || exit 1
 #+end_src
 
 Configure a trusted local client's stdio server with the following settings.
@@ -142,7 +142,7 @@ Configure a trusted local client's stdio server with the following settings.
 | Setting | Value |
 |---------+-------|
 | Working directory | Engine checkout |
-| Executable | =./lge2-sbcl= |
+| Executable | =./lisp-graphics-sbcl= |
 | Arguments in order | =--script=, =tools/studio-agent.lisp=, =serve= |
 | Server environment | =LGE_STORE= and the secret =LGE_STUDIO_TOKEN= |
 | When using a rig | Same absolute =LGE_RIG= as Studio |
@@ -160,7 +160,7 @@ resume the same drafts. End access in *Drafts → Agent sessions → Revoke*
 or use the full public ID from =describe_session= with the command below.
 
 #+begin_src sh
-./lge2-sbcl --script tools/studio-agent.lisp revoke "$PUBLIC_ID"
+./lisp-graphics-sbcl --script tools/studio-agent.lisp revoke "$PUBLIC_ID"
 unset LGE_STUDIO_TOKEN
 #+end_src
 
@@ -168,7 +168,7 @@ unset LGE_STUDIO_TOKEN
 
 The [[file:src/studio/sessions.lisp][grant]] pins the published revision at issue time. New saves do not
 move it. Default access lasts eight hours. The trusted Lisp function
-=lge2/studio/sessions:issue-session= also supports a shorter lifetime or
+=lisp-graphics/studio/sessions:issue-session= also supports a shorter lifetime or
 up to 24 hours, a permission list, an operation allowlist and explicit
 =:working t= to share one snapshot of unsaved work. For read-only access
 use =:permissions '("inspect")=. A replacement grant has a new identity.

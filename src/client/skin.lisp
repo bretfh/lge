@@ -1,20 +1,20 @@
-(defpackage #:lge2/client/skin
+(defpackage #:lisp-graphics/client/skin
   (:use #:cl #:jscl/ffi)
-  (:import-from #:lge2/client/js #:complain #:say #:alen #:+true+ #:+false+)
-  (:import-from #:lge2/client/gl #:context #:constant)
-  (:import-from #:lge2/client/texture #:drop-texture #:texture-named
+  (:import-from #:lisp-graphics/client/js #:complain #:say #:alen #:+true+ #:+false+)
+  (:import-from #:lisp-graphics/client/gl #:context #:constant)
+  (:import-from #:lisp-graphics/client/texture #:drop-texture #:texture-named
                 #:hold-texture)
-  (:import-from #:lge2/wire/frame #:absent-p)
-  (:import-from #:lge2/shared/mix #:mix-floats)
-  (:import-from #:lge2/client/blend #:keep-sample #:frame-samples)
-  (:import-from #:lge2/client/kernel #:define-kernel)
-  (:import-from #:lge2/wire/pose #:pose-skeleton #:pose-joints #:pose-palette
+  (:import-from #:lisp-graphics/wire/frame #:absent-p)
+  (:import-from #:lisp-graphics/shared/mix #:mix-floats)
+  (:import-from #:lisp-graphics/client/blend #:keep-sample #:frame-samples)
+  (:import-from #:lisp-graphics/client/kernel #:define-kernel)
+  (:import-from #:lisp-graphics/wire/pose #:pose-skeleton #:pose-joints #:pose-palette
                 #:skeleton-name #:skeleton-joints #:palette-texture #:pose-fault
                 #:+palette-columns+ #:+palette-floats+)
   (:documentation "The bone palette on the card, and nothing that knows what a
 bone is.
 
-THE PALETTE IS A TEXTURE AND NOT AN ARRAY OF MAT4 UNIFORMS. lge2/wire/pose says
+THE PALETTE IS A TEXTURE AND NOT AN ARRAY OF MAT4 UNIFORMS. lisp-graphics/wire/pose says
 why in full and it is a number in the specification rather than a preference:
 WebGL2 guarantees 256 vertex uniform vectors, a mat4 is four of them, and a
 single humanoid is past the ceiling before the model matrix is bound. A palette
@@ -30,7 +30,7 @@ extension and texelFetch does not filter anyway -- but a sampler left on GL's
 own NEAREST_MIPMAP_LINEAR default is an incomplete texture, which samples black
 and reports nothing.
 
-THIS FILE UPLOADS AND lge2/client/texture OWNS. Everything a palette shares with
+THIS FILE UPLOADS AND lisp-graphics/client/texture OWNS. Everything a palette shares with
 a picture -- the registry, the deletion, binding it to a unit and telling the
 program which unit that was -- is that file's and is called rather than written
 again here. What is different is the one thing that has to be: a picture arrives
@@ -46,13 +46,13 @@ game declares so a pass may name the sampler at all -- is dropped through
 DROP-TEXTURE, which actually deletes it.
 
 A POSE NAMING A SKELETON THIS CLIENT DOES NOT HOLD IS REFUSED AND NOT UPLOADED.
-The rule is lge2/wire/pose's POSE-FAULT, compiled into both images, so the
+The rule is lisp-graphics/wire/pose's POSE-FAULT, compiled into both images, so the
 question can be asked without a browser. Refusing means the rig stays in
 whatever pose it was last given, which is a limb that stopped moving; uploading
 against a guess means a palette read at the wrong height, which is a rig folded
 to a point.")
   (:export #:accept-skeleton #:accept-pose #:skeleton-held #:forget-skeletons #:advance-poses))
-(in-package #:lge2/client/skin)
+(in-package #:lisp-graphics/client/skin)
 
 (defvar *skeletons* '())
 (defvar *poses* '() "Per-texture stream history and interpolation scratch.")
@@ -130,7 +130,7 @@ nothing reported anywhere."
    (constant :clamp-to-edge)))
 
 (defun %hold (name handle target joints)
-  "Put NAME's palette in lge2/client/texture's registry, so that binding it,
+  "Put NAME's palette in lisp-graphics/client/texture's registry, so that binding it,
 finding it and deleting it are that file's business and not a second copy of it
 here. JOINTS is what tells the next pose whether this storage can be refilled.
 
@@ -239,7 +239,7 @@ the inverse bind. The shader reads three RGBA texels per joint."
       (setf (oget state "gap") (if compatible (- now (oget state "at")) 0)
             (oget state "was") (if compatible had palette)))
     (setf (oget state "history")
-          (when (and lge2/client/net:*in-batch* lge2/client/blend:*tick-at*)
+          (when (and lisp-graphics/client/net:*in-batch* lisp-graphics/client/blend:*tick-at*)
             (keep-sample (oget state "history") palette))
           (oget state "now") palette
           (oget state "at") now

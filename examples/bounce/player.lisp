@@ -1,7 +1,7 @@
 (in-package #:bounce)
 
 (defun reset-game (n seed)
-  (setf *rng* (lge2/shared/rnd:make-rng seed) *clock* 0.0 *gravity* +default-gravity+)
+  (setf *rng* (lisp-graphics/shared/rnd:make-rng seed) *clock* 0.0 *gravity* +default-gravity+)
   (spill n))
 
 (defun input (key x y)
@@ -25,7 +25,7 @@
     (4 (assert (= *gravity* +default-gravity+)))
     (5 (assert (< (abs (- *clock* 2.0)) 0.001)))))
 
-(lge2/offline:install :reset #'reset-game :advance #'advance :input #'input
+(lisp-graphics/offline:install :reset #'reset-game :advance #'advance :input #'input
                       :count (lambda () (length *bodies*)) :packed #'packed :tints #'tints
                       :label (lambda () (if (zerop *gravity*) 0 1))
                       :probe #'check-trajectory :check #'check-input)

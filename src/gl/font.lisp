@@ -1,10 +1,10 @@
-(defpackage #:lge2/gl/font
+(defpackage #:lisp-graphics/gl/font
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:glyphs #:lge2/gl/glyphs)
-                    (#:mip #:lge2/gl/mip)
-                    (#:picture #:lge2/gl/texture)
-                    (#:registry #:lge2/gl/registry))
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:glyphs #:lisp-graphics/gl/glyphs)
+                    (#:mip #:lisp-graphics/gl/mip)
+                    (#:picture #:lisp-graphics/gl/texture)
+                    (#:registry #:lisp-graphics/gl/registry))
   (:documentation "An alphabet: one atlas and the metrics that cut it up.
 
 A FONT HOLDS NO PIXELS. What it holds is a declared texture's NAME and, per
@@ -47,7 +47,7 @@ program stops. What is drawn is a box, which is legible as an absence.")
            #:glyph-u0 #:glyph-v0 #:glyph-u1 #:glyph-v1
            #:measure #:wrap #:built-in #:sheet
            #:+built-in+ #:+built-in-texture+ #:+atlas-width+ #:+atlas-height+))
-(in-package #:lge2/gl/font)
+(in-package #:lisp-graphics/gl/font)
 
 (defvar *fonts* (d:table))
 
@@ -288,8 +288,8 @@ empty rather than being swallowed, so a paragraph gap survives the wrap."
                        (setf line piece run w))))))
         (push (or line "") out)))))
 
-(defparameter +built-in+ "lge2-mono")
-(defparameter +built-in-texture+ "lge2-mono-atlas")
+(defparameter +built-in+ "lisp-graphics-mono")
+(defparameter +built-in-texture+ "lisp-graphics-mono-atlas")
 
 (defparameter +across+ 16)
 (defparameter +cell-across+ 8

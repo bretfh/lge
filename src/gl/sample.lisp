@@ -1,9 +1,9 @@
-(defpackage #:lge2/gl/sample
+(defpackage #:lisp-graphics/gl/sample
   (:use #:cl)
   (:documentation "Keyframe channels, quaternion slerp, and the matrix
 arithmetic a pose is composed of.
 
-NOTHING IN THIS FILE ALLOCATES. It is the inner half of lge2/gl/skin's PALETTE,
+NOTHING IN THIS FILE ALLOCATES. It is the inner half of lisp-graphics/gl/skin's PALETTE,
 which runs once per animated character per tick, and a tick that allocates is a
 tick that eventually stops the world to collect. Everything is a flat
 (simple-array single-float (*)) reached by index and every intermediate is a
@@ -13,7 +13,7 @@ knows nothing about rigs, that one is a registry of declarations -- and because
 together they were over the line limit.
 
 A MATRIX HERE IS SIXTEEN FLOATS AT AN OFFSET IN A LONGER RUN, not the
-16-element SIMPLE-VECTOR lge2/shared/math means. That is the one departure, and
+16-element SIMPLE-VECTOR lisp-graphics/shared/math means. That is the one departure, and
 it is the reason this file exists rather than calling M4MUL: SVREF answers a T,
 so multiplying two of math's matrices boxes a float per element and a palette of
 forty joints would cons about ten kilobytes a frame. Same convention otherwise
@@ -28,7 +28,7 @@ representation to a file every image compiles is a bigger decision than one
 animation system should make on its own.")
   (:export #:channel #:channel-p #:channel-times #:channel-values #:channel-width
            #:q* #:from-scaled-angle-axis #:span #:slerp #:qslerp #:vec3 #:quat #:compose #:mul16 #:copy16))
-(in-package #:lge2/gl/sample)
+(in-package #:lisp-graphics/gl/sample)
 
 (defstruct (channel (:constructor channel (times values width)))
   "One animated quantity over time: WIDTH floats per keyframe, TIMES

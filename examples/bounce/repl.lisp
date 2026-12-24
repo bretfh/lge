@@ -4,7 +4,7 @@
 (defun ticks (n)
   "Advance N fixed time steps and return the current simulation clock."
   (check-type n (integer 0 *))
-  (lge2/offline:dispatch 1 n 0 0)
+  (lisp-graphics/offline:dispatch 1 n 0 0)
   *clock*)
 
 (defun snapshot ()
@@ -33,7 +33,7 @@ number of ticks played. Call SNAPSHOT or BODIES to inspect the state."
     (destructuring-bind (op count seed y) (read-command (read-line in))
       (unless (and (zerop op) (<= 1 count 16384) (<= 0 seed #x3fffffff) (zerop y))
         (error "Invalid initial state"))
-      (lge2/offline:dispatch op count seed y))
+      (lisp-graphics/offline:dispatch op count seed y))
     (let ((played 0))
       (loop until (and limit (= played limit))
             for line = (read-line in nil nil) while line
@@ -45,6 +45,6 @@ number of ticks played. Call SNAPSHOT or BODIES to inspect the state."
                         (incf played steps)))
                    ((2 3 4) (unless (and (zerop n) (<= 0 x *width*) (<= 0 y *height*))
                               (error "Invalid input"))
-                            (lge2/offline:dispatch op n x y))
+                            (lisp-graphics/offline:dispatch op n x y))
                    (otherwise (error "Unknown input code ~D" op)))))
       played)))

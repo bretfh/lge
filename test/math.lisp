@@ -1,12 +1,12 @@
 (require :asdf)
-(asdf:load-system :lge2)
+(asdf:load-system :lisp-graphics/browser)
 
-(defpackage #:lge2/test/math
+(defpackage #:lisp-graphics/test/math
   (:use #:cl)
-  (:local-nicknames (#:m #:lge2/shared/math)
-                    (#:r #:lge2/shared/rnd)
-                    (#:s #:lge2/shared/scalar)))
-(in-package #:lge2/test/math)
+  (:local-nicknames (#:m #:lisp-graphics/shared/math)
+                    (#:r #:lisp-graphics/shared/rnd)
+                    (#:s #:lisp-graphics/shared/scalar)))
+(in-package #:lisp-graphics/test/math)
 
 (defvar *checks* 0)
 (defvar *failures* 0)

@@ -1,10 +1,10 @@
 (defpackage #:flock/boids
-  (:use #:cl #:lge2/ecs/component #:lge2/ecs/iterate)
-  (:local-nicknames (#:world #:lge2/ecs/world)
-                    (#:store #:lge2/ecs/store)
-                    (#:s #:lge2/shared/scalar)
-                    (#:sys #:lge2/ecs/system)
-                    (#:schedule #:lge2/ecs/schedule))
+  (:use #:cl #:lisp-graphics/ecs/component #:lisp-graphics/ecs/iterate)
+  (:local-nicknames (#:world #:lisp-graphics/ecs/world)
+                    (#:store #:lisp-graphics/ecs/store)
+                    (#:s #:lisp-graphics/shared/scalar)
+                    (#:sys #:lisp-graphics/ecs/system)
+                    (#:schedule #:lisp-graphics/ecs/schedule))
   (:documentation "The same three rules as flock, over component storage.
 
 Written to be measured against the plain version: identical arithmetic,

@@ -1,7 +1,7 @@
-(defpackage #:lge2/studio/style
+(defpackage #:lisp-graphics/studio/style
   (:use #:cl)
   (:export #:styles))
-(in-package #:lge2/studio/style)
+(in-package #:lisp-graphics/studio/style)
 
 (defun styles ()
   "Compile the Studio layout and interactive control styles to CSS using LASS."

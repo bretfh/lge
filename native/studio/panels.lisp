@@ -1,4 +1,4 @@
-(in-package #:lge2/studio/native)
+(in-package #:lisp-graphics/studio/native)
 
 (defparameter *panels*
   '((:projects "Projects") (:build "Play & export") (:scripts "Game code")
@@ -153,9 +153,9 @@
   (let ((mesh (when (equal (kind (node)) "Mesh") (mesh-info))))
     (append
      (list (info "Choose a generator to add a baked mesh to the selected scene."))
-     (loop for op across (lge2/studio/recipes:operations) for i from 0
+     (loop for op across (lisp-graphics/studio/recipes:operations) for i from 0
            collect (action (title "generate-~D" i) (field op "label") :generate (identity-of op)))
-     (unless (plusp (length (lge2/studio/recipes:operations)))
+     (unless (plusp (length (lisp-graphics/studio/recipes:operations)))
        (list (info "Set LGE_PIPELINE to a trusted provider checkout to enable mesh generation.")))
      (when mesh
        (cons (action "rebuild" (title "Rebuild ~A  ·  ~D triangles" (field mesh "operation") (field mesh "triangles"))
@@ -280,9 +280,9 @@
                             (setf (desk-picture desk) nil (desk-pinned desk) nil))
         (:take (take-command (object "key" arg)))
         (:branch (take-command (object "key" "branch" "value" arg)))
-        (:generate (lge2/studio/recipes:evaluate (object "op" "generate" "key" arg)))
-        (:parameter (lge2/studio/recipes:evaluate (object "op" "parameter" "key" key "value" arg)))
-        (:rebuild (lge2/studio/recipes:evaluate (object "op" "rebuild")))
+        (:generate (lisp-graphics/studio/recipes:evaluate (object "op" "generate" "key" arg)))
+        (:parameter (lisp-graphics/studio/recipes:evaluate (object "op" "parameter" "key" key "value" arg)))
+        (:rebuild (lisp-graphics/studio/recipes:evaluate (object "op" "rebuild")))
         (:eval (evaluate-form arg))
         (:query (search-help arg))
         (otherwise (error "Unknown panel action ~S" action))))))

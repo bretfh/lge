@@ -1,15 +1,15 @@
 (require :asdf)
-(asdf:load-system :lge2)
+(asdf:load-system :lisp-graphics/browser)
 
-(defpackage #:lge2/test/font
+(defpackage #:lisp-graphics/test/font
   (:use #:cl)
-  (:local-nicknames (#:tex #:lge2/gl/texture)
-                    (#:mip #:lge2/gl/mip)
-                    (#:glyphs #:lge2/gl/glyphs)
-                    (#:font #:lge2/gl/font)
-                    (#:text #:lge2/gl/text)
-                    (#:layout #:lge2/gl/layout)))
-(in-package #:lge2/test/font)
+  (:local-nicknames (#:tex #:lisp-graphics/gl/texture)
+                    (#:mip #:lisp-graphics/gl/mip)
+                    (#:glyphs #:lisp-graphics/gl/glyphs)
+                    (#:font #:lisp-graphics/gl/font)
+                    (#:text #:lisp-graphics/gl/text)
+                    (#:layout #:lisp-graphics/gl/layout)))
+(in-package #:lisp-graphics/test/font)
 
 (defvar *checks* 0)
 (defvar *failures* 0)
@@ -243,12 +243,12 @@ IT SENDS ANYTHING AT ALL" 90)))
 (text:declare-text)
 
 (check "the quad and both layouts are declared, and the quad is two triangles"
-       (let ((quad (lge2/gl/mesh:named text:+quad-mesh+)))
+       (let ((quad (lisp-graphics/gl/mesh:named text:+quad-mesh+)))
          (and (layout:named text:+quad-layout+)
               (layout:named text:+rows-layout+)
               quad
-              (= 4 (lge2/gl/mesh:vertices quad))
-              (= 2 (lge2/gl/mesh:tris quad)))))
+              (= 4 (lisp-graphics/gl/mesh:vertices quad))
+              (= 2 (lisp-graphics/gl/mesh:tris quad)))))
 
 (check "the row's stride is derived and is what the layout says"
        (= (text:stride) (layout:stride (layout:named text:+rows-layout+))))
@@ -317,7 +317,7 @@ IT SENDS ANYTHING AT ALL" 90)))
 (defun ink (size)
   "An R8 sheet of one texel strokes: exactly the thin feature a box filter
 destroys, and exactly what a glyph is made of. Every third diagonal, not every
-fourth, for the reason lge2/test/texture uses three: on an even period the 2x2
+fourth, for the reason lisp-graphics/test/texture uses three: on an even period the 2x2
 blocks all hold the same count, level one comes out a flat grey, and no
 multiplier moves a flat grey off one side of a threshold or the other."
   (let ((out (octets (* size size))))

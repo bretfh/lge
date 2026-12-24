@@ -1,13 +1,13 @@
-(defpackage #:lge2/studio/store
-  (:use #:cl #:lge2/scene)
-  (:local-nicknames (#:o #:lge2/studio/objects) (#:c #:lge2/studio/core)
+(defpackage #:lisp-graphics/studio/store
+  (:use #:cl #:lisp-graphics/scene)
+  (:local-nicknames (#:o #:lisp-graphics/studio/objects) (#:c #:lisp-graphics/studio/core)
                     (#:json #:com.inuoe.jzon) (#:bt #:bordeaux-threads))
   (:documentation "Durable Studio drafts. CREATE-STORE imports a v1 document into
 a separate directory. CHECKOUT resumes work. SAVE publishes the working draft.")
   (:export #:create-store #:open-store #:drafts #:checkout #:fork #:save #:published
            #:revision #:archive-evidence #:read-evidence #:reject-draft #:subject
            #:draft-id #:journal #:project-id))
-(in-package #:lge2/studio/store)
+(in-package #:lisp-graphics/studio/store)
 
 (defvar *accepting* nil)
 (defvar *writer-policy* nil)

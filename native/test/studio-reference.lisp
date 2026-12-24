@@ -1,9 +1,9 @@
-(asdf:load-system :lge2/scene)
-(in-package #:lge2/scene/display)
+(asdf:load-system :lisp-graphics/scene)
+(in-package #:lisp-graphics/scene/display)
 
 ;; Read the live server's actual f32 wire buffers, including grid and tint.
 (defun wire-values (raw)
-  (let ((bytes (lge2/wire/blob:raw-octets raw)))
+  (let ((bytes (lisp-graphics/wire/blob:raw-octets raw)))
     (sb-sys:with-pinned-objects (bytes)
       (loop for i below (length bytes) by 4
             collect (sb-sys:sap-ref-single (sb-sys:vector-sap bytes) i)))))
@@ -30,6 +30,6 @@
                      (state (locate world "west") "amount") (state (locate world "east") "amount")
                      (state (locate world "lamps") "count")) out)
         (when (zerop (mod i 10))
-          (print (append (wire-values (lge2/wire/frame:field-of v "camera"))
-                         (wire-values (lge2/wire/frame:field-of v "projection"))
-                         (wire-values (lge2/wire/frame:field-of (draw-frame g) "data"))) out))))))
+          (print (append (wire-values (lisp-graphics/wire/frame:field-of v "camera"))
+                         (wire-values (lisp-graphics/wire/frame:field-of v "projection"))
+                         (wire-values (lisp-graphics/wire/frame:field-of (draw-frame g) "data"))) out))))))

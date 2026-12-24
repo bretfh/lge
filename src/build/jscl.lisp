@@ -1,6 +1,6 @@
-(defpackage #:lge2/build/jscl
+(defpackage #:lisp-graphics/build/jscl
   (:use #:cl)
-  (:local-nicknames (#:client #:lge2/build/client))
+  (:local-nicknames (#:client #:lisp-graphics/build/client))
   (:documentation "Cross-compiling the client, from inside the running image.
 
 It lives here rather than in a build script because BOOTSTRAP is the expensive
@@ -19,13 +19,13 @@ file's package fails to READ, because that package is only created later by the
 compile this check runs before. The evaluation is idempotent and its only effect
 is that the reader can resolve the prefixes.")
   (:export #:compile-client #:*dist* #:bootstrapped-p #:home))
-(in-package #:lge2/build/jscl)
+(in-package #:lisp-graphics/build/jscl)
 
 (defvar *loaded* nil)
 (defvar *environment* nil)
 (defvar *dist*
   (uiop:ensure-directory-pathname
-   (merge-pathnames "lge2/jscl-dist/" (uiop:xdg-cache-home)))
+   (merge-pathnames "lisp-graphics/jscl-dist/" (uiop:xdg-cache-home)))
   "BOOTSTRAP writes into this, so it cannot be the read-only store path.")
 
 (defun home ()

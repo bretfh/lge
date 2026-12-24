@@ -1,0 +1,25 @@
+(asdf:load-system :lisp-graphics/ui)
+(asdf:load-system :lisp-graphics/help)
+
+(defun interface-names ()
+  (loop for package in '(:lisp-graphics/ui :lisp-graphics/ui/runtime)
+        collect (sort (loop for name being the external-symbols of package
+                            collect (symbol-name name))
+                      #'string<)))
+
+(let ((initial (interface-names)))
+  (assert (equal "unloaded" (gethash "status" (lisp-graphics/help:lookup "window:run"))))
+  (asdf:load-system :lisp-graphics/window)
+  (assert (not (find-package :lisp-graphics/demo)))
+  (assert (equal initial (interface-names)))
+  (assert (equal "available" (gethash "status" (lisp-graphics/help:lookup "window:run"))))
+  (asdf:load-system :lisp-graphics/demo)
+  (assert (equal initial (interface-names))))
+
+(load (merge-pathnames "examples.lisp" *load-truename*))
+(lisp-graphics/test/examples:run-example "APPLICATION.org" "counter")
+(assert (= 2 (lisp-graphics/test/examples:run-example "APPLICATION.org" "counter-check")))
+(assert (= 2 (lisp-graphics/test/examples:run-example "APPLICATION.org" "inspect-library")))
+(assert (equal "west" (lisp-graphics/test/examples:run-example "APPLICATION.org" "inspect-studio")))
+(assert (not (find-package :lisp-graphics/studio/server)))
+(format t "PASS stable UI exports, counter and offscreen manual examples~%")

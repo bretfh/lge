@@ -1,13 +1,13 @@
-(defpackage #:lge2/client/audio
+(defpackage #:lisp-graphics/client/audio
   (:use #:cl #:jscl/ffi)
-  (:import-from #:lge2/client/js #:say #:aget #:alen #:+true+)
-  (:import-from #:lge2/wire/frame #:absent-p)
-  (:import-from #:lge2/wire/sound #:sounds-buses #:sounds-table
+  (:import-from #:lisp-graphics/client/js #:say #:aget #:alen #:+true+)
+  (:import-from #:lisp-graphics/wire/frame #:absent-p)
+  (:import-from #:lisp-graphics/wire/sound #:sounds-buses #:sounds-table
                 #:play-name #:play-source #:play-gain
                 #:play-x #:play-y #:play-z
                 #:mix-bus #:mix-gain)
-  (:import-from #:lge2/audio/throttle #:allow-play)
-  (:import-from #:lge2/client/loading #:ask #:land #:drop)
+  (:import-from #:lisp-graphics/audio/throttle #:allow-play)
+  (:import-from #:lisp-graphics/client/loading #:ask #:land #:drop)
   (:documentation "Sound on the page: one AudioContext, a gain node per bus, a
 decoded buffer per clip, and a source node per play.
 
@@ -31,8 +31,8 @@ answers a yes or a no, and a no makes no node. 4. A LOOP RESTARTING ON ITSELF,
 because lge compares Audio elements with EQ while APPLY-AUDIO builds a fresh one
 per zone -- %LOOP-SOUND, comparing URLs.
 
-THE MIXER ONLY. A noise standing somewhere is LGE2/CLIENT/EMITTER and the room
-it is heard in is LGE2/CLIENT/SPACE; both are built out of what is exported
+THE MIXER ONLY. A noise standing somewhere is LISP-GRAPHICS/CLIENT/EMITTER and the room
+it is heard in is LISP-GRAPHICS/CLIENT/SPACE; both are built out of what is exported
 here.")
   (:export #:accept-sounds #:unlock-audio #:audio-context #:master
            #:*master* #:*buses*
@@ -41,7 +41,7 @@ here.")
            #:interval-of #:loops-p
            #:buffer-of #:want-clip #:place #:panner #:send
            #:on-decode))
-(in-package #:lge2/client/audio)
+(in-package #:lisp-graphics/client/audio)
 
 (defvar *context* nil)
 (defvar *master* nil)
@@ -229,7 +229,7 @@ send. Both: a room adds its tail to the direct sound rather than replacing it."
 (defun %lost (url why)
   "Say this clip is not coming.
 
-IT SAYS NOTHING TO LGE2/CLIENT/LOADING AND THAT IS DELIBERATE. There are four
+IT SAYS NOTHING TO LISP-GRAPHICS/CLIENT/LOADING AND THAT IS DELIBERATE. There are four
 ways to lose a clip and only two of them are the bytes not arriving; the other
 two -- no context, and decodeAudioData refusing what it was handed -- happen with
 the octets in hand and already counted. Counting them here as well would take a

@@ -1,16 +1,16 @@
 (require :asdf)
-(asdf:load-system :lge2)
+(asdf:load-system :lisp-graphics/browser)
 
-(defpackage #:lge2/test/gl
+(defpackage #:lisp-graphics/test/gl
   (:use #:cl)
-  (:local-nicknames (#:blob #:lge2/wire/blob)
-                    (#:frame #:lge2/wire/frame)
-                    (#:layout #:lge2/gl/layout)
-                    (#:program #:lge2/gl/program)
-                    (#:mesh #:lge2/gl/mesh)
-                    (#:target #:lge2/gl/target)
-                    (#:pass #:lge2/gl/pass)))
-(in-package #:lge2/test/gl)
+  (:local-nicknames (#:blob #:lisp-graphics/wire/blob)
+                    (#:frame #:lisp-graphics/wire/frame)
+                    (#:layout #:lisp-graphics/gl/layout)
+                    (#:program #:lisp-graphics/gl/program)
+                    (#:mesh #:lisp-graphics/gl/mesh)
+                    (#:target #:lisp-graphics/gl/target)
+                    (#:pass #:lisp-graphics/gl/pass)))
+(in-package #:lisp-graphics/test/gl)
 
 (defvar *checks* 0)
 (defvar *failures* 0)
@@ -274,8 +274,8 @@ cannot tell a refusal from a success."
               (= 1.5 (frame:read-of "look" "dx" f))
               (= -2.5 (frame:read-of "look" "dy" f))
               (eql 1 (frame:read-of "look" "buttons" f))
-              (fboundp 'lge2/wire/view::look-dx)
-              (not (fboundp 'lge2/wire/view::look)))))
+              (fboundp 'lisp-graphics/wire/view::look-dx)
+              (not (fboundp 'lisp-graphics/wire/view::look)))))
 
 (check "every frame this file declares is in the schema"
        (every #'frame:frame-declared-p

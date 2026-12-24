@@ -1,8 +1,8 @@
-(defpackage #:lge2/studio/reach
-  (:use #:cl #:lge2/scene #:lge2/studio/model)
-  (:local-nicknames (#:rig #:lge2/scene/rig) (#:motion #:lge2/gl/motion))
+(defpackage #:lisp-graphics/studio/reach
+  (:use #:cl #:lisp-graphics/scene #:lisp-graphics/studio/model)
+  (:local-nicknames (#:rig #:lisp-graphics/scene/rig) (#:motion #:lisp-graphics/gl/motion))
   (:export #:recipe #:apply-result #:solved-keys #:bends #:elbow #:path-to))
-(in-package #:lge2/studio/reach)
+(in-package #:lisp-graphics/studio/reach)
 
 (defun path-to (joint)
   "List the registered joint indices from the skeleton root through JOINT. Reject cycles."

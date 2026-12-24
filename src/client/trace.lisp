@@ -1,8 +1,8 @@
-(defpackage #:lge2/client/trace
+(defpackage #:lisp-graphics/client/trace
   (:use #:cl #:jscl/ffi)
   (:documentation "The page's half of a trace: spans kept while the server asks.")
   (:export #:*on* #:span #:*names* #:*data* #:begin))
-(in-package #:lge2/client/trace)
+(in-package #:lisp-graphics/client/trace)
 
 (defvar *on* nil)
 (defvar *depth* 0)

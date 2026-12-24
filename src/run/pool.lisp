@@ -1,8 +1,7 @@
-(defpackage #:lge2/run/pool
+(defpackage #:lisp-graphics/run/pool
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:fault #:lge2/run/fault)
-                    (#:actors #:lge2/run/actors))
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:fault #:lisp-graphics/run/fault))
   (:documentation "A batch of thunks run at once, adapted from lge/src/pool.lisp.
 
 Work is CLAIMED rather than dealt. A chunk with forty things in it and a chunk
@@ -15,18 +14,23 @@ RUN-JOBS with no pool, or with one job, is a loop on the calling thread. That is
 what makes the parallel version of a phase and the serial version the same code,
 and therefore what makes comparing them mean anything at all.
 
-Threads come from ACTORS:BLOCKING, because a worker parked on a semaphore is
-exactly the case that is allowed to have one, and the count from ACTORS:*WORKERS*
-so there is one place that says how wide this image is.")
-  (:export #:pool #:make-pool #:stop-pool #:pool-size #:run-jobs #:*pool*
+Workers belong to the pool and do not require an actor system.")
+  (:export #:*workers* #:pool #:make-pool #:stop-pool #:pool-size #:run-jobs #:*pool*
            #:with-pool))
-(in-package #:lge2/run/pool)
+(in-package #:lisp-graphics/run/pool)
+
+(defvar *workers*
+  (max 2 (1- (or (ignore-errors
+                   (parse-integer (uiop:run-program '("nproc")
+                                                    :output '(:string :stripped t))))
+                 4))))
 
 (defvar *pool* nil)
 
 (defstruct (pool (:constructor %pool))
   (threads '() :type list)
   (jobs #() :type simple-vector)
+  (invoke #'funcall)
   (cursor 0 :type sb-ext:word)
   (size 0 :type fixnum)
   (start nil)
@@ -46,7 +50,7 @@ strand it."
         (when (>= i (length jobs)) (return))
         (let ((job (svref jobs i)))
           (when job
-            (fault:attempt job "a job in a batch")))))))
+            (fault:attempt (lambda () (funcall (pool-invoke pool) job)) "a job in a batch")))))))
 
 (defun %worker (pool)
   (lambda ()
@@ -56,14 +60,13 @@ strand it."
       (%drain pool)
       (sb-thread:signal-semaphore (pool-done pool)))))
 
-(defun make-pool (&optional (workers actors:*workers*))
+(defun make-pool (&optional (workers *workers*))
   (let ((pool (%pool :size workers
                      :start (sb-thread:make-semaphore)
                      :done (sb-thread:make-semaphore))))
     (setf (pool-threads pool)
           (loop :for i :below workers
-                :collect (actors:blocking (format nil "pool ~a" i)
-                                          (%worker pool))))
+                :collect (bordeaux-threads:make-thread (%worker pool) :name (format nil "graphics pool ~a" i))))
     pool))
 
 (defun stop-pool (pool)
@@ -84,16 +87,17 @@ strand it."
             (<= (length jobs) 1))
         (map nil (lambda (job) (when job (fault:attempt job "a job"))) jobs)
         (progn
-          (setf (pool-jobs pool) jobs
+          (setf (pool-invoke pool) (lisp-graphics/app/runtime:capture-bindings #'funcall)
+                (pool-jobs pool) jobs
                 (pool-cursor pool) 0)
           (sb-thread:signal-semaphore (pool-start pool) (pool-size pool))
           (%drain pool)
           (dotimes (i (pool-size pool))
             (sb-thread:wait-on-semaphore (pool-done pool)))
-          (setf (pool-jobs pool) #())))
+          (setf (pool-jobs pool) #() (pool-invoke pool) #'funcall)))
     (length jobs)))
 
-(defmacro with-pool ((&optional (workers 'actors:*workers*)) &body body)
+(defmacro with-pool ((&optional (workers '*workers*)) &body body)
   `(let ((*pool* (make-pool ,workers)))
      (unwind-protect (progn ,@body)
        (stop-pool *pool*))))

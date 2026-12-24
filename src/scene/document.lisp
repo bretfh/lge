@@ -1,4 +1,4 @@
-(defpackage #:lge2/scene/document
+(defpackage #:lisp-graphics/scene/document
   (:use #:cl)
   #-miser (:local-nicknames (#:json #:com.inuoe.jzon))
   (:export #-miser #:load-project #-miser #:parse-project #:validate #:instantiate #:register-kind
@@ -6,7 +6,7 @@
            #:actor #:actor-path #:actor-kind #:actor-properties #:actor-state
            #:actor-target #:property #:locate #:world-clock #:actor-parent #:actor-asset
            #:kind-receive #:kind-of #:kind-step #:kind-draw #:*kinds*))
-(in-package #:lge2/scene/document)
+(in-package #:lisp-graphics/scene/document)
 
 (defun object (&rest fields)
   "Build a string-keyed JSON object from alternating names and values.
@@ -183,8 +183,8 @@ Paths use node IDs. Ordinary parent nodes do not add a path component."
   "Expand SCENE-ID or the entry scene into a new WORLD.
 Each instance replaces its source root, inherits properties and owns fresh
 runtime state. Instance paths include the IDs of enclosing instances.
-Try this from the LGE2 checkout to build a world without a renderer.
-(lge2/scene:instantiate (lge2/scene:load-project \"examples/courtyard/project.json\"))"
+Try this from the LGE checkout to build a world without a renderer.
+(lisp-graphics/scene:instantiate (lisp-graphics/scene:load-project \"examples/courtyard/project.json\"))"
   (let ((index (object)) (actors nil) (total 0) (indices 0) (counts (object)))
     (labels ((expand-scene (id prefix parent stack override)
                (when (member id stack :test #'equal) (error "Cyclic scene reference to ~A" id))

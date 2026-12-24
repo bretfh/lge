@@ -1,9 +1,9 @@
-(asdf:load-system :lge2/scene)
-(defpackage #:lge2/build/studio-player
-  (:use #:cl #:lge2/scene/document #:lge2/scene/play)
-  (:local-nicknames (#:rig #:lge2/scene/rig) (#:skin #:lge2/gl/skin)
-                    (#:display #:lge2/scene/display) (#:view #:lge2/wire/view)))
-(in-package #:lge2/build/studio-player)
+(asdf:load-system :lisp-graphics/scene)
+(defpackage #:lisp-graphics/build/studio-player
+  (:use #:cl #:lisp-graphics/scene/document #:lisp-graphics/scene/play)
+  (:local-nicknames (#:rig #:lisp-graphics/scene/rig) (#:skin #:lisp-graphics/gl/skin)
+                    (#:display #:lisp-graphics/scene/display) (#:view #:lisp-graphics/wire/view)))
+(in-package #:lisp-graphics/build/studio-player)
 
 (defun active-clips (actor)
   (cons (property actor "clip") (when (player-p actor) (list (property actor "moveClip")))))
@@ -44,9 +44,9 @@
       (list :rig (field (rig:rig-info) "kind")
             :figures (mapcar #'actor-path figures)
             :clips (loop for i in indices
-                         collect (cons i (lge2/build/export:clip-data (aref clips i))))
+                         collect (cons i (lisp-graphics/build/export:clip-data (aref clips i))))
             :palettes (loop for slot in rig::*slots* for a in figures
-                            collect (list (lge2/wire/pose:palette-texture slot)
+                            collect (list (lisp-graphics/wire/pose:palette-texture slot)
                                           (skin:joint-count (skin:skeleton-named slot)) :affine))))))
 
 (defun export-world (game declarations)
@@ -56,7 +56,7 @@
          (blocks (1+ (length (shapes world))))
          (facets (loop for a in actors when (actor-asset a) sum (/ (length (mesh-indices a)) 3))))
     (when (> blocks 65536) (error "Too many block instances: ~D" blocks))
-    (lge2/build/export:bundle-graph declarations
+    (lisp-graphics/build/export:bundle-graph declarations
       (append (list (empty-draw "objects" "unit" "units")
                     (empty-draw "surfaces" "facet" "surface-data"))
               (loop for slot in rig::*slots* for a in figures
@@ -79,7 +79,7 @@
        (world (instantiate project))
        (display:*rig* (and (rig:figures world) display:*rig*))
        (game (make-instance 'display:scene-game :world world)))
-  (lge2/build/miser:export-game
+  (lisp-graphics/build/miser:export-game
    game :title (field project "name")
    :controls "WASD walk    E use    R restart    Right drag orbit    Up/Down zoom    Esc quit"
    :graph (lambda (declarations) (export-world game declarations))

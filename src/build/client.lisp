@@ -1,6 +1,6 @@
-(defpackage #:lge2/build/client
+(defpackage #:lisp-graphics/build/client
   (:use #:cl)
-  (:local-nicknames (#:fault #:lge2/run/fault))
+  (:local-nicknames (#:fault #:lisp-graphics/run/fault))
   (:documentation "What the browser gets, and whether what it got is current.
 
 *CLIENT-FILES* is the authority on which sources the cross-compiler reads, and
@@ -12,9 +12,9 @@ The order is a load order. A file naming another file's package must come after
 the file that defines it, and JSCL will not tell you which one you got wrong.")
   (:export #:*client-files* #:*root* #:root #:client-file #:output-path
            #:stale-sources #:assert-current #:*engine* #:*game-files* #:sources))
-(in-package #:lge2/build/client)
+(in-package #:lisp-graphics/build/client)
 
-(defvar *root* (asdf:system-source-directory :lge2)
+(defvar *root* (asdf:system-source-directory :lisp-graphics)
   "The tree the client is built from: the system's own directory, taken when this
 file loads so a saved image keeps it. A game sets it to its own.")
 
@@ -86,7 +86,7 @@ file loads so a saved image keeps it. A game sets it to its own.")
     "src/client/slynk")
   "In load order, relative to *ROOT*, without the type.")
 
-(defvar *engine* (asdf:system-source-directory :lge2))
+(defvar *engine* (asdf:system-source-directory :lisp-graphics))
 
 (defvar *game-files* '())
 
@@ -124,7 +124,7 @@ mechanical to notice."
                        (sources)))))
 
 (defun %rebuilder ()
-  "LGE2/BUILD/JSCL:COMPILE-CLIENT, but only if this image could actually run it.
+  "LISP-GRAPHICS/BUILD/JSCL:COMPILE-CLIENT, but only if this image could actually run it.
 
 LOOKED UP AND NOT NAMED because this file is loaded before that one, so the
 cross-compiler's package does not exist when this is compiled.
@@ -132,13 +132,13 @@ cross-compiler's package does not exist when this is compiled.
 AND THE FUNCTION BEING THERE IS NOT THE QUESTION. It is part of the engine, so
 it is fbound in every image that loaded the engine -- including horror-v2, whose
 manifest.scm deliberately carries no jscl at all: \"NO JSCL. This system declares
-no client files: the renderer is lge2's, built once in that tree.\" Offering a
+no client files: the renderer is lisp-graphics's, built once in that tree.\" Offering a
 restart on the strength of the symbol existing is offering to rebuild the client
 in an image with no cross-compiler on disk, which lands in a second debugger one
 frame down complaining that jscl.lisp does not exist. What has to be true is that
 jscl.lisp is where HOME looks -- and HOME itself signals when there is neither
 JSCL_HOME nor GUIX_ENVIRONMENT, so even asking has to be guarded."
-  (let* ((pkg (find-package "LGE2/BUILD/JSCL"))
+  (let* ((pkg (find-package "LISP-GRAPHICS/BUILD/JSCL"))
          (fn (and pkg (let ((sym (find-symbol "COMPILE-CLIENT" pkg)))
                         (and sym (fboundp sym) (fdefinition sym)))))
          (home (and pkg (let ((sym (find-symbol "HOME" pkg)))
@@ -155,7 +155,7 @@ thing anybody does about this error is rebuild the bundle. Where that is possibl
 it is a restart; where it is not -- a game whose image carries no cross-compiler
 -- the message carries the command instead of leaving it to be remembered.
 
-THE CHECK HAS TO HAPPEN BEFORE ANYTHING IS STARTED, and that is LGE2/GAME/SERVE's
+THE CHECK HAS TO HAPPEN BEFORE ANYTHING IS STARTED, and that is LISP-GRAPHICS/GAME/SERVE's
 business rather than this function's, but it is the reason this offers restarts at
 all: START used to reach here through SOCK:START, from inside a HANDLER-CASE, and
 HANDLER-CASE UNWINDS BEFORE IT HANDLES. Every restart offered below was gone
@@ -179,7 +179,7 @@ guards the clock."
                  (mapcar #'file-namestring stale)
                  (unless rebuild
                    (format nil "There is no cross-compiler in this image -- no ~
-                                jscl.lisp where LGE2/BUILD/JSCL:HOME looks -- so ~
+                                jscl.lisp where LISP-GRAPHICS/BUILD/JSCL:HOME looks -- so ~
                                 the bundle is built in the engine's own tree:~%~
                                 ~4@Tmake -C ~a client"
                            (namestring (root)))))

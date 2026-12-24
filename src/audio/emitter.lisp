@@ -1,12 +1,12 @@
-(defpackage #:lge2/audio/emitter
+(defpackage #:lisp-graphics/audio/emitter
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:sound #:lge2/audio/sound)
-                    (#:wire #:lge2/wire/sound))
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:sound #:lisp-graphics/audio/sound)
+                    (#:wire #:lisp-graphics/wire/sound))
   (:documentation "Something in the world that is making a noise, held by name so
 it can be moved, muffled and stopped.
 
-A SOUND IS A RECORDING AND AN EMITTER IS A THING MAKING ONE. LGE2/AUDIO/SOUND
+A SOUND IS A RECORDING AND AN EMITTER IS A THING MAKING ONE. LISP-GRAPHICS/AUDIO/SOUND
 declares what can be heard -- clips, a bus, a gain, an interval, whether it
 loops -- and holds no position, because a recording has none. This file is the
 other half: a named instance of one of those, standing somewhere, which begins,
@@ -14,7 +14,7 @@ persists, moves and ends. A game with a buzzing light in every corridor declares
 ONE sound and forty emitters.
 
 WITHOUT IT A LOOP WAS ONE PER BUS. That is what the client shipped with:
-LGE2/CLIENT/AUDIO kept looping sources in an alist keyed by BUS and connected
+LISP-GRAPHICS/CLIENT/AUDIO kept looping sources in an alist keyed by BUS and connected
 them straight to the bus node, so there could be one ambience at a time, it
 could not be placed, and asking for a second replaced the first. That is enough
 for music and it is not what a 3D engine owes a game. Positional loops are the
@@ -26,25 +26,25 @@ this engine and the reason this file exists at all rather than a game calling
 BROADCAST with an EMIT frame. A game that starts a hum and then has a player
 reload the page would otherwise have a silent building: the client that comes
 back has never heard of the hum, and nothing would tell it. Held here, an
-emitter is in LGE2/GAME/SERVE's DECLARED list beside the meshes and the sound
+emitter is in LISP-GRAPHICS/GAME/SERVE's DECLARED list beside the meshes and the sound
 table, and a joining client is told about every noise already sounding.
 
 THE ENGINE DOES NOT COMPUTE OCCLUSION AND WILL NOT. It is a question about what
-is between two points, this engine has no geometry, and LGE2's position on that
-is already written down in horror-v2's own system definition: \"lge2 has no
+is between two points, this engine has no geometry, and LGE's position on that
+is already written down in horror-v2's own system definition: \"lisp-graphics has no
 collision and says so: a body is the game's business.\" So OCCLUSION is a number
 a game writes, nought for a clear line and one for a wall, and what the engine
 owes back is that the number means something specific and the same every time.
-See LGE2/CLIENT/AUDIO:%OCCLUDE.
+See LISP-GRAPHICS/CLIENT/AUDIO:%OCCLUDE.
 
 MOVING ONE IS SETTING IT AGAIN. There is no MOVE verb and no MUFFLE verb: EMIT
 takes the whole state, the way every other declaration in this tree does, and
-LGE2/SERVE/ECHO makes an unchanged one cost a string comparison. A game that
+LISP-GRAPHICS/SERVE/ECHO makes an unchanged one cost a string comparison. A game that
 updates forty emitters every tick and moves none of them puts nothing on the
 wire.
 
 AN EMITTER WITH NO POSITION IS A BED, and it is the case the loops alist could
-not express. LGE2/CLIENT/AUDIO keys non-positional loops by BUS: there is one at
+not express. LISP-GRAPHICS/CLIENT/AUDIO keys non-positional loops by BUS: there is one at
 a time and asking for a second replaces the first, which is right for music --
 a game has one piece playing -- and wrong for ambience, which is the two things
 that have to CROSSFADE. An indoor room tone against an outdoor wind is two beds
@@ -70,7 +70,7 @@ smeared somewhere specific. What a room tone should have is no direction at all.
            #:gain-of #:ref-of #:rolloff-of #:occlusion-of
            #:detune-of #:fade-of
            #:frames #:frame-of))
-(in-package #:lge2/audio/emitter)
+(in-package #:lisp-graphics/audio/emitter)
 
 (defvar *emitters* (d:table))
 
@@ -157,7 +157,7 @@ what is worth sending.
 ALL THREE COORDINATES OR NONE. None is a BED: a noise with no position, which
 skips the panner and is heard at its gain wherever the listener stands. Two of
 the three is refused rather than completed, because the coordinate that would be
-invented is zero and zero is a real place -- LGE2/AUDIO/SOUND:PLAY-FRAME refuses
+invented is zero and zero is a real place -- LISP-GRAPHICS/AUDIO/SOUND:PLAY-FRAME refuses
 it for the same reason and in the same words.
 
 DETUNE IS CENTS AND IT IS WHAT KEEPS ONE CLIP FROM BEING ONE LOUD SOUND. N
@@ -168,7 +168,7 @@ second is two lines on a node this engine already makes.
 
 REFUSES A SOUND NOBODY DECLARED, by name, here, rather than sending a frame the
 client will look up and drop with a line in a console nobody is reading. It is
-the same check LGE2/AUDIO/SOUND makes about buses and for the same reason: each
+the same check LISP-GRAPHICS/AUDIO/SOUND makes about buses and for the same reason: each
 of these is a way to be quietly inaudible."
   (unless (sound:named sound)
     (error "no sound is declared as ~s, so nothing can be emitting it; ~
@@ -208,7 +208,7 @@ of these is a way to be quietly inaudible."
   "Stop the emitter called ID and tell every client to.
 
 THE FRAME IS ANSWERED AND NOT SENT, because this file holds no socket. A caller
-that wants it broadcast broadcasts it; LGE2/GAME/SERVE does it for the ordinary
+that wants it broadcast broadcasts it; LISP-GRAPHICS/GAME/SERVE does it for the ordinary
 case. Answers NIL for an id nobody emitted, which is not an error -- a game
 silencing whatever it has is entitled to not know.
 
@@ -217,7 +217,7 @@ start rather than a cut.
 
 BROADCAST IT UNDER WIRE:EMIT-KEY AND NOT UNKEYED. A stop lands in the same slot
 on the client that the start landed in, so it is the same key -- and sending it
-without one leaves LGE2/SERVE/ECHO believing that slot still holds the start.
+without one leaves LISP-GRAPHICS/SERVE/ECHO believing that slot still holds the start.
 The next start is then byte-identical to what it thinks is already there and is
 suppressed, and the emitter never comes back. It is the rule ECHO's docstring
 states -- the key is the slot the frame lands in -- and it is easy to break here

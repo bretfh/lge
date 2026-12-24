@@ -1,48 +1,48 @@
-(defpackage #:lge2/game/declare
-  (:use #:cl #:lge2/game/protocol)
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:fault #:lge2/run/fault)
-                    (#:actors #:lge2/run/actors)
-                    (#:sock #:lge2/serve/socket)
-                    (#:asset #:lge2/serve/asset)
-                    (#:registry #:lge2/gl/registry)
-                    (#:program #:lge2/gl/program)
-                    (#:picture #:lge2/gl/texture)
-                    (#:geometry #:lge2/gl/mesh)
-                    (#:pass #:lge2/gl/pass)
-                    (#:shader #:lge2/gl/shader)
-                    (#:widgets #:lge2/ui/screen)
-                    (#:sound #:lge2/audio/sound)
-                    (#:emitter #:lge2/audio/emitter)
-                    (#:space #:lge2/audio/space)
-                    (#:mix #:lge2/audio/mix)
-                    (#:keymap #:lge2/game/keymap)
-                    (#:wire-graph #:lge2/wire/render)
-                    (#:wire-shaders #:lge2/wire/shaders)
-                    (#:wire-mesh #:lge2/wire/mesh)
-                    (#:wire-texture #:lge2/wire/texture)
-                    (#:wire-sound #:lge2/wire/sound)
-                    (#:wire-space #:lge2/wire/space)
-                    (#:wire-keymap #:lge2/wire/keymap)
-                    (#:wire-uniforms #:lge2/wire/uniforms)
-                    (#:wire-view #:lge2/wire/view)
-                    (#:shake #:lge2/wire/handshake)
-                    (#:frame #:lge2/wire/frame)
+(defpackage #:lisp-graphics/game/declare
+  (:use #:cl #:lisp-graphics/game/protocol)
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:fault #:lisp-graphics/run/fault)
+                    (#:actors #:lisp-graphics/run/actors)
+                    (#:sock #:lisp-graphics/serve/socket)
+                    (#:asset #:lisp-graphics/serve/asset)
+                    (#:registry #:lisp-graphics/gl/registry)
+                    (#:program #:lisp-graphics/gl/program)
+                    (#:picture #:lisp-graphics/gl/texture)
+                    (#:geometry #:lisp-graphics/gl/mesh)
+                    (#:pass #:lisp-graphics/gl/pass)
+                    (#:shader #:lisp-graphics/gl/shader)
+                    (#:widgets #:lisp-graphics/ui/screen)
+                    (#:sound #:lisp-graphics/audio/sound)
+                    (#:emitter #:lisp-graphics/audio/emitter)
+                    (#:space #:lisp-graphics/audio/space)
+                    (#:mix #:lisp-graphics/audio/mix)
+                    (#:keymap #:lisp-graphics/game/keymap)
+                    (#:wire-graph #:lisp-graphics/wire/render)
+                    (#:wire-shaders #:lisp-graphics/wire/shaders)
+                    (#:wire-mesh #:lisp-graphics/wire/mesh)
+                    (#:wire-texture #:lisp-graphics/wire/texture)
+                    (#:wire-sound #:lisp-graphics/wire/sound)
+                    (#:wire-space #:lisp-graphics/wire/space)
+                    (#:wire-keymap #:lisp-graphics/wire/keymap)
+                    (#:wire-uniforms #:lisp-graphics/wire/uniforms)
+                    (#:wire-view #:lisp-graphics/wire/view)
+                    (#:shake #:lisp-graphics/wire/handshake)
+                    (#:frame #:lisp-graphics/wire/frame)
                     (#:jzon #:com.inuoe.jzon))
   (:documentation "What a client is told when it arrives: every declaration in
 an order it can take them, and the two helpers a resend shares with that list.")
-  (:export #:screen-pair #:moved))
-(in-package #:lge2/game/declare)
+  (:export #:declarations #:screen-pair #:moved))
+(in-package #:lisp-graphics/game/declare)
 
 (defun screen-pair (frame)
   "A screen's draw list under the key its client files it by.
 
 READ OFF THE FRAME, WHICH IS WHAT MAKES IT SAFE. Everything else in DECLARED is
 paired with a key from the name it was registered under, but a screen is not one
-declaration -- LGE2/UI/SCREEN:FRAMES packs every screen together and answers one
+declaration -- LISP-GRAPHICS/UI/SCREEN:FRAMES packs every screen together and answers one
 frame a pass, plus an empty one for a pass that had rows last time and has none
 now. What names those is the pass and the mesh they carry, which is exactly
-LGE2/WIRE/VIEW:DRAWS-KEY's two arguments and exactly what the client files them
+LISP-GRAPHICS/WIRE/VIEW:DRAWS-KEY's two arguments and exactly what the client files them
 under. Nothing is being invented here: the wire already says this is a draw
 list's identity, and this reads the two fields it is made of."
   (cons (wire-view:draws-key (frame:field-of frame "pass")
@@ -60,12 +60,12 @@ through GREET."
     (when frame
       (dolist (id (sock:ids))
         (when (sock:drawing-p id)
-          (unless (lge2/serve/batch:gather id key frame nil (not present))
+          (unless (lisp-graphics/serve/batch:gather id key frame nil (not present))
             (sock:send-to id frame :key key)
-            (unless present (lge2/serve/echo:forget-key id key)))))
+            (unless present (lisp-graphics/serve/echo:forget-key id key)))))
       t)))
 
-(defmethod declared ((game game))
+(defun declarations (&key (screens t))
   "Every declaration, in the order a client can take them.
 
 EVERY NOISE ALREADY SOUNDING, AFTER THE TABLE THAT NAMES ITS CLIPS. An emitter
@@ -126,7 +126,6 @@ already held and sends none of them, and the first redefinition of a declaration
 this list already delivered is compared rather than sent. Unkeyed, an author
 saving a buffer paid for every texture in it once per connected client no matter
 how long that client had been holding it."
-  (declare (ignore game))
   (append (list (cons shake:+loading-key+ (asset:frame)))
           (mapcar (lambda (f) (cons wire-keymap:+keymap-key+ f)) (keymap:frames))
           (list (cons wire-sound:+sounds-key+ (sound:frame)))
@@ -141,5 +140,7 @@ how long that client had been holding it."
                   (geometry:meshes))
           (space:frames)
           (emitter:frames)
-          (mapcar #'screen-pair (widgets:frames))))
+          (when screens (mapcar #'screen-pair (widgets:frames)))))
 
+
+(defmethod declared ((game game)) (declarations))

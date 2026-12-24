@@ -1,10 +1,10 @@
-(defpackage #:lge2/studio/review
-  (:use #:cl #:lge2/scene)
-  (:local-nicknames (#:o #:lge2/studio/objects) (#:c #:lge2/studio/core)
-                    (#:s #:lge2/studio/store) (#:bt #:bordeaux-threads))
+(defpackage #:lisp-graphics/studio/review
+  (:use #:cl #:lisp-graphics/scene)
+  (:local-nicknames (#:o #:lisp-graphics/studio/objects) (#:c #:lisp-graphics/studio/core)
+                    (#:s #:lisp-graphics/studio/store) (#:bt #:bordeaux-threads))
   (:documentation "Review private drafts against the current developer draft.")
   (:export #:compare-draft #:preview-review #:accept-review))
-(in-package #:lge2/studio/review)
+(in-package #:lisp-graphics/studio/review)
 
 (defun same (a b)
   (or (eq a b)

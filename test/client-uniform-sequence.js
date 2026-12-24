@@ -1,15 +1,15 @@
 // Evaluate in an owned JSCL browser. Does not declare a pass or touch game rows.
 (() => {
   const L = source => jscl.evaluateString(source);
-  const hold = L("#'lge2/client/uniforms:hold");
-  const patch = L("#'lge2/client/uniforms:patch-held");
+  const hold = L("#'lisp-graphics/client/uniforms:hold");
+  const patch = L("#'lisp-graphics/client/uniforms:patch-held");
   const passes = ['__uniform_sequence_check'];
   const full = (value, seq) => ({type:'uniforms', passes,
     floats:new Float32Array([value]), ints:new Uint32Array(0), ...(seq === undefined ? {} : {seq})});
   const delta = (base, value, seq) => ({type:'patch', base,
     at:new Uint32Array([0,1]), floats:new Float32Array([value]),
     ...(seq === undefined ? {} : {seq})});
-  const held = () => L('(lge2/client/uniforms::%at lge2/client/uniforms::*held-at* "__uniform_sequence_check")');
+  const held = () => L('(lisp-graphics/client/uniforms::%at lisp-graphics/client/uniforms::*held-at* "__uniform_sequence_check")');
   let checks=0;
   const expect = value => {
     if(held()['$floats'][0] !== value) throw Error('Uniform sequence regression');

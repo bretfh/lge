@@ -1,16 +1,16 @@
 (require :asdf)
-(asdf:load-system :lge2)
+(asdf:load-system :lisp-graphics/browser)
 
-(defpackage #:lge2/test/agrees
-  (:use #:cl #:lge2/ecs/component #:lge2/ecs/iterate)
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:sys #:lge2/ecs/system)
-                    (#:store #:lge2/ecs/store)
-                    (#:world #:lge2/ecs/world)
-                    (#:pool #:lge2/run/pool)
-                    (#:schedule #:lge2/ecs/schedule)
-                    (#:command #:lge2/ecs/command)))
-(in-package #:lge2/test/agrees)
+(defpackage #:lisp-graphics/test/agrees
+  (:use #:cl #:lisp-graphics/ecs/component #:lisp-graphics/ecs/iterate)
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:sys #:lisp-graphics/ecs/system)
+                    (#:store #:lisp-graphics/ecs/store)
+                    (#:world #:lisp-graphics/ecs/world)
+                    (#:pool #:lisp-graphics/run/pool)
+                    (#:schedule #:lisp-graphics/ecs/schedule)
+                    (#:command #:lisp-graphics/ecs/command)))
+(in-package #:lisp-graphics/test/agrees)
 
 (defvar *checks* 0)
 (defvar *failures* 0)
@@ -111,7 +111,7 @@ somewhere unrelated."
         (t nil)))
 
 (defparameter +looked-up+
-  '(lge2/ecs/component:id-of (lge2/ecs/component:named 'pos))
+  '(lisp-graphics/ecs/component:id-of (lisp-graphics/ecs/component:named 'pos))
   "The form a component id has to be read through where the code runs.
 
 AN ID IS A COUNTER IN DECLARATION ORDER, so which number a component gets

@@ -1,14 +1,14 @@
-(defpackage #:lge2/client/mouse
+(defpackage #:lisp-graphics/client/mouse
   (:use #:cl #:jscl/ffi)
-  (:import-from #:lge2/client/js #:+false+)
-  (:import-from #:lge2/client/net #:send)
-  (:import-from #:lge2/client/input #:locked-p #:buttons #:cursor-at)
-  (:import-from #:lge2/client/lock #:ask-for-lock)
-  (:import-from #:lge2/client/keys #:*held* #:hold)
-  (:import-from #:lge2/client/render #:*on-frame*)
-  (:import-from #:lge2/wire/scene #:act)
-  (:import-from #:lge2/wire/mouse #:mouse-free #:mouse-cursor #:mouse-loose))
-(in-package #:lge2/client/mouse)
+  (:import-from #:lisp-graphics/client/js #:+false+)
+  (:import-from #:lisp-graphics/client/net #:send)
+  (:import-from #:lisp-graphics/client/input #:locked-p #:buttons #:cursor-at)
+  (:import-from #:lisp-graphics/client/lock #:ask-for-lock)
+  (:import-from #:lisp-graphics/client/keys #:*held* #:hold)
+  (:import-from #:lisp-graphics/client/render #:*on-frame*)
+  (:import-from #:lisp-graphics/wire/scene #:act)
+  (:import-from #:lisp-graphics/wire/mouse #:mouse-free #:mouse-cursor #:mouse-loose))
+(in-package #:lisp-graphics/client/mouse)
 
 (defvar *on* nil)
 (defvar *loose* nil)
@@ -65,8 +65,8 @@
   (let ((cursor (mouse-cursor parsed)))
     (setf *on* (and (mouse-free parsed) t)
           *loose* (and (mouse-loose parsed) t)
-          lge2/client/input:*free-cursor* *on*
-          lge2/client/lock:*inhibit-lock* *loose*)
+          lisp-graphics/client/input:*free-cursor* *on*
+          lisp-graphics/client/lock:*inhibit-lock* *loose*)
     (when (and *loose* (locked-p)) (#j:document:exitPointerLock))
     (when *on*
       (if (and (stringp cursor) (plusp (length cursor)))
@@ -76,17 +76,17 @@
            #'%picture)
           (%arrow)))))
 
-(lge2/client/net:on "mouse" #'%accept)
+(lisp-graphics/client/net:on "mouse" #'%accept)
 
 (defun %hide (held)
   "Leave the cursor loose between right-button steering gestures."
   (when (and *on* *loose*)
-    (let ((canvas lge2/client/lock:*target*))
+    (let ((canvas lisp-graphics/client/lock:*target*))
       (when canvas (setf (oget (oget canvas "style") "cursor") (jsstring "none"))))
-    (cond ((and (logbitp 1 held) (lge2/client/input:may-lock-p))
+    (cond ((and (logbitp 1 held) (lisp-graphics/client/input:may-lock-p))
            (unless *capturing*
              (setf *capturing* t)
-             (let ((lge2/client/lock:*inhibit-lock* nil)) (ask-for-lock))))
+             (let ((lisp-graphics/client/lock:*inhibit-lock* nil)) (ask-for-lock))))
           (t (setf *capturing* nil)
              (when (locked-p) (#j:document:exitPointerLock))))))
 
@@ -110,10 +110,10 @@
   "Handle a pending lock that resolves after release or a UI takeover."
   (declare (ignore seconds))
   (when (and *on* *loose*)
-    (let ((canvas lge2/client/lock:*target*))
+    (let ((canvas lisp-graphics/client/lock:*target*))
       (when canvas
         (setf (oget (oget canvas "style") "cursor") (jsstring "none"))))
-    (unless (and *capturing* (logbitp 1 (buttons)) (lge2/client/input:may-lock-p))
+    (unless (and *capturing* (logbitp 1 (buttons)) (lisp-graphics/client/input:may-lock-p))
       (setf *capturing* nil)
       (when (locked-p) (#j:document:exitPointerLock))))
   (when *pointer*
@@ -148,7 +148,7 @@
 (defun %press-again ()
   "Do not replay the key that opened a UI on deliberate unlock. A delayed
 GRAB may arrive while the player still holds Enter or the menu key."
-  (when (lge2/client/input:may-lock-p)
+  (when (lisp-graphics/client/input:may-lock-p)
     (dolist (code *pressed*)
       (unless (or (string= code "Escape") (member code *held* :test #'string=))
         (setf *held* (cons code *held*))
@@ -163,8 +163,8 @@ GRAB may arrive while the player still holds Enter or the menu key."
 ((oget #j:window "addEventListener") "mousemove"
  (lambda (event)
    (when (and *on* (not (locked-p)) (/= 0 (logand (oget event "buttons") 3)))
-     (setf lge2/client/input::*dx* (+ lge2/client/input::*dx* (oget event "movementX"))
-           lge2/client/input::*dy* (+ lge2/client/input::*dy* (oget event "movementY"))))))
+     (setf lisp-graphics/client/input::*dx* (+ lisp-graphics/client/input::*dx* (oget event "movementX"))
+           lisp-graphics/client/input::*dy* (+ lisp-graphics/client/input::*dy* (oget event "movementY"))))))
 
 (let ((options (new #j:Object)))
   (setf (oget options "passive") +false+)

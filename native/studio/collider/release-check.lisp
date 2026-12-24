@@ -1,8 +1,8 @@
 ;;; Run only on a disposable copy of a trusted Canvas game with a four-part first cue.
-(in-package #:lge2/studio/native)
+(in-package #:lisp-graphics/studio/native)
 (defun check-release ()
   (labels ((step-ui () (frame))
-           (press (id) (a:click *editor* id) (frame))
+           (press (id) (win:click *editor* id) (frame))
            (track () (aref (field (production-data) "tracks") 0))
            (saved () (field (track) "loop"))
            (wait-render ()

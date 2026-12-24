@@ -64,14 +64,14 @@ includes waits. Allocation is a process-wide SBCL estimate, including
 concurrent tasks. The recorder excludes checkpoint storage and subsequent
 seeks. Timings never participate in replay equality.
 
-Wrap work in =(lge2/run/trace:span ("Pose") ...)= to expose a stage.
+Wrap work in =(lisp-graphics/run/trace:span ("Pose") ...)= to expose a stage.
 Repeated calls share a row. The ms column includes nested spans. Self
 subtracts those spans. Adding all inclusive rows double-counts work.
 The recording collects these spans locally. Global tracing can run alongside it.
 
 #+begin_src lisp
 ;; Inspect a completed recording. Bounds are inclusive and 1-based.
-(lge2/studio/replay:profile-summary run :from 11 :name "Pose")
+(lisp-graphics/studio/replay:profile-summary run :from 11 :name "Pose")
 #+end_src
 
 Run =make -C ../farreach studio-profile= to measure frame preparation
@@ -120,18 +120,18 @@ is still available for comparison.
 
 #+name: replay-gates
 #+begin_src lisp
-(asdf:load-system :lge2/studio)
-(let* ((project (lge2/scene:load-project
-                 (asdf:system-relative-pathname :lge2 "examples/courtyard/project.json")))
-       (adapter (lge2/studio/transport:scene-adapter project "main"))
-       (run (lge2/studio/replay:start adapter
-              (lge2/studio/objects:content-id project) :stride 10)))
+(asdf:load-system :lisp-graphics/browser-studio)
+(let* ((project (lisp-graphics/scene:load-project
+                 (asdf:system-relative-pathname :lisp-graphics "examples/courtyard/project.json")))
+       (adapter (lisp-graphics/studio/transport:scene-adapter project "main"))
+       (run (lisp-graphics/studio/replay:start adapter
+              (lisp-graphics/studio/objects:content-id project) :stride 10)))
   (dotimes (i 60)
-    (lge2/studio/replay:append-step run (/ 1.0 120)
-      (if (zerop i) (lge2/scene:object "trigger" "west") (lge2/scene:object))))
-  (let ((other (lge2/studio/replay:branch run 22 (lge2/scene:object "trigger" "east"))))
-    (lge2/studio/replay:seek other 41)
-    (lge2/scene:field (lge2/studio/replay:compare-runs run other) "firstDivergence")))
+    (lisp-graphics/studio/replay:append-step run (/ 1.0 120)
+      (if (zerop i) (lisp-graphics/scene:object "trigger" "west") (lisp-graphics/scene:object))))
+  (let ((other (lisp-graphics/studio/replay:branch run 22 (lisp-graphics/scene:object "trigger" "east"))))
+    (lisp-graphics/studio/replay:seek other 41)
+    (lisp-graphics/scene:field (lisp-graphics/studio/replay:compare-runs run other) "firstDivergence")))
 #+end_src
 
 =branch= reuses only checkpoints strictly before the changed input.
@@ -144,7 +144,7 @@ allocation estimates. The estimates include work in other threads.
 
 ** Write a project adapter
 
-Load =lge2/studio-core=. Call [[file:src/studio/replay.lisp][make-adapter]] with a scenario name, build
+Load =lisp-graphics/studio-core=. Call [[file:src/studio/replay.lisp][make-adapter]] with a scenario name, build
 identity, seeded constructor, step function and observer. Own every
 mutable object in that world. Record external events as explicit inputs.
 The observer returns detached deterministic JSON data. Include everything
@@ -156,7 +156,7 @@ need a dedicated adapter.
 
 Use =recording= for a detached report and =sample= for a single tick.
 The report supports inspection. Re-execution requires a matching adapter,
-assets and numeric precision. For a rigged viewer, load =lge2/studio=
+assets and numeric precision. For a rigged viewer, load =lisp-graphics/studio/server=
 and register a finished run with [[file:src/studio/takes.lisp][register-take]] before opening the editor.
 See [[file:../farreach/tools/studio-motion.lisp][the Farreach launcher]] for an example. Load trusted code explicitly.
 Project files carry no executable code.

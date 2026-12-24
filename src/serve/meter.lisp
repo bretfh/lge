@@ -1,6 +1,6 @@
-(defpackage #:lge2/serve/meter
+(defpackage #:lisp-graphics/serve/meter
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data))
+  (:local-nicknames (#:d #:lisp-graphics/data))
   (:documentation "How many bytes went to whom, and as what.
 
 NOTHING IN EITHER CODEBASE ON THIS MACHINE MEASURES THIS, and it shows. Every
@@ -19,7 +19,7 @@ ninety per cent one texture and a connect that is ninety per cent draw lists hav
 the same total and want opposite fixes.")
   (:export #:record #:*parts* #:kind-of #:since #:forget #:report #:totals #:*on* #:bytes-of
            #:frames-of #:elapsed-of #:kinds-of))
-(in-package #:lge2/serve/meter)
+(in-package #:lisp-graphics/serve/meter)
 
 (defvar *on* t
   "Whether to count at all. A game that has measured what it wanted turns this

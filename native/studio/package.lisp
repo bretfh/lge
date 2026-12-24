@@ -1,4 +1,4 @@
-(in-package #:lge2/studio/native)
+(in-package #:lisp-graphics/studio/native)
 
 (cache-shaders #+darwin t #-darwin nil)
 (setf *engine-root* nil)

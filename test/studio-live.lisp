@@ -1,10 +1,10 @@
 (require :asdf)
-(asdf:load-system :lge2/studio)
-(defpackage #:lge2/test/studio-live
-  (:use #:cl #:lge2/scene)
-  (:local-nicknames (#:c #:lge2/studio/core) (#:live #:lge2/studio/live)
+(asdf:load-system :lisp-graphics/browser-studio)
+(defpackage #:lisp-graphics/test/studio-live
+  (:use #:cl #:lisp-graphics/scene)
+  (:local-nicknames (#:c #:lisp-graphics/studio/core) (#:live #:lisp-graphics/studio/live)
                     (#:json #:com.inuoe.jzon)))
-(in-package #:lge2/test/studio-live)
+(in-package #:lisp-graphics/test/studio-live)
 
 (defgeneric adjust (value))
 (defmethod adjust ((value integer)) (1+ value))
@@ -23,7 +23,7 @@
        (initial (c:head dest)))
   (assert (= 2 (adjust 1)))
   (assert (live:definition 'c:make-request))
-  (assert (member 'lge2/studio/commands:operation-request (live:callers 'c:make-request)))
+  (assert (member 'lisp-graphics/studio/commands:operation-request (live:callers 'c:make-request)))
   (loop for op across (c:operations) for example = (field op "example") do
     (assert (hash-table-p example))
     (loop for port across (field op "inputs") when (plusp (field port "required"))

@@ -1,7 +1,7 @@
-(defpackage #:lge2/ui/layout
+(defpackage #:lisp-graphics/ui/layout
   (:use #:cl)
-  (:local-nicknames (#:font #:lge2/ui/metrics)
-                    (#:wid #:lge2/ui/widget))
+  (:local-nicknames (#:font #:lisp-graphics/ui/metrics)
+                    (#:wid #:lisp-graphics/ui/widget))
   (:documentation "A tree of widgets resolved to absolute rectangles, and the
 hit test that reads them back.
 
@@ -25,7 +25,7 @@ room available. That is the whole model.
 
 WHOLE PIXELS EVERYWHERE. Every division rounds down and every measured text size
 rounds up, because the pass that draws this magnifies its target with NEAREST
-and a glyph landing on half a pixel is the blurry caption lge2/gl/font's notes
+and a glyph landing on half a pixel is the blurry caption lisp-graphics/gl/font's notes
 are about. A layout that were exact and fractional would be a legibility bug
 that only appears at certain window sizes.
 
@@ -44,7 +44,7 @@ the same half-open rectangles, even when a child exceeds its allocation.")
            #:place-child #:walk-visible #:rectangle #:intersection-of #:contains-point-p
            #:paint #:deliver
            #:+directions+ #:+aligns+ #:+justifies+ #:+pointers+))
-(in-package #:lge2/ui/layout)
+(in-package #:lisp-graphics/ui/layout)
 
 (defparameter +directions+ '(:row :column)
   "How a box stacks what is inside it. :COLUMN by default, because a menu is a

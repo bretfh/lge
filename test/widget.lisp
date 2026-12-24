@@ -1,19 +1,19 @@
 (require :asdf)
 (asdf:load-system :stage)
 
-(defpackage #:lge2/test/widget
+(defpackage #:lisp-graphics/test/widget
   (:use #:cl)
-  (:local-nicknames (#:frame #:lge2/wire/frame)
-                    (#:font #:lge2/gl/font)
-                    (#:gl-layout #:lge2/gl/layout)
-                    (#:geometry #:lge2/gl/mesh)
-                    (#:pass #:lge2/gl/pass)
-                    (#:glyph #:lge2/gl/text)
-                    (#:wid #:lge2/ui/widget)
-                    (#:place #:lge2/ui/layout)
-                    (#:draw #:lge2/ui/draw)
-                    (#:ui #:lge2/ui/screen)))
-(in-package #:lge2/test/widget)
+  (:local-nicknames (#:frame #:lisp-graphics/wire/frame)
+                    (#:font #:lisp-graphics/gl/font)
+                    (#:gl-layout #:lisp-graphics/gl/layout)
+                    (#:geometry #:lisp-graphics/gl/mesh)
+                    (#:pass #:lisp-graphics/gl/pass)
+                    (#:glyph #:lisp-graphics/gl/text)
+                    (#:wid #:lisp-graphics/ui/widget)
+                    (#:place #:lisp-graphics/ui/layout)
+                    (#:draw #:lisp-graphics/ui/draw)
+                    (#:ui #:lisp-graphics/ui/screen)))
+(in-package #:lisp-graphics/test/widget)
 
 (defvar *checks* 0)
 (defvar *failures* 0)
@@ -28,7 +28,7 @@
             (error (e) (fail "~a~%      ~a" ,name e)))))
 
 (defun root ()
-  (asdf:system-source-directory :lge2))
+  (asdf:system-source-directory :lisp-graphics))
 
 (defvar *font* (progn (font:built-in) (font:named font:+built-in+))
   "The engine's own alphabet: an advance of six, a line of ten. Every number
@@ -60,13 +60,13 @@ below was worked out by hand against those two.")
               (*error-output* quiet)
               (*standard-output* quiet))
          (multiple-value-bind (fn warned failed)
-             (compile nil '(lambda () (lge2/ui/widget:box :nope 1)))
+             (compile nil '(lambda () (lisp-graphics/ui/widget:box :nope 1)))
            (declare (ignore fn failed))
            (and warned
                 (handler-case (progn (apply #'wid:box '(:nope 1)) nil)
                   (error () t))
                 (multiple-value-bind (fn warned)
-                    (compile nil '(lambda () (lge2/ui/widget:box :gap 1)))
+                    (compile nil '(lambda () (lisp-graphics/ui/widget:box :gap 1)))
                   (declare (ignore fn))
                   (null warned))))))
 
@@ -315,35 +315,35 @@ x=40+30+5=75, and 75+20 is 95, which is 5+90.")
                 (= 1 (draw:entry-count panel))
                 (= 7 (draw:entry-count text))))))
 
-(defclass counter-scene (lge2/ui:ui-scene) ())
-(defmethod lge2/ui:view ((scene counter-scene) host)
-  (lge2/ui:button "increment" "Add" :add :w :grow))
-(defmethod lge2/ui:action ((scene counter-scene) host verb arg)
+(defclass counter-scene (lisp-graphics/ui/runtime:ui-scene) ())
+(defmethod lisp-graphics/ui/runtime:view ((scene counter-scene) host)
+  (lisp-graphics/ui/runtime:button "increment" "Add" :add :w :grow))
+(defmethod lisp-graphics/ui/runtime:action ((scene counter-scene) host verb arg)
   (assert (eq verb :add))
-  (incf (lge2/ui:app-value host)))
+  (incf (lisp-graphics/ui/runtime:app-value host)))
 (check "one scene responds identically on the headless and atlas hosts"
        (let ((scene (make-instance 'counter-scene))
              (out (draw:make-atlas-backend :font *font*)))
          (flet ((exercise (backend)
-                  (let ((host (lge2/ui:make-app :scene scene :backend backend :value 0)))
-                    (lge2/core:mount scene host)
+                  (let ((host (lisp-graphics/ui/runtime:make-app :scene scene :backend backend :value 0)))
+                    (lisp-graphics/core:mount scene host)
                     (unwind-protect
                          (progn
-                           (lge2/core:drive scene)
-                           (lge2/core:drive scene :events '((:down 5 5) (:up 5 5)))
-                           (assert (= 1 (lge2/ui:app-value host)))
-                           (lge2/ui:snapshot host))
-                      (lge2/core:unmount scene)))))
-           (and (equal (exercise (make-instance 'lge2/core:headless)) (exercise out))
+                           (lisp-graphics/core:drive scene)
+                           (lisp-graphics/core:drive scene :events '((:down 5 5) (:up 5 5)))
+                           (assert (= 1 (lisp-graphics/ui/runtime:app-value host)))
+                           (lisp-graphics/ui/runtime:snapshot host))
+                      (lisp-graphics/core:unmount scene)))))
+           (and (equal (exercise (make-instance 'lisp-graphics/core:headless)) (exercise out))
                 (= 2 (length (draw:frames-of (draw:atlas-backend-batch out))))))))
 
 (check "shared controls preserve independent scroll state for each viewer"
        (let ((screen-name "virtual-list"))
          (ui:screen screen-name :font *font* :width 120 :height 64
-                    :tree (lge2/ui:virtual-list
+                    :tree (lisp-graphics/ui/runtime:virtual-list
                            "items" 100 20
                            (lambda (index)
-                             (lge2/ui:button (format nil "row-~D" index) "HI" :choose
+                             (lisp-graphics/ui/runtime:button (format nil "row-~D" index) "HI" :choose
                                              :arg index :w :grow :h 20))
                            :w :grow))
          (unwind-protect
@@ -426,19 +426,19 @@ x=40+30+5=75, and 75+20 is 95, which is 5+90.")
 
 (check "the grab frame is declared in both directions"
        (and (frame:frame-declared-p "grab")
-            (eq t (frame:read-of "grab" "lock" (lge2/wire/view:grab :lock t)))
-            (null (frame:read-of "grab" "lock" (lge2/wire/view:grab :lock nil)))))
+            (eq t (frame:read-of "grab" "lock" (lisp-graphics/wire/view:grab :lock t)))
+            (null (frame:read-of "grab" "lock" (lisp-graphics/wire/view:grab :lock nil)))))
 
 (check "a game's own widget lands in the game's own package"
        (let ((tag "probe-gauge"))
-         (eval '(lge2/ui/widget:defwidget probe-gauge value))
+         (eval '(lisp-graphics/ui/widget:defwidget probe-gauge value))
          (and (wid:declaredp tag)
               (equal '("VALUE") (names (wid:own-props-of tag)))
               (fboundp (wid:reader-of tag (first (wid:own-props-of tag))))
-              (eq (find-package '#:lge2/test/widget)
+              (eq (find-package '#:lisp-graphics/test/widget)
                   (symbol-package (wid:reader-of tag
                                                  (first (wid:own-props-of tag)))))
-              (eq (find-package '#:lge2/ui/widget)
+              (eq (find-package '#:lisp-graphics/ui/widget)
                   (symbol-package (wid:reader-of tag (first wid:+props+)))))))
 
 (format t "~&~d checks, ~d failures~%" *checks* *failures*)

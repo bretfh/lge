@@ -1,11 +1,12 @@
-(defpackage #:lge2/ui/input
-  (:use #:cl #:lge2/ui)
-  (:local-nicknames (#:core #:lge2/core) (#:w #:lge2/ui/widget) (#:l #:lge2/ui/layout))
-  (:import-from #:lge2/ui #:app-anchor #:app-caret #:app-composition #:app-drag
+(defpackage #:lisp-graphics/ui/input
+  (:use #:cl #:lisp-graphics/ui/runtime)
+  (:local-nicknames (#:ev #:lisp-graphics/ui/events) (#:core #:lisp-graphics/core) (#:w #:lisp-graphics/ui/widget) (#:l #:lisp-graphics/ui/layout))
+  (:import-from #:lisp-graphics/ui/runtime #:app-anchor #:app-caret #:app-composition #:app-drag
+                #:app-edit-binding #:app-edit-owner #:app-edit-action
                 #:app-editing #:app-log #:app-offset #:control-disabled #:control-drag
                 #:control-drop #:control-role #:control-row-height #:control-title
                 #:entry-rect #:scroll-at #:scroll-to #:scroll-limit #:thumb #:within))
-(in-package #:lge2/ui/input)
+(in-package #:lisp-graphics/ui/input)
 
 (defgeneric text-input (backend app bounds)
   (:method (backend app bounds) (declare (ignore backend app bounds))))
@@ -16,7 +17,7 @@
 (defgeneric text-extent (backend app text)
   (:method (backend app text)
     (declare (ignore backend))
-    (lge2/ui/metrics:measure (app-surface app) text)))
+    (lisp-graphics/ui/metrics:measure (app-surface app) text)))
 (defgeneric accepts-text-p (node)
   (:method ((node w:node)) (eq (control-role node) :field)))
 (defgeneric focusable-p (node)
@@ -39,6 +40,9 @@
 (defun focus (app item)
   (unless (equal (id item) (app-focus app))
     (setf (app-focus app) (id item) (app-composition app) "" (app-offset app) 0)
+    (setf (app-edit-binding app) (and item (w:widget-arg (entry-node item)))
+          (app-edit-owner app) (and item (entry-scene item))
+          (app-edit-action app) (and item (w:widget-on (entry-node item))))
     (if (eq (role item) :field)
         (let ((text (control-title (entry-node item))))
           (setf (app-editing app) text (app-anchor app) 0 (app-caret app) (length text))
@@ -62,8 +66,16 @@
   (let ((cmd (logtest mods #xcc0)) (text (app-editing app)) (i (app-caret app)))
     (multiple-value-bind (a b) (selection app)
       (cond ((= code 40)
-             (focus app nil)
-             (emit app (w:widget-on (entry-node item)) text item))
+             (let ((binding (app-edit-binding app))
+                   (owner (app-edit-owner app)) (verb (app-edit-action app)))
+               (focus app nil)
+               (when (and (eq owner (entry-scene item))
+                          (equal verb (w:widget-on (entry-node item))))
+                 (emit app verb
+                       (if (typep binding 'ev:event)
+                           (ev:make-event (ev:event-id binding) (ev:event-subject binding) text)
+                           text)
+                       item))))
             ((and cmd (= code 4)) (setf (app-anchor app) 0 (app-caret app) (length text)))
             ((and cmd (member code '(6 27)) (< a b))
              (setf (clipboard (app-backend app)) (subseq text a b))
@@ -178,7 +190,6 @@
   (setf (app-events app) event)
   (when (member (first event) '(:key :key-up :text :composition))
     (let ((handled (offer app (target app (app-focus app)) event)))
-      ;; A remote view can consume input before it has new pixels to show.
       (when handled (return-from route (if (eq handled :deferred) t (invalidate app))))))
   (case (first event)
     (:quit (request-close (app-scene app) app))
@@ -196,7 +207,7 @@
     ((:move :down :up :wheel) (apply #'pointer-input app event))))
 
 (defmethod core:handle-event ((scene ui-scene) event)
-  (let ((app (core:context scene)))
+  (let ((app (lisp-graphics/ui/runtime::viewer-context scene)))
     (when (and (typep app 'application) (eq (app-scene app) scene))
       (route app event)
       t)))
@@ -210,11 +221,17 @@
                       :enabled (enabled item) :focused (equal id (app-focus app))
                       :hovered (equal id (app-hover app)) :pressed (equal id (app-active app))
                       :scroll (when (eq (role item) :scroll) (scroll-at app item)))))
-(defun begin-recording (app) (setf (app-log app) nil (app-recording app) t))
-(defun event-log (app) (reverse (app-log app)))
-(defun stop-recording (app) (setf (app-recording app) nil) (event-log app))
+(defun begin-recording (app)
+  "Clear the input log and start recording events on APP."
+  (setf (app-log app) nil (app-recording app) t))
+(defun event-log (app)
+  "Return the recorded events in delivery order."
+  (reverse (app-log app)))
+(defun stop-recording (app)
+  "Stop recording and return the input log for replay from the same initial state."
+  (setf (app-recording app) nil) (event-log app))
 (defmethod core:describe-node ((scene ui-scene))
-  (let ((app (core:context scene)))
+  (let ((app (lisp-graphics/ui/runtime::viewer-context scene)))
     (append (call-next-method)
             (when (and (typep app 'application) (eq scene (app-scene app)))
               (list :controls (snapshot app))))))

@@ -1,6 +1,6 @@
 .PHONY: check fixes math gl obj registry asset texture font keymap page client-live audio uniforms skin motion pose render widget widget-live lifecycle bang serve echo game showcase relay agrees live shots bench verify client example stage flock orrery arcade repl clean
 
-SBCL := ./lge2-sbcl --eval "(require :asdf)"
+SBCL := ./lisp-graphics-sbcl --eval "(require :asdf)"
 
 CLIENT_SRC := $(wildcard src/client/*.lisp src/wire/*.lisp src/shared/*.lisp)
 
@@ -9,6 +9,8 @@ protocol-check:
 	$(SBCL) --non-interactive --load test/protocol.lisp
 
 check: protocol-check
+	$(SBCL) --non-interactive --load test/api.lisp
+	$(SBCL) --non-interactive --load test/app.lisp
 	$(SBCL) --non-interactive --load test/check.lisp
 
 .PHONY: studio scene-check play-project studio-check documentation-check studio-baseline
@@ -19,10 +21,10 @@ studio-baseline:
 	  echo "Studio evidence in $$run"; \
 	  LGE2="$(CURDIR)" PIPELINE3D="$$run/3dpipeline" LGE_BASELINE="$$run" \
 	  FARREACH="$(abspath $(FARREACH))" LGE_PIPELINE="$(abspath $(LGE_PIPELINE))" \
-	  ./lge2-sbcl --script test/a01/run.lisp
+	  ./lisp-graphics-sbcl --script test/a01/run.lisp
 
 studio:
-	./lge2-sbcl --script tools/studio.lisp
+	./lisp-graphics-sbcl --script tools/studio.lisp
 
 .PHONY: studio-mcp studio-mcp-check studio-actions-check studio-live-check studio-agent-demo
 studio-agent-demo:
@@ -30,7 +32,7 @@ studio-agent-demo:
 	@set -e; export LGE_STORE=$$(mktemp -d "$(CURDIR)/output/a04/demo-XXXXXX")/store; \
 	  echo "Studio proposal example $$LGE_STORE"; \
 	  LGE_MCP_TEST="$$LGE_STORE" $(SBCL) --non-interactive --eval '(push :studio-example *features*)' --load test/studio-mcp.lisp; \
-	  ./lge2-sbcl --script tools/studio.lisp
+	  ./lisp-graphics-sbcl --script tools/studio.lisp
 
 .PHONY: studio-replay-check studio-motion-check
 studio-replay-check:
@@ -56,7 +58,7 @@ studio-actions-check:
 	  LGE_TEST_ACTIONS=1 $(SBCL) --non-interactive --load test/studio.lisp
 
 studio-mcp:
-	@./lge2-sbcl --script tools/studio-agent.lisp serve
+	@./lisp-graphics-sbcl --script tools/studio-agent.lisp serve
 
 studio-mcp-check:
 	@mkdir -p output/a04
@@ -65,7 +67,7 @@ studio-mcp-check:
 	  $(SBCL) --non-interactive --load test/studio-mcp.lisp
 
 play-project:
-	LGE_MODE=play ./lge2-sbcl --script tools/studio.lisp
+	LGE_MODE=play ./lisp-graphics-sbcl --script tools/studio.lisp
 
 documentation-check:
 	$(SBCL) --non-interactive --load test/documentation.lisp
@@ -169,20 +171,21 @@ serve:
 echo:
 	$(SBCL) --non-interactive --load test/echo.lisp
 
-game:
+game: static/client.js
 	$(SBCL) --non-interactive --load test/example.lisp
 
-showcase:
+showcase: static/client.js
 	$(SBCL) --non-interactive --load test/orrery.lisp
 
 relay:
 	$(SBCL) --non-interactive --load test/relay.lisp
 
-live:
+live: static/client.js
 	$(SBCL) --non-interactive --load test/live.lisp
 
 client-live: static/client.js
 	$(SBCL) --non-interactive --load test/client-live.lisp
+	$(SBCL) --non-interactive --load test/app-browser.lisp
 
 agrees:
 	$(SBCL) --non-interactive --load test/agrees.lisp
@@ -202,27 +205,26 @@ orrery: static/client.js
 arcade: static/client.js
 	$(SBCL) --load examples/arcade/run.lisp
 
-# repl is not in verify: it reads printed forms back with JSCL's own reader,
-# which is the right test and costs a cross-compiler bootstrap to set up. Run it
-# with the client build, not with the suite.
+# Run "make bang" separately. It bootstraps the JSCL cross-compiler
+# to read printed forms with the browser's own reader.
 verify: check fixes math gl obj registry asset texture font keymap audio uniforms skin motion pose render widget lifecycle serve echo game showcase relay agrees live widget-live
 
 client: static/client.js
 
 static/client.js: $(CLIENT_SRC) src/build/client.lisp
 	$(SBCL) --non-interactive \
-	  --eval "(asdf:load-system :lge2)" \
-	  --eval "(lge2/build/jscl:compile-client)"
+	  --eval "(asdf:load-system :lisp-graphics/browser)" \
+	  --eval "(lisp-graphics/build/jscl:compile-client)"
 
 example: static/client.js
 	$(SBCL) --load examples/bounce/run.lisp
 
 repl:
-	$(SBCL) --eval "(asdf:load-system :lge2)"
+	$(SBCL) --eval "(asdf:load-system :lisp-graphics/browser)"
 
 clean:
 	rm -f static/client.js static/jscl.js
-	rm -rf $(HOME)/.cache/common-lisp/lge2
+	rm -rf $(HOME)/.cache/common-lisp/lisp-graphics
 
 stage: static/client.js
 	$(SBCL) --load examples/stage/run.lisp

@@ -1,8 +1,8 @@
-(defpackage #:lge2/studio/pipeline
-  (:use #:cl #:lge2/scene)
-  (:local-nicknames (#:recipes #:lge2/studio/recipes) (#:json #:com.inuoe.jzon))
+(defpackage #:lisp-graphics/studio/pipeline
+  (:use #:cl #:lisp-graphics/scene)
+  (:local-nicknames (#:recipes #:lisp-graphics/studio/recipes) (#:json #:com.inuoe.jzon))
   (:export #:start #:stop #:start-configured))
-(in-package #:lge2/studio/pipeline)
+(in-package #:lisp-graphics/studio/pipeline)
 
 (defvar *worker* nil)
 (defvar *lock* (bordeaux-threads:make-lock "mesh provider"))

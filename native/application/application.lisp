@@ -1,18 +1,27 @@
-(in-package #:lge2/app)
-(eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(run with-app frame poll inject click record-actions replay capture))
-  (import 'lge2/ui/presentation:*painting*)
-  (sb-ext:add-package-local-nickname :sdl :lge2/sdl)
-  (sb-ext:add-package-local-nickname :gpu :lge2/gpu)
-  (sb-ext:add-package-local-nickname :p :lge2/paint))
-(defun start (app)
+(defpackage #:lisp-graphics/window/host
+  (:use #:cl #:lisp-graphics/ui/runtime)
+  (:documentation "Native host protocol for custom renderers and inspection tools.")
+  (:local-nicknames (#:sdl #:lisp-graphics/sdl) (#:gpu #:lisp-graphics/gpu)
+                    (#:p #:lisp-graphics/paint) (#:core #:lisp-graphics/core)
+                    (#:l #:lisp-graphics/ui/layout) (#:w #:lisp-graphics/ui/widget))
+  (:import-from #:lisp-graphics/ui/presentation #:*painting*)
+  (:import-from #:lisp-graphics/ui/runtime
+                #:app-anchor #:app-caret #:app-composition #:app-cursors #:app-editing
+                #:app-last-time #:app-log #:app-minimum #:app-offset #:app-ph
+                #:app-pointer-shape #:app-pw #:app-title #:control-disabled
+                #:control-painter #:control-style #:control-title #:entry-rect #:thumb)
+  (:export #:run #:with-app #:frame #:poll #:inject #:click
+           #:record-actions #:replay #:capture))
+(in-package #:lisp-graphics/window/host)
+
+(defun start (app &key (mount t))
   (setf (app-window app) (sdl:open-window (app-title app) (app-width app) (app-height app)))
   (when (app-minimum app)
     (sdl:checked (apply #'sdl:minimum-size (app-window app) (app-minimum app))))
   (setf (app-device app) (gpu:open-device (app-window app))
         (app-last-time app) (get-internal-real-time))
   (setf (app-backend app) app)
-  (core:mount (app-scene app) app))
+  (when mount (core:mount (app-scene app) app)))
 (defun stop (app)
   (unwind-protect
        (core:unmount (app-scene app))
@@ -145,6 +154,7 @@
                                               (app-inspecting app) (decorated-p (app-scene app) app))))
                    :capture *capture*))))
 (defun frame (app &optional capture)
+  "Redraw APP without advancing time. Optional CAPTURE receives a pixel pointer, width and height."
   (let ((*capture* capture))
     (invalidate app)
     (core:drive (app-scene app))))

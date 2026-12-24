@@ -51,7 +51,7 @@
 (defun tints ()
   "One packed colour a boid, as 0xRRGGBB. Three bytes where three floats were."
   (let ((out (make-array *count* :element-type '(unsigned-byte 32))))
-    (lge2/ecs/iterate:with-columns ((vx boids:velocity dx) (vy boids:velocity dy))
+    (lisp-graphics/ecs/iterate:with-columns ((vx boids:velocity dx) (vy boids:velocity dy))
       (dotimes (i *count* out)
         (let ((angle (s:atan2* (aref vy i) (aref vx i))))
           (multiple-value-bind (r g b) (%hue angle)
@@ -59,13 +59,6 @@
                   (logior (ash (min 255 (max 0 (round (* 255.0 r)))) 16)
                           (ash (min 255 (max 0 (round (* 255.0 g)))) 8)
                           (min 255 (max 0 (round (* 255.0 b))))))))))))
-
-(defun scene-frame ()
-  (scene:scene :packed (packed) :tint (tints) :count *count* :time *clock*))
-
-(defun config-frame ()
-  (scene:config :width *width* :height *height*
-                :clear *clear* :program "boid" :shape "dart"))
 
 (defun %take-pending ()
   (let ((taken '()))
@@ -92,40 +85,6 @@ changes it while it runs."))
   (setf *clock* 0.0 *tick* 0)
   (spill (how-many g)))
 
-(defmethod game:declared ((g flock))
-  "The engine's declarations, then how big the world is.
-
-CONFIG is the sprite path's frame and this game means every field of it: the
-canvas size, the clear colour, the program to draw with and the shape to draw.
-A game with a render graph declares those four things four other ways and sends
-no CONFIG at all."
-  (append (call-next-method)
-          (list (cons scene:+config-key+ (config-frame)))))
-
-(defmethod game:greet ((g flock) id)
-  (call-next-method)
-  (sock:send-to id (scene-frame)))
-
-(defmethod game:act ((g flock) id what)
-  "A key or a click, held until the tick drains it.
-
-Sockets deliver on their own threads and the tick owns the boid arrays, so
-nothing here touches them. It is the smallest version of the rule that lets a
-bigger world tick its regions in parallel."
-  (declare (ignore id))
-  (when (and (string= "act" (frame:frame-type what)) (scene:act-down what))
-    (d:swap! *pending*
-             (lambda (all) (cons (list (scene:act-name what)) all)))))
-
-(defmethod game:tick ((g flock) seconds)
-  (let ((seconds (min seconds 0.05)))
-    (dolist (act (%take-pending)) (%apply act))
-    (incf *clock* seconds)
-    (incf *tick*)
-    (boids:tick seconds)
-    (when (zerop (mod *tick* *send-every*))
-      (sock:broadcast (scene-frame)))))
-
 (defun reshade ()
   "Re-declare the program, for when the GLSL source strings themselves moved.
 
@@ -133,3 +92,33 @@ A shader CLASS edit needs nothing: it re-derives every class under it and
 re-declares the program by itself. This is for *VERTEX* and *FRAGMENT*, which are
 strings the program is built from and not part of any class."
   (declare-program))
+
+(defmethod game:tick ((g flock) seconds)
+  (dolist (act (%take-pending)) (%apply act))
+  (let ((dt (min seconds .05)))
+    (incf *clock* dt)
+    (incf *tick*)
+    (boids:tick dt)))
+
+(defmethod core:enter ((g flock) (host app:context))
+  (app:bind-action host :space :key :space)
+  (app:bind-action host :reset :key :r))
+
+(defmethod core:handle-event ((g flock) event)
+  (cond ((eq event :space) (%apply '("Space")))
+        ((eq event :reset) (%apply '("KeyR")))
+        ((and (consp event) (eq :down (car event))) (%apply (cons "pointer" (cdr event))))
+        (t (return-from core:handle-event (call-next-method))))
+  (core:invalidate g))
+
+(defmethod core:render ((g flock) (host app:context))
+  (render:sprites host "flock" (packed) (tints) :width *width* :height *height*
+                  :clear *clear* :shape :dart :fragment (program:fragment-body (program:named "boid"))))
+
+(defmethod lisp-graphics/app/runtime:initial-bindings ((root flock))
+  (list (cons '*pending* (d:box nil)) (cons '*clock* 0.0) (cons '*tick* 0)
+        (cons 'boids::*cols* 0) (cons 'boids::*rows* 0) (cons 'boids::*cell* 36.0)
+        (cons 'boids::*counts* (copy-seq boids::*counts*))
+        (cons 'boids::*starts* (copy-seq boids::*starts*))
+        (cons 'boids::*cursor* (copy-seq boids::*cursor*))
+        (cons 'boids::*items* (copy-seq boids::*items*))))

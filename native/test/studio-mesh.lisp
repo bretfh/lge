@@ -1,9 +1,9 @@
-(in-package #:lge2/offline/studio)
-(lge2/offline:start)
+(in-package #:lisp-graphics/offline/studio)
+(lisp-graphics/offline:start)
 (let ((rows (copy-seq (surfaces))))
   (assert (= 39 (length rows)))
   (input "keydown" 26 0)
-  (lge2/offline:step-game 60)
+  (lisp-graphics/offline:step-game 60)
   (let ((z (property (locate *world* "player") "z")) (after (surfaces)))
     (assert (< .45 z .52)) ; stopped by the rotated, scaled wall
     (assert (< (abs (- z (aref after 2))) .00001))

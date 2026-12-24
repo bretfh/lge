@@ -1,15 +1,15 @@
-(defpackage #:lge2/client/input
+(defpackage #:lisp-graphics/client/input
   (:use #:cl #:jscl/ffi)
-  (:import-from #:lge2/client/js #:say)
-  (:import-from #:lge2/client/keys #:*held* #:*down* #:held #:keymap-of #:action-of
+  (:import-from #:lisp-graphics/client/js #:say)
+  (:import-from #:lisp-graphics/client/keys #:*held* #:*down* #:held #:keymap-of #:action-of
                 #:held-p #:hold #:let-go #:accept-keymap
                 #:virtual-action #:send-key #:release-virtual)
-  (:import-from #:lge2/client/lock #:*target* #:ask-for-lock #:locked-p)
-  (:import-from #:lge2/client/net #:send #:on)
-  (:import-from #:lge2/client/audio #:unlock-audio)
-  (:import-from #:lge2/wire/view #:look #:grab-lock)
-  (:import-from #:lge2/client/view #:turn)
-  (:import-from #:lge2/wire/scene #:act)
+  (:import-from #:lisp-graphics/client/lock #:*target* #:ask-for-lock #:locked-p)
+  (:import-from #:lisp-graphics/client/net #:send #:on)
+  (:import-from #:lisp-graphics/client/audio #:unlock-audio)
+  (:import-from #:lisp-graphics/wire/view #:look #:grab-lock)
+  (:import-from #:lisp-graphics/client/view #:turn)
+  (:import-from #:lisp-graphics/wire/scene #:act)
   (:documentation "Translate keyboard and pointer events into actions for the game server.
 
 Each ACT includes the physical code even if the keymap has no binding.
@@ -31,7 +31,7 @@ movement between gestures.")
            #:accept-keymap #:action-of #:held-p #:keymap-of
            #:virtual-action #:send-key #:release-virtual #:nudge-look
            #:touch-mode-p #:set-touch-mode #:*on-grab* #:*free-cursor* #:cursor-at))
-(in-package #:lge2/client/input)
+(in-package #:lisp-graphics/client/input)
 
 (defvar *dx* 0.0)
 (defvar *dy* 0.0)
@@ -92,7 +92,7 @@ NIL before it has moved.")
 (defun lock-for-drag ()
   (when (and *may-lock* (not (locked-p)))
     (setf *drag-lock* t)
-    (let ((lge2/client/lock:*inhibit-lock* nil)) (ask-for-lock))))
+    (let ((lisp-graphics/client/lock:*inhibit-lock* nil)) (ask-for-lock))))
 
 (defun finish-drag ()
   (when (locked-p)
@@ -240,7 +240,7 @@ leaving the lock IS the event, whichever key did it, and a game opens its menu
 on that rather than on a key it has to win a fight for.
 
 AN ACT AND NOT A FRAME OF ITS OWN, under a name no keyboard has. An ACT already
-carries a name, a state and no action, and LGE2/WIRE/SCENE already says a key
+carries a name, a state and no action, and LISP-GRAPHICS/WIRE/SCENE already says a key
 nobody bound arrives with its code and no action rather than being swallowed. A
 new frame type would move the schema hash and make every built client older
 than this one refuse to talk.
@@ -345,7 +345,18 @@ cannot."
        (not (clbool (oget event "metaKey")))
        (not (clbool (oget event "ctrlKey")))))
 
+(defvar *editing* nil)
+(defvar *controls* nil)
+(defun editing (frame) (setf *controls* t *editing* (clbool (oget frame "active"))))
+(defun send-text (kind value)
+  (send (act :name kind :action (clstring value) :down t :x 0.0 :y 0.0)))
+
 (defun %watch-keys ()
+  (on "editing" #'editing)
+  ((oget #j:window "addEventListener") "compositionupdate"
+   (lambda (event) (when *editing* (send-text "composition" (oget event "data")))))
+  ((oget #j:window "addEventListener") "compositionend"
+   (lambda (event) (when *editing* (send-text "text" (oget event "data")))))
   ((oget #j:window "addEventListener") "keydown"
    (lambda (event)
      (let ((code (clstring (oget event "code"))))
@@ -355,7 +366,11 @@ cannot."
                                 :test #'string=)))
               (%release-input))
              (t
-              (when (%ours-p code event) ((oget event "preventDefault")))
+              (when (and *editing* (not (clbool (oget event "isComposing")))
+                         (not (clbool (oget event "altKey")))
+                         (= 1 (oget (oget event "key") "length")))
+                (send-text "text" (oget event "key")))
+              (when (or *editing* (and *controls* (string= code "Tab")) (%ours-p code event)) ((oget event "preventDefault")))
               (unless (clbool (oget event "repeat"))
                 (when (member code *held* :test #'string=) (let-go code))
                 (setf *held* (cons code (remove code *held* :test #'string=)))

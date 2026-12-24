@@ -1,9 +1,9 @@
-(defpackage #:lge2/serve/digest
+(defpackage #:lisp-graphics/serve/digest
   (:use #:cl)
   (:documentation "Octets to sixteen hex digits, for a URL that names content
 rather than a file. Used by the asset store and by the page for its bundle.")
   (:export #:hash-of))
-(in-package #:lge2/serve/digest)
+(in-package #:lisp-graphics/serve/digest)
 
 (defun hash-of (octets)
   "OCTETS as sixteen hex digits, for putting in a URL.

@@ -1,7 +1,7 @@
 (load (merge-pathnames "headless.lisp" *load-truename*))
-(defpackage #:lge2/test/live-harness
+(defpackage #:lisp-graphics/test/live-harness
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data)
+  (:local-nicknames (#:d #:lisp-graphics/data)
                     (#:jzon #:com.inuoe.jzon)
                     (#:wsd #:websocket-driver))
   (:documentation "A real browser, driven, and a way to ask it what it holds.
@@ -9,7 +9,7 @@
 The same protocol harness test/shots.lisp uses, with one thing added: the page
 carries a whole Lisp image of its own, so a question about what the client
 believes can be asked in Lisp rather than reconstructed from the DOM.
-JSCL.EVALUATESTRING reads and evaluates in the page, so LGE2/CLIENT/MESH:*MESHES*
+JSCL.EVALUATESTRING reads and evaluates in the page, so LISP-GRAPHICS/CLIENT/MESH:*MESHES*
 and the GL context itself are both reachable, and an assertion can be made about
 the thing the browser is actually holding instead of about the frame the server
 thinks it sent.
@@ -20,7 +20,7 @@ beginning ERR rather than killing the run, because a check that cannot read the
 page has failed and should say what it could not read.")
   (:export #:open-page #:close-page #:page-js #:page-until #:page-steady
            #:said #:fault-text #:shoot #:erred-p #:click))
-(in-package #:lge2/test/live-harness)
+(in-package #:lisp-graphics/test/live-harness)
 
 (defvar *chrome* nil)
 (defvar *socket* nil)
@@ -52,7 +52,7 @@ page has failed and should say what it could not read.")
 
 (defun launch (url port)
   (when *chrome* (error "Close the previous headless browser before launching another"))
-  (setf *chrome* (lge2/test/headless:start url port)
+  (setf *chrome* (lisp-graphics/test/headless:start url port)
         *debug-port* port))
 
 (defun page-socket (port)
@@ -198,7 +198,7 @@ where the operating system's would."
               ;; Browser.close can close the socket before sending a reply.
               (ignore-errors (wsd:send *socket* "{\"id\":0,\"method\":\"Browser.close\"}"))
               (ignore-errors (wsd:close-connection *socket*)))
-         (lge2/test/headless:stop *chrome* port))
+         (lisp-graphics/test/headless:stop *chrome* port))
     (setf *socket* nil *chrome* nil *debug-port* nil)))
 
 (defun open-page (url port &key (seconds 25.0))
@@ -217,7 +217,7 @@ every other machine pays on every run."
          (progn
            (connect (page-socket port))
            (ask "Runtime.enable")
-           (let ((up (page-until "return L('(if (lge2/client/render:graph-p) 1 0)')"
+           (let ((up (page-until "return L('(if (lisp-graphics/client/render:graph-p) 1 0)')"
                                  (lambda (v) (eql v 1))
                                  :seconds seconds)))
              ;; Benchmarks may intentionally keep a slow page after a timeout.

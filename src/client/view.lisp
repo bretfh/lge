@@ -1,12 +1,12 @@
-(defpackage #:lge2/client/view
+(defpackage #:lisp-graphics/client/view
   (:use #:cl #:jscl/ffi)
-  (:import-from #:lge2/client/js #:aget)
-  (:import-from #:lge2/wire/frame #:absent-p)
-  (:import-from #:lge2/wire/view #:view-projection #:view-camera #:view-eye
+  (:import-from #:lisp-graphics/client/js #:aget)
+  (:import-from #:lisp-graphics/wire/frame #:absent-p)
+  (:import-from #:lisp-graphics/wire/view #:view-projection #:view-camera #:view-eye
                 #:view-drift #:view-yaw #:view-pitch #:view-seq #:view-boom #:view-shoulder #:view-rise
                 #:steer-yaw-per-count #:steer-pitch-per-count
                 #:steer-pitch-min #:steer-pitch-max)
-  (:import-from #:lge2/shared/look #:unacked #:settle #:orbit)
+  (:import-from #:lisp-graphics/shared/look #:unacked #:settle #:orbit)
   (:documentation "Where this page is seen from, and when.
 
 One projection, one camera, one eye and one clock, held here because three files
@@ -14,7 +14,7 @@ read them and only a view frame or COMPOSE writes them.
 
 A VIEW WITH A POSE IS A VIEW THE PAGE FINISHES ITSELF. The server's yaw and
 pitch, plus every look sent since the one the server says it saw, is the pose
-this frame is drawn from; see LGE2/WIRE/VIEW for why that is a guess and not
+this frame is drawn from; see LISP-GRAPHICS/WIRE/VIEW for why that is a guess and not
 ownership. The eye is the server's alone, and what is drawn is this page's own
 running position: moved on each frame by the speed the server said the eye was
 going at, and pulled toward the arrivals rather than placed by them, so a stream
@@ -22,7 +22,7 @@ that lands in bunches is still walked through evenly.")
   (:export #:*projection* #:*camera* #:*eye* #:*clock*
            #:accept-view #:accept-steer #:turn #:compose #:pose-p
            #:*eye-from* #:*yaw-from* #:settled-yaw #:*yaw* #:*eye-now*))
-(in-package #:lge2/client/view)
+(in-package #:lisp-graphics/client/view)
 
 (defvar *projection* nil)
 (defvar *camera* nil)

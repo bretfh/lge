@@ -2,10 +2,10 @@
 ;;; No meshes, camera state or player input are changed.
 (let ((checked 0))
   (labels ((check-box (planes box)
-             (let ((expected (lge2/shared/math:aabb-visible-p
+             (let ((expected (lisp-graphics/shared/math:aabb-visible-p
                               planes (aref box 0) (aref box 1) (aref box 2)
                               (aref box 3) (aref box 4) (aref box 5)))
-                   (actual (plusp (lge2/client/mesh::%box-visible planes box))))
+                   (actual (plusp (lisp-graphics/client/mesh::%box-visible planes box))))
                (assert (eq (not (null expected)) actual))
                (incf checked))))
     (dotimes (i 3000)
@@ -26,9 +26,9 @@
                      #(0 0 1.001 1 1 2) #(0 0 -2 1 1 -1.001)))
         (check-box planes box)))
     (let ((mesh (jscl/ffi:new #j:Object)))
-      (assert (lge2/client/mesh:visible-p mesh))
-      (let ((lge2/client/mesh:*planes* nil))
+      (assert (lisp-graphics/client/mesh:visible-p mesh))
+      (let ((lisp-graphics/client/mesh:*planes* nil))
         (setf (jscl/ffi:oget mesh "box") #(1 2 3 4 5 6))
-        (assert (lge2/client/mesh:visible-p mesh))))
-    (assert lge2/client/mesh::*%box-visible-compiled*)
+        (assert (lisp-graphics/client/mesh:visible-p mesh))))
+    (assert lisp-graphics/client/mesh::*%box-visible-compiled*)
     checked))

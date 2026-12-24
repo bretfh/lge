@@ -1,0 +1,273 @@
+(defpackage #:lisp-graphics/app
+  (:use #:cl)
+  (:local-nicknames (#:core #:lisp-graphics/core) (#:rt #:lisp-graphics/app/runtime))
+  (:documentation "Launch one root factory. Bind actions in CORE:ENTER and submit output in CORE:RENDER.")
+  (:export #:run #:stop #:post #:drive #:root #:context #:bind-action #:sample #:tick
+           #:width #:height #:with-session #:elapsed #:dropped-time))
+(in-package #:lisp-graphics/app)
+(defstruct context
+  "Host passed to portable scene methods. Its lifetime is one mount."
+  session)
+(defstruct session
+  root backend driver width height variables values observer clock
+  (generation 0) changes (lock (sb-thread:make-mutex :name "application edits")) edits
+  (status :starting) (tick 0) (sample 0) (elapsed 0) (dropped 0)
+  period (lag 0) (held (make-hash-table :test #'equal)) bindings
+  (cache (make-hash-table :test 'equal))
+  (nodes (make-hash-table)) (next-node 0)
+  (output (make-hash-table)) contributions pending events)
+(defvar *locals* nil)
+(defvar *active* nil)
+(defvar *node* nil)
+(defvar *batch* nil)
+
+(defun rt:register-local (variable initializer)
+  "Initialize a dynamic registry binding once per launch, before the root factory runs."
+  (setf *locals* (acons variable initializer (remove variable *locals* :key #'car))))
+(defun call-in-session (state thunk)
+  (if (eq state *active*) (funcall thunk)
+      (let ((*active* state))
+        (progv (session-variables state) (session-values state)
+          (unwind-protect (funcall thunk)
+            (loop for cell on (session-values state) for var in (session-variables state)
+                  do (setf (car cell) (symbol-value var))))))))
+(defun rt:capture-bindings (function)
+  "Carry the current registry and simulation bindings into a parallel batch."
+  (if (null *active*) function
+      (let* ((state *active*) (names (session-variables state))
+             (values (mapcar #'symbol-value names)))
+        (lambda (&rest args)
+          (let ((*active* state))
+            (progv names values (apply function args)))))))
+(defmacro with-session ((host) &body body)
+  "Evaluate BODY with the resource bindings of HOST on the application thread."
+  `(call-in-session (context-session ,host) (lambda () ,@body)))
+
+(defmacro define-reader (name slot doc)
+  `(defun ,name (host) ,doc (,slot (context-session host))))
+(define-reader root session-root "Return the mounted application root.")
+(define-reader width session-width "Logical viewport width in pixels.")
+(define-reader height session-height "Logical viewport height in pixels.")
+(define-reader tick session-tick "Number of completed simulation steps.")
+(define-reader sample session-sample "Sequence number of the last presentation.")
+(define-reader elapsed session-elapsed "Seconds advanced by the simulation.")
+(define-reader dropped-time session-dropped "Seconds skipped by the catch-up limit.")
+(define-reader rt:contributions session-contributions "Ordered, retained (node-id . output) pairs.")
+(define-reader rt:events session-events "Transient events from the last presentation.")
+(define-reader rt:backend session-backend "Destination selected by the launcher.")
+(define-reader rt:driver session-driver "Adapter-owned state.")
+(defun (setf rt:driver) (value host) (setf (session-driver (context-session host)) value))
+(defun rt:running-p (host)
+  (and (context-session host) (eq :running (session-status (context-session host)))))
+(defun rt:now (host)
+  "Read the host clock in seconds. Simulation time advances only in DRIVE."
+  (let ((clock (session-clock (context-session host))))
+    (if clock (funcall clock) (/ (get-internal-real-time) internal-time-units-per-second))))
+(defun rt:resize (host width height)
+  (let ((state (context-session host)))
+    (setf (session-width state) width (session-height state) height)
+    (core:invalidate (root host))))
+(defun rt:local (host key factory)
+  (let ((cache (session-cache (context-session host))))
+    (or (gethash key cache) (setf (gethash key cache) (funcall factory)))))
+(defun rt:node-key (host)
+  (let* ((s (context-session host)) (ids (session-nodes s)))
+    (or (gethash *node* ids) (setf (gethash *node* ids) (incf (session-next-node s))))))
+(defun rt:submit (host name item)
+  "Collect a named contribution. A successful render replaces the entire previous batch."
+  (unless (and *node* (eq (core:context *node*) host))
+    (error "Submit ~S during CORE:RENDER on its owning host" name))
+  (when (assoc name *batch* :test #'equal) (error "Duplicate draw name ~S" name))
+  (push (cons name item) *batch*)
+  item)
+(defun rt:resource-changed (kind name)
+  "Number declarations in submission order. Retain the delta only when recording."
+  (when (and *active* (session-observer *active*))
+    (push (list (incf (session-generation *active*)) kind name) (session-changes *active*))))
+(defun rt:emit (host event)
+  (push event (session-pending (context-session host)))
+  event)
+(defmethod core:render :around ((node core:node) (host context))
+  (if (context-session host)
+      (let ((*batch* nil) (*node* node))
+        (multiple-value-prog1 (call-next-method)
+          (setf (gethash node (session-output (context-session host)))
+                (mapcar (lambda (item) (cons (rt:node-key host) (cdr item))) (nreverse *batch*)))))
+      (call-next-method)))
+(defmethod core:leave :around ((node core:node) (host context))
+  (unwind-protect (call-next-method)
+    (let ((s (context-session host)))
+      (when s
+        (remhash node (session-output s))
+        (remhash node (session-nodes s))
+        (setf (session-bindings s) (delete node (session-bindings s) :key #'first))))))
+(defun collect-output (node table)
+  (append (loop for child in (core:children node) append (collect-output child table))
+          (gethash node table)))
+
+(defparameter *keys*
+  '((:enter . 40) (:escape . 41) (:backspace . 42) (:tab . 43) (:space . 44)
+    (:home . 74) (:delete . 76) (:end . 77) (:right . 79) (:left . 80)
+    (:down . 81) (:up . 82) (:shift . 225) (:control . 224)))
+(defun rt:key-code (key)
+  "Translate a named key, a browser physical code or a USB keyboard usage."
+  (if (typep key '(integer 0 511)) key
+      (let* ((name (string-upcase (string key)))
+             (plain (cond ((and (= (length name) 4) (eql 0 (search "KEY" name))) (subseq name 3))
+                          ((eql 0 (search "ARROW" name)) (subseq name 5))
+                          ((eql 0 (search "DIGIT" name)) (subseq name 5))
+                          (t name))))
+        (or (cdr (assoc plain *keys* :test #'string=))
+            (when (= 1 (length plain))
+              (let ((i (position (char plain 0) "ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890")))
+                (when i (+ i 4))))))))
+(defun bind-action (host action &key key (edge :press) (target (root host)))
+  "Dispatch ACTION to TARGET once on :PRESS or :RELEASE of KEY, e.g. :SPACE or :A."
+  (check-type edge (member :press :release))
+  (let ((code (or (rt:key-code key) (error "Unknown physical key ~S" key))))
+    (pushnew (list target code edge action) (session-bindings (context-session host)) :test #'equal))
+  action)
+(defun dispatch-input (host event)
+  (when (rt::input-p event)
+    (let ((rt:*viewer* (rt::input-viewer event)))
+      (return-from dispatch-input (dispatch-input host (rt::input-event event)))))
+  (let* ((s (context-session host)) (keys (session-held s)) (kind (and (consp event) (car event))))
+    (case kind
+      ((:key :key-up)
+       (let* ((code (or (rt:key-code (second event)) (error "Unknown key ~S" event)))
+              (down (eq kind :key)) (held (member code (gethash rt:*viewer* keys)))
+              (edge (if down :press :release)) (bound nil))
+         (if down (pushnew code (gethash rt:*viewer* keys))
+             (setf (gethash rt:*viewer* keys) (remove code (gethash rt:*viewer* keys))))
+         (dolist (binding (session-bindings s))
+           (destructuring-bind (target key when action) binding
+             (when (= key code)
+               (setf bound t)
+               (when (and (eq edge when) (if down (not held) held))
+                 (core:dispatch target action)))))
+         (unless bound
+           (core:dispatch (root host) (list* kind code (or (cddr event) '(0)))))))
+      (:blur
+       (dolist (key (gethash rt:*viewer* keys)) (dispatch-input host (list :key-up key 0)))
+       (remhash rt:*viewer* keys)
+       (core:dispatch (root host) event))
+      (otherwise (core:dispatch (root host) event)))))
+
+(defmethod rt:make-host (root width height)
+  (declare (ignore root width height)) (make-context))
+(declaim (ftype function drive))
+(defmethod rt:start ((backend (eql :headless)) host options)
+  (declare (ignore options)) (drive host))
+(defmethod rt:present ((backend (eql :headless)) host) (declare (ignore host)))
+(defmethod rt:close-host ((backend (eql :headless)) host) (declare (ignore host)))
+
+(defun post (host function)
+  "Queue a zero-argument FUNCTION for the next turn on the application thread.
+Use this from the REPL to change declarations while a live host owns the session.
+Headless applications process edits on their next DRIVE."
+  (check-type function function)
+  (let ((s (context-session host)))
+    (sb-thread:with-mutex ((session-lock s))
+      (unless (rt:running-p host) (error "Application is stopped"))
+      (push function (session-edits s))))
+  host)
+
+(defun rt:pending-p (host)
+  (let ((s (context-session host)))
+    (sb-thread:with-mutex ((session-lock s)) (not (null (session-edits s))))))
+
+(defun apply-edits (state)
+  (let ((edits (sb-thread:with-mutex ((session-lock state))
+                 (nreverse (shiftf (session-edits state) nil)))))
+    (dolist (function edits)
+      (handler-case (funcall function)
+        (error (condition) (warn "Application edit failed. ~A" condition))))
+    (when edits (core:invalidate (session-root state)))))
+
+(defun drive (host &key events seconds)
+  "Dispatch EVENTS, advance by SECONDS if supplied and present once. Return the sample number.
+With :RATE at launch, accumulate fractional steps and run at most eight steps per turn."
+  (unless (rt:running-p host) (error "Application is stopped"))
+  (when seconds (check-type seconds (real 0 *)))
+  (with-session (host)
+    (let* ((state (context-session host)) (scene (root host)) (period (session-period state)))
+      (apply-edits state)
+      (dolist (event events) (dispatch-input host event))
+      (flet ((advance (dt)
+               (core:drive scene :seconds dt)
+               (incf (session-tick state)) (incf (session-elapsed state) dt)))
+        (cond ((null seconds) (core:drive scene))
+              ((null period) (advance seconds))
+              (t
+               (incf (session-lag state) seconds)
+               (multiple-value-bind (steps rest) (floor (session-lag state) period)
+                 (setf (session-lag state) rest)
+                 (incf (session-dropped state) (* period (max 0 (- steps 8))))
+                 (if (zerop steps) (core:drive scene)
+                     (loop repeat (min 8 steps) do (advance period)))))))
+      (setf (session-contributions state) (collect-output scene (session-output state))
+            (session-events state) (nreverse (shiftf (session-pending state) nil)))
+      (when (session-observer state)
+        (let ((number (1+ (session-sample state))))
+          (funcall (session-observer state)
+                   (list :sample number :tick (tick host) :elapsed (elapsed host) :seconds seconds
+                         :input (loop for e in events collect (if (rt::input-p e) (rt::input-event e) e))
+                         :resources (nreverse (shiftf (session-changes state) nil))
+                         :output (rt:contributions host)
+                         :events (loop for cue in (rt:events host) for i from 0
+                                       collect (list number i cue))))))
+      (rt:present (rt:backend host) host)
+      (incf (session-sample state)))))
+
+(defun stop (host)
+  "Release the root and its host exactly once. Call from the owner of the session."
+  (when (rt:running-p host)
+    (rt:quiesce (rt:backend host) host)
+    (with-session (host)
+      (let ((s (context-session host)))
+        (sb-thread:with-mutex ((session-lock s))
+          (setf (session-status s) :stopped (session-edits s) nil)))
+      (unwind-protect (core:unmount (root host))
+        (rt:close-host (rt:backend host) host))))
+  nil)
+
+(defun run (factory &rest options &key (backend :headless) (width 1280) (height 800)
+                                   rate title port seed frames capture observe clock)
+  "Call zero-argument FACTORY once. :HEADLESS returns a manually driven host.
+:SDL runs on the calling thread until close. :BROWSER serves locally until STOP.
+Supply :RATE in steps per second to request fixed-step simulation.
+:CLOCK is an optional zero-argument function returning monotonic seconds for live hosts.
+:OBSERVE receives one read-only plist before presentation, including the initial frame.
+Its :INPUT and :SECONDS can drive another single-viewer session with the same :SEED.
+:SEED initializes a private random state. :FRAMES and :CAPTURE bound an SDL test run."
+  (declare (ignore title port capture))
+  (when seed (check-type seed (integer 0 *)))
+  (when frames (check-type frames (integer 1 *)))
+  (check-type width (integer 1 *)) (check-type height (integer 1 *))
+  (when rate (check-type rate (real (0) *)))
+  (ecase backend
+    (:headless)
+    (:sdl (asdf:load-system "lisp-graphics/app-sdl"))
+    (:browser (asdf:load-system "lisp-graphics/app-browser")))
+  (let ((s (make-session :observer observe :clock clock :backend backend :width width :height height :period (and rate (/ rate))
+                         :variables (cons '*random-state* (mapcar #'car *locals*))
+                         :values (cons (if seed (sb-ext:seed-random-state seed) (make-random-state))
+                                       (loop for (var . init) in *locals* collect (funcall init backend var))))))
+    (let* ((root (call-in-session s factory))
+           (host (rt:make-host root width height))
+           (bindings (rt:initial-bindings root))
+           (ok nil))
+      (check-type root core:node)
+      (when (or (core:context root) (core:parent root)) (error "Factory must return an unowned root"))
+      (setf (session-variables s) (append (mapcar #'car bindings) (session-variables s))
+            (session-values s) (append (mapcar #'cdr bindings) (session-values s))
+            (context-session host) s (session-root s) root (session-status s) :running)
+      (unwind-protect
+           (progn
+             (with-session (host)
+               (core:mount root host)
+               (rt:start backend host options))
+             (rt:activate backend host)
+             (setf ok t)
+             host)
+        (unless ok (stop host))))))

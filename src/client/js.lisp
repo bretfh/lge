@@ -1,8 +1,8 @@
-(defpackage #:lge2/client/js
+(defpackage #:lisp-graphics/client/js
   (:use #:cl #:jscl/ffi)
   (:export #:+true+ #:+false+ #:+null+ #:element #:say #:complain
            #:number-of #:string-of #:aget #:alen))
-(in-package #:lge2/client/js)
+(in-package #:lisp-graphics/client/js)
 
 (defvar +true+ #j:true)
 (defvar +false+ #j:false

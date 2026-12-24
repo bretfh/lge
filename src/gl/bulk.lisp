@@ -1,4 +1,4 @@
-(defpackage #:lge2/gl/bulk
+(defpackage #:lisp-graphics/gl/bulk
   (:use #:cl)
   (:documentation "How big is too big to put down the socket, in one place.
 
@@ -23,7 +23,7 @@ URL are fetched once and reused across reloads, reconnects and a second tab.
 
 *SHIP* IS A HOOK AND NOT A CALL, AND THAT IS THE LOAD ORDER TALKING. src/gl is
 declaration and knows nothing about ports: the same files are read by tests, by
-tools and by a build that never opens one, and lge2/serve/asset is loaded long
+tools and by a build that never opens one, and lisp-graphics/serve/asset is loaded long
 after this. So this file states the question and whatever can answer it installs
 itself. With nothing installed every declaration rides the socket exactly as it
 did, which is what makes HTTP an addition rather than a rewrite.
@@ -33,8 +33,8 @@ nothing stops a game calling its floor mesh and its floor texture the same
 thing; the kind in front of the name is what keeps one from taking the other's
 octets away when it is forgotten.")
   (:export #:*limit* #:*ship* #:*drop* #:largep #:ship #:unship #:shipped
-           #:asset-name #:joined))
-(in-package #:lge2/gl/bulk)
+           #:asset-name #:joined #:defer #:resolve #:local-table))
+(in-package #:lisp-graphics/gl/bulk)
 
 (defparameter *limit* 65536
   "Octets above which a declaration's bulk goes over HTTP instead of the socket.
@@ -94,7 +94,7 @@ parts and the copy is made only once the answer is already yes.
 ALWAYS IS FOR A DECLARATION WITH NOWHERE ELSE TO PUT ITS BYTES. The limit
 answers whether a frame or a second request is cheaper, and that is a real
 question for a mesh or a picture, both of which have a field to ride in. A
-sound has none: LGE2/WIRE/SOUND carries clip URLs and there is no arm of it
+sound has none: LISP-GRAPHICS/WIRE/SOUND carries clip URLs and there is no arm of it
 that could carry octets, so a small clip is not a cheap frame, it is a clip
 that does not arrive. Such a caller says so here rather than lowering a
 threshold everything else reads."
@@ -123,3 +123,38 @@ second field exists to disagree with the first."
     (values url
             (coerce (if url (mapcar #'length parts) (mapcar encode parts))
                     'vector))))
+
+(defstruct (publication (:constructor make-publication (encode)))
+  encode (publisher :unpublished) value (lock (bordeaux-threads:make-lock "media publication")))
+
+(defun resolve (publication)
+  "Materialize a publication against the active transport, once per publisher."
+  (bordeaux-threads:with-lock-held ((publication-lock publication))
+    (unless (eq *ship* (publication-publisher publication))
+      (setf (publication-value publication) (funcall (publication-encode publication))
+            (publication-publisher publication) *ship*))
+    (publication-value publication)))
+
+(defmacro defer (&body body)
+  "Keep canonical data local. Preserve eager publication for legacy browser declarations."
+  `(let ((publication (make-publication (lambda () ,@body))))
+     (when *ship* (resolve publication))
+     publication))
+
+(defun local-table (name)
+  "Start with the declarations made at load time. Each session updates its own persistent map."
+  (lisp-graphics/app/runtime:register-local
+   name (lambda (backend symbol)
+          (declare (ignore backend))
+          (lisp-graphics/data:box (lisp-graphics/data:all (symbol-value symbol))))))
+
+(dolist (name '(*ship* *drop*))
+  (lisp-graphics/app/runtime:register-local
+   name (lambda (backend symbol) (and (eq backend :browser) (symbol-value symbol)))))
+(lisp-graphics/app/runtime:register-local
+ 'lisp-graphics/gl/registry::*listeners*
+ (lambda (backend symbol)
+   (declare (ignore backend symbol))
+   (let ((listeners (lisp-graphics/data:table)))
+     (lisp-graphics/data:keep! listeners "application-recording" #'lisp-graphics/app/runtime:resource-changed)
+     listeners)))

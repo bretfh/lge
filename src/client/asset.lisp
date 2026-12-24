@@ -1,7 +1,7 @@
-(defpackage #:lge2/client/asset
+(defpackage #:lisp-graphics/client/asset
   (:use #:cl #:jscl/ffi)
-  (:import-from #:lge2/client/js #:say #:complain)
-  (:import-from #:lge2/client/loading #:ask #:land #:drop)
+  (:import-from #:lisp-graphics/client/js #:say #:complain)
+  (:import-from #:lisp-graphics/client/loading #:ask #:land #:drop)
   (:documentation "Octets fetched over HTTP, held by the URL they came from.
 
 WHY THERE IS A SECOND WAY IN AT ALL. Everything else this client holds arrived
@@ -43,7 +43,7 @@ a name that is not here while something is outstanding is a note in the console
 rather than a fault on the page. It goes back to being a fault the moment
 nothing is in flight, because then it is one again.")
   (:export #:once #:forget-said #:fetch-bytes #:cached #:forget-cached #:cache-size #:fetching-p))
-(in-package #:lge2/client/asset)
+(in-package #:lisp-graphics/client/asset)
 
 (defvar *cache* '()
   "URL to the Uint8Array fetched from it. An alist rebuilt on write, the way
@@ -154,10 +154,10 @@ nothing is being fetched and nothing is missing either -- the declaration is
 still on the wire. Measured on horror-v2: the opening draw lists land some
 milliseconds ahead of fourteen chunk meshes and thirty-eight megabytes, and
 every one of them painted a red banner that stayed up for the session while the
-geometry arrived behind it and drew perfectly. LGE2/CLIENT/LOADING:DONEP is the
+geometry arrived behind it and drew perfectly. LISP-GRAPHICS/CLIENT/LOADING:DONEP is the
 question that was meant: has everything the server announced settled. Until it
 has, a name that is not here is late."
-  (cond ((or (fetching-p) (not (lge2/client/loading:donep))) (say text))
+  (cond ((or (fetching-p) (not (lisp-graphics/client/loading:donep))) (say text))
         ((not (member key *said* :test #'string=))
          (setf *said* (cons key *said*))
          (complain text))))

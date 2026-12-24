@@ -1,8 +1,8 @@
-(defpackage #:lge2/studio/viewport
-  (:use #:cl #:lge2/scene #:lge2/studio/model)
-  (:local-nicknames (#:s #:lge2/scene/display) (#:pick #:lge2/studio/picking))
-  (:export #:handle #:axes #:map-axes #:drop-location))
-(in-package #:lge2/studio/viewport)
+(defpackage #:lisp-graphics/studio/viewport
+  (:use #:cl #:lisp-graphics/scene #:lisp-graphics/studio/model)
+  (:local-nicknames (#:s #:lisp-graphics/scene/display) (#:pick #:lisp-graphics/studio/picking))
+  (:export #:handle #:map-axes #:drop-location))
+(in-package #:lisp-graphics/studio/viewport)
 
 (defun rotate-xz (x z angle)
   (values (+ (* x (cos angle)) (* z (sin angle)))
@@ -72,19 +72,6 @@ projected direction and colour. Both editors use the same handles."
                 do (funcall emit axis (/ a width) (/ (- (* k b) (* h (- y 1))) width)
                             dx dy color))))))))
 
-(defun axes ()
-  "Return SVG for the active move or pose tool, or NIL when no overlay is needed."
-  (when (lge2/studio/pose:active-p) (return-from axes (lge2/studio/pose:overlay)))
-  (when (and (equal "move" (tool *work*)) (null (run-id *work*)))
-    (spinneret:with-html-string
-      (map-axes
-       (lambda (axis x y dx dy color)
-         (spinneret:with-html
-           (:g :transform (format nil "translate(~,3F ~,3F)" (+ 500 (* 1000 x)) (+ 312.5 (* 1000 y)))
-             (:path :data-axis axis :style (format nil "fill:~A" color)
-                    :transform (format nil "rotate(~,3F)" (* 180 (/ (atan dy dx) pi)))
-                    :d "M0 -1.4 H46 V-5 L60 0 46 5 V1.4 H0Z"))))))))
-
 (defun drop-location (request)
   "Resolve a viewport drop to a parent and local placement before committing the new instance."
   (when (equal (field request "value") "viewport")
@@ -99,9 +86,9 @@ projected direction and colour. Both editors use the same handles."
 (defstruct drag action axis x y cam start parent moved)
 
 (defun displayed-hit (req x y)
-  (let ((lge2/studio/transport:*palettes*
+  (let ((lisp-graphics/studio/transport:*palettes*
           (when (s::observer *game*)
-            (lge2/studio/transport:resolve *work* *game* (field req "frame")))))
+            (lisp-graphics/studio/transport:resolve *work* *game* (field req "frame")))))
     (pick-at x y)))
 
 (defun press (req x y)

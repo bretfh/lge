@@ -1,8 +1,8 @@
-(in-package #:lge2/studio/native)
+(in-package #:lisp-graphics/studio/native)
 
 ;; Keep only the opened reference and its optional comparison in the desk.
 (defstruct picture entry pixels width height palette)
-(lge2/sdl:bindings
+(lisp-graphics/sdl:bindings
  (load-bmp "SDL_LoadBMP" :pointer :string)
  (free-bmp "SDL_DestroySurface" :void :pointer)
  (read-rgba "SDL_ReadSurfacePixel" :bool :pointer :int :int :pointer :pointer :pointer :pointer))
@@ -10,7 +10,7 @@
   (unless (and (plusp width) (plusp height) (<= (* width height) (* 4096 4096)))
     (error "Reference must contain between 1 and 16,777,216 pixels")))
 (defun bitmap-bytes (path)
-  (let ((bmp (lge2/sdl:checked (load-bmp path))))
+  (let ((bmp (lisp-graphics/sdl:checked (load-bmp path))))
     (unwind-protect
          (let ((w (cffi:mem-aref bmp :int 2)) (h (cffi:mem-aref bmp :int 3)))
            (picture-size w h)
@@ -19,7 +19,7 @@
                (dotimes (y h)
                  (dotimes (x w)
                    (let ((p (cffi:inc-pointer ptr (* 4 (+ x (* y w))))))
-                     (lge2/sdl:checked (read-rgba bmp x y p (cffi:inc-pointer p 1)
+                     (lisp-graphics/sdl:checked (read-rgba bmp x y p (cffi:inc-pointer p 1)
                                                      (cffi:inc-pointer p 2) (cffi:inc-pointer p 3)))))))
              (values bytes w h)))
       (free-bmp bmp))))
@@ -32,7 +32,7 @@
              (file-position in 16)
              (flet ((dimension () (loop with n = 0 repeat 4 do (setf n (+ (ash n 8) (read-byte in))) finally (return n))))
                (picture-size (dimension) (dimension)))
-             (lge2/gl/png:png-octets path))
+             (lisp-graphics/gl/png:png-octets path))
             ((string-equal type "bmp") (bitmap-bytes path))
             ((string-equal type "rgba")
              (let* ((side (isqrt (floor (file-length in) 4)))
@@ -85,7 +85,7 @@
     (:pin (setf (desk-pinned desk) (unless (desk-pinned desk) (desk-picture desk))))
     (:sheet (setf (desk-sheet desk) (not (desk-sheet desk))))
     (:fit (setf (desk-zoom desk) 1 (desk-pan-x desk) 0 (desk-pan-y desk) 0))
-    (:copy (setf (lge2/sdl:clipboard) arg) (note (title "Copied ~A" arg)))
+    (:copy (setf (lisp-graphics/sdl:clipboard) arg) (note (title "Copied ~A" arg)))
     (:drag (destructuring-bind (kind x y &optional delta) arg
              (case kind
                (:wheel (setf (desk-zoom desk) (max .1 (min 30 (* (desk-zoom desk) (expt 1.15 delta))))))

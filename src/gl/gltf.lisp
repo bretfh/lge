@@ -1,10 +1,10 @@
-(defpackage #:lge2/gl/gltf
+(defpackage #:lisp-graphics/gl/gltf
   (:use #:cl)
   (:documentation "Read binary glTF files. Use READ-GLB for a character with one
 skin and READ-SCENE for the original node hierarchy, cameras and materials.
 The two readers use different index spaces for animation tracks.")
-  (:local-nicknames (#:jzon #:com.inuoe.jzon) (#:sample #:lge2/gl/sample)
-                    (#:png #:lge2/gl/png))
+  (:local-nicknames (#:jzon #:com.inuoe.jzon) (#:sample #:lisp-graphics/gl/sample)
+                    (#:png #:lisp-graphics/gl/png))
   (:export #:read-glb #:model #:model-joints #:model-parents #:model-inverses
            #:model-rests #:model-prims #:model-anims #:joint-of
            #:prim #:prim-material #:prim-positions #:prim-normals #:prim-uvs
@@ -19,7 +19,7 @@ The two readers use different index spaces for animation tracks.")
            #:material-emissive #:material-emissive-texture
            #:image-rgba #:world-point #:world-direction))
 
-(in-package #:lge2/gl/gltf)
+(in-package #:lisp-graphics/gl/gltf)
 
 (defstruct model joints parents inverses rests prims anims)
 (defstruct prim material positions normals uvs joints weights indices count)

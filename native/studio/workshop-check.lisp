@@ -1,4 +1,4 @@
-(in-package #:lge2/studio/native)
+(in-package #:lisp-graphics/studio/native)
 
 (defun rejected (req)
   (assert (handler-case (progn (dispatch req) nil) (error () t))))
@@ -15,13 +15,13 @@
      :play (lambda (document id data) (setf seen (list document id data)) nil)
      :publish (lambda (data) (setf published data))
      :take (lambda ()
-             (let* ((a (lge2/studio/replay:make-adapter
+             (let* ((a (lisp-graphics/studio/replay:make-adapter
                         "Breath" "1" (lambda (seed) (vector seed))
                         (lambda (w dt action) (declare (ignore dt))
                           (incf (aref w 0) (if (equal action "rise") 3 -1)))
                         (lambda (w) (object "air" (aref w 0)))))
-                    (run (lge2/studio/replay:start a "1" :seed 5)))
-               (loop for k in '("dive" "rise" "dive") do (lge2/studio/replay:append-step run 1 k))
+                    (run (lisp-graphics/studio/replay:start a "1" :seed 5)))
+               (loop for k in '("dive" "rise" "dive") do (lisp-graphics/studio/replay:append-step run 1 k))
                (values run #("dive" "rise")))))
     (reset-workshop)
     (flet ((edit (k &rest rest) (dispatch (apply #'object "op" "workshop" "key" k rest)))
@@ -43,7 +43,7 @@
         (assert (equal ok (json:stringify (production-data)))))
       (dispatch (object "op" "test"))
       (assert (and (eq (first seen) (document *work*)) (equal (second seen) (scene-id *work*))))
-      (labels ((press (id) (a:click *editor* id) (frame))
+      (labels ((press (id) (win:click *editor* id) (frame))
                (enter (id text) (press id) (event 5 0 0 0 text) (key 40)))
         (frame)
         (press "studio")

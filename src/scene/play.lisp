@@ -1,8 +1,8 @@
-(defpackage #:lge2/scene/play
-  (:use #:cl #:lge2/scene/document)
+(defpackage #:lisp-graphics/scene/play
+  (:use #:cl #:lisp-graphics/scene/document)
   (:export #:player-p #:position-of #:shapes #:block-shape #:advance #:trigger #:signal-target #:state
            #:mesh-points #:mesh-indices #:collision-shapes))
-(in-package #:lge2/scene/play)
+(in-package #:lisp-graphics/scene/play)
 
 (defun turn (x z yaw)
   (let ((s (sin yaw)) (c (cos yaw)))

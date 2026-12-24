@@ -1,14 +1,14 @@
 (require :asdf)
-(asdf:load-system :lge2)
+(asdf:load-system :lisp-graphics/browser)
 
-(defpackage #:lge2/test/texture
+(defpackage #:lisp-graphics/test/texture
   (:use #:cl)
-  (:local-nicknames (#:frame #:lge2/wire/frame)
-                    (#:blob #:lge2/wire/blob)
-                    (#:build #:lge2/build/client)
-                    (#:tex #:lge2/gl/texture)
-                    (#:mip #:lge2/gl/mip)))
-(in-package #:lge2/test/texture)
+  (:local-nicknames (#:frame #:lisp-graphics/wire/frame)
+                    (#:blob #:lisp-graphics/wire/blob)
+                    (#:build #:lisp-graphics/build/client)
+                    (#:tex #:lisp-graphics/gl/texture)
+                    (#:mip #:lisp-graphics/gl/mip)))
+(in-package #:lisp-graphics/test/texture)
 
 (defvar *checks* 0)
 (defvar *failures* 0)
@@ -23,7 +23,7 @@
             (error (e) (fail "~a~%      ~a" ,name e)))))
 
 (defun root ()
-  (asdf:system-source-directory :lge2))
+  (asdf:system-source-directory :lisp-graphics))
 
 (defun refused (thunk)
   "Whether THUNK signalled. What every declaration check below is asking."

@@ -1,6 +1,6 @@
-(defpackage #:lge2/studio/browser
+(defpackage #:lisp-graphics/studio/browser
   (:use #:cl #:jscl/ffi))
-(in-package #:lge2/studio/browser)
+(in-package #:lisp-graphics/studio/browser)
 
 (defvar *busy* nil)
 (defvar *pending* nil)

@@ -1,4 +1,4 @@
-(defpackage #:lge2/wire/frame
+(defpackage #:lisp-graphics/wire/frame
   (:use #:cl #+jscl-target #:jscl/ffi)
   (:documentation "A frame declared once and compiled into both images.
 
@@ -18,7 +18,7 @@ No :LOCAL-NICKNAMES: the client loads this file.")
            #:*frames* #:+kinds+ #:register
            #:new-frame #:set-field #:field-of #:decode #:read-field
            #:build #:read-of))
-(in-package #:lge2/wire/frame)
+(in-package #:lisp-graphics/wire/frame)
 
 (defvar *frames* '()
   "Declared frames as (name . fields), a field being (name . kind). An alist
@@ -103,15 +103,15 @@ null for a field nobody set, so this is the arriving end of that."
   #-jscl-target (or (null x) (eq x 'null)))
 
 #-jscl-target
-(defmethod com.inuoe.jzon:write-value ((writer com.inuoe.jzon:writer) (value lge2/wire/blob:raw))
-  (let ((placing lge2/wire/blob:*placing*))
+(defmethod com.inuoe.jzon:write-value ((writer com.inuoe.jzon:writer) (value lisp-graphics/wire/blob:raw))
+  (let ((placing lisp-graphics/wire/blob:*placing*))
     (if placing
         (let ((index (fill-pointer placing)))
           (vector-push-extend value placing)
           (com.inuoe.jzon:with-object writer
             (com.inuoe.jzon:write-key writer "$b")
             (com.inuoe.jzon:write-value writer index)))
-        (com.inuoe.jzon:write-value writer (lge2/wire/blob:raw-base64 value)))))
+        (com.inuoe.jzon:write-value writer (lisp-graphics/wire/blob:raw-base64 value)))))
 
 #-jscl-target
 (progn
@@ -135,10 +135,10 @@ null for a field nobody set, so this is the arriving end of that."
             (:bool (and value t))
             (:raw value)
             (:vector (and value (coerce value 'vector)))
-            (:f32-blob (and value (lge2/wire/blob:raw-f32 value)))
-            (:u8-blob (and value (lge2/wire/blob:raw-u8 value)))
-            (:u16-blob (and value (lge2/wire/blob:raw-u16 value)))
-            (:u32-blob (and value (lge2/wire/blob:u32-blob value)))))
+            (:f32-blob (and value (lisp-graphics/wire/blob:raw-f32 value)))
+            (:u8-blob (and value (lisp-graphics/wire/blob:raw-u8 value)))
+            (:u16-blob (and value (lisp-graphics/wire/blob:raw-u16 value)))
+            (:u32-blob (and value (lisp-graphics/wire/blob:u32-blob value)))))
     frame)
 
   (defun read-field (kind value)

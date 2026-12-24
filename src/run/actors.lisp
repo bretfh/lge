@@ -1,11 +1,12 @@
-(defpackage #:lge2/run/actors
+(defpackage #:lisp-graphics/run/actors
             (:use #:cl)
-            (:local-nicknames (#:d #:lge2/data) (#:fault #:lge2/run/fault))
+            (:local-nicknames (#:d #:lisp-graphics/data) (#:fault #:lisp-graphics/run/fault))
+            (:import-from #:lisp-graphics/run/pool #:*workers*)
             (:export #:boot #:leave #:actors #:system #:runningp
                      #:pool #:pools #:dispatcher-for #:*pools* #:*workers* #:*soonest*
                      #:repeat #:after #:cancel #:ticks #:blocking #:off-wheel
                      #:quantised))
-(in-package #:lge2/run/actors)
+(in-package #:lisp-graphics/run/actors)
 
 (defvar *actors* nil)
 (defvar *wheel* nil)
@@ -15,11 +16,6 @@
               "The wheel's resolution, in seconds, and the finest interval it can be asked
 for. One millisecond so that a rate anybody would pick lands on a whole number
 of ticks: at five, sixty hertz is 16.67ms, which is not a multiple of anything.")
-(defvar *workers*
-  (max 2 (1- (or (ignore-errors
-                   (parse-integer (uiop:run-program '("nproc")
-                                                    :output '(:string :stripped t))))
-                 4))))
 (defvar *pools* (d:table)
   "The dispatchers this image will have, by name. Sento fixes them when the
 system is made, so a subsystem wanting work of its own kept off everybody
@@ -131,7 +127,7 @@ nothing throws, and it reads exactly like a server that stopped sending. Pinned,
 because this actor is meant to have a thread rather than share one."
   (sento.actor-context:actor-of
    *actors*
-   :name (format nil "lge2 tick ~a" as)
+   :name (format nil "lisp-graphics tick ~a" as)
    :dispatcher :pinned
    :receive (lambda (seconds)
               (fault:attempt (lambda () (funcall thunk seconds)) what)
@@ -177,7 +173,7 @@ not is something else."
            as))
   (progn
     (cancel as)
-    (let* ((signature (gensym "LGE2-REPEAT-"))
+    (let* ((signature (gensym "LGE-REPEAT-"))
            (period (max 1 (round (* seconds internal-time-units-per-second))))
            (least (round (* *soonest* internal-time-units-per-second)))
            (deadline (d:box (+ (get-internal-real-time) period)))
@@ -224,4 +220,4 @@ not is something else."
 (defun blocking (name thunk)
   "A thread, for something that blocks: a socket read, a child's stdout.
 Everything else is an actor or a tick."
-  (bordeaux-threads:make-thread thunk :name (format nil "lge2 ~a" name)))
+  (bordeaux-threads:make-thread thunk :name (format nil "lisp-graphics ~a" name)))

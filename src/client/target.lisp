@@ -1,7 +1,7 @@
-(defpackage #:lge2/client/target
+(defpackage #:lisp-graphics/client/target
   (:use #:cl #:jscl/ffi)
-  (:import-from #:lge2/client/js #:+null+ #:complain #:say #:aget #:alen)
-  (:import-from #:lge2/client/gl #:context #:constant #:constant-named
+  (:import-from #:lisp-graphics/client/js #:+null+ #:complain #:say #:aget #:alen)
+  (:import-from #:lisp-graphics/client/gl #:context #:constant #:constant-named
                 #:viewport)
   (:documentation "Framebuffers on the card, held by name, and nothing that
 knows what is drawn into one.
@@ -34,7 +34,7 @@ because the canvas is what it is and nothing here owns that number.")
            #:bind #:bind-screen #:bind-colour #:readback
            #:width-of #:height-of #:screenp #:screen-size
            #:fit-box #:fit-frame #:css-px #:take-targets))
-(in-package #:lge2/client/target)
+(in-package #:lisp-graphics/client/target)
 
 (defvar *targets* '())
 (defvar *target-at* (new #j:Object)

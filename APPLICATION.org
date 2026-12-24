@@ -1,5 +1,7 @@
 #+title: Applications and Studio in Common Lisp
 
+Start with [[*Write an application][a working counter]] or [[*Inspect and replay][inspect a running view]].
+
 * Open a window
 
 Run these from the checkout on Linux with Guix.
@@ -58,7 +60,7 @@ custom native host and starts no browser or web server.
 
 * Compose a scene
 
-The root of a running tree is an =lge2/core:scene=. Attach children with
+The root of a running tree is an =lisp-graphics/core:scene=. Attach children with
 =attach= and remove them with =detach=. Each node has one parent. An
 attached child enters and leaves with its parent. A failed mount releases
 resources in reverse order. Implement =enter= and =leave= when a node owns
@@ -71,10 +73,27 @@ has no timed work. The host chooses when to call =drive=. Use =advance=
 for simulation and =handle-event= for events that bubble through the tree.
 Return a true value to consume an event.
 
-For a local simulation, instantiate =lge2/scene:world-scene= with a
+#+name: scene-tree
+#+begin_src lisp
+(asdf:load-system :lisp-graphics/core)
+(let* ((root (make-instance 'lisp-graphics/core:scene))
+       (child (lisp-graphics/core:attach root (make-instance 'lisp-graphics/core:node))))
+  (lisp-graphics/core:mount root (make-instance 'lisp-graphics/core:headless))
+  (unwind-protect
+       (progn
+         (lisp-graphics/core:drive root :seconds 1/60)
+         (lisp-graphics/core:invalidate child)
+         (lisp-graphics/core:wait-time root))
+    (lisp-graphics/core:unmount root)))
+#+end_src
+
+The result is zero seconds. Invalidating a child schedules its parent
+for immediate drawing. The host owns the clock.
+
+For a local simulation, instantiate =lisp-graphics/scene:world-scene= with a
 =:world=. The network game adapter supplies browser-specific configuration.
 Use =:spatial nil= with =register-kind= for a logical actor without transform
-properties. Attach one =lge2/ecs/schedule:simulation= to run the registered
+properties. Attach one =lisp-graphics/ecs/schedule:simulation= to run the registered
 ECS phases when the scene advances.
 
 * Write an application
@@ -83,38 +102,56 @@ Start =sh native/lisp= and evaluate the forms in order. Keep SDL on the
 main thread. The host owns the window, device, event loop and resource
 cleanup. The scene owns the counter.
 
+#+name: counter
 #+begin_src lisp
-(asdf:load-system :lge2/application)
+(asdf:load-system "lisp-graphics/window")
 
-(defclass counter (lge2/ui:ui-scene)
-  ((clicks :initform 0 :accessor clicks)))
+(defpackage #:counter-demo
+  (:use #:cl)
+  (:local-nicknames (#:ui #:lisp-graphics/ui)
+                    (#:window #:lisp-graphics/window)))
+(in-package #:counter-demo)
 
-(defmethod lge2/ui:view ((scene counter) host)
-  (declare (ignore host))
-  (lge2/app:column
-   (list (lge2/app:caption (format nil "~D clicks" (clicks scene))
-                           :style :heading :h 44)
-         (lge2/app:button "count" "Add one" :add :style :primary))
-   :pad 20 :gap 10 :w :grow :h :grow))
+(defclass counter (ui:component)
+  ((total :initform 0 :accessor total)))
 
-(defmethod lge2/ui:action ((scene counter) host (verb (eql :add)) argument)
-  (declare (ignore host argument))
-  (incf (clicks scene)))
+(defmethod ui:view ((self counter))
+  (ui:column
+   (list (ui:label (format nil "Total ~D" (total self)))
+         (ui:button "Add two" :id "add" :on-activate :increment :value 2))
+   :padding 20 :gap 10))
 
-(defparameter *counter*
-  (lge2/app:make-app :scene (make-instance 'counter)
-                     :title "Counter" :width 420 :height 170))
-
-(lge2/app:run *counter*)
+(defmethod ui:handle-action ((self counter) (verb (eql :increment)) event)
+  (incf (total self) (ui:event-value event)))
 #+end_src
 
-The =lge2/app= and =lge2/ui= names refer to the same package. The original
-callback keywords still work through default methods. Use =embed= in a view
-to include an attached child scene. Assign unique control IDs across the
-composed view. Each child's actions dispatch on that child.
+Check the result without opening a window. The test uses the same
+component, layout, hit testing and input dispatch as the desktop.
 
-Define a custom widget with =lge2/ui/widget:defwidget=. The declaration
-creates a class and a constructor. Specialize =lge2/ui/layout:measure-content=,
+#+name: counter-check
+#+begin_src lisp
+(in-package #:counter-demo)
+(let ((self (make-instance 'counter)))
+  (ui:with-view (host self)
+    (ui:click host "add")
+    (assert (= 2 (total self)))
+    (total self)))
+#+end_src
+
+Now open a window on the main thread.
+
+#+begin_src lisp
+(window:run (make-instance 'counter) :title "Counter")
+#+end_src
+
+Use =ui:attach= to add a child component and =ui:embed= to include it
+in the parent view. Give each visible control a unique ID. The owning
+component receives the action. For a text field, =ui:event-value=
+contains committed text and =ui:event-subject= identifies the original
+field binding. Press Escape to discard input.
+
+Define a custom widget with =lisp-graphics/ui/widget:defwidget=. The declaration
+creates a class and a constructor. Specialize =lisp-graphics/ui/layout:measure-content=,
 =arrange-children=, =paint= and =deliver= as needed. Return true from
 =deliver= to consume input before the default handling. A focused widget
 receives keyboard and composition events. For these events, return
@@ -122,21 +159,19 @@ receives keyboard and composition events. For these events, return
 response arrives. See [[file:test/protocol.lisp][the headless example]]
 and [[file:native/studio/view.lisp][Studio's timeline]] for working examples.
 
-After a REPL edit call =(lge2/app:invalidate *counter*)=. A theme is a
-property list. Set =(lge2/app:app-theme *counter*)= to
-=(lge2/app:theme :light :accent #x195e97)= and invalidate. Keep all drawing,
-event polling and GPU operations on the owning thread.
+After editing a component at the REPL, call =ui:invalidate= on it.
+Keep all event polling and GPU work on the owning thread.
 
 | ASDF system | Responsibility |
 |-------------+----------------|
-| =lge2/core= | Scene composition, lifecycle, events, scheduling and inspection |
-| =lge2/ui-base= | Widget declarations, shared layout and font metrics |
-| =lge2/ui= | Controls, interaction, clipped presentation and headless inspection |
-| =lge2/sdl= | SDL3 window, events, text composition and clipboard |
-| =lge2/gpu= | GPU resources, shader stages, render passes, presentation and readback |
-| =lge2/application= | SDL host, native painting and window capture |
-| =lge2/studio-lisp= | Editor using Studio commands, simulation and board formats |
-| =lge2/studio-app-tools= | Isolated fixture and opt-in scoped Studio tools |
+| =lisp-graphics/core= | Scene composition, lifecycle, events, scheduling and inspection |
+| =lisp-graphics/ui-base= | Widget declarations, shared layout and font metrics |
+| =lisp-graphics/ui= | Controls, interaction, clipped presentation and headless inspection |
+| =lisp-graphics/sdl= | SDL3 window, events, text composition and clipboard |
+| =lisp-graphics/gpu= | GPU resources, shader stages, render passes, presentation and readback |
+| =lisp-graphics/window= | SDL host, native painting and window capture |
+| =lisp-graphics/studio= | Editor using Studio commands, simulation and board formats |
+| =lisp-graphics/studio-app-tools= | Isolated fixture and opt-in scoped Studio tools |
 
 The layout engine resolves logical rectangles. Painting and hit testing
 clip those rectangles to their ancestors. A virtual list constructs visible
@@ -157,14 +192,40 @@ image after its fence. See [[file:test/native-gpu.lisp][the indexed GPU example]
 The GPU API accepts stage source or compiled octets. Compiling source uses
 glslang. The Metal path also uses SPIRV-Cross.
 
-A UI scene can return true from =lge2/ui:incremental-p= to upload only
+A UI scene can return true from =lisp-graphics/ui/runtime:incremental-p= to upload only
 changed bands of pixels. This retains an extra CPU copy of the window
 at four bytes per physical pixel. Resizing forces a fresh upload. Read
-=lge2/gpu:device-uploaded= after a frame for the number of bytes
+=lisp-graphics/gpu:device-uploaded= after a frame for the number of bytes
 transferred. Each paint surface also caches up to 384 shaped ASCII
 glyphs. Other strings use the regular Pango layout.
 
 * Inspect and replay
+
+These forms use the same public controls as the interactive Library
+and Studio. Run each from the checkout with =sh native/lisp=. Each
+window closes after the last form. The first example returns the
+selected scene number. The second returns the selected node ID, =west=.
+
+#+name: inspect-library
+#+begin_src lisp
+(asdf:load-system :lisp-graphics/demo)
+(lisp-graphics/window/host:with-app (app (lisp-graphics/demo:fixture))
+  (lisp-graphics/window/host:frame app)
+  (lisp-graphics/window/host:click app "scene-2")
+  (lisp-graphics/window/host:frame app)
+  (getf (lisp-graphics/ui/runtime:app-value app) :selected))
+#+end_src
+
+#+name: inspect-studio
+#+begin_src lisp
+(asdf:load-system :lisp-graphics/studio)
+(lisp-graphics/studio/native:with-project ("examples/courtyard/project.json")
+  (lisp-graphics/window/host:with-app (app (lisp-graphics/studio/native:editor))
+    (lisp-graphics/window/host:frame app)
+    (lisp-graphics/window/host:click app "node-west")
+    (lisp-graphics/window/host:frame app)
+    (lisp-graphics/studio/model:selected lisp-graphics/studio/model:*work*)))
+#+end_src
 
 Use =with-app= for an in-process fixture. Call =frame= before querying
 controls. =snapshot= returns visible IDs, roles, geometry, scroll offsets
@@ -179,7 +240,7 @@ For MCP, supply the existing Studio store and token in =LGE_STORE= and
 offscreen SDL in its own process. The standard Studio server keeps its
 original catalogue. That launcher exposes only the synthetic Library.
 An embedding program may instead call
-=(lge2/studio/app-tools:call-with-scene session app function :name "Editor")=
+=(lisp-graphics/studio/app-tools:call-with-scene session app function :name "Editor")=
 on the owning thread inside =with-app=. The tools exist only while the
 function runs. Only supply =:reset= for an isolated scene that can safely
 start over. Reset and replay are absent otherwise. The remote caller

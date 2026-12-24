@@ -1,7 +1,7 @@
-(defpackage #:lge2/gl/layout
+(defpackage #:lisp-graphics/gl/layout
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:registry #:lge2/gl/registry))
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:registry #:lisp-graphics/gl/registry))
   (:documentation "A row of bytes, described once and read by both images.
 
 Stride and offsets are DERIVED here and travel on the wire, so the side writing
@@ -28,7 +28,7 @@ discovering that on one driver.")
            #:field-offset #:field-normalise #:field-integer #:field-blend
            #:field-of #:offset-of #:wire #:row-count
            #:+kinds+ #:kind-size #:kind-gl))
-(in-package #:lge2/gl/layout)
+(in-package #:lisp-graphics/gl/layout)
 
 (defvar *layouts* (d:table))
 

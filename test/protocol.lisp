@@ -1,8 +1,8 @@
 (require :asdf)
-(asdf:load-system :lge2/core)
-(defpackage #:lge2/test/protocol
-  (:use #:cl #:lge2/core))
-(in-package #:lge2/test/protocol)
+(asdf:load-system :lisp-graphics/core)
+(defpackage #:lisp-graphics/test/protocol
+  (:use #:cl #:lisp-graphics/core))
+(in-package #:lisp-graphics/test/protocol)
 
 (defvar *events* nil)
 (defclass probe (scene)
@@ -46,12 +46,12 @@
   (assert (equal (subseq *events* 0 2) '((:leave :root) (:leave :leaf)))))
 (format t "PASS scene lifecycle, bubbling, scheduling, dirty traversal and rollback~%")
 
-(asdf:load-system :lge2/ui)
-(defpackage #:lge2/test/ui-protocol
+(asdf:load-system :lisp-graphics/ui)
+(defpackage #:lisp-graphics/test/ui-protocol
   (:use #:cl)
-  (:local-nicknames (#:c #:lge2/core) (#:ui #:lge2/ui)
-                    (#:w #:lge2/ui/widget) (#:l #:lge2/ui/layout)))
-(in-package #:lge2/test/ui-protocol)
+  (:local-nicknames (#:c #:lisp-graphics/core) (#:ui #:lisp-graphics/ui/runtime)
+                    (#:w #:lisp-graphics/ui/widget) (#:l #:lisp-graphics/ui/layout)))
+(in-package #:lisp-graphics/test/ui-protocol)
 (defclass workspace (ui:ui-scene) ())
 (defclass tool-view (ui:ui-scene)
   ((events :initform nil :accessor events)))

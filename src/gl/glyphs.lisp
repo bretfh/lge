@@ -1,4 +1,4 @@
-(defpackage #:lge2/gl/glyphs
+(defpackage #:lisp-graphics/gl/glyphs
   (:use #:cl)
   (:documentation "The built-in alphabet, as bitmaps, and nothing that knows
 what a texture is.
@@ -27,14 +27,14 @@ clipped is a font in which page and pace are the same word.
 THE TABLE IS IN CODE ORDER FROM SPACE, AND THE LABEL IS NOT THE KEY. Entry N is
 the character whose code is +FIRST-CODE+ plus N; the one-character string in
 front of each row exists so that a person editing this file can see what they
-are drawing, and lge2/test/font checks the two against each other. The last
+are drawing, and lisp-graphics/test/font checks the two against each other. The last
 entry is +TOFU+, the box that stands in for a character no font has: it is a
 glyph like any other so that a missing character costs a lookup and never a
 branch at the draw.")
   (:export #:+cell-width+ #:+cell-height+ #:+advance+ #:+line-height+
            #:+bearing-x+ #:+bearing-y+ #:+first-code+ #:+last-code+ #:+tofu+
            #:+ink+ #:+glyphs+ #:rows-of #:label-of #:codes))
-(in-package #:lge2/gl/glyphs)
+(in-package #:lisp-graphics/gl/glyphs)
 
 (defparameter +cell-width+ 5)
 (defparameter +cell-height+ 8)

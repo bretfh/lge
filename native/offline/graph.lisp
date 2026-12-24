@@ -1,7 +1,7 @@
 (load "native/graph.lisp")
 (load "src/shared/math.lisp")
 (load "src/gl/sample.lisp")
-(in-package #:lge2/offline)
+(in-package #:lisp-graphics/offline)
 (export '(*scene* make-clip sample-pose graph-command))
 (defvar *scene* nil)
 
@@ -17,7 +17,7 @@
 (defun make-channel (channel)
   (when channel
     (destructuring-bind (times data width) channel
-      (lge2/gl/sample:channel (floats times) (floats data) width))))
+      (lisp-graphics/gl/sample:channel (floats times) (floats data) width))))
 
 (defun make-clip (description)
   (destructuring-bind (duration parents binds tracks) description
@@ -27,9 +27,9 @@
 (defvar *trs* (make-array 10 :element-type 'single-float))
 (defvar *local* (make-array 16 :element-type 'single-float))
 (defun sample-track (track now out)
-  (lge2/gl/sample:vec3 (first track) now out 0 0.0)
-  (lge2/gl/sample:quat (second track) now out 3)
-  (lge2/gl/sample:vec3 (third track) now out 7 1.0))
+  (lisp-graphics/gl/sample:vec3 (first track) now out 0 0.0)
+  (lisp-graphics/gl/sample:quat (second track) now out 3)
+  (lisp-graphics/gl/sample:vec3 (third track) now out 7 1.0))
 
 (defun sample-pose (clip time out base &optional correct)
   ;; Accumulate parent transforms before applying any inverse bind.
@@ -38,13 +38,13 @@
       (loop for track in tracks for parent in parents for at from base by 16 for joint from 0
             do (sample-track track now *trs*)
                (when correct (funcall correct joint *trs*))
-               (lge2/gl/sample:compose *trs* *local* 0)
+               (lisp-graphics/gl/sample:compose *trs* *local* 0)
                (if (minusp parent)
-                   (lge2/gl/sample:copy16 *local* 0 out at)
-                   (lge2/gl/sample:mul16 out (+ base (* parent 16)) *local* 0 out at)))
+                   (lisp-graphics/gl/sample:copy16 *local* 0 out at)
+                   (lisp-graphics/gl/sample:mul16 out (+ base (* parent 16)) *local* 0 out at)))
       (loop for i from 0 below (length binds) by 16
-            do (lge2/gl/sample:mul16 out (+ base i) binds i *local* 0)
-               (lge2/gl/sample:copy16 *local* 0 out (+ base i)))))
+            do (lisp-graphics/gl/sample:mul16 out (+ base i) binds i *local* 0)
+               (lisp-graphics/gl/sample:copy16 *local* 0 out (+ base i)))))
   out)
 
 (export '(install-graph hud-rows button-at))

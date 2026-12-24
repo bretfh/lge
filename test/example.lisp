@@ -1,19 +1,19 @@
 (require :asdf)
 (asdf:load-system :bounce)
 
-(defpackage #:lge2/test/example
+(defpackage #:lisp-graphics/test/example
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:frame #:lge2/wire/frame)
-                    (#:fault #:lge2/run/fault)
-                    (#:program #:lge2/gl/program)
-                    (#:tex #:lge2/gl/texture)
-                    (#:mesh #:lge2/gl/mesh)
-                    (#:layout #:lge2/gl/layout)
-                    (#:sock #:lge2/serve/socket)
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:frame #:lisp-graphics/wire/frame)
+                    (#:fault #:lisp-graphics/run/fault)
+                    (#:program #:lisp-graphics/gl/program)
+                    (#:tex #:lisp-graphics/gl/texture)
+                    (#:mesh #:lisp-graphics/gl/mesh)
+                    (#:layout #:lisp-graphics/gl/layout)
+                    (#:sock #:lisp-graphics/serve/socket)
                     (#:jzon #:com.inuoe.jzon)
                     (#:wsd #:websocket-driver)))
-(in-package #:lge2/test/example)
+(in-package #:lisp-graphics/test/example)
 
 (defvar *checks* 0)
 (defvar *failures* 0)
@@ -75,7 +75,7 @@ a mesh uploaded. Passing NIL is how the check below proves the gate is a gate."
   (format t "~&~d checks, ~d failures~%" *checks* *failures*)
   (sb-ext:exit :code (if (plusp *failures*) 1 0)))
 
-(lge2/game/serve:start 'bounce:bounce :port +port+ :count 6)
+(lisp-graphics/game/serve:start 'bounce:bounce :port +port+ :count 6)
 (sleep 0.6)
 
 (unwind-protect
@@ -226,6 +226,6 @@ collecting frames is connected while it happens."
               (> (length busy) 30))))
 
        nil)
-  (lge2/game/serve:stop))
+  (lisp-graphics/game/serve:stop))
 
 (report-and-exit)

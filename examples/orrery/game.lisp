@@ -58,7 +58,7 @@ inside the interval is one, and neither of those is expressible in a number.
 
 WHOLE COLUMNS AND NOT ONE ENTITY AT A TIME. There is no per-entity work here
 worth the sparse lookup: every body has all three components, so the dense row
-is the whole address, which is the case LGE2/ECS/ITERATE:WITH-COLUMNS exists
+is the whole address, which is the case LISP-GRAPHICS/ECS/ITERATE:WITH-COLUMNS exists
 for."
   (with-columns ((radius orbit radius) (speed orbit speed)
                  (phase orbit phase) (lean orbit lean) (ring orbit ring)
@@ -354,7 +354,7 @@ the list and chooses. The interval is per source and the source below is the
 body that crossed, so a dozen bodies crossing together are a dozen chimes and
 one body crossing twice inside the interval is one.
 
-They go over HTTP because they are over LGE2/GL/BULK:*LIMIT*, and that is the
+They go over HTTP because they are over LISP-GRAPHICS/GL/BULK:*LIMIT*, and that is the
 only reason: a sound is a URL to a browser whatever its size, and the engine
 decides which side of the limit it is on without this file saying."
   (sound:defsound "chime"
@@ -363,12 +363,10 @@ decides which side of the limit it is on without this file saying."
                  (wav-octets 783.99 0.45))
     :gain 0.35 :interval 90.0 :mime "audio/wav"))
 
+(defvar *play-chime* nil)
 (defun chime (&key source)
-  "Ask every browser to play the chime once."
-  (when (and *sounding* sock:*server*)
-    (incf *chimes*)
-    (sock:broadcast (sound:play-frame "chime" :source source))))
-
+  "Ask the active presentation to play the declared chime."
+  (when (and *sounding* *play-chime*) (funcall *play-chime* source)))
 ;;; Lettering. The HUD is in the target's own pixels at one unit to the texel,
 ;;; and the label stands in the world over the sun.
 
@@ -387,7 +385,7 @@ that gets called missing, and it took one to work that out.")
 
 (defun hud-text ()
   "What the picture says about itself, wrapped by the engine drawing it."
-  (format nil "LGE2 ORRERY   t=~,1f  bodies=~d  chimes=~d~%~{~a~^~%~}"
+  (format nil "LGE ORRERY   t=~,1f  bodies=~d  chimes=~d~%~{~a~^~%~}"
           *clock* (body-count) *chimes*
           (font:wrap (font:named font:+built-in+)
                      (concatenate 'string
@@ -395,25 +393,6 @@ that gets called missing, and it took one to work that out.")
                                   "call, a generated wav over http, and a menu "
                                   "the server laid out and hit-tested")
                      *hud-column*)))
-
-(defun hud-draws-frame ()
-  (multiple-value-bind (data count which)
-      (text:text-rows (font:named font:+built-in+) (hud-text)
-                      :at *hud-at* :colour (list 0.94 0.96 1.0 1.0))
-    (view:draws :pass "hud" :mesh text:+quad-mesh+ :instances count
-                :layout which :data data)))
-
-(defun label-draws-frame ()
-  "The label, centred on the sun by measuring it rather than by guessing."
-  (let ((f (font:named font:+built-in+)))
-    (multiple-value-bind (wide high) (font:measure f *label* :size *label-size*)
-      (declare (ignore high))
-      (multiple-value-bind (data count which)
-          (text:text-rows f *label* :size *label-size*
-                          :at (list (* -0.5 wide) 0.0)
-                          :colour (list 1.0 0.86 0.42 1.0))
-        (view:draws :pass "label" :mesh text:+quad-mesh+ :instances count
-                    :layout which :data data)))))
 
 ;;; The menu. Data, laid out and hit-tested where the metrics already are.
 
@@ -532,27 +511,22 @@ wire."
         (%f32 out (aref warm i))))
     (coerce out '(simple-array (unsigned-byte 8) (*)))))
 
-(defun draws-frame ()
-  (view:draws :pass "world" :mesh "body" :instances (body-count)
-              :layout "body-rows" :data (rows-bytes)))
+(defun hud-rows ()
+  (multiple-value-bind (data count which)
+      (text:text-rows (font:named font:+built-in+) (hud-text)
+                      :at *hud-at* :colour (list 0.94 0.96 1.0 1.0))
+    (values data count which)))
 
-(defun view-frame ()
-  "A camera orbiting the middle, against the TARGET's aspect and not the
-canvas's: the world pass draws into 640 by 360, and a projection built from the
-window would stretch by whatever the window happened to be."
-  (multiple-value-bind (camera projection eye) (view-matrices)
-    (view:view :projection projection :camera camera :eye eye)))
-
-(defun frames ()
-  "Everything this game draws, each under the key that names it on the client.
-
-One list for the greeting and for the tick, so that a client which has just
-arrived and one that has been here a minute are holding the same frames under
-the same keys and the tick behind a greeting sends nothing."
-  (list (cons (view:draws-key "world" "body") (draws-frame))
-        (cons (view:draws-key "label" text:+quad-mesh+) (label-draws-frame))
-        (cons (view:draws-key "hud" text:+quad-mesh+) (hud-draws-frame))
-        (cons view:+view-key+ (view-frame))))
+(defun label-rows ()
+  "The label, centred on the sun by measuring it rather than by guessing."
+  (let ((f (font:named font:+built-in+)))
+    (multiple-value-bind (wide high) (font:measure f *label* :size *label-size*)
+      (declare (ignore high))
+      (multiple-value-bind (data count which)
+          (text:text-rows f *label* :size *label-size*
+                          :at (list (* -0.5 wide) 0.0)
+                          :colour (list 1.0 0.86 0.42 1.0))
+        (values data count which)))))
 
 (defclass orrery (game:game) ()
   (:default-initargs :name "orrery" :rate 30)
@@ -576,43 +550,51 @@ at the moment it can still say something useful."
   (declare-menu)
   (setf *clock* 0.0 *spin* 0.0 *chimes* 0))
 
-(defmethod game:greet ((g orrery) id)
-  "The engine's declarations, then this game's first frame of state.
-
-CALL-NEXT-METHOD sends the keymap, the sounds, the programs, the graph, the mesh
-and the menu in the order a client can take them, which is the engine's to know.
-What is left is what only this game has: where it is seen from and what it is
-drawing. The mouse is left to the menu, because this page has buttons on it."
-  (call-next-method)
-  (sock:send-to id (view:grab :lock nil))
-  (dolist (pair (frames))
-    (sock:send-to id (cdr pair) :key (car pair))))
-
 (defmethod game:tick ((g orrery) seconds)
-  "Advance the world, chime for whatever passed the mark, and offer the frames.
-
-OFFER AND NOT SEND: each frame is built every tick because building it is how
-this game finds out whether it changed, and each carries the key of the slot it
-lands in. The rows move every tick and go every tick; the HUD moves when its
-numbers do; the label never moves at all and is sent once."
   (incf *clock* seconds)
   (dolist (row (advance seconds))
-    (chime :source (format nil "body-~d" row)))
-  (dolist (pair (frames))
-    (sock:broadcast (cdr pair) :key (car pair))))
+    (chime :source (format nil "body-~d" row))))
 
-(defmethod game:act ((g orrery) id what)
-  "A look turns the camera, a press is offered to the menu, and a key does
-whatever it was bound to."
-  (declare (ignore id))
-  (let ((type (frame:frame-type what)))
-    (cond ((string= "look" type)
-           (turn (view:look-dx what)))
-          ((not (string= "act" type)) nil)
-          ((not (scene:act-down what)) nil)
-          ((string= "pointer" (scene:act-name what))
-           (multiple-value-bind (on arg which)
-               (pressed-at (scene:act-x what) (scene:act-y what))
-             (setf *last-press* (list on arg which))
-             (when (equal "menu" on) (%pressed arg))))
-          (t (fly (keymap:action (scene:act-action what)))))))
+(defun with-audio (g next)
+  (let ((host (core:context g)))
+    (if (typep host 'app:context)
+        (let ((*play-chime* (lambda (source)
+                              (incf *chimes*)
+                              (lisp-graphics/audio:play host "chime" :source source))))
+          (funcall next))
+        (funcall next))))
+
+(defmethod core:advance :around ((g orrery) seconds)
+  (with-audio g #'call-next-method))
+
+(defmethod core:enter ((g orrery) (host app:context))
+  (keymap:bind-actions host))
+
+(defmethod core:handle-event :around ((g orrery) event)
+  (with-audio g #'call-next-method))
+
+(defmethod core:handle-event ((g orrery) event)
+  (cond ((keywordp event) (fly event))
+        ((and (consp event) (eq :down (car event)))
+         (multiple-value-bind (on arg which) (pressed-at (second event) (third event))
+           (setf *last-press* (list on arg which))
+           (when (equal "menu" on) (%pressed arg))))
+        (t (return-from core:handle-event (call-next-method))))
+  (core:invalidate g))
+
+(defmethod core:render ((g orrery) (host app:context))
+  (multiple-value-bind (view projection eye) (view-matrices)
+    (render:camera host :view view :projection projection :eye eye))
+  (render:draw host "bodies" :pass "world" :mesh "body" :instances (body-count)
+               :layout "body-rows" :data (rows-bytes))
+  (ui:draw-screens host)
+  (multiple-value-bind (data count layout) (hud-rows)
+    (render:draw host "hud" :pass "hud" :mesh text:+quad-mesh+
+                 :layout layout :instances count :data data))
+  (multiple-value-bind (data count layout) (label-rows)
+    (render:draw host "label" :pass "label" :mesh text:+quad-mesh+
+                 :layout layout :instances count :data data)))
+
+(defmethod lisp-graphics/app/runtime:initial-bindings ((root orrery))
+  (list (cons '*clock* 0.0) (cons '*spin* 0.0) (cons '*chimes* 0)
+        (cons '*sounding* *sounding*) (cons '*last-press* nil)))

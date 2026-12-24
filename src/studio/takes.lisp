@@ -1,12 +1,11 @@
-(defpackage #:lge2/studio/takes
-  (:use #:cl #:lge2/scene #:lge2/studio/model #:lge2/studio/page)
-  (:local-nicknames (#:m #:lge2/studio/model) (#:s #:lge2/scene/display)
-                    (#:page #:lge2/studio/page) (#:r #:lge2/studio/replay)
-                    (#:motion #:lge2/gl/motion) (#:skin #:lge2/gl/skin))
-  (:import-from #:spinneret #:with-html #:with-html-string)
+(defpackage #:lisp-graphics/studio/takes
+  (:use #:cl #:lisp-graphics/scene #:lisp-graphics/studio/model)
+  (:local-nicknames (#:m #:lisp-graphics/studio/model) (#:s #:lisp-graphics/scene/display)
+                    (#:r #:lisp-graphics/studio/replay)
+                    (#:motion #:lisp-graphics/gl/motion) (#:skin #:lisp-graphics/gl/skin))
   (:documentation "Read-only pose inspection. A trusted adapter registers captures for the installed rig.")
-  (:export #:register-take #:show #:command #:inspector #:timeline))
-(in-package #:lge2/studio/takes)
+  (:export #:register-take #:show #:command #:take-list))
+(in-package #:lisp-graphics/studio/takes)
 
 (defstruct take name run poses scale height joint rig)
 (defstruct player take (tick 1) stage joint reference)
@@ -14,7 +13,11 @@
   (print-unreadable-object (player stream :type t)
     (format stream "~A at ~D" (take-name (player-take player)) (player-tick player))))
 (defun current () (m::motion *work*))
-(defun take-list () page::*takes*)
+(defvar *takes* nil)
+
+(defun take-list ()
+  "Return registered capture names paired with their takes in registration order."
+  *takes*)
 
 (defun register-take (run frames revision &key (scale 1) (height 0) joint)
   "Register a finished recording before opening Studio. FRAMES supplies an
@@ -30,7 +33,7 @@ Pass the rig REVISION from RIG-INFO. SCALE and HEIGHT frame the isolated pose."
                                                               (typep (cdr entry) '(simple-array single-float (*)))
                                                               (= (length (cdr entry)) size))) row))) frames))
       (error "Incompatible recording, duplicate name or missing pose"))
-    (setf page::*takes*
+    (setf *takes*
           (append (take-list)
                   (list (cons name (make-take :name name :run run :poses frames :rig revision
                                               :scale scale :height height
@@ -59,7 +62,7 @@ Pass the rig REVISION from RIG-INFO. SCALE and HEIGHT frame the isolated pose."
 
 (defun refresh (player)
   (let* ((stage (active-stage player))
-         (skeleton (skin:skeleton-named (first lge2/scene/rig::*slots*)))
+         (skeleton (skin:skeleton-named (first lisp-graphics/scene/rig::*slots*)))
          (other (assoc (player-reference player) (poses player) :test #'equal)))
     (unless other (setf (player-reference player) nil))
     (flet ((palette (pose)
@@ -107,53 +110,3 @@ Pass the rig REVISION from RIG-INFO. SCALE and HEIGHT frame the isolated pose."
          (unless (and (integerp to) (<= 1 to n)) (error "Choose a recorded tick or stop Motion"))
          (setf (player-tick player) to))))
     (refresh (current))))
-
-(defun timeline ()
-  "Draw an indexed timeline. Each step retains its own elapsed time."
-  (let* ((player (current)) (i (player-tick player)) (n (length (take-poses (player-take player)))))
-    (with-html-string
-      (:b "Capture")
-      (button "previous" "Back" :disabled (= i 1))
-      (:input :type "range" :min 1 :max n :step 1 :value i :id "seek" :data-edit "seek" :aria-label "Recorded tick")
-      (:code (format nil "~D / ~D" i n))
-      (button "latest" "End" :disabled (= i n))
-      (button "orbit" "Orbit <" :key "left") (button "orbit" ">" :key "right"))))
-
-(defun inspector ()
-  "Show selected local channels, controller changes, source layers and gameplay clocks."
-  (let* ((p (current)) (take (player-take p)) (tick (player-tick p))
-         (row (r:sample (take-run take) tick)) (obs (field row "observation"))
-         (stage (active-stage p)) (at (* (player-joint p) motion:+joint-floats+))
-         (pose (cdr stage)) (ref (assoc (player-reference p) (poses p) :test #'equal))
-         (end (cdr (or ref (car (last (poses p)))))))
-    (with-html-string
-      (:h3 "Recorded motion")
-      (:label "Scenario" (:select :data-edit "take" (options (loop for (name) in (take-list) collect (cons name name))
-                                                             (take-name take))))
-      (profile-panel (take-run take) row)
-      (:label "Stage" (:select :data-edit "stage" (options (loop for (name) in (poses p) collect (cons name name))
-                                                            (car stage))))
-      (:label "Compare" (:select :data-edit "reference-stage"
-                          (options (cons '("" . "Off") (loop for (name) in (poses p) collect (cons name name)))
-                                   (or (player-reference p) ""))))
-      (when ref (:p "Left / blue   " (car stage) (:br) "Right / amber   " (car ref)))
-      (:label "Joint" (:select :data-edit "watch-joint"
-                        (options (loop for name across (field (rig-info) "joints") for j from 0 collect (cons j name))
-                                 (player-joint p))))
-      (:p "Local pose / fixed placement")
-      (:pre (format nil "T  ~{~,4F ~}~%Q  ~{~,4F ~}~%S  ~{~,4F ~}~%Max delta to ~A  ~,5F"
-                    (coerce (subseq pose at (+ at 3)) 'list) (coerce (subseq pose (+ at 3) (+ at 7)) 'list)
-                    (coerce (subseq pose (+ at 7) (+ at 10)) 'list)
-                    (if ref "right" "final")
-                    (loop for j from at below (+ at 10) maximize (abs (- (aref pose j) (aref end j))))))
-      (:h3 "Source layers")
-      (loop for layer across (field obs "stages" #()) when (field layer "seconds") do
-        (:p (:b (field layer "name"))
-            (format nil "  ~,3F s / ~,1F% / weight ~,3F" (field layer "seconds")
-                    (* 100 (field layer "phase")) (field layer "weight"))))
-      (:h3 "Gameplay")
-      (:p (format nil "Step ~,2F ms / measured ~D us" (* 1000 (field row "seconds")) (field row "micros")))
-      (:pre (com.inuoe.jzon:stringify (field row "input")))
-      (loop for key in '("clock" "beat" "x" "z" "height" "hp" "opponentHp") when (field obs key) do
-        (:div key "   " (format nil "~,4F" (field obs key))))
-      (:p "Skin pose only. Cloth and trail results are recorded separately."))))

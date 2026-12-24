@@ -1,10 +1,10 @@
-(defpackage #:lge2/ecs/command
+(defpackage #:lisp-graphics/ecs/command
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:fault #:lge2/run/fault)
-                    (#:store #:lge2/ecs/store)
-                    (#:world #:lge2/ecs/world)
-                    (#:component #:lge2/ecs/component))
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:fault #:lisp-graphics/run/fault)
+                    (#:store #:lisp-graphics/ecs/store)
+                    (#:world #:lisp-graphics/ecs/world)
+                    (#:component #:lisp-graphics/ecs/component))
   (:documentation "Structural change, held until the wave is over.
 
 A system may not spawn, kill, add or drop while a wave is running. DO-ENTITIES
@@ -28,7 +28,7 @@ means -- so merging per-worker buffers has no order anything could agree on.
 Per job, merged in job order, is the same every time.")
   (:export #:*buffer* #:buffer #:make-buffer #:reset #:settle #:pending
            #:spawn #:kill #:add #:drop #:later #:deferring-p))
-(in-package #:lge2/ecs/command)
+(in-package #:lisp-graphics/ecs/command)
 
 (defconstant +spawn+ 0)
 (defconstant +kill+ 1)

@@ -1,10 +1,10 @@
-(defpackage #:lge2/studio/commands
-  (:use #:cl #:lge2/scene #:lge2/studio/model)
-  (:import-from #:lge2/studio/model #:make-workspace #:*id-sequence* #:refresh-view)
-  (:local-nicknames (#:json #:com.inuoe.jzon) (#:core #:lge2/studio/core))
+(defpackage #:lisp-graphics/studio/commands
+  (:use #:cl #:lisp-graphics/scene/document #:lisp-graphics/studio/model)
+  (:import-from #:lisp-graphics/studio/model #:make-workspace #:*id-sequence* #:refresh-view)
+  (:local-nicknames (#:json #:com.inuoe.jzon) (#:core #:lisp-graphics/studio/core))
   (:documentation "Translate Studio controls into registered, explicitly targeted edits.")
   (:export #:operation-request #:submit-edit))
-(in-package #:lge2/studio/commands)
+(in-package #:lisp-graphics/studio/commands)
 
 (defvar *commands* (object))
 
@@ -124,7 +124,7 @@
     (core:make-request (writer w) name (scene-id w) (selected w) args :context context)))
 
 (defun submit-edit (req)
-  "Commit a browser edit and apply its suggested selection to the current view."
+  "Commit an editor operation and apply its suggested selection to the current view."
   (let* ((w *work*) (op (field req "op"))
          (receipt (core:commit (writer w) (operation-request req)))
          (change (field receipt "change")) (scene (field change "resultScene")))

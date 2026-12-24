@@ -1,16 +1,16 @@
-(defpackage #:lge2/client/carry
+(defpackage #:lisp-graphics/client/carry
   (:use #:cl #:jscl/ffi)
-  (:import-from #:lge2/client/js #:aget #:alen)
-  (:import-from #:lge2/client/keys #:held-p)
-  (:import-from #:lge2/client/input #:buttons)
-  (:import-from #:lge2/client/view #:settled-yaw)
-  (:import-from #:lge2/shared/scalar #:sin* #:cos*)
-  (:import-from #:lge2/wire/carry #:carry-live #:carry-x #:carry-y #:carry-z
+  (:import-from #:lisp-graphics/client/js #:aget #:alen)
+  (:import-from #:lisp-graphics/client/keys #:held-p)
+  (:import-from #:lisp-graphics/client/input #:buttons)
+  (:import-from #:lisp-graphics/client/view #:settled-yaw)
+  (:import-from #:lisp-graphics/shared/scalar #:sin* #:cos*)
+  (:import-from #:lisp-graphics/wire/carry #:carry-live #:carry-x #:carry-y #:carry-z
                 #:carry-heading #:carry-body #:carry-run #:carry-back #:carry-turn #:carry-follows
                 #:carry-aloft #:carry-vy #:carry-floor #:carry-jump #:carry-gravity
                 #:carry-keys #:carry-places)
   (:export #:live-p #:eye #:yaw #:rows #:predict))
-(in-package #:lge2/client/carry)
+(in-package #:lisp-graphics/client/carry)
 
 (defvar *carry* nil)
 (defvar *at* 0.0)
@@ -44,11 +44,11 @@
                       (let ((had (oget places key)))
                         (if (consp had) had '())))))))
     (setf *carry* parsed *at* (%seconds) *places* places)
-    (unless lge2/client/view:*eye-from* (setf lge2/client/view:*eye-from* #'eye))
-    (unless lge2/client/view:*yaw-from* (setf lge2/client/view:*yaw-from* #'yaw))
-    (unless lge2/client/blend:*rows-from* (setf lge2/client/blend:*rows-from* #'rows))))
+    (unless lisp-graphics/client/view:*eye-from* (setf lisp-graphics/client/view:*eye-from* #'eye))
+    (unless lisp-graphics/client/view:*yaw-from* (setf lisp-graphics/client/view:*yaw-from* #'yaw))
+    (unless lisp-graphics/client/blend:*rows-from* (setf lisp-graphics/client/blend:*rows-from* #'rows))))
 
-(lge2/client/net:on "carry" #'%accept)
+(lisp-graphics/client/net:on "carry" #'%accept)
 
 (defun live-p ()
   (and *carry* (carry-live *carry*) (< (- (%seconds) *at*) 0.5)))
@@ -122,7 +122,7 @@
 
 (defun predict ()
   (let ((now (%seconds))
-        (clock lge2/client/view:*clock*))
+        (clock lisp-graphics/client/view:*clock*))
     (unless (eql *predicted-at* clock)
       (cond ((live-p)
              (%sample now)

@@ -1,7 +1,7 @@
-(defpackage #:lge2/offline
+(defpackage #:lisp-graphics/offline
   (:use #:cl)
   (:export #:asset #:assets #:install #:dispatch #:start #:step-game))
-(in-package #:lge2/offline)
+(in-package #:lisp-graphics/offline)
 
 ;; Capture these vectors once, while building the world. No filesystem lookup
 ;; survives in the game. Names sharing identical content share one vector.
@@ -81,7 +81,7 @@
          (unless (and (= (* 4 count) (length rows)) (= count (length rgb)))
            (error "Inconsistent sprite buffers"))
          (return-from dispatch
-           (lge2/client/sprite:expand rows rgb count *width* *height* *shape*))))
+           (lisp-graphics/client/sprite:expand rows rgb count *width* *height* *shape*))))
     (6 (return-from dispatch (funcall *probe*)))
     (7 (return-from dispatch (aref *bodies* n)))
     (8 (when *check* (funcall *check* n)))

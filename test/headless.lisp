@@ -1,7 +1,7 @@
-(defpackage #:lge2/test/headless
+(defpackage #:lisp-graphics/test/headless
   (:use #:cl)
   (:export #:start #:stop #:*graphics-flags*))
-(in-package #:lge2/test/headless)
+(in-package #:lisp-graphics/test/headless)
 
 (defun debugger-up-p (port)
   (zerop (nth-value 2
@@ -24,7 +24,7 @@
     (error "Pass a persistent profile with :profile, not Chrome flags"))
   (uiop:launch-program
    (append
-    (list "bash" (namestring (asdf:system-relative-pathname :lge2 "test/headless.sh"))
+    (list "bash" (namestring (asdf:system-relative-pathname :lisp-graphics "test/headless.sh"))
           (if profile (namestring profile) "")
           (or (uiop:getenv "CHROME") "google-chrome")
           "--headless=new" "--no-sandbox" "--window-size=1280,720"

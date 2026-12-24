@@ -1,8 +1,8 @@
-(defpackage #:lge2/ecs/component
+(defpackage #:lisp-graphics/ecs/component
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:store #:lge2/ecs/store)
-                    (#:world #:lge2/ecs/world))
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:store #:lisp-graphics/ecs/store)
+                    (#:world #:lisp-graphics/ecs/world))
   (:documentation "DEFCOMPONENT, in the registry shape the rest of the tree
 uses: a class, a table, a function that registers, and a macro that is two
 lines over it with an open options plist.
@@ -13,7 +13,7 @@ is what a hot loop names. DO-ENTITIES shadows the checked one inside its body,
 so the same source is an AREF in a loop and a checked call outside it.")
   (:export #:component #:defcomponent #:components #:named #:forget
            #:id-of #:fields-of #:name-of #:store-for #:by-id))
-(in-package #:lge2/ecs/component)
+(in-package #:lisp-graphics/ecs/component)
 
 (defvar *components* (d:table))
 (defvar *next-id* (d:box 0))

@@ -1,17 +1,17 @@
-(defpackage #:lge2/client/emitter
+(defpackage #:lisp-graphics/client/emitter
   (:use #:cl #:jscl/ffi)
-  (:import-from #:lge2/client/js #:say #:+true+)
-  (:import-from #:lge2/wire/frame #:absent-p)
-  (:import-from #:lge2/wire/sound #:emit-id #:emit-name #:emit-stop
+  (:import-from #:lisp-graphics/client/js #:say #:+true+)
+  (:import-from #:lisp-graphics/wire/frame #:absent-p)
+  (:import-from #:lisp-graphics/wire/sound #:emit-id #:emit-name #:emit-stop
                 #:emit-x #:emit-y #:emit-z
                 #:emit-gain #:emit-ref #:emit-rolloff #:emit-occlusion
                 #:emit-detune #:emit-fade)
-  (:import-from #:lge2/client/audio #:context #:clock #:ramp #:pin
+  (:import-from #:lisp-graphics/client/audio #:context #:clock #:ramp #:pin
                 #:+least-fade+ #:said #:bus-node #:sound-entry #:entry-bus
                 #:entry-gain #:entry-clips #:buffer-of #:want-clip
                 #:place #:panner #:on-decode)
-  (:import-from #:lge2/client/play #:pick-clip)
-  (:import-from #:lge2/client/ear #:ear #:on-ear)
+  (:import-from #:lisp-graphics/client/play #:pick-clip)
+  (:import-from #:lisp-graphics/client/ear #:ear #:on-ear)
   (:documentation "A noise that is being made somewhere, held by name.
 
 FIVE NODES: source, level, muffle, panner, bus. The source is started once and
@@ -23,7 +23,7 @@ no direction, so a panner would be an HRTF convolution of a direction that does
 not exist and an inverse-distance curve dividing by nearly nothing. Keyed by id
 rather than by bus, so a game may crossfade two.")
   (:export #:accept-emit #:stop-emitters #:emitters-sounding))
-(in-package #:lge2/client/emitter)
+(in-package #:lisp-graphics/client/emitter)
 
 (defvar *emitters* '()
   "Emitter id to (id name source level muffle panner gain occlusion x y z fade).

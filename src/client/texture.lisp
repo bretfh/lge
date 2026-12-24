@@ -1,10 +1,10 @@
-(defpackage #:lge2/client/texture
+(defpackage #:lisp-graphics/client/texture
   (:use #:cl #:jscl/ffi)
-  (:import-from #:lge2/client/js #:aget #:alen #:complain)
-  (:import-from #:lge2/client/asset #:fetch-bytes)
-  (:import-from #:lge2/client/gl #:context #:constant #:constant-named #:set-1i)
-  (:import-from #:lge2/wire/frame #:decode #:absent-p)
-  (:import-from #:lge2/wire/texture #:texture-name #:texture-kind #:texture-width
+  (:import-from #:lisp-graphics/client/js #:aget #:alen #:complain)
+  (:import-from #:lisp-graphics/client/asset #:fetch-bytes)
+  (:import-from #:lisp-graphics/client/gl #:context #:constant #:constant-named #:set-1i)
+  (:import-from #:lisp-graphics/wire/frame #:decode #:absent-p)
+  (:import-from #:lisp-graphics/wire/texture #:texture-name #:texture-kind #:texture-width
                 #:texture-height #:texture-layers #:texture-levels
                 #:texture-internal #:texture-channels #:texture-element
                 #:texture-min-filter #:texture-mag-filter #:texture-wrap-s
@@ -45,7 +45,7 @@ on the card and a retexture is a resend, so the same omission here would leak a
 texture per edit of the workflow this engine exists for.")
   (:export #:add-texture #:drop-texture #:bind-texture #:texture-named
            #:hold-texture #:*on-texture*))
-(in-package #:lge2/client/texture)
+(in-package #:lisp-graphics/client/texture)
 
 (defvar *textures* '())
 (defvar *revision* 0 "Changes when a registry handle is installed or removed.")

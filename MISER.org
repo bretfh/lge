@@ -1,4 +1,4 @@
-#+title: LGE2 native player with Miser
+#+title: LGE native player with Miser
 
 * Play and edit a running game
 
@@ -17,7 +17,7 @@ LGE_MISER_PORT=8521 make miser-play GAME=stage
 Each command starts a fresh SBCL game server on loopback (default port
 8520), an SDL3 window and an SBCL prompt. Try =(bounce:spill 60)= and
 =(bounce:gravity -250.0)= while Bounce runs. Escape closes the window.
-Use =(lge2/game/serve:stop)= and =(uiop:quit)= to finish the session.
+Use =(lisp-graphics/game/serve:stop)= and =(uiop:quit)= to finish the session.
 
 To work from an existing LGE SBCL REPL, load the optional system.
 =play= starts a server only when the image has no active game. Use
@@ -26,12 +26,12 @@ a UIOP process handle. Launch only against a trusted local game, since
 the player loads resources and compiles shaders supplied by the server.
 
 #+begin_src lisp
-(asdf:load-system :lge2/miser)
-(lge2/build/miser:build)
-(lge2/build/miser:play :bounce :port 8520)
+(asdf:load-system :lisp-graphics/miser)
+(lisp-graphics/build/miser:build)
+(lisp-graphics/build/miser:play :bounce :port 8520)
 ;; After closing the first window, reopen the same game.
-(lge2/build/miser:launch :bounce :port 8520)
-(lge2/game/serve:stop)
+(lisp-graphics/build/miser:launch :bounce :port 8520)
+(lisp-graphics/game/serve:stop)
 #+end_src
 
 =make miser= builds the live player alone. Its three profiles cover the
@@ -129,9 +129,9 @@ From an SBCL image with LGE on the ASDF search path, use the same build
 without starting a game server. The exporter runs in a separate process.
 
 #+begin_src lisp
-(asdf:load-system :lge2/miser)
-(lge2/build/miser:build :game :courtyard
-  :project (asdf:system-relative-pathname :lge2 "examples/courtyard/project.json"))
+(asdf:load-system :lisp-graphics/miser)
+(lisp-graphics/build/miser:build :game :courtyard
+  :project (asdf:system-relative-pathname :lisp-graphics "examples/courtyard/project.json"))
 #+end_src
 
 Without =PROJECT= the build looks for a trusted =offline.lisp= recipe
@@ -152,11 +152,11 @@ To inspect the running simulation without a window, use
 switch, advance one second and read the counter. The result is 1.
 
 #+begin_src lisp
-(lge2/offline:start)
-(lge2/scene/play:trigger lge2/offline/studio:*world*)
-(lge2/offline:step-game 60)
-(lge2/scene/play:state
- (lge2/scene/document:locate lge2/offline/studio:*world* "lamps") "count")
+(lisp-graphics/offline:start)
+(lisp-graphics/scene/play:trigger lisp-graphics/offline/studio:*world*)
+(lisp-graphics/offline:step-game 60)
+(lisp-graphics/scene/play:state
+ (lisp-graphics/scene/document:locate lisp-graphics/offline/studio:*world* "lamps") "count")
 #+end_src
 
 The Courtyard check compares both gates, movement and the counter over
@@ -180,8 +180,8 @@ make miser-package GAME=cast PROJECT=output/character/project.json \
 Or supply the saved project and rig together from SBCL.
 
 #+begin_src lisp
-(asdf:load-system :lge2/miser)
-(lge2/build/miser:build :game :cast :project #p"output/character/project.json"
+(asdf:load-system :lisp-graphics/miser)
+(lisp-graphics/build/miser:build :game :cast :project #p"output/character/project.json"
                        :rig #p"../farreach/assets/jester-rig.glb")
 #+end_src
 
@@ -213,11 +213,11 @@ The captured frame is at =output/miser/test/rehearsal-offline.png=.
 In the REPL inspect the current figure's saved controls.
 
 #+begin_src lisp
-(lge2/offline:start)
-(lge2/offline:step-game 60)
-(let ((a (lge2/scene/document:locate lge2/offline/studio:*world* "runner")))
-  (list (lge2/scene/document:property a "rate")
-        (length (lge2/scene/document:property a "keys"))))
+(lisp-graphics/offline:start)
+(lisp-graphics/offline:step-game 60)
+(let ((a (lisp-graphics/scene/document:locate lisp-graphics/offline/studio:*world* "runner")))
+  (list (lisp-graphics/scene/document:property a "rate")
+        (length (lisp-graphics/scene/document:property a "keys"))))
 #+end_src
 
 ** Play the Jester in Courtyard
@@ -275,10 +275,10 @@ The listing shows the LGE digest, byte count, content type and name.
 =--asset NAME= writes raw bytes to standard output. In the Miser REPL try
 
 #+begin_src lisp
-(lge2/offline:assets)
-(length (lge2/offline:asset "flock/heading.rgb"))
-(lge2/offline:start 15)
-(lge2/offline:step-game 60)
+(lisp-graphics/offline:assets)
+(length (lisp-graphics/offline:asset "flock/heading.rgb"))
+(lisp-graphics/offline:start 15)
+(lisp-graphics/offline:step-game 60)
 (flock:count-of)
 #+end_src
 
@@ -302,8 +302,8 @@ make miser-repl GAME=stage
 In the REPL try these forms to step the simulation and inspect the pose.
 
 #+begin_src lisp
-(lge2/offline:start)
-(lge2/offline:step-game 15)
+(lisp-graphics/offline:start)
+(lisp-graphics/offline:step-game 15)
 (stage:fly :closer)
 (stage:input "pointer" 80 276)
 (subseq (stage:frame-matrices) 32 80)
@@ -331,8 +331,8 @@ these forms in the Miser REPL. With seed 15, four seconds of simulation
 give 65 bodies and four chime events. The REPL runs without audio.
 
 #+begin_src lisp
-(lge2/offline:start 15)
-(lge2/offline:step-game 120)
+(lisp-graphics/offline:start 15)
+(lisp-graphics/offline:step-game 120)
 (list (orrery:body-count) orrery:*chimes*)  ; (65 4)
 #+end_src
 
@@ -345,9 +345,9 @@ data and every chime's tick and source against the SBCL game for 150 ticks.
 ** Add your own render graph game
 
 Start with [[file:examples/orrery/offline.lisp][Orrery's recipe]] and [[file:examples/orrery/player.lisp][player]]. Load the game system in =offline.lisp=
-and pass =:graph #'export-scene= to =lge2/build/miser:export-game=.
+and pass =:graph #'export-scene= to =lisp-graphics/build/miser:export-game=.
 SBCL calls the function with the scene declarations. Call
-=lge2/build/export:bundle-graph= with those declarations and the initial
+=lisp-graphics/build/export:bundle-graph= with those declarations and the initial
 draws, including an empty draw for any stream that starts with zero rows.
 Return a property list describing the scene.
 
@@ -369,23 +369,23 @@ Return a property list describing the scene.
 - List registered one-shot WAV sounds in =:sounds= to include audio.
   Games without sounds use the smaller SDL build.
 
-In the Miser sources, call =lge2/offline:install-graph= with the reset,
+In the Miser sources, call =lisp-graphics/offline:install-graph= with the reset,
 advance and input callbacks described below. For input, ="action"= gives
 the zero-based action index in x, ="pointer"= gives canvas coordinates
 and ="look"= gives horizontal drag in x. The optional =:page= callback
-returns the current menu page index. Call =lge2/offline:button-at= with
+returns the current menu page index. Call =lisp-graphics/offline:button-at= with
 that index and the pointer coordinates to get the button tag.
 
 The =:matrices= callback returns a single-float vector with 16 floats
 each for view and projection followed by any joint matrices in palette
 order. Supply one callback per stream in the same order as =:streams=.
 Each returns a packed vector of single floats (=:f32=) or octets (=:u8=).
-Use =lge2/offline:hud-rows= to update the exported HUD fields.
+Use =lisp-graphics/offline:hud-rows= to update the exported HUD fields.
 
-With audio enabled, call =(lge2/offline:play "chime" source-id)= using
+With audio enabled, call =(lisp-graphics/offline:play "chime" source-id)= using
 a registered name and an unsigned 32-bit source ID. The mixer rotates
 through the takes and applies the sound's per-source interval. It handles
-up to 64 queued events per frame and 16 voices. =(lge2/offline:silence)=
+up to 64 queued events per frame and 16 voices. =(lisp-graphics/offline:silence)=
 clears pending sounds and stops playback when the host drains the queue.
 
 ** Add your own sprite game
@@ -401,17 +401,17 @@ make miser-package GAME=my-game GAME_DIR=../my-game
 make miser-offline-check GAME=my-game GAME_DIR=../my-game
 #+end_src
 
-The same build is available from SBCL after loading =:lge2/miser=.
+The same build is available from SBCL after loading =:lisp-graphics/miser=.
 
 #+begin_src lisp
-(lge2/build/miser:build :offline t :game :my-game :directory #p"../my-game/")
+(lisp-graphics/build/miser:build :offline t :game :my-game :directory #p"../my-game/")
 #+end_src
 
 A minimal recipe for a game with an existing sprite CONFIG looks like this.
 
 #+begin_src lisp
 (asdf:load-system :my-game)
-(lge2/build/miser:export-game
+(lisp-graphics/build/miser:export-game
  (make-instance 'my-game:game)
  :title "My Game" :initial 12
  :sources '("simulation.lisp" "player.lisp")
@@ -430,7 +430,7 @@ single octet vector. Treat returned vectors as read-only. The entire
 bundle lives in the VM image in memory. Anyone with the executable can
 read these bytes, so keep secrets out of it.
 
-The sources load in order under Miser. Call =lge2/offline:install= once
+The sources load in order under Miser. Call =lisp-graphics/offline:install= once
 with six functions. The [[file:native/offline/runtime.lisp][runtime]] calls them as follows.
 
 | Keyword | Function arguments and result |

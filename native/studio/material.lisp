@@ -1,4 +1,4 @@
-(in-package #:lge2/studio/native)
+(in-package #:lisp-graphics/studio/native)
 
 (export '(walk-shader walk-uniform walk-layer walk-parameter walk-overlay))
 (defparameter *walk-vertex*
@@ -105,8 +105,8 @@ void main(){
     t))
 (defun walk-layer (entity vertices indices)
   (let* ((walk (current-walk)) (d (walker-device walk))
-         (program (link-material d (lge2/gl/shader:effective-source entity :vertex)
-                                 (lge2/gl/shader:effective-source entity :fragment) '(3 3 3))))
+         (program (link-material d (lisp-graphics/gl/shader:effective-source entity :vertex)
+                                 (lisp-graphics/gl/shader:effective-source entity :fragment) '(3 3 3))))
     (handler-case
         (let ((id (walk-mesh vertices indices 9 8)))
           (setf (part-material (nth (1- id) (walker-parts walk))) program)

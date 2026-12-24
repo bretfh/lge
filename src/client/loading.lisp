@@ -1,11 +1,11 @@
-(defpackage #:lge2/client/loading
+(defpackage #:lisp-graphics/client/loading
   (:use #:cl)
   (:documentation "How much of what was named has actually arrived.
 
 TWO FETCH PATHS COUNT INTO ONE TALLY AND THAT IS THE WHOLE REASON THIS FILE
-EXISTS. Meshes and pictures go through LGE2/CLIENT/ASSET, which holds their
+EXISTS. Meshes and pictures go through LISP-GRAPHICS/CLIENT/ASSET, which holds their
 octets in a cache and already counts what is outstanding so the renderer can
-tell late from missing. Clips and impulse responses do not: LGE2/CLIENT/AUDIO
+tell late from missing. Clips and impulse responses do not: LISP-GRAPHICS/CLIENT/AUDIO
 fetches its own bytes, decodes them and keeps the AudioBuffer rather than the
 octets, so routing it through the other cache would retain megabytes of raw
 audio nobody will read again. Measured on horror-v2, the split is 15 assets one
@@ -13,7 +13,7 @@ way and 96 the other -- so a count taken from either side alone is wrong by most
 of the connection, and the two counters have to be added rather than chosen
 between.
 
-A NUMBER THAT ONLY GOES UP, AND ONE THAT SAYS WHEN IT MOVED. LGE2/CLIENT/RUN
+A NUMBER THAT ONLY GOES UP, AND ONE THAT SAYS WHEN IT MOVED. LISP-GRAPHICS/CLIENT/RUN
 sends a frame when the tally changes and not on a timer, so what it needs is a
 cheap way to ask whether anything happened since the last frame: MOVED is that,
 and it is bumped by every recorder here. Comparing the counts themselves would
@@ -42,7 +42,7 @@ that terminates.")
   (:export #:ask #:land #:drop #:held #:octets #:waiting #:lost #:moved
            #:expect #:expected #:expected-octets #:fraction
            #:millis #:seconds #:rate #:remaining #:donep #:forget-all))
-(in-package #:lge2/client/loading)
+(in-package #:lisp-graphics/client/loading)
 
 (defvar *asked* 0)
 (defvar *held* 0)

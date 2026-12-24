@@ -1,8 +1,8 @@
 (require :asdf)
-(defpackage #:lge2/test/baseline
+(defpackage #:lisp-graphics/test/baseline
   (:use #:cl)
   (:export #:path #:record #:measure #:digest #:rss))
-(in-package #:lge2/test/baseline)
+(in-package #:lisp-graphics/test/baseline)
 
 (defun path (name)
   "Resolve NAME in the fresh evidence directory shared by this run's processes."

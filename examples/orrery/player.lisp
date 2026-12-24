@@ -20,7 +20,7 @@
                 (aref *rows* (+ at 5)) blue (aref *rows* (+ at 6)) size
                 (aref *rows* (+ at 7)) warm))
         (incf i))
-      (lambda (limit) (* limit (lge2/shared/rnd:rnd *rng*)))))
+      (lambda (limit) (* limit (lisp-graphics/shared/rnd:rnd *rng*)))))
   (apply #'advance-columns 0.0 (body-count) *columns*)
   nil)
 
@@ -33,13 +33,13 @@
 
 (defun reset-orrery (initial seed)
   (setf *rate* 1.0 *distance* 15.0 *eye-height* 5.5 *clock* 0.0 *spin* 0.0
-        *sounding* t *chimes* 0 *rng* (lge2/shared/rnd:make-rng seed))
+        *sounding* t *chimes* 0 *rng* (lisp-graphics/shared/rnd:make-rng seed))
   (populate initial))
 
 (defun chime (&key source)
   (when *sounding*
     (incf *chimes*)
-    (lge2/offline:play "chime" (if (integerp source) source 0))))
+    (lisp-graphics/offline:play "chime" (if (integerp source) source 0))))
 
 (defun advance (seconds)
   (incf *clock* seconds)
@@ -49,10 +49,10 @@
 (defun page () (+ (if (plusp *rate*) 1 0) (if *sounding* 2 0)))
 
 (defun input (kind x y)
-  (cond ((equal kind "action") (fly (nth x (getf lge2/offline:*scene* :actions))))
+  (cond ((equal kind "action") (fly (nth x (getf lisp-graphics/offline:*scene* :actions))))
         ((equal kind "look") (turn x))
         ((equal kind "pointer")
-         (let ((id (lge2/offline:button-at (page) x y)))
+         (let ((id (lisp-graphics/offline:button-at (page) x y)))
            (when id (%pressed id))))))
 
 (defun frame-matrices ()
@@ -69,7 +69,7 @@
                    (aref *rows* (+ 2 at)) (aref pz i))))
   *rows*)
 
-(lge2/offline:install-graph
+(lisp-graphics/offline:install-graph
  :reset #'reset-orrery :advance #'advance :input #'input :page #'page
  :matrices #'frame-matrices
- :streams (list #'body-rows (lambda () (lge2/offline:hud-rows *clock* (body-count) *chimes*))))
+ :streams (list #'body-rows (lambda () (lisp-graphics/offline:hud-rows *clock* (body-count) *chimes*))))

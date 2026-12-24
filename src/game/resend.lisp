@@ -1,30 +1,30 @@
-(defpackage #:lge2/game/resend
+(defpackage #:lisp-graphics/game/resend
   (:use #:cl)
-  (:import-from #:lge2/game/declare #:screen-pair #:moved)
-  (:local-nicknames (#:sock #:lge2/serve/socket)
-                    (#:batch #:lge2/serve/batch)
-                    (#:asset #:lge2/serve/asset)
-                    (#:registry #:lge2/gl/registry)
-                    (#:program #:lge2/gl/program)
-                    (#:picture #:lge2/gl/texture)
-                    (#:geometry #:lge2/gl/mesh)
-                    (#:pass #:lge2/gl/pass)
-                    (#:widgets #:lge2/ui/screen)
-                    (#:sound #:lge2/audio/sound)
-                    (#:space #:lge2/audio/space)
-                    (#:keymap #:lge2/game/keymap)
-                    (#:wire-graph #:lge2/wire/render)
-                    (#:wire-shaders #:lge2/wire/shaders)
-                    (#:wire-mesh #:lge2/wire/mesh)
-                    (#:wire-texture #:lge2/wire/texture)
-                    (#:wire-sound #:lge2/wire/sound)
-                    (#:wire-space #:lge2/wire/space)
-                    (#:wire-keymap #:lge2/wire/keymap)
-                    (#:shake #:lge2/wire/handshake))
+  (:import-from #:lisp-graphics/game/declare #:screen-pair #:moved)
+  (:local-nicknames (#:sock #:lisp-graphics/serve/socket)
+                    (#:batch #:lisp-graphics/serve/batch)
+                    (#:asset #:lisp-graphics/serve/asset)
+                    (#:registry #:lisp-graphics/gl/registry)
+                    (#:program #:lisp-graphics/gl/program)
+                    (#:picture #:lisp-graphics/gl/texture)
+                    (#:geometry #:lisp-graphics/gl/mesh)
+                    (#:pass #:lisp-graphics/gl/pass)
+                    (#:widgets #:lisp-graphics/ui/screen)
+                    (#:sound #:lisp-graphics/audio/sound)
+                    (#:space #:lisp-graphics/audio/space)
+                    (#:keymap #:lisp-graphics/game/keymap)
+                    (#:wire-graph #:lisp-graphics/wire/render)
+                    (#:wire-shaders #:lisp-graphics/wire/shaders)
+                    (#:wire-mesh #:lisp-graphics/wire/mesh)
+                    (#:wire-texture #:lisp-graphics/wire/texture)
+                    (#:wire-sound #:lisp-graphics/wire/sound)
+                    (#:wire-space #:lisp-graphics/wire/space)
+                    (#:wire-keymap #:lisp-graphics/wire/keymap)
+                    (#:shake #:lisp-graphics/wire/handshake))
   (:export #:offer #:listen-for #:+listener+))
-(in-package #:lge2/game/resend)
+(in-package #:lisp-graphics/game/resend)
 
-(defparameter +listener+ :lge2-game
+(defparameter +listener+ :lisp-graphics-game
   "The name this file's registry listener registers under. Named so a game may
 unwatch it deliberately, and so registering twice replaces rather than doubles.")
 
@@ -38,7 +38,7 @@ not sent to."
 (defun %resend (kind name)
   "One registry's change, as the frame that carries it.
 
-KEYMAPS GO PER CLIENT, because a map may be one client's: see LGE2/GAME/KEYMAP:USE.
+KEYMAPS GO PER CLIENT, because a map may be one client's: see LISP-GRAPHICS/GAME/KEYMAP:USE.
 A client with no map of their own is offered the current one and the echo
 decides, which is what the broadcast did one comparison at a time.
 
@@ -46,12 +46,12 @@ A SPACE SENDS ITSELF AND NOT THE TABLE OF THEM, unlike a sound, because a space
 is declared one at a time and carries an impulse response that is tens of
 kilobytes behind its own URL. Only a NEW RESPONSE arrives here: a wet level
 moving is a state a game sends on its tick and not a redefinition, which is why
-LGE2/AUDIO/SPACE notifies for one and not the other -- otherwise walking through
+LISP-GRAPHICS/AUDIO/SPACE notifies for one and not the other -- otherwise walking through
 a doorway would resend every room in the building sixty times a second and say
 so in the log each time.
 
 WIDGETS GO PER CLIENT AND KEYED, and both are new. A screen may be one client's
--- see LGE2/UI/SCREEN -- so the pack is built for each viewer; and a draw list
+-- see LISP-GRAPHICS/UI/SCREEN -- so the pack is built for each viewer; and a draw list
 has a key the client files it under, so a screen that did not change is a string
 comparison and not a resend. Unkeyed, every forget of anything put every screen
 on every socket. AND ONLY TO WHOEVER SEES IT: NAME is the registry key, which
@@ -92,7 +92,7 @@ they are for.
 A WIDGET SENDS EVERY SCREEN AND NOT THE ONE THAT MOVED. A draw list is keyed on
 the client by its pass and its mesh and replaces what was there, and every
 widget primitive is drawn against one quad, so one screen's frames would erase
-another's. LGE2/UI/SCREEN:FRAMES packs them together for that reason and is
+another's. LISP-GRAPHICS/UI/SCREEN:FRAMES packs them together for that reason and is
 already the cheapest thing that is correct: what a menu costs is its own rows.
 This arm covers a widget being declared as well as a screen being declared,
 which is right -- a new prop on a widget changes what its trees draw as.
@@ -111,7 +111,7 @@ that is spared.
 
 The keys are the wire's own and not spelled here. A client holds one graph, one
 shader table, one sound table and one keymap, and it holds a mesh and a picture
-under their names; LGE2/SERVE/ECHO says what happens to a picture that sends a
+under their names; LISP-GRAPHICS/SERVE/ECHO says what happens to a picture that sends a
 key finer than that, which is that the drop and the redeclaration cancel and the
 card keeps geometry the server believes it took back.
 

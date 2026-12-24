@@ -18,7 +18,7 @@ the replay and revision checks below. A07–A09 have working components
 and open production tests. A10 remains the single release decision.
 
 Read the [[#audit][December 19 audit]] for evidence, the [[file:STUDIO.org][handbook]] for current
-controls and the [[file:../lge2-studio-plan.org][cross-repository plan]] for the product requirements.
+controls and the [[file:../lisp-graphics-studio-plan.org][cross-repository plan]] for the product requirements.
 The proposed workflow below describes the release target.
 
 A developer can point at something in a running game, explain what should
@@ -50,7 +50,7 @@ reproduce what the developer saw.
 :CUSTOM_ID: audit
 :END:
 
-Reviewed local working copies including uncommitted edits. LGE2 was
+Reviewed local working copies including uncommitted edits. LGE was
 at 41cdb8d, Farreach at 793abdc and 3dpipeline at 85f2f20. Commit IDs
 alone omit the working changes. The A01 run below contains source and
 fixture hashes for its staged subset. Other checks used the live trees.
@@ -106,7 +106,7 @@ a repeatable dice state (SBCL seed 104729) instead yielded three exact
 changed game files. A constant hit result would hide gameplay branches.
 
 To reproduce the fixed-roll control in a fresh Farreach process, run
-the following from the LGE2 checkout. Always compare it with the first
+the following from the LGE checkout. Always compare it with the first
 command. Only the unmodified command counts toward qualification.
 
 #+begin_src sh
@@ -154,7 +154,7 @@ still has to prove moving grip, limits, visual quality and export.
 
 ** Checks to repeat
 
-From the LGE2 checkout use fresh output directories and an unused
+From the LGE checkout use fresh output directories and an unused
 adjacent port pair for A01. Set =LGE_BASELINE= to the completed run
 for the three fixture checks. The Farreach preview uses port 18385.
 
@@ -252,7 +252,7 @@ prior view. A project can be edited entirely with the agent disconnected.
 
 ** One authoring model, several clients
 
-Follow the existing [[file:lge2.asd][system definitions]]. Browser and native editor
+Follow the existing [[file:lisp-graphics.asd][system definitions]]. Browser and native editor
 already share Lisp commands. The gaps are the lifetime of the session,
 the scope of changes and what the runtime can prove about a frame.
 
@@ -831,7 +831,7 @@ timestamps and generated request IDs.
    late result from the old draft and verify no active head changes.
 
 *Baseline verified on 2026-12-17* — Loaded the v1 sample through
-=lge2/scene= and changed only the west override in an in-memory copy.
+=lisp-graphics/scene= and changed only the west override in an in-memory copy.
 After the half-second step the original west amount was 0.8000000417
 and the candidate reached 1. East remained closed in both runs. This
 establishes the expected simulation result. A03 verified persistence and conflicts through Lisp and the browser.
@@ -865,7 +865,7 @@ the engine, adapter and asset validation suites in the parent plan.
 Run browser tests on separate ports or serialize them. Use isolated
 projects, game saves, worker directories and candidate outputs.
 
-#+caption: Existing LGE2 commands from the engine checkout
+#+caption: Existing LGE commands from the engine checkout
 #+begin_src sh
 make documentation-check
 make studio-check

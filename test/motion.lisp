@@ -1,10 +1,10 @@
 (require :asdf)
-(asdf:load-system :lge2)
+(asdf:load-system :lisp-graphics/browser)
 
-(defpackage #:lge2/test/motion
+(defpackage #:lisp-graphics/test/motion
   (:use #:cl)
-  (:local-nicknames (#:skin #:lge2/gl/skin) (#:motion #:lge2/gl/motion)))
-(in-package #:lge2/test/motion)
+  (:local-nicknames (#:skin #:lisp-graphics/gl/skin) (#:motion #:lisp-graphics/gl/motion)))
+(in-package #:lisp-graphics/test/motion)
 
 (defvar *checks* 0)
 (defvar *failures* 0)

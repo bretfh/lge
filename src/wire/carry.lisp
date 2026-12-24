@@ -1,10 +1,10 @@
-(defpackage #:lge2/wire/carry
-  (:use #:cl #:lge2/wire/frame)
+(defpackage #:lisp-graphics/wire/carry
+  (:use #:cl #:lisp-graphics/wire/frame)
   (:export #:carry #:carry-live #:carry-x #:carry-y #:carry-z
            #:carry-heading #:carry-body #:carry-run #:carry-back #:carry-turn #:carry-follows
            #:carry-aloft #:carry-vy #:carry-floor #:carry-jump #:carry-gravity
            #:carry-keys #:carry-places #:+carry-key+ #:+xz+ #:+y+ #:+yaw+))
-(in-package #:lge2/wire/carry)
+(in-package #:lisp-graphics/wire/carry)
 
 (defparameter +carry-key+ "carry")
 (defparameter +xz+ 1)

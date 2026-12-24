@@ -1,17 +1,17 @@
 (require :asdf)
-(asdf:load-system :lge2)
+(asdf:load-system :lisp-graphics/browser)
 
-(defpackage #:lge2/test/repl
+(defpackage #:lisp-graphics/test/repl
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:frame #:lge2/wire/frame)
-                    (#:wire #:lge2/wire/repl)
-                    (#:repl #:lge2/game/repl)
-                    (#:relay #:lge2/serve/relay)
-                    (#:sock #:lge2/serve/socket)
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:frame #:lisp-graphics/wire/frame)
+                    (#:wire #:lisp-graphics/wire/repl)
+                    (#:repl #:lisp-graphics/game/repl)
+                    (#:relay #:lisp-graphics/serve/relay)
+                    (#:sock #:lisp-graphics/serve/socket)
                     (#:jzon #:com.inuoe.jzon)
                     (#:wsd #:websocket-driver)))
-(in-package #:lge2/test/repl)
+(in-package #:lisp-graphics/test/repl)
 
 (defvar *checks* 0)
 (defvar *failures* 0)
@@ -45,7 +45,7 @@ character names, no ratios, and upcases every unescaped token, and each of those
 is a way for a form to arrive meaning something else.")
 
 (defun jscl-reader ()
-  (handler-case (progn (lge2/build/jscl::ensure-loaded)
+  (handler-case (progn (lisp-graphics/build/jscl::ensure-loaded)
                        (find-symbol "LS-READ" "JSCL-XC"))
     (error () nil)))
 
@@ -56,13 +56,15 @@ is a way for a form to arrive meaning something else.")
         (funcall *jscl-read* (make-string-input-stream text))
         (read-from-string text))))
 
-(defun %heard (client seen answer bad mute delay text)
+(defun %heard (client seen answer bad mute delay ready text)
   (let* ((parsed (jzon:parse text))
          (type (frame:frame-type parsed)))
     (cond ((equal type "welcome")
            (wsd:send client
                      (jzon:stringify
-                      (frame:build "hello" :schema (frame:schema-hash)))))
+                      (frame:build "hello" :schema (frame:schema-hash))))
+           (when ready
+             (wsd:send client (jzon:stringify (frame:build "ready" :frames 1)))))
           ((equal type "evaluate")
            (let ((id (frame:read-of "evaluate" "id" parsed))
                  (form (frame:read-of "evaluate" "form" parsed)))
@@ -75,17 +77,22 @@ is a way for a form to arrive meaning something else.")
                                               :value (funcall answer form)
                                               :bad bad)))))))))
 
-(defun as-browser (&key (answer #'identity) bad mute (delay 0.0))
+(defun as-browser (&key (answer #'identity) bad mute (delay 0.0) (ready t))
   "A page, as far as the server can tell: it answers the handshake, and it
 answers EVALUATE with SAID built out of the registry the way the browser builds
 one. Answers the socket and a box of every form it was sent."
-  (let* ((seen (d:box '()))
+  (let* ((before (sock:ids))
+         (seen (d:box '()))
          (client (wsd:make-client (format nil "ws://localhost:~a/" +http+))))
     (wsd:on :message client
-            (lambda (text) (%heard client seen answer bad mute delay text)))
+            (lambda (text) (%heard client seen answer bad mute delay ready text)))
     (wsd:start-connection client)
-    (sleep 0.5)
-    (values client seen)))
+    (loop repeat 200
+          for id = (first (set-difference (sock:ids) before :test #'equal))
+          when (and id (or (not ready) (sock:drawing-p id))) return (values client seen)
+          do (sleep .01)
+          finally (wsd:close-connection client)
+                  (error "REPL peer did not finish startup"))))
 
 (defun bye (client)
   (handler-case (wsd:close-connection client) (error () nil))
@@ -152,8 +159,8 @@ things PRINC-TO-STRING would have got wrong or nearly wrong.")
          (equal '(#\a #\Space #\Newline) back)))
 
 (check "a symbol goes out qualified, so the browser cannot intern it elsewhere"
-       (let ((text (repl:printed '(lge2/wire/repl:said-id))))
-         (and (search "lge2/wire/repl:said-id" text) t)))
+       (let ((text (repl:printed '(lisp-graphics/wire/repl:said-id))))
+         (and (search "lisp-graphics/wire/repl:said-id" text) t)))
 
 (check "a cl symbol goes out unqualified and reads as itself"
        (and (equal "(list 1 2)" (repl:printed '(list 1 2)))
@@ -179,6 +186,12 @@ things PRINC-TO-STRING would have got wrong or nearly wrong.")
        (let ((repl:*patience* 2.0) (answer nil))
          (let ((took (seconds-of (lambda () (setf answer (repl:ask "(+ 1 2)"))))))
            (and (eq :silence answer) (< took 0.5)))))
+
+(check "a connected page still loading its first frame cannot receive a broadcast"
+       (let ((client (as-browser :ready nil)) (repl:*patience* 2.0))
+         (unwind-protect
+              (< (seconds-of (lambda () (assert (eq :silence (repl:ask "(+ 1 2)"))))) 0.5)
+           (bye client))))
 
 (check "! sends the form it was handed and answers what came back"
        (multiple-value-bind (client seen)
@@ -254,7 +267,7 @@ things PRINC-TO-STRING would have got wrong or nearly wrong.")
   (sleep 0.5)
 
   (check "starting the relay tells a page that is already open to dial it"
-         (and (member "(lge2/client/slynk:connect)" (d:held seen) :test #'equal) t))
+         (and (member "(lisp-graphics/client/slynk:connect)" (d:held seen) :test #'equal) t))
 
   (check "a plain get on the relay's path says it is up"
          (let ((answer (relay:route '(:remote-addr "127.0.0.1") "/slynk")))
@@ -272,7 +285,7 @@ things PRINC-TO-STRING would have got wrong or nearly wrong.")
   (sleep 0.5)
 
   (check "stopping it tells the same page to let go"
-         (and (member "(lge2/client/slynk:drop)" (d:held seen) :test #'equal) t))
+         (and (member "(lisp-graphics/client/slynk:drop)" (d:held seen) :test #'equal) t))
 
   (check "and the route goes back to whoever wants it"
          (not (member #'relay:route sock:*extra-routes*)))

@@ -1,12 +1,12 @@
 (require :asdf)
 (load (merge-pathnames "common.lisp" *load-truename*))
-(asdf:load-system :lge2/studio-pipeline)
-(defpackage #:lge2/test/baseline/providers
-  (:use #:cl #:lge2/scene #:lge2/test/baseline)
-  (:local-nicknames (#:json #:com.inuoe.jzon) (#:m #:lge2/studio/model)
-                    (#:skin #:lge2/gl/skin)
-                    (#:pipe #:lge2/studio/pipeline) (#:recipes #:lge2/studio/recipes)))
-(in-package #:lge2/test/baseline/providers)
+(asdf:load-system :lisp-graphics/studio-pipeline)
+(defpackage #:lisp-graphics/test/baseline/providers
+  (:use #:cl #:lisp-graphics/scene #:lisp-graphics/test/baseline)
+  (:local-nicknames (#:json #:com.inuoe.jzon) (#:m #:lisp-graphics/studio/model)
+                    (#:skin #:lisp-graphics/gl/skin)
+                    (#:pipe #:lisp-graphics/studio/pipeline) (#:recipes #:lisp-graphics/studio/recipes)))
+(in-package #:lisp-graphics/test/baseline/providers)
 
 (defun start ()
   (pipe:start (path "3dpipeline/") (path "fin-provider/fin-provider.asd"))
@@ -50,7 +50,7 @@
       (assert (equalp (subseq rest 0 (* 16 mid)) (subseq bent 0 (* 16 mid))))
       (loop for x across rest for i from 0
             do (assert (< (abs (- x (if (zerop (mod (mod i 16) 5)) 1 0))) 1e-5)))
-      (let ((moved (multiple-value-list (apply #'lge2/gl/gltf:world-point
+      (let ((moved (multiple-value-list (apply #'lisp-graphics/gl/gltf:world-point
                                                (subseq bent (* 16 (1- n))) (coerce tip 'list)))))
         (assert (> (abs (- (first moved) (aref tip 0))) .05))
         (record :nonhuman-chain :joints names :parents parents :pivot mid :tip tip :moved moved)))))

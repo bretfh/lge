@@ -1,23 +1,23 @@
-(defpackage #:lge2/client/bind
+(defpackage #:lisp-graphics/client/bind
   (:use #:cl #:jscl/ffi)
-  (:import-from #:lge2/client/js #:aget #:alen)
-  (:import-from #:lge2/client/asset #:once)
-  (:import-from #:lge2/wire/frame #:absent-p)
-  (:import-from #:lge2/client/gl #:context #:constant #:constant-named #:clear
+  (:import-from #:lisp-graphics/client/js #:aget #:alen)
+  (:import-from #:lisp-graphics/client/asset #:once)
+  (:import-from #:lisp-graphics/wire/frame #:absent-p)
+  (:import-from #:lisp-graphics/client/gl #:context #:constant #:constant-named #:clear
                 #:set-1f #:set-1i #:set-2f #:set-3f #:set-mat4)
-  (:import-from #:lge2/client/state #:blend #:depth-test #:depth-func
+  (:import-from #:lisp-graphics/client/state #:blend #:depth-test #:depth-func
                 #:depth-mask #:cull #:winding)
-  (:import-from #:lge2/client/target #:target-named #:bind-colour #:width-of
+  (:import-from #:lisp-graphics/client/target #:target-named #:bind-colour #:width-of
                 #:height-of)
-  (:import-from #:lge2/client/texture #:bind-texture #:texture-named)
-  (:import-from #:lge2/client/uniforms #:write-values)
-  (:import-from #:lge2/client/mesh #:bind-nothing)
-  (:import-from #:lge2/client/view #:*projection* #:*camera* #:*eye* #:*clock*)
+  (:import-from #:lisp-graphics/client/texture #:bind-texture #:texture-named)
+  (:import-from #:lisp-graphics/client/uniforms #:write-values)
+  (:import-from #:lisp-graphics/client/mesh #:bind-nothing)
+  (:import-from #:lisp-graphics/client/view #:*projection* #:*camera* #:*eye* #:*clock*)
   (:documentation "What a pass binds before it draws: its state, its clear, its
 samplers and its uniforms, in the order a chain of texture units allows.")
   (:export #:bind-state #:clear-declared #:bind-textures #:bind-uniforms
            #:draw-fullscreen #:clears-p #:index-passes #:pass-named #:textures-ready-p))
-(in-package #:lge2/client/bind)
+(in-package #:lisp-graphics/client/bind)
 
 (defparameter +enums+
   '(("NEVER" . :never) ("LESS" . :less) ("EQUAL" . :equal)
@@ -25,11 +25,11 @@ samplers and its uniforms, in the order a chain of texture units allows.")
     ("GEQUAL" . :gequal) ("ALWAYS" . :always)
     ("BACK" . :back) ("FRONT" . :front) ("FRONT_AND_BACK" . :front-and-back)
     ("CCW" . :ccw) ("CW" . :cw))
-  "Every enum a pass can carry, as the wire spells it and as lge2/client/state
+  "Every enum a pass can carry, as the wire spells it and as lisp-graphics/client/state
 wants it.
 
 The wire carries a NAME because a name is something both sides can check;
-lge2/client/state caches against a keyword because a keyword is something EQL
+lisp-graphics/client/state caches against a keyword because a keyword is something EQL
 can compare. This is the one place the two vocabularies meet. It would be better
 if state.lisp took the name, and then this would not exist.")
 
@@ -135,8 +135,8 @@ keeps the last one's depths."
 (defun %target-plan (name target-name)
   "Bind active target samplers at their original unit offsets. Relinking or
 replacing a target invalidates this plan."
-  (let* ((program (lge2/client/gl:program-named name))
-         (targets (lge2/client/target:targets))
+  (let* ((program (lisp-graphics/client/gl:program-named name))
+         (targets (lisp-graphics/client/target:targets))
          (plans (oget program "$targetPlans")))
     (when (or (eq plans #j:undefined)
               (not (eq targets (oget program "$targetRegistry"))))
@@ -146,12 +146,12 @@ replacing a target invalidates this plan."
     (let ((plan (oget plans target-name)))
       (when (eq plan #j:undefined)
         (let ((offset 0) (bindings nil))
-          (dolist (other (lge2/client/target:names))
+          (dolist (other (lisp-graphics/client/target:names))
             (unless (string= other target-name)
               (let ((target (target-named other)))
-                (when (and target (not (lge2/client/target:screenp target)))
+                (when (and target (not (lisp-graphics/client/target:screenp target)))
                   (let* ((uniform (jsstring (%target-uniform other)))
-                         (location (lge2/client/gl:location name uniform)))
+                         (location (lisp-graphics/client/gl:location name uniform)))
                     (when (and location (not (eq location #j:null)))
                       (push (list (jsstring other) uniform offset) bindings)))
                   (incf offset)))))
@@ -172,7 +172,7 @@ replacing a target invalidates this plan."
   "Do not draw until every declared sampler has its uploaded texture.
 An asynchronous upload can otherwise leave a sampler on unit zero, reading a
 previous pass's render target while that same target is being written."
-  (let ((state (%cached p)) (revision lge2/client/texture::*revision*))
+  (let ((state (%cached p)) (revision lisp-graphics/client/texture::*revision*))
     (unless (eql revision (oget state "readyRevision"))
       (setf (oget state "readyRevision") revision
             (oget state "ready")

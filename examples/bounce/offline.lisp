@@ -9,7 +9,7 @@
     (packed)))
 
 (let ((game (make-instance 'bounce)))
-  (lge2/build/miser:export-game
+  (lisp-graphics/build/miser:export-game
    game :title "Bounce" :initial (how-many game)
    :labels '("Gravity off" "Gravity on")
    :controls "Click add    Space gravity    R shuffle    Esc quit"

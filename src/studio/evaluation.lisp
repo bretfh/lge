@@ -1,11 +1,11 @@
-(defpackage #:lge2/studio/evaluation
-  (:use #:cl #:lge2/scene)
-  (:local-nicknames (#:s #:lge2/studio/store) (#:a #:lge2/studio/sessions)
-                    (#:c #:lge2/studio/core) (#:o #:lge2/studio/objects)
+(defpackage #:lisp-graphics/studio/evaluation
+  (:use #:cl #:lisp-graphics/scene)
+  (:local-nicknames (#:s #:lisp-graphics/studio/store) (#:a #:lisp-graphics/studio/sessions)
+                    (#:c #:lisp-graphics/studio/core) (#:o #:lisp-graphics/studio/objects)
                     (#:bt #:bordeaux-threads) (#:json #:com.inuoe.jzon))
   (:documentation "Short, cancellable scene checks in the standalone tool process.")
   (:export #:start-job #:job-status #:cancel-job #:findings #:seek-frame))
-(in-package #:lge2/studio/evaluation)
+(in-package #:lisp-graphics/studio/evaluation)
 
 (defvar *lock* (bt:make-lock "Studio jobs"))
 (defvar *jobs* (object))

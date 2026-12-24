@@ -1,23 +1,25 @@
 (defpackage #:arcade
             (:use #:cl)
-            (:local-nicknames (#:blob #:lge2/wire/blob)
-                              (#:knob #:lge2/game/knob)
-                              (#:game #:lge2/game/protocol)
-                              (#:frame #:lge2/wire/frame)
-                              (#:layout #:lge2/gl/layout)
-                              (#:target #:lge2/gl/target)
-                              (#:pass #:lge2/gl/pass)
-                              (#:geometry #:lge2/gl/mesh)
-                              (#:program #:lge2/gl/program)
-                              (#:shader #:lge2/gl/shader)
-                              (#:font #:lge2/gl/font)
-                              (#:text #:lge2/gl/text)
-                              (#:keymap #:lge2/game/keymap)
-                              (#:view #:lge2/wire/view)
-                              (#:scene #:lge2/wire/scene)
-                              (#:m #:lge2/shared/math)
-                              (#:s #:lge2/shared/scalar)
-                              (#:sock #:lge2/serve/socket))
+            (:local-nicknames (#:blob #:lisp-graphics/wire/blob)
+                              (#:knob #:lisp-graphics/game/knob)
+                              (#:game #:lisp-graphics/game/protocol)
+                              (#:frame #:lisp-graphics/wire/frame)
+                              (#:layout #:lisp-graphics/gl/layout)
+                              (#:target #:lisp-graphics/gl/target)
+                              (#:pass #:lisp-graphics/gl/pass)
+                              (#:geometry #:lisp-graphics/gl/mesh)
+                              (#:program #:lisp-graphics/gl/program)
+                              (#:shader #:lisp-graphics/gl/shader)
+                              (#:font #:lisp-graphics/gl/font)
+                              (#:text #:lisp-graphics/gl/text)
+                              (#:keymap #:lisp-graphics/game/keymap)
+                              (#:view #:lisp-graphics/wire/view)
+                              (#:scene #:lisp-graphics/wire/scene)
+                              (#:m #:lisp-graphics/shared/math)
+                              (#:s #:lisp-graphics/shared/scalar)
+                              (#:app #:lisp-graphics/app)
+                              (#:core #:lisp-graphics/core)
+                              (#:render #:lisp-graphics/render))
             (:documentation "Three cabinets in a dark room, under one light.
 
 A LIGHTING AND RENDER-TARGET EXAMPLE, and the first thing here whose subject is
@@ -25,7 +27,7 @@ how a frame is put together rather than what is in it. Everything visible is one
 of four things: a spotlight cone, a mesh built out of boxes, a picture drawn into
 a texture by another pass, and lettering measured on the server.
 
-THREE TARGETS FEED ONE ANOTHER, WHICH IS THE PART WORTH READING. LGE2's client
+THREE TARGETS FEED ONE ANOTHER, WHICH IS THE PART WORTH READING. LGE's client
 binds every target that is not the one being drawn into as a sampler called after
 it, so a pass reads another pass's output by declaring uniform sampler2D u_crt
 and nothing else anywhere. There is no plumbing to write and no order to state:
@@ -731,56 +733,15 @@ opposite of what asking for more resolution is meant to do."
             count
             which)))
 
-(defun signs-draws-frame ()
-  (multiple-value-bind (data count which) (sign-rows)
-                       (view:draws :pass "signs" :mesh text:+quad-mesh+ :instances count
-                                   :layout which :data data)))
-
 (defparameter *hud-at* '(12 46)
               "Where the HUD starts, in the room target's pixels. Down far enough that the
 screenshot harness, which crops a 720 tall canvas to about 580, keeps it.")
 
 (defun hud-text ()
-  (format nil "LGE2 ARCADE   t=~,1f  spot=~,2f/~,2f  glow=~,2f~%~
+  (format nil "LGE ARCADE   t=~,1f  spot=~,2f/~,2f  glow=~,2f~%~
                three targets: a fullscreen pass draws the tubes, a text pass ~
                types the signs, and the room reads both"
           *clock* *spot-inner* *spot-outer* *glow*))
-
-(defun hud-draws-frame ()
-  (multiple-value-bind (data count which)
-                       (text:text-rows (font:named font:+built-in+)
-                                       (format nil "~{~a~^~%~}"
-                                               (font:wrap (font:named font:+built-in+)
-                                                          (hud-text) 560))
-                                       :at *hud-at* :colour (list 0.86 0.90 1.0 1.0))
-                       (view:draws :pass "hud" :mesh text:+quad-mesh+ :instances count
-                                   :layout which :data data)))
-
-(defun draws-frame ()
-  (view:draws :pass "world" :mesh "cabinet" :instances (length +cabinets+)
-              :layout "solid-rows" :data (rows-bytes)))
-
-(defun room-draws-frame ()
-  (view:draws :pass "world" :mesh "room" :instances 1
-              :layout "solid-rows" :data (room-rows-bytes)))
-
-(defun view-frame ()
-  (let* ((angle (+ (* *clock* *orbit*) *spin*))
-         (eye (m:v3 (* *distance* (s:sin* angle))
-                    *eye-height*
-                    (* *distance* (s:cos* angle))))
-         (camera (m:m4look-at eye (m:v3 0.0 *look-at* 0.0) (m:v3 0.0 1.0 0.0)))
-         (projection (m:m4perspective (s:deg 46.0)
-                                      (/ (float *wide* 1.0) (float *high* 1.0))
-                                      0.1 100.0)))
-    (view:view :projection projection :camera camera :eye eye)))
-
-(defun frames ()
-  (list (cons (view:draws-key "world" "cabinet") (draws-frame))
-        (cons (view:draws-key "world" "room") (room-draws-frame))
-        (cons (view:draws-key "signs" text:+quad-mesh+) (signs-draws-frame))
-        (cons (view:draws-key "hud" text:+quad-mesh+) (hud-draws-frame))
-        (cons view:+view-key+ (view-frame))))
 
 ;;; Keys.
 
@@ -818,6 +779,26 @@ screenshot harness, which crops a 720 tall canvas to about 580, keeps it.")
 
 ;;; The game.
 
+(defun hud-rows ()
+  (multiple-value-bind (data count which)
+                       (text:text-rows (font:named font:+built-in+)
+                                       (format nil "~{~a~^~%~}"
+                                               (font:wrap (font:named font:+built-in+)
+                                                          (hud-text) 560))
+                                       :at *hud-at* :colour (list 0.86 0.90 1.0 1.0))
+                       (values data count which)))
+
+(defun view-matrices ()
+  (let* ((angle (+ (* *clock* *orbit*) *spin*))
+         (eye (m:v3 (* *distance* (s:sin* angle))
+                    *eye-height*
+                    (* *distance* (s:cos* angle))))
+         (camera (m:m4look-at eye (m:v3 0.0 *look-at* 0.0) (m:v3 0.0 1.0 0.0)))
+         (projection (m:m4perspective (s:deg 46.0)
+                                      (/ (float *wide* 1.0) (float *high* 1.0))
+                                      0.1 100.0)))
+    (values camera projection eye)))
+
 (defclass arcade (game:game) ()
   (:default-initargs :name "arcade" :rate 30)
   (:documentation "Three cabinets in a dark room. Everything it has to say is
@@ -852,22 +833,35 @@ to remember."
            (list (cons "arcade" *play*)
                  (cons "world" *room-light*)))
 
-(defmethod game:greet ((g arcade) id)
-           (call-next-method)
-           (dolist (pair (frames))
-             (sock:send-to id (cdr pair) :key (car pair))))
-
 (defmethod game:tick ((g arcade) seconds)
-           (incf *clock* seconds)
-           (play-pong seconds)
-           (dolist (pair (frames))
-             (sock:broadcast (cdr pair) :key (car pair))))
+  (incf *clock* seconds)
+  (play-pong seconds))
 
-(defmethod game:act ((g arcade) id what)
-           (declare (ignore id))
-           (let ((type (frame:frame-type what)))
-             (cond ((string= "look" type)
-                    (incf *spin* (* 0.004 (view:look-dx what))))
-                   ((and (string= "act" type) (scene:act-down what)
-                         (not (string= "pointer" (scene:act-name what))))
-                    (fly (keymap:action (scene:act-action what)))))))
+(defmethod core:enter ((g arcade) (host app:context))
+  (keymap:bind-actions host))
+
+(defmethod core:handle-event ((g arcade) event)
+  (cond ((keywordp event) (fly event))
+        (t (return-from core:handle-event (call-next-method))))
+  (core:invalidate g))
+
+(defmethod core:render ((g arcade) (host app:context))
+  (multiple-value-bind (view projection eye) (view-matrices)
+    (render:camera host :view view :projection projection :eye eye))
+  (dolist (pair (game:shading g)) (render:shade host (car pair) (cdr pair)))
+  (render:draw host "cabinets" :pass "world" :mesh "cabinet" :instances (length +cabinets+)
+               :layout "solid-rows" :data (rows-bytes))
+  (render:draw host "room" :pass "world" :mesh "room" :instances 1
+               :layout "solid-rows" :data (room-rows-bytes))
+  (multiple-value-bind (data count layout) (hud-rows)
+    (render:draw host "hud" :pass "hud" :mesh text:+quad-mesh+
+                 :layout layout :instances count :data data))
+  (multiple-value-bind (data count layout) (sign-rows)
+    (render:draw host "signs" :pass "signs" :mesh text:+quad-mesh+
+                 :layout layout :instances count :data data)))
+
+(defmethod lisp-graphics/app/runtime:initial-bindings ((root arcade))
+  (list (cons '*clock* 0.0) (cons '*spin* 0.0)
+        (cons '*ball* (copy-list *ball*)) (cons '*paddles* (copy-list *paddles*))
+        (cons '*ball-velocity* (copy-list *ball-velocity*))
+        (cons '*play* (make-instance 'play)) (cons '*room-light* (make-instance 'room-light))))

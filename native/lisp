@@ -12,9 +12,9 @@ if [ "${1:-}" = --collider ]; then
     shift
     extra='-L guix -m native/studio/collider/manifest.scm'
 fi
-exec guix shell --no-grafts -m manifest.scm $extra sdl3 pango cairo glslang spirv-cross vulkan-loader font-dejavu -- sh -ec '
+exec guix shell --no-grafts -m native/manifest.scm $extra -- sh -ec '
     export LD_LIBRARY_PATH="$GUIX_ENVIRONMENT/lib"
-    export CL_SOURCE_REGISTRY="$PWD/:$PWD/examples/bounce/:$PWD/examples/stage/:$PWD/examples/orrery/:$GUIX_ENVIRONMENT/share/common-lisp//"
+    export CL_SOURCE_REGISTRY="$PWD/:$PWD/examples/bounce/:$PWD/examples/stage/:$PWD/examples/orrery/:$PWD/examples/arcade/:$PWD/examples/flock/:$GUIX_ENVIRONMENT/share/common-lisp//"
     export ASDF_OUTPUT_TRANSLATIONS="/:${LGE_FASL_DIR:-$PWD/output/lisp-native/fasl}/"
     exec sbcl --noinform --no-userinit --no-sysinit --eval "(require :asdf)" "$@"
 ' sbcl "$@"

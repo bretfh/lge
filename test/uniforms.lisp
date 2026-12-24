@@ -1,15 +1,15 @@
 (require :asdf)
-(asdf:load-system :lge2)
+(asdf:load-system :lisp-graphics/browser)
 
-(defpackage #:lge2/test/uniforms
+(defpackage #:lisp-graphics/test/uniforms
   (:use #:cl)
-  (:local-nicknames (#:frame #:lge2/wire/frame)
-                    (#:blob #:lge2/wire/blob)
-                    (#:wire #:lge2/wire/uniforms)
-                    (#:uniform #:lge2/gl/uniform)
-                    (#:program #:lge2/gl/program)
-                    (#:shader #:lge2/gl/shader)))
-(in-package #:lge2/test/uniforms)
+  (:local-nicknames (#:frame #:lisp-graphics/wire/frame)
+                    (#:blob #:lisp-graphics/wire/blob)
+                    (#:wire #:lisp-graphics/wire/uniforms)
+                    (#:uniform #:lisp-graphics/gl/uniform)
+                    (#:program #:lisp-graphics/gl/program)
+                    (#:shader #:lisp-graphics/gl/shader)))
+(in-package #:lisp-graphics/test/uniforms)
 
 (defvar *checks* 0)
 (defvar *failures* 0)
@@ -106,7 +106,7 @@
 ;;; THE INVARIANT NOTHING WAS CHECKING, and the one that would have caught it:
 ;;; a client caches a location for every DECLARED name and then looks one up by
 ;;; the name it finds on a ROW. If a row can name something the declaration did
-;;; not, LGE2/CLIENT/GL:%WHERE answers NIL and %WRITE drops the write in
+;;; not, LISP-GRAPHICS/CLIENT/GL:%WHERE answers NIL and %WRITE drops the write in
 ;;; silence -- no error, no console line, the uniform simply never arrives.
 
 (check "every name a uniforms row carries has a location declared for it"

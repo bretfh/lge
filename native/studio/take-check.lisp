@@ -1,12 +1,12 @@
 ;; From the engine root: native/sbcl --script native/studio/take-check.lisp
 ;; Exercise the trusted project boundary without opening SDL or writing a project.
 (require :asdf)
-(asdf:load-system :lge2/studio)
-(asdf:load-system :lge2/miser)
-(defpackage #:lge2/studio/native
-  (:use #:cl #:lge2/scene #:lge2/studio/model)
-  (:local-nicknames (#:json #:com.inuoe.jzon) (#:r #:lge2/studio/replay)))
-(in-package #:lge2/studio/native)
+(asdf:load-system :lisp-graphics/workspace)
+(asdf:load-system :lisp-graphics/build-paths)
+(defpackage #:lisp-graphics/studio/native
+  (:use #:cl #:lisp-graphics/scene #:lisp-graphics/studio/model)
+  (:local-nicknames (#:json #:com.inuoe.jzon) (#:r #:lisp-graphics/studio/replay)))
+(in-package #:lisp-graphics/studio/native)
 (defvar *refresh* nil)
 (defvar *problem* nil)
 (load "native/studio/projects.lisp")

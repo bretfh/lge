@@ -1,8 +1,8 @@
-(defpackage #:lge2/serve/relay
+(defpackage #:lisp-graphics/serve/relay
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:fault #:lge2/run/fault)
-                    (#:sock #:lge2/serve/socket)
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:fault #:lisp-graphics/run/fault)
+                    (#:sock #:lisp-graphics/serve/socket)
                     (#:wsd #:websocket-driver))
   (:documentation "SLY on one side, the browser's JSCL image on the other.
 
@@ -25,7 +25,7 @@ refuses anything that is not loopback.
 
 TURNING IT ON IS ONE CALL, AND THERE IS NO TARGET AND NO EXAMPLE THAT MAKES IT:
 
-    (lge2/serve/relay:start)
+    (lisp-graphics/serve/relay:start)
 
 after the game is up, and then M-x sly-connect to 127.0.0.1 4010. START takes
 the /slynk route on the socket the game is already serving, so there is nothing
@@ -42,7 +42,7 @@ same loopback refusal as the websocket, and all it discloses to a caller that is
 already local is whether a relay it could have dialled anyway is there.")
   (:export #:start #:stop #:running-p #:route #:*port* #:*only-loopback*
            #:*announce*))
-(in-package #:lge2/serve/relay)
+(in-package #:lisp-graphics/serve/relay)
 
 (defvar *port* 4010)
 (defvar *only-loopback* t
@@ -55,7 +55,7 @@ close the browser side. Turning this off publishes an eval endpoint.")
   "Called with T when the relay comes up and NIL when it goes, if anything is
 listening, and left alone if nothing is.
 
-LGE2/GAME/REPL sets it, and the hook is here rather than a call there because
+LISP-GRAPHICS/GAME/REPL sets it, and the hook is here rather than a call there because
 src/serve/ is loaded before src/game/ and a package cannot name one that does
 not exist yet. What it does with it is tell every page that is already open to
 dial or to let go: a page asks once at load whether there is a relay and does not
@@ -180,7 +180,7 @@ a compare-and-swap because a newer connection may already have replaced it."
 (defun %accept (listener)
   (loop (let ((client (usocket:socket-accept listener)))
           (bordeaux-threads:make-thread (lambda () (%serve-sly client))
-                                        :name "lge2 slynk sly"))))
+                                        :name "lisp-graphics slynk sly"))))
 
 (defun %announce (upp)
   "Say that the relay came up or went, if anything asked to be told.
@@ -212,7 +212,7 @@ asked for. This is the one call that asks: everything else is already running."
                                 "closing the slynk listener")
                  (d:put! *server* nil)
                  (d:put! *thread* nil)))
-             :name "lge2 slynk listener")))
+             :name "lisp-graphics slynk listener")))
   (%announce t)
   (format t "~&; slynk: sly on ~a, browser on /slynk~%" port)
   t)

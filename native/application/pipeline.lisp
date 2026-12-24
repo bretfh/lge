@@ -1,4 +1,4 @@
-(in-package #:lge2/gpu)
+(in-package #:lisp-graphics/gpu)
 
 ;; Explicit pipeline descriptions. Each vertex stream is interleaved
 ;; single floats. An optional second stream advances once per instance.
@@ -75,7 +75,7 @@
   (reduce #'+ widths :initial-value 0))
 (defun set-words (p start &rest values)
   (loop for x in values for i from start do (setf (mem-aref p :uint32 i) x)))
-(defun build-pipeline (d vertex fragment layout &key instances uniform fragment-uniform cull blend sampled (depth-test t))
+(defun build-pipeline (d vertex fragment layout &key instances uniform fragment-uniform cull blend sampled (depth-test t) (depth-write depth-test))
   "Compile a new pipeline before releasing the previous live revision.
 Supply GLSL 450 strings or precompiled stage octets for the active driver."
   (let ((vs nil) (fs nil) (dev (device-ptr d))
@@ -103,7 +103,7 @@ Supply GLSL 450 strings or precompiled stage octets for the active driver."
                          (slot targets targets colors) color (slot targets targets n) 1
                          (slot targets targets has-depth) 1 (slot targets targets depth) +depth+
                          (slot depth depth-state compare) 4 (slot depth depth-state test) (if depth-test 1 0)
-                         (slot depth depth-state write-depth) (if depth-test 1 0)
+                         (slot depth depth-state write-depth) (if depth-write 1 0)
                          (slot (sub spec pipeline-info raster) raster clip) 1
                          (slot (sub spec pipeline-info raster) raster cull) (if cull 2 0)))
                  (make-pipeline :handle (checked (new-pipeline dev spec))

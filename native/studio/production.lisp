@@ -1,4 +1,4 @@
-(in-package #:lge2/studio/native)
+(in-package #:lisp-graphics/studio/native)
 
 (unless (fboundp 'production-data)
   (load "native/studio/canvas-data.lisp")
@@ -27,9 +27,9 @@
          (dir (merge-pathnames (format nil "exports/~A-~36R-~36R/" name (get-universal-time)
                                        (random (ash 1 40) (make-random-state t))) *studio-dir*))
          (log (merge-pathnames "build.log" dir))
-         (project (lge2/studio::disk *path*)) (data (production-data)))
-    (unless (and project (equal (revision *work*) (lge2/studio::disk-revision project))
-                 (equal *workshop-revision* (lge2/studio::disk-revision (lge2/studio::disk *workshop-path*))))
+         (project (lisp-graphics/studio/workspace:disk *path*)) (data (production-data)))
+    (unless (and project (equal (revision *work*) (lisp-graphics/studio/workspace:disk-revision project))
+                 (equal *workshop-revision* (lisp-graphics/studio/workspace:disk-revision (lisp-graphics/studio/workspace:disk *workshop-path*))))
       (error "Project or workshop changed externally. Reload first."))
     (when (probe-file dir) (error "Export destination exists"))
     (flet ((snapshot (file contents)

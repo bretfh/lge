@@ -1,11 +1,11 @@
-(defpackage #:lge2/serve/tracing
+(defpackage #:lisp-graphics/serve/tracing
   (:use #:cl)
-  (:local-nicknames (#:trace #:lge2/run/trace) (#:sock #:lge2/serve/socket)
-                    (#:wire #:lge2/wire/trace) (#:actors #:lge2/run/actors)
+  (:local-nicknames (#:trace #:lisp-graphics/run/trace) (#:sock #:lisp-graphics/serve/socket)
+                    (#:wire #:lisp-graphics/wire/trace) (#:actors #:lisp-graphics/run/actors)
                     (#:jzon #:com.inuoe.jzon))
   (:documentation "A capture of server and page spans on one clock, and the page that draws it.")
   (:export #:record #:capture-json))
-(in-package #:lge2/serve/tracing)
+(in-package #:lisp-graphics/serve/tracing)
 
 (defvar *window* nil)
 (defvar *pages* '())
@@ -70,7 +70,7 @@
   (sock:serve-bytes (sb-ext:string-to-octets body :external-format :utf-8) type))
 
 (defparameter +page+
-  "<!doctype html><html><head><meta charset=utf-8><title>lge2 trace</title>
+  "<!doctype html><html><head><meta charset=utf-8><title>lisp-graphics trace</title>
 <style>
 body{margin:0;background:#15171c;color:#cfd3dc;font:12px/1.4 monospace}
 #bar{padding:8px 12px;display:flex;gap:12px;align-items:center;border-bottom:1px solid #2a2e37}
@@ -118,4 +118,4 @@ window.onresize=()=>{laneTop=layout();draw()};load();
                    (or (and s (ignore-errors (let ((*read-eval* nil)) (float (read-from-string s) 1.0)))) 2.0)))
          (%text "{}" "application/json"))))
 
-(sock:route :lge2-trace #'%route)
+(sock:route :lisp-graphics-trace #'%route)

@@ -1,43 +1,43 @@
-(defpackage #:lge2/client/run
+(defpackage #:lisp-graphics/client/run
   (:use #:cl #:jscl/ffi)
-  (:import-from #:lge2/client/js #:element #:say #:complain #:aget #:alen
+  (:import-from #:lisp-graphics/client/js #:element #:say #:complain #:aget #:alen
                 #:+true+ #:+null+)
-  (:import-from #:lge2/client/net #:connect #:on #:send #:*after-hello*)
-  (:import-from #:lge2/client/page #:accept-navigate #:report-where #:watch-where
+  (:import-from #:lisp-graphics/client/net #:connect #:on #:send #:*after-hello*)
+  (:import-from #:lisp-graphics/client/page #:accept-navigate #:report-where #:watch-where
                 #:accept-layer #:report-size)
-  (:import-from #:lge2/client/touch #:watch-touch #:accept-controls #:accept-notice
+  (:import-from #:lisp-graphics/client/touch #:watch-touch #:accept-controls #:accept-notice
                 #:report-touch)
-  (:import-from #:lge2/client/keep #:accept-keep #:accept-recall)
-  (:import-from #:lge2/client/readback #:give-back)
-  (:import-from #:lge2/client/gl #:init #:context #:add-program #:clear
+  (:import-from #:lisp-graphics/client/keep #:accept-keep #:accept-recall)
+  (:import-from #:lisp-graphics/client/readback #:give-back)
+  (:import-from #:lisp-graphics/client/gl #:init #:context #:add-program #:clear
                 #:viewport #:set-1f)
-  (:import-from #:lge2/client/target #:add-target #:readback #:fit-box
+  (:import-from #:lisp-graphics/client/target #:add-target #:readback #:fit-box
                 #:fit-frame #:css-px)
-  (:import-from #:lge2/client/view #:accept-steer #:*clock*)
-  (:import-from #:lge2/client/render #:accept-graph #:accept-mesh
+  (:import-from #:lisp-graphics/client/view #:accept-steer #:*clock*)
+  (:import-from #:lisp-graphics/client/render #:accept-graph #:accept-mesh
                 #:accept-unmesh #:accept-draws #:frame #:graph-p
                 #:accept-uniforms)
-  (:import-from #:lge2/client/texture #:add-texture #:drop-texture)
-  (:import-from #:lge2/client/uniforms #:accept-rows #:patch-held)
-  (:import-from #:lge2/client/audio #:accept-sounds)
-  (:import-from #:lge2/client/play #:accept-play #:accept-mix)
-  (:import-from #:lge2/client/emitter #:accept-emit)
-  (:import-from #:lge2/client/space #:accept-space)
-  (:import-from #:lge2/client/skin #:accept-skeleton #:accept-pose)
-  (:import-from #:lge2/client/sprite #:draw-quads)
-  (:import-from #:lge2/client/target #:screen-size)
-  (:import-from #:lge2/wire/shaders #:shaders-programs)
-  (:import-from #:lge2/wire/render #:render-targets)
-  (:import-from #:lge2/wire/handshake #:ready #:progress)
-  (:import-from #:lge2/client/loading #:moved #:held #:octets #:waiting #:lost
+  (:import-from #:lisp-graphics/client/texture #:add-texture #:drop-texture)
+  (:import-from #:lisp-graphics/client/uniforms #:accept-rows #:patch-held)
+  (:import-from #:lisp-graphics/client/audio #:accept-sounds)
+  (:import-from #:lisp-graphics/client/play #:accept-play #:accept-mix)
+  (:import-from #:lisp-graphics/client/emitter #:accept-emit)
+  (:import-from #:lisp-graphics/client/space #:accept-space)
+  (:import-from #:lisp-graphics/client/skin #:accept-skeleton #:accept-pose)
+  (:import-from #:lisp-graphics/client/sprite #:draw-quads)
+  (:import-from #:lisp-graphics/client/target #:screen-size)
+  (:import-from #:lisp-graphics/wire/shaders #:shaders-programs)
+  (:import-from #:lisp-graphics/wire/render #:render-targets)
+  (:import-from #:lisp-graphics/wire/handshake #:ready #:progress)
+  (:import-from #:lisp-graphics/client/loading #:moved #:held #:octets #:waiting #:lost
                 #:expect #:millis)
-  (:import-from #:lge2/wire/handshake #:loading-assets #:loading-octets)
-  (:import-from #:lge2/client/probe #:accept-pong #:note-frame #:note-start)
-  (:import-from #:lge2/client/input #:send-look #:send-hover #:watch-input #:accept-grab
+  (:import-from #:lisp-graphics/wire/handshake #:loading-assets #:loading-octets)
+  (:import-from #:lisp-graphics/client/probe #:accept-pong #:note-frame #:note-start)
+  (:import-from #:lisp-graphics/client/input #:send-look #:send-hover #:watch-input #:accept-grab
                 #:report-in)
-  (:import-from #:lge2/wire/view #:look)
-  (:import-from #:lge2/client/blend #:accept-whole-view)
-  (:import-from #:lge2/wire/scene #:config-width #:config-height #:config-clear
+  (:import-from #:lisp-graphics/wire/view #:look)
+  (:import-from #:lisp-graphics/client/blend #:accept-whole-view)
+  (:import-from #:lisp-graphics/wire/scene #:config-width #:config-height #:config-clear
                 #:config-program #:config-shape #:scene-packed #:scene-tint
                 #:scene-count #:scene-time #:act)
   (:documentation "Run the browser frame loop and dispatch server messages.
@@ -51,7 +51,7 @@ when a context is available and before drawing. The input module sends
 accumulated movement once per frame and handles focus changes.")
   (:export #:boot #:give-back #:*canvas* #:*packed* #:*count* #:*program*
            #:*readback*))
-(in-package #:lge2/client/run)
+(in-package #:lisp-graphics/client/run)
 
 (defvar *canvas* nil)
 (defvar *packed* nil)
@@ -99,9 +99,14 @@ opened is drawn out of whatever had arrived by then.")
     (dotimes (i (alen programs))
       (let* ((p (aget programs i))
              (name (clstring (oget p "name"))))
-        (add-program name (oget p "vertex") (oget p "fragment")
-                     (oget p "uniforms"))
-        (say (concatenate 'string "program ok: " name))))
+        (handler-case
+            (progn
+              (add-program name (oget p "vertex") (oget p "fragment") (oget p "uniforms"))
+              (say (concatenate 'string "program ok: " name)))
+          (error (cause)
+            (if (lisp-graphics/client/gl:program-named name)
+                (say (concatenate 'string "program retained: " name " " (princ-to-string cause)))
+                (error "~a" cause))))))
     (setf *ready* t)))
 
 (defvar *declared* nil
@@ -119,7 +124,7 @@ THE DECLARED SIZE IS THE SMALLEST THE PICTURE IS DRAWN AT. The framebuffer is a
 whole multiple of it -- FIT-FRAME -- and the CSS size is the largest box of that
 shape the window will take -- FIT-BOX -- and the two are not the same number. A
 press is reported in the declared pixels whichever they are, which is what
-LGE2/CLIENT/INPUT:REPORT-IN is told here."
+LISP-GRAPHICS/CLIENT/INPUT:REPORT-IN is told here."
   (unless size (%fill))
   (when size
     (setf *declared* size)
@@ -142,7 +147,7 @@ LGE2/CLIENT/INPUT:REPORT-IN is told here."
          (dpr (min 2 (max 1 (oget #j:window "devicePixelRatio"))))
          (style (oget *canvas* "style")))
     (setf *declared* :fill
-          (oget *canvas* "className") (jsstring "lge2-fill")
+          (oget *canvas* "className") (jsstring "lisp-graphics-fill")
           *width* (floor (* wide dpr))
           *height* (floor (* high dpr))
           (oget *canvas* "width") *width*
@@ -209,7 +214,7 @@ follow it. Nothing to do before a graph has arrived."
   "Where it is seen from and where the ears are: the eye is already on this one."
   (%flush)
   (accept-whole-view parsed)
-  (lge2/client/skin::note-stream parsed))
+  (lisp-graphics/client/skin::note-stream parsed))
 
 (defun %uniforms-frame (parsed)
   (%flush)
@@ -221,12 +226,12 @@ follow it. Nothing to do before a graph has arrived."
 
 (defun %instances (parsed)
   (%flush)
-  (lge2/client/instances:accept-instances parsed))
+  (lisp-graphics/client/instances:accept-instances parsed))
 
 (defun %draws (parsed)
   (%flush)
-  (lge2/client/arrive:arrive-draws parsed)
-  (lge2/client/skin::note-stream parsed))
+  (lisp-graphics/client/arrive:arrive-draws parsed)
+  (lisp-graphics/client/skin::note-stream parsed))
 
 (defun %config (parsed)
   (let ((box (config-clear parsed)))
@@ -275,7 +280,7 @@ follow it. Nothing to do before a graph has arrived."
   "Tell the server how much of what it named has arrived, when that changed.
 
 ON A CHANGE AND NOT A TIMER, and once a frame rather than once an asset:
-LGE2/CLIENT/LOADING bumps one counter from every recorder, so a frame where
+LISP-GRAPHICS/CLIENT/LOADING bumps one counter from every recorder, so a frame where
 nothing landed costs a comparison and a greeting whose hundred fetches answer in
 bursts sends one report for all of them. Sent before anything has drawn, unlike
 %SAY-READY: the seconds the page cannot draw in are what it is for."
@@ -307,8 +312,8 @@ early would restore exactly the thing this removes."
       (send (ready :frames *drawn*)))))
 
 (defun %tick (stamp)
-  (handler-case (progn (note-start) (%flush) (lge2/client/trace:span ("frame") (draw (%seconds stamp)))
-                       (lge2/client/skin::present-streams)
+  (handler-case (progn (note-start) (%flush) (lisp-graphics/client/trace:span ("frame") (draw (%seconds stamp)))
+                       (lisp-graphics/client/skin::present-streams)
                        (note-frame stamp)
                        (send-look) (send-hover) (%say-ready) (%say-progress))
     (error (e) (complain (concatenate 'string "the frame threw: "
@@ -371,7 +376,7 @@ early would restore exactly the thing this removes."
         (watch-input *canvas*)
         (watch-touch *canvas*)
         (#j:requestAnimationFrame #'%tick)
-        (say "lge2 client up"))
+        (say "lisp-graphics client up"))
     (error (e)
       (complain (concatenate 'string "the client did not start: "
                              (princ-to-string e))))))

@@ -1,5 +1,5 @@
-(defpackage #:lge2/wire/sound
-  (:use #:cl #:lge2/wire/frame)
+(defpackage #:lisp-graphics/wire/sound
+  (:use #:cl #:lisp-graphics/wire/frame)
   (:documentation "Every sound there is, by name, and the word that plays one.
 
 NAMES GO ON THIS WIRE AND CLIP BYTES NEVER DO. lge got this right and it is the
@@ -48,7 +48,7 @@ second frame for the same one moves it rather than starting a second copy; it
 carries the distance model it wants; and it can say STOP.
 
 WITHOUT IT A LOOP IS ONE PER BUS AND HAS NO POSITION. That is what this engine
-shipped with and it is only enough for music: LGE2/CLIENT/AUDIO held loops in an
+shipped with and it is only enough for music: LISP-GRAPHICS/CLIENT/AUDIO held loops in an
 alist keyed by bus and connected them straight to the bus node, so two buzzing
 lights were impossible to express and a buzzing light was impossible to place. A
 positional loop is not a horror game's special requirement; it is what a 3D
@@ -57,10 +57,10 @@ audio engine is for.
 OCCLUSION IS A NUMBER THE GAME SENDS AND THE ENGINE NEVER COMPUTES. Nought is a
 clear line to the ear and one is a wall in the way. It has to be the game's
 because it is a question about geometry, and this engine has none -- the same
-reason LGE2 has no collision and says so. What the engine owes in return is that
+reason LGE has no collision and says so. What the engine owes in return is that
 the number does something specific and documented: it takes the top off the
 sound and pulls the level down, which is what a wall does to noise on the other
-side of it. See LGE2/CLIENT/AUDIO:%OCCLUDE for the curve.
+side of it. See LISP-GRAPHICS/CLIENT/AUDIO:%OCCLUDE for the curve.
 
 REF AND ROLLOFF TRAVEL WITH THE EMITTER AND NOT WITH THE SOUND, unlike GAIN and
 INTERVAL, which are properties of the recording. How far a noise carries is a
@@ -87,7 +87,7 @@ which is a frame per tick per ramp and a ramp quantised to the tick rate.")
            #:emit-detune #:emit-fade
            #:emit-key
            #:mix #:mix-bus #:mix-gain #:mix-key))
-(in-package #:lge2/wire/sound)
+(in-package #:lisp-graphics/wire/sound)
 
 (defparameter +sounds-key+ "sounds"
   "The one slot a client holds the sound table in.
@@ -112,7 +112,7 @@ beat.")
 (defun emit-key (id)
   "The slot an emitter's state lands in on the client.
 
-SPELLED HERE, BESIDE THE FRAME, for the reason LGE2/SERVE/ECHO's docstring gives
+SPELLED HERE, BESIDE THE FRAME, for the reason LISP-GRAPHICS/SERVE/ECHO's docstring gives
 about DRAWS-KEY: the key must be exactly the slot the receiver files the frame
 under, and the only way two images agree about that is for one of them to say it
 where both can read it. An emitter is keyed by its id alone -- not by its sound

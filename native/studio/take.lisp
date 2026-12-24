@@ -1,4 +1,4 @@
-(in-package #:lge2/studio/native)
+(in-package #:lisp-graphics/studio/native)
 
 ;; A take belongs to one project. Rebuilding replaces its adapter, so the
 ;; previous build is only sampled, never advanced with new definitions.
@@ -11,12 +11,12 @@
   (setf *take-session* nil *take-view* nil *take-error* nil))
 
 (defun take-encode (value)
-  (lge2/studio/objects:encode value))
+  (lisp-graphics/studio/objects:encode value))
 
 (defun take-select (run source previous presets tick)
   (let* ((comparison (if (eq run source) previous source))
-         (delta (when comparison (lge2/studio/replay:compare-runs comparison run))))
-    (lge2/studio/replay:seek run tick)
+         (delta (when comparison (lisp-graphics/studio/replay:compare-runs comparison run))))
+    (lisp-graphics/studio/replay:seek run tick)
     (setf *take-session*
           (make-take-session :run run :source source :previous previous :presets presets
                              :divergence (when delta (field delta "firstDivergence"))))))
@@ -26,33 +26,33 @@
 sequence of suggested JSON inputs. Project document strings are never run."
   (let* ((hook (or (production-hook :take) (error "No replay scenario registered")))
          (old (when *take-session* (take-session-source *take-session*)))
-         (tick (if old (lge2/studio/replay:cursor (take-session-run *take-session*)) 1)))
+         (tick (if old (lisp-graphics/studio/replay:cursor (take-session-run *take-session*)) 1)))
     (multiple-value-bind (run presets) (funcall hook)
-      (unless (and (not (eq run old)) (plusp (lge2/studio/replay:duration run)))
+      (unless (and (not (eq run old)) (plusp (lisp-graphics/studio/replay:duration run)))
         (error "Return a fresh recording with at least one step"))
       (when (stringp presets) (error "Supply a sequence of suggested inputs"))
       (take-select run run old (map 'vector #'take-encode presets)
-                   (min tick (lge2/studio/replay:duration run))))))
+                   (min tick (lisp-graphics/studio/replay:duration run))))))
 
 (defun take-edit (req)
   (let* ((session (or *take-session* (error "Build a replay first")))
          (run (take-session-run session))
          (source (take-session-source session))
-         (tick (lge2/studio/replay:cursor run))
-         (end (lge2/studio/replay:duration run))
+         (tick (lisp-graphics/studio/replay:cursor run))
+         (end (lisp-graphics/studio/replay:duration run))
          (key (field req "key")))
     (cond
       ((equal key "branch")
        (when (zerop tick) (error "Select a recorded input to replace"))
-       (when (equal "capture" (lge2/studio/replay:capability run))
+       (when (equal "capture" (lisp-graphics/studio/replay:capability run))
          (error "Captured observations have no simulation to branch"))
        (let* ((value (json:parse (field req "value")))
-              (other (lge2/studio/replay:branch run tick value)))
+              (other (lisp-graphics/studio/replay:branch run tick value)))
          (take-select other source (take-session-previous session) (take-session-presets session) tick)))
       ((equal key "restore")
        (take-select source source (take-session-previous session) (take-session-presets session) tick))
       (t
-       (lge2/studio/replay:seek
+       (lisp-graphics/studio/replay:seek
         run (cond ((equal key "rewind") 0)
                   ((equal key "back") (max 0 (1- tick)))
                   ((equal key "step") (min end (1+ tick)))
@@ -91,19 +91,19 @@ sequence of suggested JSON inputs. Project document strings are never run."
        'vector))))
 
 (defun take-row (run tick)
-  (when (and run (<= 1 tick (lge2/studio/replay:duration run)))
-    (lge2/studio/replay:sample run tick)))
+  (when (and run (<= 1 tick (lisp-graphics/studio/replay:duration run)))
+    (lisp-graphics/studio/replay:sample run tick)))
 
 (defun take-inspector (session)
   (let* ((run (take-session-run session))
          (source (take-session-source session))
          (branch (not (eq run source)))
          (reference (if branch source (take-session-previous session)))
-         (tick (lge2/studio/replay:cursor run)) (end (lge2/studio/replay:duration run))
+         (tick (lisp-graphics/studio/replay:cursor run)) (end (lisp-graphics/studio/replay:duration run))
          (row (take-row run tick)) (start (max 1 (min (- tick 5) (- end 10)))))
     (object
-     "info" (lge2/studio/replay:describe-run run)
-     "reference" (when reference (lge2/studio/replay:describe-run reference))
+     "info" (lisp-graphics/studio/replay:describe-run run)
+     "reference" (when reference (lisp-graphics/studio/replay:describe-run reference))
      "branch" (flag branch) "presets" (take-session-presets session)
      "first" (or (take-session-divergence session) 0)
      "input" (if row (take-encode (field row "input")) "")

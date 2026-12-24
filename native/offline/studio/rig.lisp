@@ -1,5 +1,5 @@
 (load "src/scene/animation.lisp")
-(in-package #:lge2/offline/studio)
+(in-package #:lisp-graphics/offline/studio)
 
 ;; The build validated this exact rig revision. Placement and skinning have
 ;; their own draw slots. PLAY:ADVANCE drives figures with a movement clip.
@@ -7,7 +7,7 @@
 
 (defvar *clips*
   (loop for (index . data) in (getf *scene* :clips)
-        collect (cons index (lge2/offline:make-clip data))))
+        collect (cons index (lisp-graphics/offline:make-clip data))))
 ;; Release boxed input channel lists before saving the image.
 (setf *scene* (copy-list *scene*))
 (remf *scene* :clips)
@@ -26,26 +26,26 @@
                 for clip = (cdr (assoc (property a "clip") *clips*))
                 for index = (property a "moveClip")
                 collect (make-figure :actor a :clip clip :base base
-                                     :keys (lge2/scene/animation:corrections a)
+                                     :keys (lisp-graphics/scene/animation:corrections a)
                                      :move (cdr (assoc index *clips*))
                                      :move-keys (when (player-p a)
-                                                  (lge2/scene/animation:corrections a index)))
+                                                  (lisp-graphics/scene/animation:corrections a index)))
                 do (incf base (* 16 (second spec))))))
   (values))
 
 (defun placement (i)
   (let* ((figure (nth i *figures*)) (row (figure-row figure)) (emit (writer row)))
-    (lge2/scene/animation:emit-placement (figure-actor figure) emit)
+    (lisp-graphics/scene/animation:emit-placement (figure-actor figure) emit)
     (funcall emit -1 -1 0)
     row))
 
 (defun sample-figure (figure clip time keys)
   (let ((phase (/ time (first clip))))
-    (lge2/offline:sample-pose
+    (lisp-graphics/offline:sample-pose
      clip time *matrices* (figure-base figure)
      (unless (zerop (hash-table-count keys))
        (lambda (joint trs)
-         (lge2/scene/animation:correct-joint trs 0 (gethash joint keys) phase))))))
+         (lisp-graphics/scene/animation:correct-joint trs 0 (gethash joint keys) phase))))))
 
 (defvar *moving-trs* (make-array 10 :element-type 'single-float))
 (defun blend-figure (figure idle-time move-time weight)
@@ -55,23 +55,23 @@
          (tracks (fourth move)) (idle-phase (/ idle-time (first idle)))
          (move-phase (/ move-time (first move)))
          (now (mod (float move-time 1.0) (first move))))
-    (lge2/offline:sample-pose
+    (lisp-graphics/offline:sample-pose
      idle idle-time *matrices* (figure-base figure)
      (lambda (joint trs)
-       (lge2/offline::sample-track (pop tracks) now *moving-trs*)
-       (lge2/scene/animation:correct-joint trs 0 (gethash joint (figure-keys figure)) idle-phase)
-       (lge2/scene/animation:correct-joint *moving-trs* 0 (gethash joint (figure-move-keys figure)) move-phase)
-       (lge2/scene/animation:blend-joint trs 0 *moving-trs* 0 weight)))))
+       (lisp-graphics/offline::sample-track (pop tracks) now *moving-trs*)
+       (lisp-graphics/scene/animation:correct-joint trs 0 (gethash joint (figure-keys figure)) idle-phase)
+       (lisp-graphics/scene/animation:correct-joint *moving-trs* 0 (gethash joint (figure-move-keys figure)) move-phase)
+       (lisp-graphics/scene/animation:blend-joint trs 0 *moving-trs* 0 weight)))))
 
 (defun frame-matrices ()
   (dolist (figure *figures* *matrices*)
     (let* ((a (figure-actor figure)) (idle (figure-clip figure))
            (weight (state a "moveWeight"))
-           (time (lge2/scene/animation:clip-time a *world* (first idle))))
+           (time (lisp-graphics/scene/animation:clip-time a *world* (first idle))))
       (cond ((plusp weight)
              (setf (figure-time figure) nil)
              (let* ((move (figure-move figure))
-                    (now (lge2/scene/animation:move-time a (first move))))
+                    (now (lisp-graphics/scene/animation:move-time a (first move))))
                (if (= weight 1)
                    (sample-figure figure move now (figure-move-keys figure))
                    (blend-figure figure time now weight))))
@@ -79,7 +79,7 @@
              (sample-figure figure idle time (figure-keys figure))
              (setf (figure-time figure) time))))))
 
-(lge2/offline:install-graph
+(lisp-graphics/offline:install-graph
  :reset #'reset-figures :advance #'tick :input #'input :matrices #'frame-matrices
  :streams (append (list #'blocks #'surfaces)
                   (loop for path in (getf *scene* :figures) for i from 0

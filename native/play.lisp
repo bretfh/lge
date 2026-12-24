@@ -1,5 +1,5 @@
-(asdf:load-system :lge2/miser)
+(asdf:load-system :lisp-graphics/miser)
 (defvar *player*
-  (lge2/build/miser:play (or (uiop:getenv "GAME") "bounce")
+  (lisp-graphics/build/miser:play (or (uiop:getenv "GAME") "bounce")
                          :port (parse-integer (or (uiop:getenv "LGE_MISER_PORT") "8520"))))
-(format t "~&Close the window with Escape. Stop the server with (lge2/game/serve:stop).~%")
+(format t "~&Close the window with Escape. Stop the server with (lisp-graphics/game/serve:stop).~%")

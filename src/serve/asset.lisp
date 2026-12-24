@@ -1,12 +1,12 @@
-(defpackage #:lge2/serve/asset
+(defpackage #:lisp-graphics/serve/asset
   (:use #:cl)
-  (:import-from #:lge2/serve/digest #:hash-of)
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:bulk #:lge2/gl/bulk)
-                    (#:fault #:lge2/run/fault)
-                    (#:registry #:lge2/gl/registry)
-                    (#:shake #:lge2/wire/handshake)
-                    (#:sock #:lge2/serve/socket))
+  (:import-from #:lisp-graphics/serve/digest #:hash-of)
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:bulk #:lisp-graphics/gl/bulk)
+                    (#:fault #:lisp-graphics/run/fault)
+                    (#:registry #:lisp-graphics/gl/registry)
+                    (#:shake #:lisp-graphics/wire/handshake)
+                    (#:sock #:lisp-graphics/serve/socket))
   (:documentation "Generated octets, named, and reachable over HTTP.
 
 Large generated textures and meshes use /asset/<name>/<hash> so the
@@ -48,18 +48,18 @@ reconstructing it out of two numbers and a rule about lost fetches.
 
 THE SET IS THE IMAGE'S AND NOT ONE CLIENT'S, and that is a decision rather than
 an omission. Every client of one image is greeted with every declaration that
-image holds -- LGE2/GAME/SERVE:DECLARED is one list for everyone -- so a
+image holds -- LISP-GRAPHICS/GAME/SERVE:DECLARED is one list for everyone -- so a
 per-client expected set would be the same number written down once per socket.
 What is per client is the progress, because that is the only half that differs.
 
 THERE ARE TWO SWITCHES AND THEY ARE THROWN AT DIFFERENT MOMENTS, ON PURPOSE.
-Loading this file installs it as LGE2/GL/BULK's *SHIP* and *DROP*, so a large
+Loading this file installs it as LISP-GRAPHICS/GL/BULK's *SHIP* and *DROP*, so a large
 declaration registers an asset whether or not anything is listening on a port;
 that has to happen at load, because a game's SETUP declares its pictures before
 its socket exists and a threshold that started applying half way through setup
 would ship some of them and not others. SERVE is the other half and is a call:
 it takes the route on the socket the game is already serving, and
-LGE2/GAME/SERVE makes it for every game there is. As SYMBOLS and not #'FUNCTION
+LISP-GRAPHICS/GAME/SERVE makes it for every game there is. As SYMBOLS and not #'FUNCTION
 objects, so that redefining either at a REPL is in effect on the next
 declaration rather than on the next image.")
   (:export #:asset #:defasset #:url-of #:octets-of #:retire #:forget #:serve #:unserve
@@ -68,7 +68,7 @@ declaration rather than on the next image.")
            #:expected #:expected-octets #:frame
            #:progress-of #:loaded-p #:elapsed #:forget-client
            #:said-loaded #:*announce*))
-(in-package #:lge2/serve/asset)
+(in-package #:lisp-graphics/serve/asset)
 
 (defvar *assets* (d:table)
   "Asset name to the ASSET now registered under it.")

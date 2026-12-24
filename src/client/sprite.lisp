@@ -1,8 +1,8 @@
-(defpackage #:lge2/client/sprite
+(defpackage #:lisp-graphics/client/sprite
   (:use #:cl #+jscl-target #:jscl/ffi)
-  #+jscl-target (:import-from #:lge2/client/js #:+false+ #:aget #:alen)
-  #+jscl-target (:import-from #:lge2/client/gl #:context #:constant #:use #:set-2f)
-  (:import-from #:lge2/shared/scalar #:sin* #:cos* #:+pi+ #:+angle-scale+)
+  #+jscl-target (:import-from #:lisp-graphics/client/js #:+false+ #:aget #:alen)
+  #+jscl-target (:import-from #:lisp-graphics/client/gl #:context #:constant #:use #:set-2f)
+  (:import-from #:lisp-graphics/shared/scalar #:sin* #:cos* #:+pi+ #:+angle-scale+)
   (:documentation "The sprite path: packed rows in, triangles out, one draw call.
 
 KEPT WHOLE AND KEPT APART. This is the 2D path the engine started as, and the
@@ -16,7 +16,7 @@ be a file about quads.
 Its own vertex array and buffer, made on first use rather than at context
 creation, so a game that never draws a sprite never allocates them.")
   (:export #+jscl-target #:draw-quads #:expand #:shape-of #:+packed-per-instance+))
-(in-package #:lge2/client/sprite)
+(in-package #:lisp-graphics/client/sprite)
 
 #+jscl-target
 (defvar *buffer* nil)

@@ -1,40 +1,40 @@
-(defpackage #:lge2/client/render
+(defpackage #:lisp-graphics/client/render
   (:use #:cl #:jscl/ffi)
-  (:import-from #:lge2/client/js #:complain #:say #:aget #:alen)
-  (:import-from #:lge2/client/asset #:once #:forget-said #:fetching-p)
-  (:import-from #:lge2/client/loading #:donep)
-  (:import-from #:lge2/client/gl #:context #:constant #:constant-named #:use
+  (:import-from #:lisp-graphics/client/js #:complain #:say #:aget #:alen)
+  (:import-from #:lisp-graphics/client/asset #:once #:forget-said #:fetching-p)
+  (:import-from #:lisp-graphics/client/loading #:donep)
+  (:import-from #:lisp-graphics/client/gl #:context #:constant #:constant-named #:use
                 #:program-named #:clear #:set-1f #:set-1i #:set-2f #:set-3f
                 #:set-4f #:set-mat4)
-  (:import-from #:lge2/wire/uniforms #:uniforms-block #:uniforms-passes)
-  (:import-from #:lge2/client/uniforms #:hold #:forget-uniforms #:write-values
+  (:import-from #:lisp-graphics/wire/uniforms #:uniforms-block #:uniforms-passes)
+  (:import-from #:lisp-graphics/client/uniforms #:hold #:forget-uniforms #:write-values
                 #:passes-of #:accept-rows)
-  (:import-from #:lge2/client/view #:*projection* #:*camera* #:*clock* #:compose)
-  (:import-from #:lge2/client/ear #:face-camera)
-  (:import-from #:lge2/client/skin #:advance-poses)
-  (:import-from #:lge2/client/bind #:bind-state #:clear-declared #:bind-textures #:clears-p
+  (:import-from #:lisp-graphics/client/view #:*projection* #:*camera* #:*clock* #:compose)
+  (:import-from #:lisp-graphics/client/ear #:face-camera)
+  (:import-from #:lisp-graphics/client/skin #:advance-poses)
+  (:import-from #:lisp-graphics/client/bind #:bind-state #:clear-declared #:bind-textures #:clears-p
                 #:index-passes #:pass-named #:bind-uniforms #:draw-fullscreen #:textures-ready-p)
-  (:import-from #:lge2/client/target #:add-target #:drop-target #:target-named #:take-targets
+  (:import-from #:lisp-graphics/client/target #:add-target #:drop-target #:target-named #:take-targets
                 #:bind #:bind-colour #:width-of #:height-of)
-  (:import-from #:lge2/client/mesh #:add-mesh #:add-mesh-url #:drop-mesh
+  (:import-from #:lisp-graphics/client/mesh #:add-mesh #:add-mesh-url #:drop-mesh
                 #:mesh-named #:visible-p #:*planes* #:draw-mesh #:add-instances
                 #:drop-instances #:draw-instanced #:bind-nothing)
-  (:import-from #:lge2/shared/math #:m4mul #:frustum-planes)
-  (:import-from #:lge2/client/texture #:add-texture #:drop-texture
+  (:import-from #:lisp-graphics/shared/math #:m4mul #:frustum-planes)
+  (:import-from #:lisp-graphics/client/texture #:add-texture #:drop-texture
                 #:bind-texture #:texture-named)
-  (:import-from #:lge2/wire/frame #:absent-p)
-  (:import-from #:lge2/wire/render #:render-layouts #:render-targets
+  (:import-from #:lisp-graphics/wire/frame #:absent-p)
+  (:import-from #:lisp-graphics/wire/render #:render-layouts #:render-targets
                 #:render-passes)
-  (:import-from #:lge2/wire/mesh #:mesh-name #:mesh-layout #:mesh-verts
+  (:import-from #:lisp-graphics/wire/mesh #:mesh-name #:mesh-layout #:mesh-verts
                 #:mesh-indices #:mesh-tris #:mesh-url #:mesh-bounds
                 #:unmesh-name)
-  (:import-from #:lge2/wire/view #:draws-pass #:draws-mesh #:draws-instances #:draws-layout
+  (:import-from #:lisp-graphics/wire/view #:draws-pass #:draws-mesh #:draws-instances #:draws-layout
                 #:draws-data #:draws-key)
-  (:import-from #:lge2/client/blend #:keep-rows #:advance #:forget-blends)
+  (:import-from #:lisp-graphics/client/blend #:keep-rows #:advance #:forget-blends)
   (:documentation "Render the declared graph in server order, sorted by priority and name.
 Each pass sets its own depth, culling, winding and blending state.
 
-LGE2/WIRE/VIEW:DRAWS-KEY identifies a retained slot by pass and mesh.
+LISP-GRAPHICS/WIRE/VIEW:DRAWS-KEY identifies a retained slot by pass and mesh.
 New rows replace the previous contents. UNMESH removes the slot.
 Park draws while their mesh downloads and report unresolved names once.
 
@@ -44,7 +44,7 @@ u_ name. Skip the current target to avoid framebuffer feedback.")
   (:export #:accept-graph #:accept-mesh #:accept-unmesh
            #:accept-draws #:accept-uniforms
            #:frame #:graph-p #:layout-named #:forget-all #:*on-frame* #:keep-draw #:*draw-visible*))
-(in-package #:lge2/client/render)
+(in-package #:lisp-graphics/client/render)
 
 (defvar *layouts* '())
 (defvar *passes* '())
@@ -208,8 +208,15 @@ never draws a stray copy of its shared quad."
          (which (draws-layout parsed))
          (data (draws-data parsed))
          (textures (oget parsed "textures"))
-         (key (draws-key pass name)))
-    (cond ((null (mesh-named name))
+         (id (oget parsed "drawId"))
+         (key (if (absent-p id) (draws-key pass name) (clstring id))))
+    (cond ((not (absent-p (oget parsed "removed")))
+           (setf *parked* (remove key *parked* :key #'car :test #'string=)
+                 *draws* (remove key *draws* :key #'car :test #'string=))
+           (drop-instances key)
+           (lisp-graphics/client/blend:forget-rows key)
+           (%reindex-draws))
+          ((null (mesh-named name))
            (%park-draw key parsed))
           ((or (absent-p which) (null which))
            (keep-draw key pass name nil textures))
@@ -251,7 +258,7 @@ passes or missing programs once and skip the update."
     keys))
 
 (defun %unit-index (p uniform)
-  (let* ((state (lge2/client/bind::%cached p)) (map (oget state "$unitIndex")))
+  (let* ((state (lisp-graphics/client/bind::%cached p)) (map (oget state "$unitIndex")))
     (when (eq map #j:undefined)
       (setf map (new #j:Object))
       (let ((i 0))
@@ -361,12 +368,12 @@ places writes its own matrices as uniforms, which this cannot know about and
 which is why a mesh with no box is never culled."
   (setf *clock* (+ *clock* seconds))
   (%file-parked)
-  (lge2/client/trace:span ("advance") (advance))
+  (lisp-graphics/client/trace:span ("advance") (advance))
   (dolist (hook *on-frame*) (funcall hook seconds))
   (when (compose) (face-camera *camera*))
-  (lge2/client/trace:span ("poses") (advance-poses))
+  (lisp-graphics/client/trace:span ("poses") (advance-poses))
   (setf *planes* (if (or (eq *projection* nil) (eq *camera* nil))
                      nil
                      (frustum-planes (m4mul *projection* *camera*))))
   (dolist (p *passes*)
-    (lge2/client/trace:span ((oget p "name")) (%pass p canvas-width canvas-height))))
+    (lisp-graphics/client/trace:span ((oget p "name")) (%pass p canvas-width canvas-height))))

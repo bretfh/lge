@@ -1,15 +1,15 @@
-(defpackage #:lge2/client/keys
+(defpackage #:lisp-graphics/client/keys
   (:use #:cl #:jscl/ffi)
-  (:import-from #:lge2/client/js #:say #:aget #:alen)
-  (:import-from #:lge2/client/net #:send)
-  (:import-from #:lge2/client/audio #:unlock-audio)
-  (:import-from #:lge2/wire/frame #:absent-p)
-  (:import-from #:lge2/wire/scene #:act)
-  (:import-from #:lge2/wire/keymap #:keymap-name #:keymap-keys)
+  (:import-from #:lisp-graphics/client/js #:say #:aget #:alen)
+  (:import-from #:lisp-graphics/client/net #:send)
+  (:import-from #:lisp-graphics/client/audio #:unlock-audio)
+  (:import-from #:lisp-graphics/wire/frame #:absent-p)
+  (:import-from #:lisp-graphics/wire/scene #:act)
+  (:import-from #:lisp-graphics/wire/keymap #:keymap-name #:keymap-keys)
   (:export #:*held* #:*down* #:held #:keymap-of #:action-of #:held-p
            #:hold #:let-go #:accept-keymap
            #:virtual-action #:send-key #:release-virtual))
-(in-package #:lge2/client/keys)
+(in-package #:lisp-graphics/client/keys)
 
 (defvar *held* '())
 (defvar *bindings* (new #j:Object)

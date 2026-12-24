@@ -2,14 +2,14 @@
 (asdf:load-system :stage)
 (load (merge-pathnames "live-harness.lisp" *load-truename*))
 
-(defpackage #:lge2/test/widget-live
+(defpackage #:lisp-graphics/test/widget-live
   (:use #:cl)
-  (:local-nicknames (#:page #:lge2/test/live-harness)
-                    (#:serve #:lge2/game/serve)
-                    (#:place #:lge2/ui/layout)
-                    (#:wid #:lge2/ui/widget)
-                    (#:ui #:lge2/ui/screen)))
-(in-package #:lge2/test/widget-live)
+  (:local-nicknames (#:page #:lisp-graphics/test/live-harness)
+                    (#:serve #:lisp-graphics/game/serve)
+                    (#:place #:lisp-graphics/ui/layout)
+                    (#:wid #:lisp-graphics/ui/widget)
+                    (#:ui #:lisp-graphics/ui/screen)))
+(in-package #:lisp-graphics/test/widget-live)
 
 (defvar *checks* 0)
 (defvar *failures* 0)
@@ -107,7 +107,7 @@ check below is a canvas whose CSS size is not its pixel size."
 (check "the client was told the ui owns the mouse"
        (waited-for (lambda ()
                      (eql 0 (page:page-js
-                             "return L('(if (lge2/client/input:may-lock-p) 1 0)')")))))
+                             "return L('(if (lisp-graphics/client/input:may-lock-p) 1 0)')")))))
 
 (check "a click does not take the pointer lock"
        (progn (press "orbit")

@@ -1,13 +1,13 @@
 (require :asdf)
-(asdf:load-system :lge2)
+(asdf:load-system :lisp-graphics/browser)
 
-(defpackage #:lge2/test/fixes
+(defpackage #:lisp-graphics/test/fixes
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:blob #:lge2/wire/blob)
-                    (#:fault #:lge2/run/fault)
-                    (#:shader #:lge2/gl/shader)))
-(in-package #:lge2/test/fixes)
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:blob #:lisp-graphics/wire/blob)
+                    (#:fault #:lisp-graphics/run/fault)
+                    (#:shader #:lisp-graphics/gl/shader)))
+(in-package #:lisp-graphics/test/fixes)
 
 (defvar *checks* 0)
 (defvar *failures* 0)
@@ -22,7 +22,7 @@
             (error (e) (fail "~a~%      ~a" ,name e)))))
 
 (defun root ()
-  (asdf:system-source-directory :lge2))
+  (asdf:system-source-directory :lisp-graphics))
 
 (defun file-text (path)
   (with-open-file (in path :element-type 'character)
@@ -51,7 +51,7 @@ no octets.
 A template literal holds the body, so nothing in it has to be escaped: the body
 contains no backtick and no backslash, and the base64 alphabet is safe inside a
 JS string."
-  (let ((script (merge-pathnames "lge2-fixes-decoder.js"
+  (let ((script (merge-pathnames "lisp-graphics-fixes-decoder.js"
                                  (uiop:temporary-directory))))
     (unwind-protect
          (progn

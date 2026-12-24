@@ -1,8 +1,8 @@
-(defpackage #:lge2/gl/obj
+(defpackage #:lisp-graphics/gl/obj
   (:use #:cl)
-  (:local-nicknames (#:blob #:lge2/wire/blob)
-                    (#:layout #:lge2/gl/layout)
-                    (#:geometry #:lge2/gl/mesh))
+  (:local-nicknames (#:blob #:lisp-graphics/wire/blob)
+                    (#:layout #:lisp-graphics/gl/layout)
+                    (#:geometry #:lisp-graphics/gl/mesh))
   (:documentation "Wavefront OBJ, read off disk into a declared layout.
 
 GLTF IS THE REAL ANSWER AND IS NOT ATTEMPTED HERE. A modern asset is glTF: it
@@ -50,7 +50,7 @@ normals or texture coordinates the file does not carry. The alternative is a
 buffer of zeroes, which draws a shape lit from nowhere and says nothing about
 why.")
   (:export #:obj-mesh #:obj-blobs #:+sources+))
-(in-package #:lge2/gl/obj)
+(in-package #:lisp-graphics/gl/obj)
 
 (defparameter +sources+
   '(("pos" :position 3)

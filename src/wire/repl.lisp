@@ -1,5 +1,5 @@
-(defpackage #:lge2/wire/repl
-  (:use #:cl #:lge2/wire/frame)
+(defpackage #:lisp-graphics/wire/repl
+  (:use #:cl #:lisp-graphics/wire/frame)
   (:documentation "One form out, one answer back: the engine's own REPL channel.
 
 There are two live images here and the browser's is only reachable through a
@@ -24,7 +24,7 @@ No :LOCAL-NICKNAMES: the client loads this file.")
   (:export #:evaluate #:said
            #:evaluate-id #:evaluate-form
            #:said-id #:said-value #:said-bad))
-(in-package #:lge2/wire/repl)
+(in-package #:lisp-graphics/wire/repl)
 
 (defframe evaluate ()
   (id :int)

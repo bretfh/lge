@@ -7,8 +7,8 @@
   (declare (ignore id))
   (when (and (string= "act" (frame:frame-type what)) (scene:act-down what))
     (when (equal (scene:act-action what) "higher")
-      (let ((lge2/gl/program:*precision*
-              (format nil "~a~%// test shader change" lge2/gl/program:*precision*)))
+      (let ((lisp-graphics/gl/program:*precision*
+              (format nil "~a~%// test shader change" lisp-graphics/gl/program:*precision*)))
         (reshade)))
     (when (and (equal (scene:act-name what) "pointer")
                (equal (second *last-press*) "swing")

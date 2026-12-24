@@ -1,17 +1,17 @@
-(defpackage #:lge2/serve/socket
+(defpackage #:lisp-graphics/serve/socket
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:route #:lge2/serve/route)
-                    (#:port #:lge2/serve/port)
-                    (#:meter #:lge2/serve/meter)
-                    (#:echo #:lge2/serve/echo)
-                    (#:fault #:lge2/run/fault)
-                    (#:tcp #:lge2/serve/tcp)
-                    (#:frame #:lge2/wire/frame)
-                    (#:shake #:lge2/wire/handshake)
-                    (#:probe #:lge2/wire/probe)
-                    (#:page #:lge2/serve/page)
-                    (#:build #:lge2/build/client)
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:route #:lisp-graphics/serve/route)
+                    (#:port #:lisp-graphics/serve/port)
+                    (#:meter #:lisp-graphics/serve/meter)
+                    (#:echo #:lisp-graphics/serve/echo)
+                    (#:fault #:lisp-graphics/run/fault)
+                    (#:tcp #:lisp-graphics/serve/tcp)
+                    (#:frame #:lisp-graphics/wire/frame)
+                    (#:shake #:lisp-graphics/wire/handshake)
+                    (#:probe #:lisp-graphics/wire/probe)
+                    (#:page #:lisp-graphics/serve/page)
+                    (#:build #:lisp-graphics/build/client)
                     (#:jzon #:com.inuoe.jzon)
                     (#:wsd #:websocket-driver))
   (:documentation "The socket, the client registry, and inbound dispatch.
@@ -19,7 +19,7 @@
 Dispatch is a registry and not a COND. ON names a frame type and what to do with
 it, so a game adds a verb without editing the engine, and asking what the server
 understands is reading a table rather than reading a branch.")
-  (:import-from #:lge2/serve/route
+  (:import-from #:lisp-graphics/serve/route
                 #:*extra-routes* #:route #:unroute #:routes
                 #:serve-bundle #:serve-bytes)
   (:export #:start #:stop #:on #:forget #:handlers #:*server*
@@ -30,7 +30,7 @@ understands is reading a table rather than reading a branch.")
            #:*on-join* #:*on-leave* #:socket-of #:ids
            #:*max-clients* #:*idle-seconds* #:sweep-idle #:write-to #:queued-p
            #:release-client-state #:*max-queued-bytes* #:*max-queued-messages*))
-(in-package #:lge2/serve/socket)
+(in-package #:lisp-graphics/serve/socket)
 
 (defvar *server* nil)
 (defvar *port* 8080)
@@ -65,7 +65,7 @@ about to be dropped, and sending it a world first is work thrown away.")
 (defstruct (client (:constructor make-client (socket session)))
   socket
   (session "" :type string)
-  (lock (bordeaux-threads:make-lock "lge2 socket"))
+  (lock (bordeaux-threads:make-lock "lisp-graphics socket"))
   (ready (bordeaux-threads:make-condition-variable))
   (queue '())
   (farewell nil)
@@ -117,7 +117,7 @@ and the parsed frame."
               (client-queue client) '()))
       (dolist (entry batch)
         (unless (client-open client) (return))
-        (fault:attempt (lambda () (lge2/run/trace:span ("write") (wsd:send (client-socket client) (cdr entry))))
+        (fault:attempt (lambda () (lisp-graphics/run/trace:span ("write") (wsd:send (client-socket client) (cdr entry))))
                        "writing to a socket"))
       (unless (client-open client) (return)))))
 
@@ -132,7 +132,7 @@ and the parsed frame."
                     (fault:attempt (lambda () (wsd:send socket (client-farewell client)))
                                    "sending the final fault")
                  (fault:attempt (lambda () (wsd:close-connection socket)) "closing after a fault")))))
-         :name (format nil "lge2 writer ~a" id))))
+         :name (format nil "lisp-graphics writer ~a" id))))
 
 (defun %write (client text &optional key)
   "Queue TEXT under the client lock. A single writer serializes greeting and
@@ -365,7 +365,7 @@ port accepts connections."
                                        :use-default-middlewares nil)
           *server* srv)
     (port:await port)
-    (format t "~&; lge2 on http://localhost:~a  schema ~a~%"
+    (format t "~&; lisp-graphics on http://localhost:~a  schema ~a~%"
             port (frame:schema-hash))
     srv))
 
@@ -379,5 +379,5 @@ port accepts connections."
     (echo:clear)
     (when (handler *server*) (clack:stop (handler *server*)))
     (setf *server* nil)
-    (format t "~&; lge2 stopped~%"))
+    (format t "~&; lisp-graphics stopped~%"))
   t)

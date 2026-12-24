@@ -1,11 +1,11 @@
-(defpackage #:lge2/wire/scene
-  (:use #:cl #:lge2/wire/frame)
+(defpackage #:lisp-graphics/wire/scene
+  (:use #:cl #:lisp-graphics/wire/frame)
   (:documentation "The sprite path's two frames, and the one a client sends when
 something was pressed.
 
 AN ACT CARRIES BOTH THE KEY AND WHAT IT MEANT, and dropping either would cost
 something. ACTION is what the client resolved the code to through the map
-LGE2/WIRE/KEYMAP carries, and it is what a game dispatches on: a game that
+LISP-GRAPHICS/WIRE/KEYMAP carries, and it is what a game dispatches on: a game that
 compares a code to \"KeyW\" is a game that cannot be rebound without being
 edited, which is the whole reason the keymap frame exists. NAME is the raw
 event.code and it stays, because a rebinding screen has to print the key the
@@ -22,9 +22,9 @@ X and Y are the pointer's, in canvas pixels, and are zero for a key.")
            #:quantise #:+angle-scale+
            #:act #:act-name #:act-action #:act-down #:act-x #:act-y #:act-seq
            #:+config-key+))
-(in-package #:lge2/wire/scene)
+(in-package #:lisp-graphics/wire/scene)
 
-(defparameter +angle-scale+ lge2/shared/scalar:+angle-scale+
+(defparameter +angle-scale+ lisp-graphics/shared/scalar:+angle-scale+
   "Radians to sixteen bits: 65536 / two pi, near enough. A tenth of a degree of
 resolution, which is finer than a triangle seven pixels across can show.")
 

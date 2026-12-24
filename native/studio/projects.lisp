@@ -1,8 +1,8 @@
-(in-package #:lge2/studio/native)
+(in-package #:lisp-graphics/studio/native)
 
-(defvar *engine-root* (asdf:system-source-directory :lge2))
+(defvar *engine-root* (asdf:system-source-directory :lisp-graphics))
 (defvar *studio-dir* (merge-pathnames "output/studio-native/"))
-(defvar *example* (uiop:read-file-string (lge2/studio::example)))
+(defvar *example* (uiop:read-file-string (lisp-graphics/studio/workspace:example)))
 (defvar *recent* #())
 (defvar *project-sequence* 0)
 (defvar *job* nil)
@@ -29,7 +29,7 @@
          (side (default-workshop path))
          (dir (uiop:pathname-directory-pathname (ensure-directories-exist path)))
          (source (when copy (fresh-workshop-text))))
-    (lge2/studio/objects:locked
+    (lisp-graphics/studio/objects:locked
      dir (lambda ()
            (when (or (file-entry path) (file-entry side) (file-entry (history-file side)))
              (error "Project, Workshop or recovery file already exists. Choose a different name."))
@@ -48,7 +48,7 @@
                    (when (and now (= (sb-posix:stat-ino now) (sb-posix:stat-ino ours))
                               (= (sb-posix:stat-dev now) (sb-posix:stat-dev ours)))
                      (sb-posix:unlink (namestring side)))))))))
-    (lge2/studio::disk-revision text)))
+    (lisp-graphics/studio/workspace:disk-revision text)))
 
 (defun recent-file () (merge-pathnames ".lge-recent.cache" *studio-dir*))
 
@@ -86,10 +86,10 @@
       (error "Save the current draft or confirm discarding it"))
     (cond (open (unless (uiop:file-exists-p path) (error "No project at ~A" path)))
           ((probe-file path) (error "File exists. Choose a new name or open the file.")))
-    (let* ((text (when open (or (lge2/studio::disk path) (error "Project unavailable"))))
+    (let* ((text (when open (or (lisp-graphics/studio/workspace:disk path) (error "Project unavailable"))))
            (doc (cond (open (parse-project text)) (copy (document *work*))
                       (t (new-document (field request "name")))))
-           (next (if copy *work* (start-work doc (lge2/studio::disk-revision text))))
+           (next (if copy *work* (start-work doc (lisp-graphics/studio/workspace:disk-revision text))))
            (world (unless copy (let ((*work* next)) (edit-world)))))
       ;; Validate and instantiate before replacing the current workspace.
       (unless open
@@ -124,12 +124,12 @@
   (when (or *job* (run-id *work*)) (error "A build or play session is active"))
   (when (dirty-p) (error "Save changes before exporting"))
   (let* ((game (concatenate 'string "studio-" (export-name text)))
-         (saved (lge2/studio::disk *path*))
+         (saved (lisp-graphics/studio/workspace:disk *path*))
          (dir (format nil "output/studio-native/exports/~A-~36R-~36R/"
                       game (get-universal-time) (random (ash 1 40) (make-random-state t))))
          (out (merge-pathnames dir *engine-root*))
          (log (merge-pathnames "build.log" out)))
-    (unless (and saved (equal (revision *work*) (lge2/studio::disk-revision saved)))
+    (unless (and saved (equal (revision *work*) (lisp-graphics/studio/workspace:disk-revision saved)))
       (error "Project changed on disk. Reopen it or use Save As."))
     (when (probe-file out) (error "Export folder already exists"))
     (with-open-file (s (ensure-directories-exist (merge-pathnames "project.json" out))
@@ -144,7 +144,7 @@
                                (concatenate 'string "PROJECT:=" dir "project.json")
                                (concatenate 'string "LGE_DIST:=" dir))
                          (when *rig-file*
-                           (list (lge2/build/miser::make-path-argument "LGE_RIG" *rig-file*))))
+                           (list (lisp-graphics/build/paths:make-path-argument "LGE_RIG" *rig-file*))))
                  :directory *engine-root* :output log :if-output-exists :error :error-output :output))
     (setf (gethash "state" *export*) "Building")
     (note (format nil "Building ~A in the background" game))))

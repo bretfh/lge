@@ -1,4 +1,4 @@
-(in-package #:lge2/studio/native)
+(in-package #:lisp-graphics/studio/native)
 
 (defparameter +pixel-keys+ "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ")
 (defparameter +tile-keys+ "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz#@~*^+%$!")

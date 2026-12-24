@@ -1,6 +1,6 @@
 (require :asdf)
 (load (merge-pathnames "common.lisp" *load-truename*))
-(in-package #:lge2/test/baseline)
+(in-package #:lisp-graphics/test/baseline)
 
 (defparameter *farreach* (truename (uiop:ensure-directory-pathname (uiop:getenv "FARREACH"))))
 (defparameter *pipeline* (truename (uiop:ensure-directory-pathname (uiop:getenv "LGE_PIPELINE"))))
@@ -47,7 +47,7 @@
 
 (defun provenance ()
   (with-output-to-string (s)
-    (dolist (spec (list (list "lge2" (uiop:getcwd) "lge2.asd" "src" "test/a01"
+    (dolist (spec (list (list "lisp-graphics" (uiop:getcwd) "lisp-graphics.asd" "src" "test/a01"
                               "test/live-harness.lisp" "test/headless.lisp" "test/headless.sh")
                         (list "farreach" (path "") "farreach.asd" "src")
                         (list* "3dpipeline" (path "3dpipeline/") *pipeline-files*)))
@@ -69,12 +69,12 @@
     (record :child :step name :elapsed-ms (/ (- (microseconds) start) 1000d0))))
 
 (defun experiment ()
-  (run-child "providers" '("./lge2-sbcl" "--script" "test/a01/providers.lisp"))
+  (run-child "providers" '("./lisp-graphics-sbcl" "--script" "test/a01/providers.lisp"))
   (run-child "replay" (list (namestring (merge-pathnames "farreach-sbcl" *farreach*))
                             "--script" (namestring (truename "test/a01/replay.lisp"))))
-  (run-child "remap" '("./lge2-sbcl" "--script" "test/a01/remap.lisp"))
+  (run-child "remap" '("./lisp-graphics-sbcl" "--script" "test/a01/remap.lisp"))
   (loop for (name clip) in '(("jester-rig" "lunge") ("warrior-rig" "drive") ("reordered" "lunge"))
-        do (run-child name (list "./lge2-sbcl" "--script" "test/a01/picking.lisp"
+        do (run-child name (list "./lisp-graphics-sbcl" "--script" "test/a01/picking.lisp"
                                  (format nil "~A.glb" name) clip)))
   (let ((a (digest (path "jester-rig-parts.png"))) (b (digest (path "reordered-parts.png"))))
     (assert (equal a b))

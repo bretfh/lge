@@ -1,16 +1,16 @@
 (require :asdf)
-(asdf:load-system :lge2)
+(asdf:load-system :lisp-graphics/browser)
 
-(defpackage #:lge2/test/serve
+(defpackage #:lisp-graphics/test/serve
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:frame #:lge2/wire/frame)
-                    (#:fault #:lge2/run/fault)
-                    (#:sock #:lge2/serve/socket)
-                    (#:asset #:lge2/serve/asset)
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:frame #:lisp-graphics/wire/frame)
+                    (#:fault #:lisp-graphics/run/fault)
+                    (#:sock #:lisp-graphics/serve/socket)
+                    (#:asset #:lisp-graphics/serve/asset)
                     (#:jzon #:com.inuoe.jzon)
                     (#:wsd #:websocket-driver)))
-(in-package #:lge2/test/serve)
+(in-package #:lisp-graphics/test/serve)
 
 (defvar *checks* 0)
 (defvar *failures* 0)
@@ -100,22 +100,22 @@ to send nothing."
 
 (check "the bundle route answers about the bundle and does not invent one"
        (let ((code (status-of "/client.js"))
-             (built (probe-file (lge2/serve/page:static-path "client.js"))))
+             (built (probe-file (lisp-graphics/serve/page:static-path "client.js"))))
          (if built (string= "200" code) (string= "404" code))))
 
 (check "the page names its bundle by the hash of the bytes and not by the clock"
-       (let ((held (lge2/serve/page:bundle "client.js")))
+       (let ((held (lisp-graphics/serve/page:bundle "client.js")))
          (or (null held)
-             (let ((url (lge2/serve/page:asset-url "/client.js")))
+             (let ((url (lisp-graphics/serve/page:asset-url "/client.js")))
                (and (search (car held) url)
-                    (string= (car held) (lge2/serve/digest:hash-of (cdr held)))
+                    (string= (car held) (lisp-graphics/serve/digest:hash-of (cdr held)))
                     (not (search (princ-to-string
                                   (file-write-date
-                                   (lge2/serve/page:static-path "client.js")))
+                                   (lisp-graphics/serve/page:static-path "client.js")))
                                  url)))))))
 
 (check "the bundle is immutable under its hash and never answers 304 out of a 1970 date"
-       (or (null (lge2/serve/page:bundle "client.js"))
+       (or (null (lisp-graphics/serve/page:bundle "client.js"))
            (let ((headers (uiop:run-program
                            (list "curl" "-s" "-I" "-H" "If-Modified-Since: Thu, 01 Jan 1970 00:00:01 GMT"
                                  (format nil "http://localhost:~a/client.js?v=x" +port+))
@@ -142,7 +142,7 @@ to send nothing."
 (check "an asset comes back over http as the octets it went in as"
        (let ((bytes (make-array 4096 :element-type '(unsigned-byte 8)))
              (path (merge-pathnames "test/scratch-asset.bin"
-                                    (asdf:system-source-directory :lge2))))
+                                    (asdf:system-source-directory :lisp-graphics))))
          (dotimes (i 4096) (setf (aref bytes i) (mod (* 7 i) 256)))
          (asset:serve)
          (unwind-protect

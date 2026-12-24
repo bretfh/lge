@@ -1,14 +1,13 @@
-(defpackage #:lge2/studio/page
-  (:use #:cl #:lge2/scene #:lge2/studio/model)
+(defpackage #:lisp-graphics/studio/page
+  (:use #:cl #:lisp-graphics/scene #:lisp-graphics/studio/model)
   (:import-from #:spinneret #:with-html-string #:with-html)
   (:export #:page #:button #:options #:modal #:draw #:panels #:number-text #:glyph #:profile-panel))
-(in-package #:lge2/studio/page)
+(in-package #:lisp-graphics/studio/page)
 
-(defvar *takes* nil)
 
 (defun profile-panel (run row)
   "Inspect recorded costs without running a single additional tick."
-  (let* ((report (lge2/studio/replay:profile-summary run))
+  (let* ((report (lisp-graphics/studio/replay:profile-summary run))
          (peak (field report "peakUs")) (tick (field row "tick"))
          (bins (field report "bins"))
          (selected (floor (* (1- tick) (length bins)) (field report "count"))))
@@ -50,7 +49,7 @@
     (:doctype)
     (:html :lang "en"
       (:head (:meta :charset "utf-8") (:title "LGE Studio")
-             (:style (:raw (lge2/studio/style:styles)))
+             (:style (:raw (lisp-graphics/studio/style:styles)))
              (:script :defer t :src "/studio/runtime.js")
              (:script :defer t :src "/studio/editor.js"))
       (:body
@@ -79,7 +78,7 @@
           (:aside :id "right" (:div :class "bar" (:b "Inspector"))
                   (:div :id "inspector" :class "scroll")))
         (:dialog :id "modal")
-        (lge2/studio/reference:dialog)
+        (lisp-graphics/studio/reference-page:dialog)
         (:input :type "file" :accept ".json" :id "import" :hidden t)))))
 
 (defun button (op text &key key active title disabled)
@@ -87,7 +86,7 @@
   (with-html
     (:button :type "button" :id (unless key op) :data-act op :data-key key
              :disabled (not (null disabled)) :class (when active "active")
-             :title (or title (lge2/studio/guide:action-tip op)) text)))
+             :title (or title (lisp-graphics/studio/guide:action-tip op)) text)))
 
 (defun options (pairs selected)
   "Write select options from value and label pairs, marking SELECTED when present."
@@ -107,13 +106,13 @@
         (:div :id "content"
           (cond
             (menu
-             (:p (if (lge2/studio/model::store *work*)
+             (:p (if (lisp-graphics/studio/model::store *work*)
                      "Edits are journaled. Save publishes Working. Download exports this draft as a v1 game."
                      (format nil "Save writes the entire workspace to ~A" *path*)))
              (button "new-project" "New project...")
              (button "import" "Import project JSON...")
              (:a :download "project.json" :href "/studio/project.json" "Download project JSON")
-             (when (lge2/studio/model::store *work*)
+             (when (lisp-graphics/studio/model::store *work*)
                (:a :download "published.json" :href "/studio/published.json" "Download published game JSON"))
              (button "entry" "Set current scene as entry")
              (button "rename-scene" "Rename scene..."))
@@ -141,24 +140,24 @@
       (button "guide" "Help  F1" :active (equal (panel *work*) "guide"))
       (button "reference" "Lisp API" :key "")
       (button "palette" "Actions" :title "Search operations, inspect or record edits   Ctrl+K" :disabled playing)
-      (when *takes* (button "motion" "Motion" :title "Inspect a recorded performance" :disabled playing))
-      (when (lge2/studio/model::store *work*)
+      (when (lisp-graphics/studio/takes:take-list) (button "motion" "Motion" :title "Inspect a recorded performance" :disabled playing))
+      (when (lisp-graphics/studio/model::store *work*)
         (button "drafts" "Drafts" :title "Switch drafts or review a proposal" :disabled playing))
-      (button "save" "Save" :title (if (lge2/studio/model::store *work*) "Publish Working  Ctrl+S" "Save project  Ctrl+S")
-              :disabled (or playing (lge2/studio/model::private-name *work*)))
+      (button "save" "Save" :title (if (lisp-graphics/studio/model::store *work*) "Publish Working  Ctrl+S" "Save project  Ctrl+S")
+              :disabled (or playing (lisp-graphics/studio/model::private-name *work*)))
       (button "undo" (glyph #x21b6) :title "Undo  Ctrl+Z" :disabled (or playing (null (past *work*))))
       (button "redo" (glyph #x21b7) :title "Redo  Ctrl+Shift+Z" :disabled (or playing (null (future *work*))))
       (:div :class "fill")
       (:div :id "title"
-        (when (lge2/studio/model::store *work*)
-          (if (lge2/studio/model::private-name *work*)
-              (format nil "Private / ~A   -   " (lge2/studio/model::private-name *work*)) "Working   -   "))
+        (when (lisp-graphics/studio/model::store *work*)
+          (if (lisp-graphics/studio/model::private-name *work*)
+              (format nil "Private / ~A   -   " (lisp-graphics/studio/model::private-name *work*)) "Working   -   "))
         (label-of (document *work*)) (when (dirty-p) " *"))
       (:div :class "fill")
       (button "run" (format nil "~A  Run Project" (glyph #x25b6)) :disabled playing)
       (button "test" (format nil "~A  Scene" (glyph #x25b7)) :disabled playing)
       (button "pause" (if (paused *work*) (glyph #x25b6) "II")
-              :disabled (or (not playing) (lge2/studio/model::motion *work*))
+              :disabled (or (not playing) (lisp-graphics/studio/model::motion *work*))
               :title (if (paused *work*) "Resume" "Pause"))
       (button "step" (format nil "~A|" (glyph #x25b8)) :title "Step one frame" :disabled (not (paused *work*)))
       (button "stop" (glyph #x25a0) :disabled (not playing) :title "Stop  F8"))))
@@ -170,8 +169,8 @@
       (button action (format nil "~A ~A" (glyph icon) title)
               :active (equal action (tool *work*)) :disabled (run-id *work*)))
     (:i)
-    (when (lge2/studio/pose:available-p)
-      (button "pose" "Pose" :active (lge2/studio/pose:active-p)
+    (when (lisp-graphics/studio/pose:available-p)
+      (button "pose" "Pose" :active (lisp-graphics/studio/pose:active-p)
               :title "Select joints and drag arm handles"))
     (button "snap" "Snap" :title "Quarter units or 15 degrees" :active (snapping *work*) :disabled (run-id *work*))
     (:div :class "fill")
@@ -209,7 +208,7 @@
 (defun tree ()
   (with-html-string
     (if (run-id *work*)
-        (dolist (actor (world-actors (lge2/scene/display:live-world *game*)))
+        (dolist (actor (world-actors (lisp-graphics/scene/display:live-world *game*)))
           (:button :class (if (equal (actor-path actor) (subject *work*)) "row active" "row")
                    :data-act "subject" :data-key (actor-path actor)
                    (actor-path actor) (:small (kind-name (actor-kind actor)))))
@@ -223,7 +222,7 @@
                :data-drag (concatenate 'string "@" id)
         (:span :class "instance" (glyph #x25c7)) (label-of s)
         (when (equal id (field (document *work*) "entry")) (:small "Entry"))))
-    (loop for op across (lge2/studio/recipes:operations) do
+    (loop for op across (lisp-graphics/studio/recipes:operations) do
       (:button :class "row" :data-act "generate" :data-key (identity-of op) :disabled (run-id *work*)
                :title "Generate a mesh scene and add an instance"
                (:span (glyph #x2b21)) (field op "label") (:small "+")))
@@ -234,7 +233,7 @@
 
 (defun tabs-bar ()
   (with-html-string
-    (cond ((lge2/studio/model::motion *work*) (:b "Motion review"))
+    (cond ((lisp-graphics/studio/model::motion *work*) (:b "Motion review"))
           ((run-id *work*) (:b (label-of (find-scene (document *work*) (run-id *work*)))))
           (t (loop for (id) in (tabs *work*) do
                (button "open" (label-of (find-scene (document *work*) id))
@@ -252,7 +251,7 @@
   "Refresh Help, Output or History without replacing the Inspector or changing selection."
   (let ((w *work*))
     (object "header" (header) "bottom" (bottom)
-            "help-panel" (if (equal (panel w) "guide") (lge2/studio/guide:render) "")
+            "help-panel" (if (equal (panel w) "guide") (lisp-graphics/studio/guide:render) "")
             "log" (with-html-string
                     (when (member-of (panel w) '("output" "history"))
                       (dolist (line (if (equal (panel w) "output") (messages w) (mapcar #'first (past w))))
@@ -263,18 +262,18 @@
   (let* ((w *work*)
          (out (object "actions" (actions) "tree" (tree) "tools" (tools)
             "files" (files) "tabs" (tabs-bar)
-            "axes" (or (lge2/studio/viewport:axes) "")
+            "axes" (or (lisp-graphics/studio/overlays:axes) "")
             "title" (format nil "~A - LGE Studio" (label-of (document w)))
-            "mode" (cond ((lge2/studio/model::motion w) "Motion") ((paused w) "Paused") ((run-id w) "Playing")
-                         ((lge2/studio/pose:active-p)
+            "mode" (cond ((lisp-graphics/studio/model::motion w) "Motion") ((paused w) "Paused") ((run-id w) "Playing")
+                         ((lisp-graphics/studio/pose:active-p)
                           (format nil "~A / ~A" (if (original w) "Original" "Pose")
                                   (aref (field (rig-info) "joints") (joint w))))
                          ((original w) "Source poses") (t "Orthographic"))
             "paused" (if (paused w) 1 0)
-            "hint" (cond ((lge2/studio/model::motion w) "Recorded pose    /    Orbit or pick a part    /    F8 returns to editing")
+            "hint" (cond ((lisp-graphics/studio/model::motion w) "Recorded pose    /    Orbit or pick a part    /    F8 returns to editing")
                          ((paused w) "Pick an actor    /    Drag the timeline to seek    /    Resume returns to Live")
                          ((run-id w) "Click game for input    /    WASD  Walk    /    E  Activate    /    F8  Stop")
-                         ((lge2/studio/pose:active-p) (lge2/studio/pose:hint))
+                         ((lisp-graphics/studio/pose:active-p) (lisp-graphics/studio/pose:hint))
                          (t "Right drag  Orbit    /    Middle drag  Pan    /    Wheel  Zoom    /    F  Frame"))
             "playing" (if (run-id w) 1 0) "dirty" (if (dirty-p) 1 0) "focus" (if focus 1 0))))
     (maphash (lambda (key value) (setf (gethash key out) value)) (panels))

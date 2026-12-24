@@ -1,29 +1,29 @@
 (require :asdf)
-(asdf:load-system :lge2)
+(asdf:load-system :lisp-graphics/browser)
 (load (merge-pathnames "live-harness.lisp" *load-truename*))
 
-(defpackage #:lge2/test/live
+(defpackage #:lisp-graphics/test/live
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:page #:lge2/test/live-harness)
-                    (#:build #:lge2/build/client)
-                    (#:game #:lge2/game/protocol)
-                    (#:serve #:lge2/game/serve)
-                    (#:registry #:lge2/gl/registry)
-                    (#:layout #:lge2/gl/layout)
-                    (#:target #:lge2/gl/target)
-                    (#:pass #:lge2/gl/pass)
-                    (#:geometry #:lge2/gl/mesh)
-                    (#:picture #:lge2/gl/texture)
-                    (#:program #:lge2/gl/program)
-                    (#:shader #:lge2/gl/shader)
-                    (#:blob #:lge2/wire/blob)
-                    (#:view #:lge2/wire/view)
-                    (#:wire #:lge2/wire/frame)
-                    (#:scene #:lge2/wire/scene)
-                    (#:keys #:lge2/game/keymap)
-                    (#:sock #:lge2/serve/socket)))
-(in-package #:lge2/test/live)
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:page #:lisp-graphics/test/live-harness)
+                    (#:build #:lisp-graphics/build/client)
+                    (#:game #:lisp-graphics/game/protocol)
+                    (#:serve #:lisp-graphics/game/serve)
+                    (#:registry #:lisp-graphics/gl/registry)
+                    (#:layout #:lisp-graphics/gl/layout)
+                    (#:target #:lisp-graphics/gl/target)
+                    (#:pass #:lisp-graphics/gl/pass)
+                    (#:geometry #:lisp-graphics/gl/mesh)
+                    (#:picture #:lisp-graphics/gl/texture)
+                    (#:program #:lisp-graphics/gl/program)
+                    (#:shader #:lisp-graphics/gl/shader)
+                    (#:blob #:lisp-graphics/wire/blob)
+                    (#:view #:lisp-graphics/wire/view)
+                    (#:wire #:lisp-graphics/wire/frame)
+                    (#:scene #:lisp-graphics/wire/scene)
+                    (#:keys #:lisp-graphics/game/keymap)
+                    (#:sock #:lisp-graphics/serve/socket)))
+(in-package #:lisp-graphics/test/live)
 
 (defvar *checks* 0)
 (defvar *failures* 0)
@@ -198,12 +198,12 @@ and it draws at all so that the pixels are worth reading."))
   (declare-texture 8)
   (declare-graph)
   (declare-mesh 1)
-  (shader:watch :lge2-live
+  (shader:watch :lisp-graphics-live
                 (lambda (name) (declare (ignore name)) (declare-programs))))
 
 (defmethod game:teardown ((g live))
   (declare (ignore g))
-  (shader:unwatch :lge2-live))
+  (shader:unwatch :lisp-graphics-live))
 
 (defmethod game:shading ((g live))
   (declare (ignore g))
@@ -229,43 +229,43 @@ and it draws at all so that the pixels are worth reading."))
 ;;; what the page is asked
 
 (defparameter +drawn-instances+
-  "return L('(fourth (assoc \"world/quad\" lge2/client/render::*draws* :test (function string=)))')")
+  "return L('(fourth (assoc \"world/quad\" lisp-graphics/client/render::*draws* :test (function string=)))')")
 
 (defparameter +probe-stride+
-  "return L('(lge2/client/render:layout-named \"probe\")').stride")
+  "return L('(lisp-graphics/client/render:layout-named \"probe\")').stride")
 
 (defparameter +offscreen-width+
-  "return L('(lge2/client/target:target-named \"offscreen\")').width")
+  "return L('(lisp-graphics/client/target:target-named \"offscreen\")').width")
 
 (defparameter +world-depth-func+
-  "return L('(lge2/client/bind:pass-named \"world\")')['depth-func']")
+  "return L('(lisp-graphics/client/bind:pass-named \"world\")')['depth-func']")
 
 (defparameter +quad-indices+
-  "return L('(lge2/client/mesh:mesh-named \"quad\")').count")
+  "return L('(lisp-graphics/client/mesh:mesh-named \"quad\")').count")
 
 (defparameter +texture-width+
-  "return L('(lge2/client/texture:texture-named \"probe-tex\")').width")
+  "return L('(lisp-graphics/client/texture:texture-named \"probe-tex\")').width")
 
 (defparameter +sin-yaw+
-  "var c=L('lge2/client/view:*camera*');return c?c[2]:'none'")
+  "var c=L('lisp-graphics/client/view:*camera*');return c?c[2]:'none'")
 
 (defparameter +glow-value+
-  "var block=L('lge2/client/uniforms::*reads-at*').world;
-   return L('lge2/client/uniforms::*held-at*')[block].$floats[0]")
+  "var block=L('lisp-graphics/client/uniforms::*reads-at*').world;
+   return L('lisp-graphics/client/uniforms::*held-at*')[block].$floats[0]")
 
 (defparameter +live-uniform-linked+
-  "var p=L('(lge2/client/gl:program-named \"surface\")');
-   var gl=L('(lge2/client/gl:context)');
+  "var p=L('(lisp-graphics/client/gl:program-named \"surface\")');
+   var gl=L('(lisp-graphics/client/gl:context)');
    return gl.getUniformLocation(p,'u_live')===null?0:1")
 
 (defparameter +offscreen-red+
-  "var px=L('(lge2/client/target:readback \"offscreen\" 0 0)');
+  "var px=L('(lisp-graphics/client/target:readback \"offscreen\" 0 0)');
    var sum=0;
    for(var i=0;i<px.length;i+=4){sum+=px[i]}
    return sum")
 
 (defparameter +map-held+
-  "return String(L('(lge2/client/input:keymap-of)'))")
+  "return String(L('(lisp-graphics/client/input:keymap-of)'))")
 
 (defun asks-action (code)
   "The action the page resolves CODE to, as a JS string.
@@ -273,7 +273,7 @@ and it draws at all so that the pixels are worth reading."))
 STRING() AROUND IT because a CL string in the page is an array of characters and
 returnByValue would hand back an array. Empty for a key nobody bound, which is
 what the client answers and is not an error."
-  (format nil "return String(L('(or (lge2/client/input:action-of ~s) \"\")'))"
+  (format nil "return String(L('(or (lisp-graphics/client/input:action-of ~s) \"\")'))"
           code))
 
 (defun presses (code)
@@ -283,12 +283,12 @@ A dispatched KeyboardEvent goes through the page's own keydown listener, so what
 is exercised is the client's resolution and its send, not a function called by
 name from outside it."
   (format nil "window.dispatchEvent(new KeyboardEvent('keydown',{code:'~a'}));~
-               return L('(if (lge2/client/input:held-p \"forward\") 1 0)')"
+               return L('(if (lisp-graphics/client/input:held-p \"forward\") 1 0)')"
           code))
 
 (defun releases (code)
   (format nil "window.dispatchEvent(new KeyboardEvent('keyup',{code:'~a'}));~
-               return L('(if (lge2/client/input:held-p \"forward\") 1 0)')"
+               return L('(if (lisp-graphics/client/input:held-p \"forward\") 1 0)')"
           code))
 
 (defun heard-code (code &key (seconds 4.0))
@@ -313,7 +313,7 @@ are a race, and a fixed wait is either slow or short."
   (when stale
     (format t "~&; the bundle is older than ~{~a~^, ~}; rebuilding it~%"
             (mapcar #'file-namestring stale))
-    (lge2/build/jscl:compile-client)))
+    (lisp-graphics/build/jscl:compile-client)))
 
 (serve:start 'live :port +port+)
 (sleep 0.4)
@@ -439,12 +439,12 @@ are a race, and a fixed wait is either slow or short."
                   (equal (cons "KeyJ" :forward) heard))))))
 
 (check "unwatching the engine's listener stops a redefinition reaching the page"
-       (let ((listener (d:at (registry:listeners) :lge2-game))
+       (let ((listener (d:at (registry:listeners) :lisp-graphics-game))
              (before (page:page-js +quad-indices+)))
-         (registry:unwatch :lge2-game)
+         (registry:unwatch :lisp-graphics-game)
          (declare-mesh 5)
          (let ((deaf (page:page-steady +quad-indices+ 2.0)))
-           (registry:watch :lge2-game listener)
+           (registry:watch :lisp-graphics-game listener)
            (declare-mesh 7)
            (let ((heard (page:page-until +quad-indices+
                                          (lambda (v) (eql v 42)))))
@@ -461,7 +461,7 @@ are a race, and a fixed wait is either slow or short."
                                     :seq 0)
                          :key view:+view-key+)
          (let ((held (page:page-until +sin-yaw+ (lambda (v) (near v 0.479)))))
-           (page:page-js "L('(lge2/client/view:turn 10 0)');L('(lge2/client/view:compose)');return 1")
+           (page:page-js "L('(lisp-graphics/client/view:turn 10 0)');L('(lisp-graphics/client/view:compose)');return 1")
            (let ((guessed (page:page-js +sin-yaw+)))
              (sock:broadcast (view:view :eye (vector 0.0 0.0 0.0) :yaw -0.5
                                         :pitch 0.0 :seq 1)
@@ -488,7 +488,7 @@ are a race, and a fixed wait is either slow or short."
                                  (lambda (v) (eql v 1)) :seconds 20)
              (setf sock:*idle-seconds* was)))
          (eql 1 (page:page-until
-                 "return L('(lge2/client/render:graph-p)')===L('nil')?0:1"
+                 "return L('(lisp-graphics/client/render:graph-p)')===L('nil')?0:1"
                  (lambda (v) (eql v 1)) :seconds 30))))
 
        nil)

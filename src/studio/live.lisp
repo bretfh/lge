@@ -1,14 +1,14 @@
-(defpackage #:lge2/studio/live
-  (:use #:cl #:lge2/scene)
-  (:local-nicknames (#:c #:lge2/studio/core) (#:o #:lge2/studio/objects) (#:si #:sb-introspect))
+(defpackage #:lisp-graphics/studio/live
+  (:use #:cl #:lisp-graphics/scene)
+  (:local-nicknames (#:c #:lisp-graphics/studio/core) (#:o #:lisp-graphics/studio/objects) (#:si #:sb-introspect))
   (:documentation "Developer-only Lisp inspection, semantic recordings and live redefinition.
 No source editor or Lisp evaluator is exposed through MCP or the browser.")
   (:export #:inspect-node #:definition #:callers #:redefine #:image-changes
            #:record-tool #:install-tool))
-(in-package #:lge2/studio/live)
+(in-package #:lisp-graphics/studio/live)
 
 (defvar *changes* nil)
-(defparameter *source-root* (truename (asdf:system-relative-pathname :lge2 "src/")))
+(defparameter *source-root* (truename (asdf:system-relative-pathname :lisp-graphics "src/")))
 
 (defun inspect-node (draft scene id)
   "Return the node's authored fields and resolved property values without holding a live reference."

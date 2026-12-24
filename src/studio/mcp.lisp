@@ -1,10 +1,10 @@
-(defpackage #:lge2/studio/mcp
-  (:use #:cl #:lge2/scene)
-  (:local-nicknames (#:json #:com.inuoe.jzon) (#:c #:lge2/studio/core)
-                    (#:tools #:lge2/studio/tools))
+(defpackage #:lisp-graphics/studio/mcp
+  (:use #:cl #:lisp-graphics/scene)
+  (:local-nicknames (#:json #:com.inuoe.jzon) (#:c #:lisp-graphics/studio/core)
+                    (#:tools #:lisp-graphics/studio/tools))
   (:documentation "Local newline-delimited JSON-RPC server for trusted Studio clients.")
   (:export #:serve))
-(in-package #:lge2/studio/mcp)
+(in-package #:lisp-graphics/studio/mcp)
 
 (defparameter *versions* '("2025-11-25" "2025-06-18"))
 
@@ -32,7 +32,7 @@
             (setf (gethash "content" result)
                   (vector (aref (field result "content") 0)
                           (object "type" "image" "mimeType" "image/png"
-                                  "data" (lge2/wire/blob:base64 png)))))
+                                  "data" (lisp-graphics/wire/blob:base64 png)))))
           result))
     (c:operation-error (e) (content (c:error-data e) t))
     (error () (content (object "code" "invalid-request" "message" "Check the tool inputs and draft state.") t))))

@@ -1,17 +1,19 @@
-(defpackage #:lge2/studio/tools
-  (:use #:cl #:lge2/scene)
-  (:local-nicknames (#:c #:lge2/studio/core) (#:s #:lge2/studio/store)
-                    (#:a #:lge2/studio/sessions) (#:e #:lge2/studio/evaluation)
-                    (#:o #:lge2/studio/objects))
+(defpackage #:lisp-graphics/studio/tools
+  (:use #:cl #:lisp-graphics/scene)
+  (:local-nicknames (#:c #:lisp-graphics/studio/core) (#:s #:lisp-graphics/studio/store)
+                    (#:a #:lisp-graphics/studio/sessions) (#:e #:lisp-graphics/studio/evaluation)
+                    (#:o #:lisp-graphics/studio/objects))
   (:documentation "The five Studio tool groups. Descriptions and validation share the same input contracts.")
   (:export #:catalogue-for #:invoke))
-(in-package #:lge2/studio/tools)
+(in-package #:lisp-graphics/studio/tools)
 
 (defvar *extensions* nil
   "Local tools for one launcher session. Grant and schema checks also apply here.")
 
 (defparameter *tools*
   '(("describe_session" nil "Discover the pinned root, project ID, permissions, limits and owned drafts.")
+    ("describe_api" nil "Look up a supported Lisp name, such as ui:button, without loading code."
+     ("name" :string))
     ("list_operations" nil "Search operation contracts, examples and blocked reasons."
      ("query" :string t) ("offset" :integer t))
     ("describe_operation" nil "Read a versioned contract including the schema hash for preview_change."
@@ -118,7 +120,7 @@
           (object "receipt" receipt "draft" (describe-draft draft))))))
 
 (defun diff (args before after)
-  (page args (map 'vector #'car (lge2/studio/review::changes before (c::copy-data before) after))))
+  (page args (map 'vector #'car (lisp-graphics/studio/review::changes before (c::copy-data before) after))))
 
 (defun dispatch (session name args)
   (let ((dir (a::session-dir session)) (id (field args "draft"))
@@ -126,6 +128,7 @@
         (root (field args "root")))
     (cond
       ((equal name "describe_session") (discover session))
+      ((equal name "describe_api") (lisp-graphics/help:lookup (field args "name")))
       ((equal name "describe_operation") (a:operation-status session (field args "operation")))
       ((equal name "list_operations")
        (let ((grant (a::authorize session)))
@@ -140,7 +143,7 @@
       ((equal name "list_uses")
        (let ((doc (a:shared-project session root)))
          (c::resolved doc scene node key)
-         (page args (lge2/studio/commands::affected-uses doc scene node key))))
+         (page args (lisp-graphics/studio/commands::affected-uses doc scene node key))))
       ((equal name "create_draft")
        (describe-draft (s:fork dir (field args "name") :root (field (a::authorize session) "shared"))))
       ((equal name "resume_draft") (describe-draft (a:owned-draft session id)))

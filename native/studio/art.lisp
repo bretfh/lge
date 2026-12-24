@@ -1,4 +1,4 @@
-(in-package #:lge2/studio/native)
+(in-package #:lisp-graphics/studio/native)
 
 (defun board-edit (key &rest args)
   (production-command (apply #'object "key" key args)))

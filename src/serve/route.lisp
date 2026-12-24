@@ -1,7 +1,7 @@
-(defpackage #:lge2/serve/route
+(defpackage #:lisp-graphics/serve/route
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:page #:lge2/serve/page))
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:page #:lisp-graphics/serve/page))
   (:documentation "What answers a request that is not the game's own socket.
 
 ITS OWN FILE BECAUSE IT IS ITS OWN IDEA. src/serve/socket.lisp is the socket,
@@ -17,7 +17,7 @@ the relay's /slynk is one, and a game socket handler that ran first would answer
 it before anything else got a look.")
   (:export #:*extra-routes* #:route #:unroute #:routes
            #:serve-bundle #:serve-bytes))
-(in-package #:lge2/serve/route)
+(in-package #:lisp-graphics/serve/route)
 
 (defvar *extra-routes* (d:table)
   "Routes tried before anything else, by name.
@@ -43,7 +43,7 @@ environment and the path, and answers NIL to decline."
 (defun serve-bundle (name type)
   "The static file NAME, from memory, under a URL that names its content.
 
-IMMUTABLE, BECAUSE THE URL CHANGES WHEN THE BYTES DO. See LGE2/SERVE/PAGE:BUNDLE.
+IMMUTABLE, BECAUSE THE URL CHANGES WHEN THE BYTES DO. See LISP-GRAPHICS/SERVE/PAGE:BUNDLE.
 Served as octets and not as a pathname, so nothing downstream answers a
 conditional request out of the file's date, which in a store is 1970 forever."
   (let ((held (page:bundle name)))

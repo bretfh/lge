@@ -1,0 +1,76 @@
+(defpackage #:lisp-graphics/app-sdl
+  (:use #:cl)
+  (:local-nicknames (#:app #:lisp-graphics/app) (#:rt #:lisp-graphics/app/runtime)
+                    (#:core #:lisp-graphics/core) (#:ui #:lisp-graphics/ui/runtime)
+                    (#:window #:lisp-graphics/window/host) (#:graph #:lisp-graphics/sdl/graph)
+                    (#:sdl #:lisp-graphics/sdl) (#:audio #:lisp-graphics/sdl/audio))
+  (:export #:read-pixels))
+(in-package #:lisp-graphics/app-sdl)
+
+(defstruct driver window context device capture (mixer (audio:make-mixer)))
+(defun read-pixels (host)
+  "Read the current SDL graph in a :CAPTURE callback. Return RGBA bytes, width and height."
+  (let ((d (rt:driver host)))
+    (multiple-value-bind (w h) (sdl:pixel-size (driver-window d))
+      (values (graph:read-pixels (driver-device d) w h) w h))))
+
+(defmethod rt:present ((backend (eql :sdl)) host)
+  (let* ((driver (rt:driver host)) (window (driver-window driver)))
+    (audio:update (driver-mixer driver) (rt:events host))
+    (if (typep host 'ui:application)
+        (progn
+          (window::update-pointer host)
+          (when (driver-capture driver) (funcall (driver-capture driver) host)))
+        (multiple-value-bind (w h) (sdl:pixel-size window)
+          (when (plusp (min w h))
+            (graph:frame (driver-device driver) host w h)
+            (when (driver-capture driver) (funcall (driver-capture driver) host))
+            (sdl:checked (sdl:gl-swap window)))))))
+
+(defmethod rt:close-host ((backend (eql :sdl)) host)
+  (let ((d (rt:driver host)))
+    (when d
+      (audio:dispose (driver-mixer d))
+      (if (typep host 'ui:application)
+          (window::stop host)
+          (unwind-protect
+               (when (driver-context d) (sdl:gl-destroy (driver-context d)))
+            (when (driver-window d) (sdl:close-window (driver-window d))))))))
+
+(defun pump (host options)
+  (let* ((d (rt:driver host)) (window (driver-window d))
+         (limit (getf options :frames)) (last (rt:now host)))
+    (app:drive host)
+    (loop while (and (rt:running-p host) (or (null limit) (< (app:sample host) limit)))
+          for wait = (core:wait-time (app:root host))
+          for timeout = (if wait (min 100 (ceiling (* 1000 wait))) 100)
+          for events = (loop repeat 128 for ms = timeout then 0
+                             for event = (sdl:next-event ms) while event collect event)
+          for now = (rt:now host)
+          do (when (find :quit events :key #'first) (return))
+             (multiple-value-bind (w h) (sdl:window-size window)
+               (when (and (plusp (min w h)) (or (/= w (app:width host)) (/= h (app:height host))))
+                 (rt:resize host w h)))
+             (unless (or events wait) (audio:update (driver-mixer d) nil))
+             (when (or events wait limit (rt:pending-p host))
+               (app:drive host :events events
+                               :seconds (and wait (- now last))))
+             (setf last now)
+             (when (and (typep host 'ui:application) (ui:app-quit host)) (return)))))
+
+(defmethod rt:start ((backend (eql :sdl)) host options)
+  (sb-int:with-float-traps-masked (:invalid :divide-by-zero :overflow :underflow :inexact)
+    (let* ((d (setf (rt:driver host) (make-driver :capture (getf options :capture))))
+           (title (getf options :title "Lisp Graphics")))
+      (unwind-protect
+           (progn
+             (cond ((typep host 'ui:application)
+                    (setf (ui::app-title host) title)
+                    (window::start host :mount nil)
+                    (setf (driver-window d) (ui:app-window host)))
+                   (t (setf (driver-window d) (sdl:open-window title (app:width host)
+                                                              (app:height host) :gl t)
+                            (driver-context d) (sdl:checked (sdl:gl-create (driver-window d)))
+                            (driver-device d) (graph:make-device))))
+             (pump host options))
+        (app:stop host)))))

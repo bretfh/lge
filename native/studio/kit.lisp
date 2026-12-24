@@ -1,6 +1,6 @@
 ;;; Build-time inputs for the saved Studio image. No compiler, source tree,
 ;;; Guix profile or installed Miser is consulted during a packaged export.
-(in-package #:lge2/studio/native)
+(in-package #:lisp-graphics/studio/native)
 (host:define-alien-routine "memfd_create" host:int (name host:c-string) (flags host:unsigned-int))
 
 (defun kit-bytes (file) (alexandria:read-file-into-byte-vector file))
@@ -40,7 +40,7 @@
               do (format s "(setf ~A '~S)~%" key v)))
       (loop for script across (canvas-list doc "scripts") do (write-line (field script "source") s))
       (write-string *game-end* s)
-      (write-line "(save-embedded \"game\" #'lge2/offline:dispatch)" s))
+      (write-line "(save-embedded \"game\" #'lisp-graphics/offline:dispatch)" s))
     (with-baker-file
      *baker-vm*
      (lambda (vm)
@@ -59,7 +59,7 @@
 (defun pad-to (s n)
   (loop repeat (mod (- (file-position s)) n) do (write-byte 0 s)))
 (defun write-label (s text)
-  (let ((v (lge2/studio/objects:octets text)))
+  (let ((v (lisp-graphics/studio/objects:octets text)))
     (write-word s (* 4 (ceiling (1+ (length v)) 4)))
     (write-sequence v s) (write-byte 0 s) (pad-to s 4)))
 
@@ -94,7 +94,7 @@
       (let ((assets (file-position s)))
         (write-assets s title doc board)
         (write-word s start 8) (write-word s assets 8)
-        (write-sequence (lge2/studio/objects:octets "LGECAN01") s)))
+        (write-sequence (lisp-graphics/studio/objects:octets "LGECAN01") s)))
     (finish-output s)
     (sb-posix:fchmod (sys:fd-stream-fd s) #o755)
     (format t "~&Built ~A (~D bytes, Miser image ~D)~%" path (file-position s) (length image))))

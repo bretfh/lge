@@ -1,21 +1,21 @@
-(defpackage #:lge2/audio/space
+(defpackage #:lisp-graphics/audio/space
             (:use #:cl)
             (:shadow #:space)
-            (:local-nicknames (#:d #:lge2/data)
-                              (#:bulk #:lge2/gl/bulk)
-                              (#:registry #:lge2/gl/registry)
-                              (#:wire #:lge2/wire/space))
+            (:local-nicknames (#:d #:lisp-graphics/data)
+                              (#:bulk #:lisp-graphics/gl/bulk)
+                              (#:registry #:lisp-graphics/gl/registry)
+                              (#:wire #:lisp-graphics/wire/space))
             (:export #:space #:defspace #:spaces #:named #:forget #:hush
                      #:name #:url #:wet #:fade #:impulse
                      #:frame-of #:frames #:silence))
-(in-package #:lge2/audio/space)
+(in-package #:lisp-graphics/audio/space)
 
 (defvar *spaces* (d:table))
 
 (defclass space ()
   ((name :initarg :name :reader name)
    (impulse :initarg :impulse :reader impulse)
-   (url :initarg :url :reader url)
+   (url :initarg :url :reader publication)
    (wet :initarg :wet :accessor wet)
    (fade :initarg :fade :accessor fade))
   (:documentation "One acoustic place: what it does to a sound, and how much of
@@ -25,6 +25,8 @@ the octets back out of the asset path."))
 (defmethod print-object ((s space) stream)
            (print-unreadable-object (s stream :type t)
                                     (format stream "~a ~,2f wet" (name s) (wet s))))
+
+(defun url (space) (bulk:resolve (publication space)))
 
 (defun named (name) (d:at (d:all *spaces*) name))
 
@@ -68,7 +70,7 @@ call, the same name, the response it already had. There is no second function
 because there is no second thing: the room and how much of it you are in are one
 state and this is it, whole.
 
-A WET LEVEL DOES NOT NOTIFY THE REGISTRY AND A RESPONSE DOES. LGE2/GAME/SERVE
+A WET LEVEL DOES NOT NOTIFY THE REGISTRY AND A RESPONSE DOES. LISP-GRAPHICS/GAME/SERVE
 resends a changed declaration to every client and prints a line saying so, and a
 game turning a wet level every tick would do that sixty times a second. A turn
 is just a turn; new octets are a redefinition.
@@ -87,12 +89,13 @@ Answers the name, as every registering function in this tree does."
             (fade held) (float fade 1.0)))
      (t
       (%impulse name impulse)
+      (setf impulse (copy-seq impulse))
       (when held (bulk:unship :space name))
       (d:keep! *spaces* name
                (make-instance 'space
                               :name name :impulse impulse
-                              :url (bulk:ship :space name (list impulse)
-                                              :type "audio/wav" :always t)
+                              :url (bulk:defer (bulk:ship :space name (list impulse)
+                                              :type "audio/wav" :always t))
                               :wet (%wet name wet)
                               :fade (float fade 1.0)))
       (registry:changed :space name))))
@@ -120,7 +123,7 @@ nobody declared, which is not an error."
 
 (defun hush ()
   "Drop every space, and answer (KEY . FRAME) pairs that say so. Paired for the
-reason LGE2/AUDIO/EMITTER:HUSH is: a stop lands in the slot the state landed in,
+reason LISP-GRAPHICS/AUDIO/EMITTER:HUSH is: a stop lands in the slot the state landed in,
 and one sent unkeyed leaves the echo holding the old payload."
   (loop :for name :in (mapcar #'name (spaces))
         :for frame := (silence name)

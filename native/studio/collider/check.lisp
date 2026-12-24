@@ -1,11 +1,11 @@
-(in-package #:lge2/studio/native)
+(in-package #:lisp-graphics/studio/native)
 (defun check-preview ()
   (assert *cue-renderer*)
   (let ((*workshop* (empty-workshop)) (*workshop-path* (workshop-file)))
     (edit-workshop *workshop* (object "key" "track" "value" "Sounding"))
     (loop for note in '(60 67 72 75 74 67 63 60) for i from 0 by 4
           do (edit-workshop *workshop* (object "key" "note" "value" note "step" i)))
-    (flet ((press (id) (a:click *editor* id) (frame)))
+    (flet ((press (id) (win:click *editor* id) (frame)))
       (press "studio") (press "sound") (frame "sound.png")
       (press "audition")
       (loop repeat 500 while *cue-task* do (sleep .02) (frame))

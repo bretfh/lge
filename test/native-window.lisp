@@ -1,6 +1,6 @@
-(asdf:load-system :lge2/application)
-(asdf:load-system :lge2/studio-lisp)
-(in-package #:lge2/app)
+(asdf:load-system :lisp-graphics/demo)
+(asdf:load-system :lisp-graphics/studio)
+(in-package #:lisp-graphics/window/host)
 
 (defparameter *wayland* (equal (uiop:getenv "SDL_VIDEO_DRIVER") "wayland"))
 (defparameter *test-display* (or (uiop:getenv "LGE_TEST_DISPLAY") (error "Use make application-window-check")))
@@ -53,7 +53,7 @@
 (defun save-frame (app prefix)
   (capture app (format nil "output/lisp-native/~A~A.png" prefix (sdl:driver))))
 
-(with-app (app (fixture))
+(with-app (app (lisp-graphics/demo:fixture))
   (let ((window (prepare-window app "^Library  /  LGE$")))
     (press-control app window "name")
     (wait-for app (lambda () (equal (app-focus app) "name")))
@@ -68,8 +68,8 @@
     (format t "PASS ~A ~A swapchain, OS pointer, keyboard, text, wheel and resize~%"
             (sdl:driver) (gpu:driver (app-device app)))))
 
-(lge2/studio/native:with-project ((merge-pathnames "window-test.json" (uiop:getenv "LGE_TEST_DIR")))
-  (with-app (app (lge2/studio/native:editor))
+(lisp-graphics/studio/native:with-project ((merge-pathnames "window-test.json" (uiop:getenv "LGE_TEST_DIR")))
+  (with-app (app (lisp-graphics/studio/native:editor))
     (when *wayland* (sway "output" "HEADLESS-1" "mode" "1280x800"))
     (let ((window (prepare-window app "^LGE Studio$")))
       (press-control app window "node-player")

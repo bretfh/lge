@@ -1,4 +1,4 @@
-(in-package #:lge2/app)
+(in-package #:lisp-graphics/window/host)
 
 (defmethod text-input ((backend application) app bounds)
   (apply #'sdl:ime (app-window app) bounds))
@@ -22,6 +22,7 @@
           (setf (app-pointer-shape app) shape))))))
 
 (defun poll (app &optional (timeout 0))
+  "Wait up to TIMEOUT milliseconds for input, dispatch pending events and draw dirty controls."
   (let ((scene (app-scene app)))
     (loop repeat 128 for wait = timeout then 0 for event = (sdl:next-event wait)
           while event do (handle app event)
@@ -30,6 +31,8 @@
     (core:drive scene)
     (update-pointer app)))
 (defun run (application)
+  "Open APPLICATION on the main thread, process input and advance its scene until quit.
+The host releases the window and rendering resources on exit."
   (with-app (app application)
     (let ((scene (app-scene app)))
       (frame app)

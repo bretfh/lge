@@ -56,7 +56,7 @@ selection, running simulation or partial drag stays in its original view.
 
 * Make a proposal from another Lisp image
 
-Start =./lge2-sbcl= in the engine checkout. Load the same node kinds
+Start =./lisp-graphics-sbcl= in the engine checkout. Load the same node kinds
 and rig as the editor. Run this example on the Courtyard store above.
 It creates an open private draft, checks its candidate, commits there
 and returns the draft ID. The developer can keep editing Working.
@@ -64,54 +64,54 @@ and returns the draft ID. The developer can keep editing Working.
 #+name: gate-proposal
 #+begin_src lisp
 (require :asdf)
-(asdf:load-system :lge2/studio-core)
+(asdf:load-system :lisp-graphics/studio-core)
 (defun propose-gate (directory)
   "Leave a private gate change for review in the running editor."
-  (let* ((store (lge2/studio/store:open-store directory))
-         (draft (lge2/studio/store:fork store "Faster gate"))
-         (edit (lge2/studio/core:make-request
+  (let* ((store (lisp-graphics/studio/store:open-store directory))
+         (draft (lisp-graphics/studio/store:fork store "Faster gate"))
+         (edit (lisp-graphics/studio/core:make-request
                 draft "scene/set-property" "main" "west"
-                (lge2/scene:object "key" "speed" "value" 2
+                (lisp-graphics/scene:object "key" "speed" "value" 2
                                    "unit" "fraction/s"))))
     (multiple-value-bind (receipt candidate)
-        (lge2/studio/core:preview draft edit)
+        (lisp-graphics/studio/core:preview draft edit)
       (declare (ignore receipt))
-      (let ((world (lge2/scene:instantiate candidate)))
-        (lge2/scene:trigger world "west")
-        (lge2/scene:advance world .5)
-        (assert (= 1 (lge2/scene:field
-                      (lge2/scene:actor-state (lge2/scene:locate world "west"))
+      (let ((world (lisp-graphics/scene:instantiate candidate)))
+        (lisp-graphics/scene:trigger world "west")
+        (lisp-graphics/scene:advance world .5)
+        (assert (= 1 (lisp-graphics/scene:field
+                      (lisp-graphics/scene:actor-state (lisp-graphics/scene:locate world "west"))
                       "amount")))))
-    (lge2/studio/core:commit draft edit)
-    (lge2/studio/store:draft-id draft)))
+    (lisp-graphics/studio/core:commit draft edit)
+    (lisp-graphics/studio/store:draft-id draft)))
 #+end_src
 
 Call =(propose-gate "output/my-courtyard/")=. Open *Drafts* in Studio
 to see the proposal. The original =main/west= node ID survives a rename.
 The optional =:root= argument to =fork= starts from a named snapshot.
-For example, pass =(lge2/studio/store:revision store)= to start from the
+For example, pass =(lisp-graphics/studio/store:revision store)= to start from the
 published game. Omit it to include completed, unpublished Working edits.
 
 Use *Lisp API* to search for the functions below. See the
 [[file:STUDIO-OPERATIONS.org][operations guide]] for request and error handling.
 
-- =lge2/studio/store:checkout= resumes Working or a specific open draft.
+- =lisp-graphics/studio/store:checkout= resumes Working or a specific open draft.
   =drafts= lists the records and their root IDs. =subject= records the
   project ID, root, scene, node and optional expanded actor path.
-- =lge2/studio/review:compare-draft= takes the store, Working writer and
+- =lisp-graphics/studio/review:compare-draft= takes the store, Working writer and
   private ID. Each change carries a group ID and base, current and
   proposed values. A presence flag distinguishes a removed override from
   a value equal to the inherited default.
 - =preview-review= returns a detached combined project and change.
   =accept-review= recomputes and validates it. Both take the store, Working,
   comparison and an optional object mapping group IDs to ="keep"=,
-  ="take"= or =(lge2/scene:object "value" 1.9d0)=. Ready groups default
+  ="take"= or =(lisp-graphics/scene:object "value" 1.9d0)=. Ready groups default
   to Take. Conflicts require a decision. Recompare after any intervening
   edit, including an edit followed by Undo.
-- =lge2/studio/store:reject-draft= takes the store, ID and the comparison's
+- =lisp-graphics/studio/store:reject-draft= takes the store, ID and the comparison's
   =proposal= hash. =archive-evidence= pins bytes and a label to a draft
   root. Pass its handle to =read-evidence= after acceptance or rejection.
-- =published= returns a detached v1 project for =lge2/scene:instantiate=.
+- =published= returns a detached v1 project for =lisp-graphics/scene:instantiate=.
   =journal= lists recent transactions with published root IDs.
 
 * Merge and recovery rules

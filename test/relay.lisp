@@ -1,16 +1,16 @@
 (require :asdf)
-(asdf:load-system :lge2)
+(asdf:load-system :lisp-graphics/browser)
 
-(defpackage #:lge2/test/relay
+(defpackage #:lisp-graphics/test/relay
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:frame #:lge2/wire/frame)
-                    (#:fault #:lge2/run/fault)
-                    (#:relay #:lge2/serve/relay)
-                    (#:sock #:lge2/serve/socket)
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:frame #:lisp-graphics/wire/frame)
+                    (#:fault #:lisp-graphics/run/fault)
+                    (#:relay #:lisp-graphics/serve/relay)
+                    (#:sock #:lisp-graphics/serve/socket)
                     (#:jzon #:com.inuoe.jzon)
                     (#:wsd #:websocket-driver)))
-(in-package #:lge2/test/relay)
+(in-package #:lisp-graphics/test/relay)
 
 (defvar *checks* 0)
 (defvar *failures* 0)

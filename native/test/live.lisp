@@ -1,4 +1,4 @@
-(asdf:load-system :lge2/miser)
+(asdf:load-system :lisp-graphics/miser)
 (defvar *observed* nil)
 (let* ((demo (uiop:getenv "GAME"))
        (expected (cond ((equal demo "bounce") '(:shuffle :gravity-off :gravity-on))
@@ -7,9 +7,9 @@
        (port (parse-integer (or (uiop:getenv "LGE_MISER_PORT") "8522"))))
   (ensure-directories-exist "output/miser/test/")
   (unwind-protect
-       (let ((child (lge2/build/miser:play demo :port port :test t)))
+       (let ((child (lisp-graphics/build/miser:play demo :port port :test t)))
          (assert (zerop (uiop:wait-process child)))
          (assert (and expected (subsetp expected *observed*))
                  () "Expected ~s, observed ~s" expected *observed*)
          (format t "~&PASS ~a server actions ~s~%" demo *observed*))
-    (lge2/game/serve:stop)))
+    (lisp-graphics/game/serve:stop)))

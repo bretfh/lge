@@ -5,7 +5,7 @@ cd "$(dirname "$0")" || exit 1
 exec guix shell --rebuild-cache -m manifest.scm -- sh -c '
   export LD_LIBRARY_PATH="$GUIX_ENVIRONMENT/lib"
   export CL_SOURCE_REGISTRY="$PWD//:$GUIX_ENVIRONMENT/share/common-lisp//"
-  export ASDF_OUTPUT_TRANSLATIONS="/:$HOME/.cache/common-lisp/lge2/"
+  export ASDF_OUTPUT_TRANSLATIONS="/:$HOME/.cache/common-lisp/lisp-graphics/"
   if [ "$1" = --script ]; then
     exec sbcl --noinform --no-userinit "$@"
   fi

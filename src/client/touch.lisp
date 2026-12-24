@@ -1,38 +1,38 @@
-(defpackage #:lge2/client/touch
+(defpackage #:lisp-graphics/client/touch
   (:use #:cl #:jscl/ffi)
-  (:import-from #:lge2/client/js #:aget #:alen)
-  (:import-from #:lge2/client/net #:send)
-  (:import-from #:lge2/client/input #:virtual-action #:send-key #:release-virtual
+  (:import-from #:lisp-graphics/client/js #:aget #:alen)
+  (:import-from #:lisp-graphics/client/net #:send)
+  (:import-from #:lisp-graphics/client/input #:virtual-action #:send-key #:release-virtual
                 #:nudge-look #:touch-mode-p #:set-touch-mode #:may-lock-p
                 #:action-of #:*on-grab*)
-  (:import-from #:lge2/wire/scene #:act)
-  (:import-from #:lge2/wire/frame #:absent-p)
-  (:import-from #:lge2/wire/touch #:controls-items #:notice-text #:notice-seconds
+  (:import-from #:lisp-graphics/wire/scene #:act)
+  (:import-from #:lisp-graphics/wire/frame #:absent-p)
+  (:import-from #:lisp-graphics/wire/touch #:controls-items #:notice-text #:notice-seconds
                 #:+touch+ #:+hidden+)
   (:export #:watch-touch #:accept-controls #:accept-notice #:report-touch))
-(in-package #:lge2/client/touch)
+(in-package #:lisp-graphics/client/touch)
 
 (defparameter +style+
-  "#lge2-touch{position:fixed;inset:0;z-index:15;pointer-events:none;color:#d6d9c9;font:12px/1.3 monospace;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
-#lge2-touch[hidden],#lge2-touch [hidden]{display:none!important}
-#lge2-touch button{font:inherit;letter-spacing:1px;min-width:48px;min-height:48px;border:1px solid #6b736680;border-radius:0;background:#080b09a8;color:inherit;padding:10px;touch-action:none;cursor:pointer;pointer-events:auto}
-#lge2-touch button:focus-visible{outline:2px solid #dea84f;outline-offset:2px}
-#lge2-touch button.pressed,#lge2-touch button:active,#lge2-touch [aria-pressed=true]{color:#dea84f;border-color:#dea84f;background:#161b16d9}
-.lge2-look{position:absolute;inset:0 0 0 40%;touch-action:none;pointer-events:auto}
-.lge2-stick{position:absolute;bottom:max(26px,env(safe-area-inset-bottom));left:max(24px,env(safe-area-inset-left));width:116px;height:116px;border:1px solid #d6d9c940;border-radius:50%;background:#080b0926;touch-action:none;pointer-events:auto}
-.lge2-stick i{position:absolute;left:39px;top:39px;width:36px;height:36px;border:1px solid #d6d9c980;border-radius:50%;background:#d6d9c933;transform:translate(var(--x,0px),var(--y,0px));pointer-events:none}
-.lge2-corner{position:absolute;right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));display:flex;gap:6px}
-.lge2-row{position:absolute;right:max(20px,env(safe-area-inset-right));bottom:max(24px,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(2,auto);gap:6px}
-#lge2-notice{position:fixed;z-index:16;left:50%;transform:translateX(-50%);bottom:12px;max-width:calc(100% - 32px);padding:8px 12px;background:#0b0e0cf2;color:#dea84f;text-align:center;font:12px/1.3 monospace}
-#lge2-notice[hidden]{display:none}
-.lge2-touch-mode canvas{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+  "#lisp-graphics-touch{position:fixed;inset:0;z-index:15;pointer-events:none;color:#d6d9c9;font:12px/1.3 monospace;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#lisp-graphics-touch[hidden],#lisp-graphics-touch [hidden]{display:none!important}
+#lisp-graphics-touch button{font:inherit;letter-spacing:1px;min-width:48px;min-height:48px;border:1px solid #6b736680;border-radius:0;background:#080b09a8;color:inherit;padding:10px;touch-action:none;cursor:pointer;pointer-events:auto}
+#lisp-graphics-touch button:focus-visible{outline:2px solid #dea84f;outline-offset:2px}
+#lisp-graphics-touch button.pressed,#lisp-graphics-touch button:active,#lisp-graphics-touch [aria-pressed=true]{color:#dea84f;border-color:#dea84f;background:#161b16d9}
+.lisp-graphics-look{position:absolute;inset:0 0 0 40%;touch-action:none;pointer-events:auto}
+.lisp-graphics-stick{position:absolute;bottom:max(26px,env(safe-area-inset-bottom));left:max(24px,env(safe-area-inset-left));width:116px;height:116px;border:1px solid #d6d9c940;border-radius:50%;background:#080b0926;touch-action:none;pointer-events:auto}
+.lisp-graphics-stick i{position:absolute;left:39px;top:39px;width:36px;height:36px;border:1px solid #d6d9c980;border-radius:50%;background:#d6d9c933;transform:translate(var(--x,0px),var(--y,0px));pointer-events:none}
+.lisp-graphics-corner{position:absolute;right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));display:flex;gap:6px}
+.lisp-graphics-row{position:absolute;right:max(20px,env(safe-area-inset-right));bottom:max(24px,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(2,auto);gap:6px}
+#lisp-graphics-notice{position:fixed;z-index:16;left:50%;transform:translateX(-50%);bottom:12px;max-width:calc(100% - 32px);padding:8px 12px;background:#0b0e0cf2;color:#dea84f;text-align:center;font:12px/1.3 monospace}
+#lisp-graphics-notice[hidden]{display:none}
+.lisp-graphics-touch-mode canvas{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 @media(max-width:600px) and (orientation:portrait){
- .lge2-touch-mode canvas:not(.lge2-fill){position:absolute;top:calc(50% - 190px);width:100vw!important;height:auto!important;max-height:none;image-rendering:pixelated}
- .lge2-stick{bottom:auto;top:calc(50% + 60px);left:24px}
- .lge2-row{bottom:auto;top:calc(50% + 66px);right:24px}
- .lge2-look{left:38%}
- .lge2-corner{top:calc(50% - 248px)}}
-@media(max-height:450px){.lge2-stick{bottom:12px}.lge2-row{bottom:12px;right:max(12px,env(safe-area-inset-right))}}")
+ .lisp-graphics-touch-mode canvas:not(.lisp-graphics-fill){position:absolute;top:calc(50% - 190px);width:100vw!important;height:auto!important;max-height:none;image-rendering:pixelated}
+ .lisp-graphics-stick{bottom:auto;top:calc(50% + 60px);left:24px}
+ .lisp-graphics-row{bottom:auto;top:calc(50% + 66px);right:24px}
+ .lisp-graphics-look{left:38%}
+ .lisp-graphics-corner{top:calc(50% - 248px)}}
+@media(max-height:450px){.lisp-graphics-stick{bottom:12px}.lisp-graphics-row{bottom:12px;right:max(12px,env(safe-area-inset-right))}}")
 
 (defvar *canvas* nil)
 (defvar *panel* nil)
@@ -150,7 +150,7 @@
         (%hold (getf names :down) (and along (> dy 16)))))))
 
 (defun %stick (item)
-  (let ((stick (%make "div" "lge2-stick")))
+  (let ((stick (%make "div" "lisp-graphics-stick")))
     (setf *stick* stick
           *stick-actions* (list :left (or (%text item "left") "left")
                                 :right (or (%text item "right") "right")
@@ -179,7 +179,7 @@
     stick))
 
 (defun %look (item)
-  (let ((zone (%make "div" "lge2-look")))
+  (let ((zone (%make "div" "lisp-graphics-look")))
     (setf *look-gain* (or (%field item "gain") 1.8))
     ((oget zone "setAttribute") "aria-label" (jsstring (or (%text item "label") "Drag to look")))
     ((oget zone "addEventListener") "pointerdown"
@@ -207,15 +207,15 @@
           (if (and (touch-mode-p) *items* (> (alen *items*) 0)) #j:false #j:true))
     (let ((classes (oget (oget #j:document "documentElement") "classList")))
       (if (touch-mode-p)
-          ((oget classes "add") "lge2-touch-mode")
-          ((oget classes "remove") "lge2-touch-mode")))))
+          ((oget classes "add") "lisp-graphics-touch-mode")
+          ((oget classes "remove") "lisp-graphics-touch-mode")))))
 
 (defun %build ()
   (release-all)
   (setf (oget *panel* "textContent") (jsstring "")
         *stick* nil)
-  (let ((corner (%make "div" "lge2-corner"))
-        (row (%make "div" "lge2-row")))
+  (let ((corner (%make "div" "lisp-graphics-corner"))
+        (row (%make "div" "lisp-graphics-row")))
     (when *items*
       (dotimes (i (alen *items*))
         (let* ((item (aget *items* i))
@@ -271,9 +271,9 @@
     ((oget (oget #j:document "head") "appendChild") style))
   (setf *panel* (%make "section")
         *notice* (%make "p"))
-  (setf (oget *panel* "id") (jsstring "lge2-touch")
+  (setf (oget *panel* "id") (jsstring "lisp-graphics-touch")
         (oget *panel* "hidden") #j:true
-        (oget *notice* "id") (jsstring "lge2-notice")
+        (oget *notice* "id") (jsstring "lisp-graphics-notice")
         (oget *notice* "hidden") #j:true)
   ((oget *panel* "setAttribute") "aria-label" "Touch controls")
   ((oget *notice* "setAttribute") "role" "status")

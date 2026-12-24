@@ -1,8 +1,8 @@
-(defpackage #:lge2/scene/animation
-  (:use #:cl #:lge2/scene/document #:lge2/scene/play)
-  (:local-nicknames (#:sample #:lge2/gl/sample))
+(defpackage #:lisp-graphics/scene/animation
+  (:use #:cl #:lisp-graphics/scene/document #:lisp-graphics/scene/play)
+  (:local-nicknames (#:sample #:lisp-graphics/gl/sample))
   (:export #:clip-time #:move-time #:blend-joint #:corrections #:correct-joint #:emit-placement))
-(in-package #:lge2/scene/animation)
+(in-package #:lisp-graphics/scene/animation)
 
 (defun clip-time (actor world duration)
   "Return the playback time in seconds. A held pose preserves phase one."
@@ -60,6 +60,6 @@ Missing endpoints contribute zero rotation. ROWS may be in any order."
   (let ((colour (property actor "colour")))
     (multiple-value-bind (x y z yaw) (position-of actor)
       (funcall emit x y z yaw (property actor "scale")
-               (lge2/scene/geometry::channel colour 1)
-               (lge2/scene/geometry::channel colour 3)
-               (lge2/scene/geometry::channel colour 5)))))
+               (lisp-graphics/scene/geometry::channel colour 1)
+               (lisp-graphics/scene/geometry::channel colour 3)
+               (lisp-graphics/scene/geometry::channel colour 5)))))

@@ -1,5 +1,5 @@
-(defpackage #:lge2/wire/keymap
-  (:use #:cl #:lge2/wire/frame)
+(defpackage #:lisp-graphics/wire/keymap
+  (:use #:cl #:lisp-graphics/wire/frame)
   (:documentation "What a key means, sent from the image that decided it.
 
 THE CLIENT HOLDS NO BINDINGS AND LEARNS EVERY ONE OF THEM FROM THIS FRAME.
@@ -31,7 +31,7 @@ something the server stopped meaning. The frame carries the name of the map as
 well, because a client that can say which map it is holding is a client whose
 screenshot can be read.")
   (:export #:keymap #:keymap-name #:keymap-keys #:+keymap-key+))
-(in-package #:lge2/wire/keymap)
+(in-package #:lisp-graphics/wire/keymap)
 
 (defparameter +keymap-key+ "keymap"
   "The one slot a client holds its bindings in.

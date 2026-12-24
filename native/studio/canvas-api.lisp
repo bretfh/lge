@@ -1,6 +1,6 @@
 ;;; The same command stream is used in the editor and the stripped Miser image.
-(defpackage #:lge2/canvas (:use #:cl))
-(in-package #:lge2/canvas)
+(defpackage #:lisp-graphics/canvas (:use #:cl))
+(in-package #:lisp-graphics/canvas)
 (defvar *sheet* nil)
 (defvar *stages* nil)
 (defvar *settings* nil)

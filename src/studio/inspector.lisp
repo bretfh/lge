@@ -1,14 +1,14 @@
-(defpackage #:lge2/studio/inspector
-  (:use #:cl #:lge2/scene #:lge2/studio/model #:lge2/studio/page)
+(defpackage #:lisp-graphics/studio/inspector
+  (:use #:cl #:lisp-graphics/scene #:lisp-graphics/studio/model #:lisp-graphics/studio/page)
   (:import-from #:spinneret #:with-html #:with-html-string)
-  (:local-nicknames (#:s #:lge2/scene/display) (#:doc #:lge2/scene/document)
-                    (#:json #:com.inuoe.jzon) (#:r #:lge2/studio/replay))
+  (:local-nicknames (#:s #:lisp-graphics/scene/display) (#:doc #:lisp-graphics/scene/document)
+                    (#:json #:com.inuoe.jzon) (#:r #:lisp-graphics/studio/replay))
   (:export #:render #:runtime #:stamp #:rig-p #:track-values))
-(in-package #:lge2/studio/inspector)
+(in-package #:lisp-graphics/studio/inspector)
 
 (defun rig-p ()
   "True when the Inspector can edit a registered figure in the active scene."
-  (and (not (run-id *work*)) (rig-info) (equal (kind (node)) (field (rig-info) "kind"))))
+  (lisp-graphics/studio/pose:available-p))
 (defun numbered (key &optional none)
   (append (when none (list (cons -1 "None")))
           (loop for v across (field (rig-info) key) for i from 0 collect (cons i v))))
@@ -23,7 +23,7 @@
       (let ((v (value n key)))
         (with-html
           (:label :class (concatenate 'string "axis-" key)
-                  :title (lge2/studio/guide:field-tip (kind n) row)
+                  :title (lisp-graphics/studio/guide:field-tip (kind n) row)
             (cond ((equal key "yaw") "Yaw (deg)")
                   ((equal key "moveClip") "Move clip")
                   (t (string-capitalize key)))
@@ -58,8 +58,8 @@ rotation vector in degrees. Missing endpoints have zero correction."
     (with-html
       (:h3 "Pose correction")
       (menu "Joint" "joint" (numbered "joints") (joint *work*))
-      (when (lge2/studio/recipes:reach-enabled-p)
-        (let ((choices (lge2/studio/reach:bends (joint *work*))))
+      (when (lisp-graphics/studio/recipes:reach-enabled-p)
+        (let ((choices (lisp-graphics/studio/reach:bends (joint *work*))))
           (when choices
             (with-html
               (:h3 "Wrist reach")
@@ -126,7 +126,7 @@ rotation vector in degrees. Missing endpoints have zero correction."
               (json:stringify (actor-state a) :pretty t)))))
 
 (defun playback ()
-  (let* ((run (lge2/studio/model::replay *work*)) (i (r:cursor run)) (n (r:duration run)))
+  (let* ((run (lisp-graphics/studio/model::replay *work*)) (i (r:cursor run)) (n (r:duration run)))
     (with-html-string
       (:b (string-capitalize (r:capability run)))
       (button "previous" "Back" :disabled (zerop i) :title "Reconstruct the preceding recorded tick")
@@ -135,7 +135,7 @@ rotation vector in degrees. Missing endpoints have zero correction."
       (:code (format nil "~D / ~D" i n))
       (button "latest" "Live" :disabled (= i n) :title "Return to the last recorded tick")
       (button "orbit" "Orbit <" :key "left") (button "orbit" ">" :key "right")
-      (when (lge2/scene/rig:figures (s:live-world *game*))
+      (when (lisp-graphics/scene/rig:figures (s:live-world *game*))
         (button "fixed" (if (s:original *game*) "Source" "Corrected")
                 :title "Compare correction keys at the same simulation tick")))))
 
@@ -146,7 +146,7 @@ rotation vector in degrees. Missing endpoints have zero correction."
       (when (member-of (actor-kind a) '("Switch" "Gate")) (button "trigger" "Trigger"))
       (:h3 "Runtime") (:pre :id "runtime" (:raw (runtime)))
       (when (paused *work*)
-        (let* ((run (lge2/studio/model::replay *work*))
+        (let* ((run (lisp-graphics/studio/model::replay *work*))
                (row (and (plusp (r:cursor run)) (r:sample run))))
           (when row
             (profile-panel run row)
@@ -185,7 +185,7 @@ rotation vector in degrees. Missing endpoints have zero correction."
         (when (= i 4) (:h3 (kind-name type)))
         (property-row n row))
       (when src (:p "Revert a value to inherit it from the shared scene."))
-      (when (equal type "Mesh") (lge2/studio/recipes:inspector))
+      (when (equal type "Mesh") (lisp-graphics/studio/inspector-panels:recipe-inspector))
       (when (rig-p) (track-tools n) (review-tools))
       (when (member-of type '("Gate" "Switch"))
         (:h3 "Events")
@@ -195,12 +195,12 @@ rotation vector in degrees. Missing endpoints have zero correction."
 
 (defun render (&optional focus)
   "Return the workspace, Inspector and timeline fragments as one browser response."
-  (let ((out (draw focus)) (context (lge2/studio/core:context (writer *work*))))
+  (let ((out (draw focus)) (context (lisp-graphics/studio/core:context (writer *work*))))
     (setf (gethash "scene" context) (scene-id *work*) (gethash "node" context) (selected *work*)
           (gethash "context" out) context
-          (gethash "inspector" out) (cond ((lge2/studio/model::motion *work*) (lge2/studio/takes:inspector))
+          (gethash "inspector" out) (cond ((lisp-graphics/studio/model::motion *work*) (lisp-graphics/studio/inspector-panels:take-inspector))
                                         ((run-id *work*) (live-inspector)) (t (inspector)))
-          (gethash "timeline" out) (cond ((lge2/studio/model::motion *work*) (lge2/studio/takes:timeline))
+          (gethash "timeline" out) (cond ((lisp-graphics/studio/model::motion *work*) (lisp-graphics/studio/inspector-panels:timeline))
                                         ((paused *work*) (playback)) ((rig-p) (timeline)) (t ""))
           (gethash "rig" out) (if (or (paused *work*) (rig-p)) 1 0))
     out))

@@ -1,10 +1,10 @@
-(defpackage #:lge2/studio/pose
-  (:use #:cl #:lge2/scene #:lge2/studio/model)
-  (:local-nicknames (#:display #:lge2/scene/display) (#:rig #:lge2/scene/rig)
-                    (#:motion #:lge2/gl/motion) (#:reach #:lge2/studio/reach)
-                    (#:recipes #:lge2/studio/recipes))
-  (:export #:available-p #:active-p #:projected-joints #:overlay #:hint #:begin #:update-drag #:dragging-p #:cancel))
-(in-package #:lge2/studio/pose)
+(defpackage #:lisp-graphics/studio/pose
+  (:use #:cl #:lisp-graphics/scene #:lisp-graphics/studio/model)
+  (:local-nicknames (#:display #:lisp-graphics/scene/display) (#:rig #:lisp-graphics/scene/rig)
+                    (#:motion #:lisp-graphics/gl/motion) (#:reach #:lisp-graphics/studio/reach)
+                    (#:recipes #:lisp-graphics/studio/recipes))
+  (:export #:available-p #:active-p #:projected-joints #:hint #:begin #:update-drag #:dragging-p #:cancel))
+(in-package #:lisp-graphics/studio/pose)
 
 (defun available-p ()
   "True when an editable figure is selected outside play mode."
@@ -135,59 +135,9 @@
                           (stroke-limited d) (eq t (field (field result "measurements") "reach_clamped")))
                     (preview-world preview))))))))))
 
-(defun at-point (p)
-  (format nil "translate(~,3F ~,3F)" (car p) (cdr p)))
-
-(defun line-between (p q)
-  (format nil "M~,3F ~,3F L~,3F ~,3F" (car p) (cdr p) (car q) (cdr q)))
-
-(defun handles (points actor wrist bend)
-  (let* ((w (aref points wrist)) (e (aref points bend)) (cam (camera *work*))
-         (angle (- (nth-value 3 (position-of actor)) (aref cam 3)))
-         (drag (when (dragging-p) (gesture *work*))) (goal (and drag (stroke-goal drag))))
-    (spinneret:with-html
-      (when goal
-        (:g :class "guide" :style (if (stroke-limited drag) "stroke:#ff796e" "stroke:#ffdfa3")
-          (:path :d (line-between (if (equal (stroke-handle drag) "pole") e w) goal)
-                 :style "stroke-dasharray:4 4")
-          (:path :transform (at-point goal) :d "M-5 -5 L5 5 M5 -5 L-5 5")))
-      (:g :transform (at-point w)
-        (loop for (name x y colour) in (axis-directions angle (aref cam 4))
-              when (>= (+ (* x x) (* y y)) .02) do
-          (:path :data-handle name :class "axis-handle" :style (format nil "fill:~A" colour)
-                 :transform (format nil "rotate(~,3F)" (* 180 (/ (atan y x) pi)))
-                 :d "M15 -1.8 H54 V-6 L68 0 54 6 V1.8 H15Z"))
-        (:path :class "wrist" :data-handle "wrist" :id "wrist-handle"
-               :d "M-11 0 A11 11 0 1 1 11 0 A11 11 0 1 1 -11 0Z"))
-      (:path :class "pole" :data-handle "pole" :id "pole-handle"
-             :transform (at-point e) :d "M0 -10 L10 0 0 10 -10 0Z"))))
-
 (defun projected-joints (actor)
   "Project the sampled skeleton into the shared 1000 by 625 editor view.
 The origin is top left. Scale offsets from the center by viewport width."
   (multiple-value-bind (pose skeleton) (rig:figure-pose actor (original *work*))
     (map 'vector (lambda (k) (project actor pose skeleton k))
          (loop for i below (length (field (rig-info) "joints")) collect i))))
-
-(defun overlay ()
-  "Generate SVG joint targets and any enabled arm handles from the sampled pose."
-  (let* ((actor (actor-at)) (names (field (rig-info) "joints"))
-         (parents (field (rig-info) "parents")) (wrist (joint *work*)) (bend (bend))
-         (chain (when bend (member bend (reach:path-to wrist))))
-         (points (projected-joints actor)))
-    (spinneret:with-html-string
-      (when chain
-        (:g :class "chain"
-          (dolist (k chain)
-            (:path :d (line-between (aref points (aref parents k)) (aref points k))))))
-      (:g :class "bones"
-        (loop for p across points for parent across parents for k from 0
-              when (and (>= parent 0) (not (member k chain))) do
-                (:path :d (line-between (aref points parent) p))))
-      (loop for p across points for name across names for k from 0
-            unless (and bend (or (= k wrist) (= k bend))) do
-        (:path :data-joint k :aria-label name :transform (at-point p)
-               :class (cond ((= k wrist) "selected-joint") ((member k chain) "helper") (t "joint"))
-               :d "M-4 0 A4 4 0 1 1 4 0 A4 4 0 1 1 -4 0Z"
-               (:title name)))
-      (when bend (handles points actor wrist bend)))))

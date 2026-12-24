@@ -1,13 +1,13 @@
-(defpackage #:lge2/client/page
+(defpackage #:lisp-graphics/client/page
   (:use #:cl #:jscl/ffi)
-  (:import-from #:lge2/client/net #:send)
-  (:import-from #:lge2/client/input #:release-held #:locked-p)
-  (:import-from #:lge2/wire/scene #:act)
-  (:import-from #:lge2/wire/page #:navigate-url #:navigate-how #:navigate-confirm #:+where+
+  (:import-from #:lisp-graphics/client/net #:send)
+  (:import-from #:lisp-graphics/client/input #:release-held #:locked-p)
+  (:import-from #:lisp-graphics/wire/scene #:act)
+  (:import-from #:lisp-graphics/wire/page #:navigate-url #:navigate-how #:navigate-confirm #:+where+
                 #:layer-name #:layer-html #:layer-css #:+press+ #:+size+)
   (:export #:accept-navigate #:report-where #:watch-where #:close-sheet
            #:accept-layer #:report-size))
-(in-package #:lge2/client/page)
+(in-package #:lisp-graphics/client/page)
 
 (defvar *sheet* nil)
 
@@ -38,13 +38,13 @@
   ((oget #j:document "addEventListener") "click" #'%pressed))
 
 (defun %layer-node (name)
-  (let* ((id (concatenate 'string "lge2-layer-" name))
+  (let* ((id (concatenate 'string "lisp-graphics-layer-" name))
          (found ((oget #j:document "getElementById") (jsstring id))))
     (if (eq found #j:null)
         (let ((node ((oget #j:document "createElement") "div"))
               (style ((oget #j:document "createElement") "style")))
           (setf (oget node "id") (jsstring id)
-                (oget node "className") (jsstring "lge2-layer")
+                (oget node "className") (jsstring "lisp-graphics-layer")
                 (oget style "id") (jsstring (concatenate 'string id "-style")))
           ((oget (oget #j:document "head") "appendChild") style)
           ((oget (oget #j:document "body") "appendChild") node)
@@ -55,7 +55,7 @@
   (let* ((name (layer-name parsed))
          (node (%layer-node name))
          (style ((oget #j:document "getElementById")
-                 (jsstring (concatenate 'string "lge2-layer-" name "-style")))))
+                 (jsstring (concatenate 'string "lisp-graphics-layer-" name "-style")))))
     (setf (oget style "textContent") (jsstring (or (layer-css parsed) ""))
           (oget node "innerHTML") (jsstring (or (layer-html parsed) "")))))
 
@@ -74,7 +74,7 @@
   (let ((shade (%styled "div" "position:fixed;inset:0;z-index:30;background:#000c;display:flex;align-items:center;justify-content:center;padding:12px"))
         (frame (%styled "iframe" "width:min(640px,100%);height:min(760px,calc(100dvh - 88px));border:1px solid #8c927e;border-radius:8px;background:#101812"))
         (shut (%styled "button" "position:absolute;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));min-height:44px;padding:8px 16px;border:1px solid #8c927e;border-radius:6px;background:#111812;color:#f4f1e7;font:16px system-ui,sans-serif;cursor:pointer")))
-    (setf (oget shade "id") (jsstring "lge2-sheet")
+    (setf (oget shade "id") (jsstring "lisp-graphics-sheet")
           (oget frame "src") (jsstring url)
           (oget frame "title") (jsstring "Page")
           (oget shut "type") (jsstring "button")

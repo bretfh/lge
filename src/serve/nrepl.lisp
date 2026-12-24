@@ -1,9 +1,9 @@
-(defpackage #:lge2/serve/nrepl
+(defpackage #:lisp-graphics/serve/nrepl
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:fault #:lge2/run/fault))
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:fault #:lisp-graphics/run/fault))
   (:export #:start #:stop #:running-p #:*port*))
-(in-package #:lge2/serve/nrepl)
+(in-package #:lisp-graphics/serve/nrepl)
 
 (defconstant +i+ (char-code #\i))
 (defconstant +l+ (char-code #\l))
@@ -98,14 +98,14 @@
 
 (defstruct session
   (package (find-package :cl-user))
-  (lock (bordeaux-threads:make-lock "lge2 nrepl session")))
+  (lock (bordeaux-threads:make-lock "lisp-graphics nrepl session")))
 
 (defvar *sessions* (make-hash-table :test 'equal))
-(defvar *sessions-lock* (bordeaux-threads:make-lock "lge2 nrepl sessions"))
+(defvar *sessions-lock* (bordeaux-threads:make-lock "lisp-graphics nrepl sessions"))
 (defvar *session-counter* 0)
 
 (defvar *running* (make-hash-table :test 'equal))
-(defvar *running-lock* (bordeaux-threads:make-lock "lge2 nrepl running"))
+(defvar *running-lock* (bordeaux-threads:make-lock "lisp-graphics nrepl running"))
 
 (defun %register-running (id thread)
   (when id
@@ -193,7 +193,7 @@ evaluation errors so every request completes."
                  (throw '%abandon-eval condition))))
          (fault:attempt (lambda () (%eval-body session sess-id code emit))
                         "nrepl eval"))))
-   :name "lge2 nrepl eval"))
+   :name "lisp-graphics nrepl eval"))
 
 (defun %handle-message (stream wlock msg)
   (let* ((op (%get msg "op"))
@@ -214,7 +214,7 @@ evaluation errors so every request completes."
         ((equal op "describe")
          (emit "ops" (%msg "clone" (%msg) "eval" (%msg) "describe" (%msg)
                             "close" (%msg) "interrupt" (%msg))
-               "versions" (%msg "lge2-nrepl" (%msg "major" 0 "minor" 1))
+               "versions" (%msg "lisp-graphics-nrepl" (%msg "major" 0 "minor" 1))
                "status" (list "done")))
         ((equal op "interrupt")
          (let ((thread (%running-thread sess-id)))
@@ -237,7 +237,7 @@ evaluation errors so every request completes."
 
 (defun %serve-one (client)
   (let ((stream (usocket:socket-stream client))
-        (wlock (bordeaux-threads:make-lock "lge2 nrepl conn write")))
+        (wlock (bordeaux-threads:make-lock "lisp-graphics nrepl conn write")))
     (format t "~&; nrepl: client connected~%")
     (unwind-protect
          (loop (handler-case
@@ -253,7 +253,7 @@ evaluation errors so every request completes."
 (defun %accept (listener)
   (loop (let ((client (usocket:socket-accept listener)))
           (bordeaux-threads:make-thread (lambda () (%serve-one client))
-                                        :name "lge2 nrepl connection"))))
+                                        :name "lisp-graphics nrepl connection"))))
 
 (defun start (&key (port *port*))
   (when (running-p)
@@ -271,7 +271,7 @@ evaluation errors so every request completes."
                                 "closing the nrepl listener")
                  (d:put! *server* nil)
                  (d:put! *thread* nil)))
-             :name "lge2 nrepl listener")))
+             :name "lisp-graphics nrepl listener")))
   (format t "~&; nrepl: listening on 127.0.0.1:~d~%" port)
   t)
 

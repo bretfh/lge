@@ -1,16 +1,16 @@
-(defpackage #:lge2/gl/texture
+(defpackage #:lisp-graphics/gl/texture
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:blob #:lge2/wire/blob)
-                    (#:bulk #:lge2/gl/bulk)
-                    (#:registry #:lge2/gl/registry)
-                    (#:wire #:lge2/wire/texture))
-  (:import-from #:lge2/gl/png #:png-octets)
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:blob #:lisp-graphics/wire/blob)
+                    (#:bulk #:lisp-graphics/gl/bulk)
+                    (#:registry #:lisp-graphics/gl/registry)
+                    (#:wire #:lisp-graphics/wire/texture))
+  (:import-from #:lisp-graphics/gl/png #:png-octets)
   (:documentation "Pictures, declared in the image and sent as a frame.
 
 A PICTURE THAT IS TOO BIG FOR A FRAME DOES NOT GET A BIGGER FRAME. src/wire's
 own note about this file's payload said so and this is the answer to it: over
-LGE2/GL/BULK:*LIMIT* octets the levels are registered as one asset and the frame
+LISP-GRAPHICS/GL/BULK:*LIMIT* octets the levels are registered as one asset and the frame
 carries a URL where they were, which a browser caches across reloads,
 reconnects and a second tab. Below it nothing changed. What decides is one
 number in one file and it is not this one.
@@ -19,7 +19,7 @@ A texture is a name, a kind, a size, a texel format, four sampler settings and a
 list of levels. It holds no GL object: the image that declares it has no card.
 
 THERE IS NO generateMipmap IN THIS ENGINE AND THERE WILL NOT BE ONE. A chain
-arrives here already built, level by level, from lge2/gl/mip, which says why.
+arrives here already built, level by level, from lisp-graphics/gl/mip, which says why.
 This file only checks that what arrived is a chain and sends it.
 
 EVERY TEXTURE IS CHECKED AT DECLARATION AND ONE THAT FAILS DOES NOT REGISTER.
@@ -42,7 +42,7 @@ TEXEL and not FORMAT because FORMAT is CL's.")
            #:kind-gl #:filter-gl #:wrap-gl #:mip-filter-p
            #:texel-bytes #:texel-gl #:texel-channels #:texel-element
            #:full-chain #:level-dimensions #:level-bytes #:png-octets))
-(in-package #:lge2/gl/texture)
+(in-package #:lisp-graphics/gl/texture)
 
 (defvar *textures* (d:table))
 
@@ -115,13 +115,11 @@ own table, not something the client should be made to reinvent.")
    (mag-filter :initarg :mag-filter :reader mag-filter)
    (wrap-s :initarg :wrap-s :reader wrap-s)
    (wrap-t :initarg :wrap-t :reader wrap-t)
-   (payload :initarg :payload :reader payload))
-  (:documentation "One picture, with the frame that carries it already built.
-
-PAYLOAD IS THE ENCODED FRAME AND IT IS BUILT ONCE, HERE, for the reason a mesh's
-is: horror-lge re-encoded a chunk every time it entered a player's resident set,
-0.46 seconds on the websocket handler thread, and again on every re-entry.
-Base64 over a level is a function of that level alone."))
+   (payload :initarg :payload :reader publication))
+  (:documentation "Private mip levels and sampling parameters for one picture.
+SDL reads the arrays directly. PAYLOAD caches an encoded frame for the
+current publisher. Installing a browser publisher after declaration
+rebuilds the frame on demand, including any content URL."))
 
 (defmethod print-object ((tx texture) stream)
   (print-unreadable-object (tx stream :type t)
@@ -259,20 +257,25 @@ notification follows the KEEP!, so a texture that fails a check notifies nothing
            name (filter-gl mag-filter)))
   (%size name width height layers kind)
   (%levels name width height layers texel levels min-filter)
+  (setf levels (mapcar #'copy-seq levels))
   (d:keep! *textures* name
            (make-instance 'texture
                           :name name :kind kind :width width :height height
                           :layers layers :levels levels :texel texel
                           :min-filter min-filter :mag-filter mag-filter
                           :wrap-s wrap-s :wrap-t wrap-t
-                          :payload (%payload name kind width height layers
+                          :payload (bulk:defer (%payload name kind width height layers
                                              levels texel min-filter mag-filter
-                                             wrap-s wrap-t)))
+                                             wrap-s wrap-t))))
   (registry:changed :texture name)
   name)
 
 (defmacro deftexture (name &body options)
   `(texture ,name ,@options))
+
+(defun payload (resource)
+  "Return this revision's frame for the current asset publisher."
+  (bulk:resolve (publication resource)))
 
 (defun frame (name)
   "The frame for the texture called NAME, encoded when it was declared and the

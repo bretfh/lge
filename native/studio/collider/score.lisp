@@ -1,8 +1,8 @@
 ;;; Optional Studio audition bank. No server is started when this file loads.
-(defpackage #:lge2/studio/collider
+(defpackage #:lisp-graphics/studio/collider
   (:use #:cl #:sc)
   (:export #:render-cue #:server-program))
-(in-package #:lge2/studio/collider)
+(in-package #:lisp-graphics/studio/collider)
 
 ;; Score voices write to a private stereo bus. Keep one room running across
 ;; all notes, including rests, and leave the master last in the node tree.
@@ -89,7 +89,7 @@
   "Only audition and freezing need scsynth. Never look up commands in project data."
   (let ((override (uiop:getenv "LGE_SCSYNTH")))
     (cond (override (when (executable-p override) override))
-          ((and (not lge2/studio/native::*portable*) (executable-p *sc-synth-program*)) *sc-synth-program*)
+          ((and (not lisp-graphics/studio/native::*portable*) (executable-p *sc-synth-program*)) *sc-synth-program*)
           (t (loop for dir in (uiop:split-string (or (uiop:getenv "PATH") "") :separator ":")
                    for path = (concatenate 'string dir "/scsynth")
                    when (and (plusp (length dir)) (executable-p path)) return path)))))

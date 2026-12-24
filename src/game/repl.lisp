@@ -1,12 +1,12 @@
-(defpackage #:lge2/game/repl
+(defpackage #:lisp-graphics/game/repl
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:sock #:lge2/serve/socket)
-                    (#:relay #:lge2/serve/relay)
-                    (#:wire #:lge2/wire/repl))
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:sock #:lisp-graphics/serve/socket)
+                    (#:relay #:lisp-graphics/serve/relay)
+                    (#:wire #:lisp-graphics/wire/repl))
   (:documentation "A verb for running a form in the other image.
 
-    (! (lge2/client/render:graph-p))  =>  \"T\"
+    (! (lisp-graphics/client/render:graph-p))  =>  \"T\"
 
 Trial has one image and still found this worth having. This engine has two and
 had no way at all: the game's REPL could redefine a shader, a mesh or a number
@@ -20,7 +20,7 @@ and the browser has not it gives a name whose prefix JSCL's reader will refuse.
 PRINTED is deliberate about all three and says so.
 
 THE SERVER CANNOT NAME EVERY CLIENT SYMBOL. src/client/ is cross-compiled and
-never loaded here, so LGE2/CLIENT/RENDER does not exist as a package in this
+never loaded here, so LISP-GRAPHICS/CLIENT/RENDER does not exist as a package in this
 image and SBCL's own reader signals on the form before ! ever sees it. That is
 why the function behind the macro takes TEXT: ASK of a string reaches a symbol
 the macro cannot spell. The macro is for forms this image can read, which is
@@ -31,7 +31,7 @@ every game answers through ACT; SAID is answered by this file and by nobody else
 so it takes its own SOCK:ON at load time, which is the door that file's docstring
 holds open.")
   (:export #:! #:ask #:tell #:printed #:*patience* #:screenshot #:*shot-patience*))
-(in-package #:lge2/game/repl)
+(in-package #:lisp-graphics/game/repl)
 
 (defvar *patience* 0.5
   "Seconds ASK waits for an answer before giving up on one.
@@ -140,7 +140,7 @@ here to notice."
     (d:held box)))
 
 (defun ask (text &key (patience *patience*))
-  "Send TEXT to every client, wait a little, and answer what came back.
+  "Send TEXT to clients that have drawn a frame and wait for their replies.
 
 Two values. The first is the value string from the first client to answer, which
 is what a REPL wanted; the second is every answer, as a list of (session-id value
@@ -151,7 +151,7 @@ WITH SEVERAL CLIENTS ANSWERING the first value is whichever page was quickest,
 which is not a page you chose. The second value is there so that is visible
 rather than assumed: one entry means one page answered, three mean three did and
 the first value is one of three. Waiting stops as soon as every client that was
-connected when the frame went out has answered, so the usual single page costs a
+ready to draw when the frame went out has answered, so the usual single page costs a
 round trip and not *PATIENCE*.
 
 ON TIMEOUT the first value is :SILENCE and the second is the empty list, or
@@ -160,7 +160,7 @@ that is wedged, a page whose bundle predates the EVALUATE frame, and no page at
 all are the same answer here, and a REPL gets its prompt back either way. Asking
 with nothing connected answers :SILENCE at once rather than sleeping through the
 whole timeout."
-  (let ((asked (length (sock:ids))))
+  (let ((asked (count-if #'sock:drawing-p (sock:ids))))
     (if (zerop asked)
         (values :silence '())
         (let ((id (%next))
@@ -183,7 +183,7 @@ the browser's own image. Several forms are wrapped in a PROGN, so the answer is
 the last one's value.
 
     (! (+ 1 2))                            =>  \"3\"
-    (! (lge2/wire/render:draws-count f))   =>  a symbol this image also has
+    (! (lisp-graphics/wire/render:draws-count f))   =>  a symbol this image also has
 
 A symbol only the browser has cannot be written here at all, because SBCL reads
 this form before the macro runs and has no such package. (ASK \"(...)\") is the
@@ -217,7 +217,7 @@ way to reach one."
   "Ask a connected game client for a PNG, write it to PATH and return its absolute filename.
 By default use a timestamped file under output/shots/. An existing file at PATH is replaced.
 Signal an error if no reply arrives within PATIENCE seconds or the reply is invalid."
-  (let ((reply (ask "(lge2/client/snapshot:png)" :patience patience)))
+  (let ((reply (ask "(lisp-graphics/client/snapshot:png)" :patience patience)))
     (when (eq reply :silence)
       (error "screenshot: no client answered within ~,1fs" patience))
     (let ((url (let ((*read-eval* nil)) (read-from-string reply))))
@@ -246,8 +246,8 @@ starts one -- without a reload, over the socket it already holds. Which is the
 verb above, doing the job it was written for."
   (when sock:*server*
     (tell (if upp
-              "(lge2/client/slynk:connect)"
-              "(lge2/client/slynk:drop)"))))
+              "(lisp-graphics/client/slynk:connect)"
+              "(lisp-graphics/client/slynk:drop)"))))
 
 (setf relay:*announce* #'%relay-moved)
 

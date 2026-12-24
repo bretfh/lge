@@ -1,8 +1,8 @@
-(defpackage #:lge2/gl/program
+(defpackage #:lisp-graphics/gl/program
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:registry #:lge2/gl/registry)
-                    (#:wire #:lge2/wire/shaders))
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:registry #:lisp-graphics/gl/registry)
+                    (#:wire #:lisp-graphics/wire/shaders))
   (:documentation "Shader programs, declared in the image and sent as a frame.
 
 The client compiles whatever it is handed and holds it by name; it has no shader
@@ -14,9 +14,9 @@ DEFPROGRAM registers, and its options are open: the macro is two lines over a
 function that does the work, so a game adds a program without the engine
 learning anything about it.")
   (:export #:program #:defprogram #:programs #:named #:forget
-           #:name #:vertex #:fragment #:uniforms #:attributes
+           #:name #:vertex #:fragment #:vertex-body #:fragment-body #:uniforms #:attributes
            #:source #:frame #:array-uniforms #:*version* #:*precision*))
-(in-package #:lge2/gl/program)
+(in-package #:lisp-graphics/gl/program)
 
 (defvar *programs* (d:table))
 
@@ -31,8 +31,8 @@ precision highp sampler2DArray;")
 
 (defclass program ()
   ((name :initarg :name :reader name)
-   (vertex :initarg :vertex :reader vertex)
-   (fragment :initarg :fragment :reader fragment)
+   (vertex :initarg :vertex :reader vertex-body)
+   (fragment :initarg :fragment :reader fragment-body)
    (uniforms :initarg :uniforms :reader uniforms :initform '())
    (attributes :initarg :attributes :reader attributes :initform '()))
   (:documentation "One linked program, as the client will be told about it. The
@@ -47,6 +47,9 @@ silently dropped."))
 (defun source (body)
   (format nil "~a~%~a~%~a" *version* *precision* body))
 
+(defun vertex (program) (source (vertex-body program)))
+(defun fragment (program) (source (fragment-body program)))
+
 (defun array-uniforms (name n)
   "The element names of a uniform array: u_thing[0] and so on."
   (loop :for i :below n :collect (format nil "~a[~d]" name i)))
@@ -60,8 +63,8 @@ IS this call, so this is the notification that carries a live shader edit to
 every browser."
   (d:keep! *programs* name
            (make-instance 'program :name name
-                                   :vertex (source vertex)
-                                   :fragment (source fragment)
+                                   :vertex vertex
+                                   :fragment fragment
                                    :uniforms uniforms
                                    :attributes attributes))
   (registry:changed :program name)

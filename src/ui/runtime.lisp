@@ -1,7 +1,7 @@
-(defpackage #:lge2/ui/runtime
+(defpackage #:lisp-graphics/ui/runtime
   (:use #:cl)
-  (:nicknames #:lge2/ui #:lge2/app)
-  (:local-nicknames (#:core #:lge2/core) (#:w #:lge2/ui/widget) (#:l #:lge2/ui/layout))
+  (:documentation "Internal control implementation and host protocol.")
+  (:local-nicknames (#:core #:lisp-graphics/core) (#:w #:lisp-graphics/ui/widget) (#:l #:lisp-graphics/ui/layout))
   (:export #:entry-placed #:app-backend #:compose-tree #:paint-tree #:present #:accepts-text-p #:ui-scene #:app-scene #:view #:action #:shortcut #:blur #:request-close
            #:render-content #:decorate #:entry-node #:entry-parent #:role #:enabled #:id
            #:embed #:entry-scene #:focusable-p #:decorated-p #:widget-role
@@ -16,7 +16,7 @@
            #:text-input #:clipboard #:text-extent #:focus #:compose-overlay
            #:app-render #:app-decorate #:app-blur #:app-recording #:app-mx #:app-my #:app-tick #:app-view #:app-key #:app-handler #:app-on-close
            #:app-events #:app-controls #:app-inspecting #:app-scale #:app-active #:app-overlay-id))
-(in-package #:lge2/app)
+(in-package #:lisp-graphics/ui/runtime)
 
 (defparameter *dark*
   '(:base #x10141d :bar #x191f2b :panel #x151b26 :raised #x252d3b :edge #x303b4c
@@ -27,10 +27,11 @@
     :text #x162536 :subtle #x506278 :accent #x126c61 :accent-bg #xd1eee6
     :hover #xdce6f0 :press #xcce1e6 :warn #x964719 :link #x485ea5 :dark #xffffff))
 (defun theme (&optional (name :dark) &rest overrides)
+  "Build a :DARK or :LIGHT palette with keyword overrides such as :ACCENT #x195e97."
   (append overrides (copy-list (ecase name (:dark *dark*) (:light *light*)))))
 (defclass ui-scene (core:scene) ()
   (:documentation "A scene capable of presenting a widget tree on a host."))
-(defstruct (application (:conc-name app-) (:constructor make-app
+(defstruct (application (:include lisp-graphics/app:context) (:conc-name app-) (:constructor make-app
     (&key (backend (make-instance 'core:headless)) (scene (make-instance 'ui-scene)) view handler key render decorate blur minimum tick request-close on-close value (title "LGE") (width 1180) (height 740)
           (theme (theme)) (fixture nil))))
   backend scene title view handler key render decorate blur minimum tick request-close on-close value width height theme fixture
@@ -38,7 +39,7 @@
   wheel-target (wheel-remainder 0) pointer-shape cursors
   (frame 0) controls hover active focus overlay overlay-id inspect inspecting
   (scrolls (make-hash-table :test 'equal)) (mx 0) (my 0) drag
-  (editing "") (caret 0) (anchor 0) (composition "") (offset 0)
+  edit-binding edit-owner edit-action (editing "") (caret 0) (anchor 0) (composition "") (offset 0)
   events recording (log nil) (last-time 0))
 (defmethod print-object ((host application) stream)
   (print-unreadable-object (host stream :type t :identity t)
@@ -46,10 +47,17 @@
 (defun ink (app key)
   (if (or (integerp key) (and (typep key 'sequence) (= 4 (length key)))) key
       (or (getf (app-theme app) key) (error "Unknown theme color ~S" key))))
-(defun invalidate (app) (core:invalidate (app-scene app)))
+(setf (documentation 'make-app 'function)
+      "Create an application around :SCENE with optional :TITLE, :WIDTH, :HEIGHT and :THEME.
+Supply a UI-SCENE with a VIEW method or a :VIEW callback. RUN opens the window.")
+(defun invalidate (app)
+  "Request another render of the application's scene after a model or theme change."
+  (core:invalidate (app-scene app)))
 (defgeneric view (scene host)
+  (:documentation "Return the root widget for SCENE. Compose children with ROW, COLUMN or EMBED.")
   (:method ((scene ui-scene) (host application)) (funcall (app-view host) host)))
 (defgeneric action (scene host verb argument)
+  (:documentation "Handle a control's VERB on its owning scene. Specialize on (EQL :ADD), for example.")
   (:method ((scene ui-scene) (host application) verb argument)
     (when (app-handler host) (funcall (app-handler host) host verb argument))))
 (defgeneric shortcut (scene host event)
@@ -76,23 +84,31 @@
 
 (w:defwidget control role title style disabled painter drag drop rows row-height build)
 (w:defwidget region owner)
+(defun viewer-context (scene)
+  (let ((viewer lisp-graphics/app/runtime:*viewer*))
+    (if (typep viewer 'application) viewer (core:context scene))))
 (defun embed (scene &key (w :grow) (h :grow))
   "Compose a mounted child view in the current layout. Its controls keep their owner."
-  (let ((host (core:context scene)))
+  (let ((host (viewer-context scene)))
     (unless (and (core:parent scene) (typep host 'application))
       (error "Attach and mount ~S before including its view" scene))
     (region :owner scene :children (list (view scene host)) :align :stretch :w w :h h)))
 (defun row (children &rest args)
+  "Lay out CHILDREN horizontally. NIL omits a child. Use :GAP for spacing and :PAD for insets."
   (apply #'w:box :dir :row :align :stretch :children (remove nil children) args))
 (defun column (children &rest args)
+  "Stack CHILDREN vertically. Set :W and :H to :GROW to fill available space."
   (apply #'w:box :dir :column :align :stretch :children (remove nil children) args))
 (defun gap () (w:box :h :grow :w :grow))
 (defun button (id title action &key (style :button) (h 34) w disabled arg)
+  "Create a button with a unique string ID. Activation sends ACTION and ARG to its scene."
   (control :id id :role :button :title title :on action :style style :disabled disabled
            :arg arg :h h :w w))
 (defun caption (title &key (h 24) w (style :caption) fg)
+  "Display a text label. Use :STYLE :HEADING for a section title."
   (control :role :label :style style :title title :fg fg :h h :w w))
 (defun field (id title action &key (h 34) w arg)
+  "Create a single-line editor with initial text TITLE. Enter commits and Escape cancels."
   (control :id id :title title :role :field :on action :arg arg :h h :w w))
 (defgeneric incremental-p (scene)
   (:documentation "Can the host retain unchanged pixel bands between frames of this scene?")
@@ -128,6 +144,7 @@
   (assert (and (typep count '(integer 0 *)) (typep height '(integer 1 *))))
   (control :id id :role :scroll :rows count :row-height height :build build :h h :w w))
 (defun scroll (id items height &key (h :grow) w)
+  "Present ITEMS in a scrolling list with row height HEIGHT. Use VIRTUAL-LIST for lazy rows."
   (let ((v (coerce items 'vector)))
     (virtual-list id (length v) height (lambda (i) (aref v i)) :h h :w w)))
 (defstruct (entry (:constructor entry (node bounds rect parent placed scene)))
@@ -139,6 +156,7 @@
 (defun role (entry) (when entry (widget-role (entry-node entry))))
 (defun bounds (entry) (entry-bounds entry))
 (defun target (app id)
+  "Find a visible control by ID after layout. Return NIL if it is outside the active layer."
   (when id (find id (app-controls app) :test #'equal :key #'id)))
 (defun center (entry)
   (destructuring-bind (x y w h) (bounds entry)
@@ -171,3 +189,6 @@
     (dialog app id (lambda (a) (declare (ignore a))
                      (column choices :pad 8 :gap 4 :bg :panel :w :grow :h :grow))
             214 (+ 12 (* 38 (length choices))) x (+ y h 4))))
+
+(defmethod lisp-graphics/app/runtime:make-host ((root ui-scene) width height)
+  (make-app :scene root :width width :height height))

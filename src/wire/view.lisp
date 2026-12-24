@@ -1,11 +1,11 @@
-(defpackage #:lge2/wire/view
-  (:use #:cl #:lge2/wire/frame)
+(defpackage #:lisp-graphics/wire/view
+  (:use #:cl #:lisp-graphics/wire/frame)
   (:documentation "Where the frame is seen from, what it draws, and what the
 pointer did.
 
 THE VIEW IS ALL THE PAGE NEEDS AND THE ENGINE STILL OWNS NO CAMERA. LOOK goes up
 as pointer deltas and a view comes down. A game may build that view from
-LGE2/CAMERA/RIG, which knows how a pivot, a boom and a pair of angles behave, or
+LISP-GRAPHICS/CAMERA/RIG, which knows how a pivot, a boom and a pair of angles behave, or
 from a struct, an ECS component or a REPL form; whichever it is, the game holds
 it. A view with a BOOM, a SHOULDER and a RISE is drawn from that far behind the
 eye, to its right and above it, so a page finishing a pose orbits the pivot.
@@ -55,14 +55,14 @@ what it is drawing.")
            #:instances-data #:instances-key
            #:grab #:grab-lock
            #:look #:look-dx #:look-dy #:look-buttons #:look-seq))
-(in-package #:lge2/wire/view)
+(in-package #:lisp-graphics/wire/view)
 
 (defun draws-key (pass mesh)
   "The one draw list a client holds for PASS drawing MESH.
 
 DERIVED AND NOT DECLARED, BECAUSE BOTH SIDES NEED IT AND NEITHER MAY INVENT IT.
-lge2/client/render files a draw under this name and replaces what was there, and
-lge2/serve/echo has to name the same thing to know whether a client is already
+lisp-graphics/client/render files a draw under this name and replaces what was there, and
+lisp-graphics/serve/echo has to name the same thing to know whether a client is already
 holding these bytes. Spelled twice it could be spelled two ways, and the two ways
 would not disagree loudly: a server key finer than the client's slot suppresses a
 frame the client needed and looks like a tick that stopped.

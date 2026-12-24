@@ -1,9 +1,9 @@
-(defpackage #:lge2/client/space
+(defpackage #:lisp-graphics/client/space
   (:use #:cl #:jscl/ffi)
-  (:import-from #:lge2/client/js #:say #:+true+)
-  (:import-from #:lge2/wire/space #:space-name #:space-url #:space-wet
+  (:import-from #:lisp-graphics/client/js #:say #:+true+)
+  (:import-from #:lisp-graphics/wire/space #:space-name #:space-url #:space-wet
                 #:space-fade #:space-stop)
-  (:import-from #:lge2/client/audio #:context #:ramp #:pin #:said
+  (:import-from #:lisp-graphics/client/audio #:context #:ramp #:pin #:said
                 #:buffer-of #:want-clip #:send #:master #:on-decode)
   (:documentation "The room everything is heard in: a convolver per acoustic
 place, fed from the one reverberation send.
@@ -16,7 +16,7 @@ A CONVOLVER PER SPACE AND NOT ONE WHOSE BUFFER IS SWAPPED. Replacing the buffer
 as a player crosses a threshold cuts the tail of the room they were in. Two
 convolvers with two wet gains is the same arithmetic spread over the walk.")
   (:export #:accept-space #:stop-spaces #:spaces-sounding))
-(in-package #:lge2/client/space)
+(in-package #:lisp-graphics/client/space)
 
 (defvar *spaces* '()
   "Space name to (name url convolver wet).")

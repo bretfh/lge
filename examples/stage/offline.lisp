@@ -6,16 +6,16 @@
   (let ((*orbit* (if (logbitp 0 index) *orbit* 0.0))
         (*swing* (if (logbitp 1 index) *swing* 0.0)))
     (declare-menu)
-    (lge2/build/export:bundle-menu index '(("orbit" 1) ("swing" 2)) *canvas-wide* *canvas-high*)))
+    (lisp-graphics/build/export:bundle-menu index '(("orbit" 1) ("swing" 2)) *canvas-wide* *canvas-high*)))
 
 (defun wave-data (swing)
   (let ((*swing* swing))
     (declare-rig)
-    (lge2/build/export:clip-data (skin:clip-named "wave"))))
+    (lisp-graphics/build/export:clip-data (skin:clip-named "wave"))))
 
 (defun export-scene (declarations)
   (let ((*clock* 10000.0))
-    (lge2/build/export:bundle-graph
+    (lisp-graphics/build/export:bundle-graph
      declarations (list (rig-frame) (draws-frame) (arm-draws-frame)
                         (label-draws-frame) (hud-draws-frame))))
   (list :width *canvas-wide* :height *canvas-high* :wide *wide* :high *high*
@@ -24,10 +24,10 @@
         :orbit *orbit* :distance *distance* :eye-height *eye-height*
         :menus (loop for i below 4 collect (menu-variant i))
         :hud (let ((*clock* 10000.0))
-               (lge2/build/export:bundle-hud (hud-text) *hud-at* '(0.98 0.95 0.80 1.0) '("10000.0")))
+               (lisp-graphics/build/export:bundle-hud (hud-text) *hud-at* '(0.98 0.95 0.80 1.0) '("10000.0")))
         :off (wave-data 0.0) :wave (wave-data *swing*)))
 
-(lge2/build/miser:export-game
+(lisp-graphics/build/miser:export-game
  (make-instance 'stage) :title "Stage" :graph #'export-scene
  :controls "Right drag to orbit    W/S zoom    Q/E height    Esc quit"
  :sources '("camera.lisp" "player.lisp"))

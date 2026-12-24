@@ -1,4 +1,4 @@
-;;; Browser Lisp fixture; evaluate in LGE2/CLIENT/BLEND after the reference forms.
+;;; Browser Lisp fixture; evaluate in LISP-GRAPHICS/CLIENT/BLEND after the reference forms.
 ;;; Dynamic scratch state and intercepted uploads never alter the live player.
 (let ((phase "history") (checks 0) (timings (new #j:Array)) (*outs* (new #j:Object)))
  (declare (special *outs*))

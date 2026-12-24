@@ -2,9 +2,9 @@
 (in-package #:orrery)
 
 ;; Read back the live ECS columns independently of the offline row encoder.
-(let ((rng (lge2/shared/rnd:make-rng 15)))
+(let ((rng (lisp-graphics/shared/rnd:make-rng 15)))
   (game:setup (make-instance 'orrery))
-  (populate 64 (lambda (limit) (* limit (lge2/shared/rnd:rnd rng)))))
+  (populate 64 (lambda (limit) (* limit (lisp-graphics/shared/rnd:rnd rng)))))
 (with-open-file (out "output/miser/test/orrery-reference.sexp"
                      :direction :output :if-exists :supersede)
   (let ((*print-pretty* nil) (*print-length* nil) (*print-level* nil))

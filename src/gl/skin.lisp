@@ -1,8 +1,8 @@
-(defpackage #:lge2/gl/skin
+(defpackage #:lisp-graphics/gl/skin
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:sample #:lge2/gl/sample)
-                    (#:wire #:lge2/wire/pose))
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:sample #:lisp-graphics/gl/sample)
+                    (#:wire #:lisp-graphics/wire/pose))
   (:documentation "Skeletons and animation clips, declared in the image, and the
 bone palette a pose is.
 
@@ -19,13 +19,13 @@ because a cycle needs a back edge and there are none.
 
 PALETTE MUST NOT CONS, because it runs once per animated character per tick.
 Every array it touches is a flat (simple-array single-float (*)) and its three
-scratch matrices are stack allocated; lge2/gl/sample holds the arithmetic and
-says why it does not use lge2/shared/math's representation.
+scratch matrices are stack allocated; lisp-graphics/gl/sample holds the arithmetic and
+says why it does not use lisp-graphics/shared/math's representation.
 
 The palette crosses to the browser and the clip does not. The client holds no
 keyframes and does not know what a clip is, exactly as it holds no shader
 source: sixteen floats per joint arrive already multiplied through the inverse
-bind, and it draws them. lge2/wire/pose says why they arrive as a blob.
+bind, and it draws them. lisp-graphics/wire/pose says why they arrive as a blob.
 
 A clip holds the skeleton object it was declared against and not its name. That
 buys the hot path a slot read instead of a table lookup, and costs one rule at
@@ -38,7 +38,7 @@ it, so redeclare those too.")
            #:clip-skeleton #:duration #:loopp #:tracks #:seconds
            #:palette #:palette-buffer
            #:frame #:skeleton-frame #:+matrix-floats+))
-(in-package #:lge2/gl/skin)
+(in-package #:lisp-graphics/gl/skin)
 
 (defvar *skeletons* (d:table))
 
@@ -61,7 +61,7 @@ not.")
 and the matrix that takes a vertex out of the bind pose into joint space.
 
 INVERSES AND BINDS ARE THE SAME MATRICES TWICE, both kept on purpose. INVERSES
-is a vector of 16-element SIMPLE-VECTORs, which is what lge2/shared/math means
+is a vector of 16-element SIMPLE-VECTORs, which is what lisp-graphics/shared/math means
 by a matrix and what a caller reading one back expects. BINDS is those matrices
 laid end to end in one (simple-array single-float (*)), which is the only form
 PALETTE can read without boxing a float per element. A skeleton is declared once

@@ -1,9 +1,9 @@
-(defpackage #:lge2/client/lock
+(defpackage #:lisp-graphics/client/lock
   (:use #:cl #:jscl/ffi)
-  (:import-from #:lge2/client/js #:+true+ #:say)
-  (:import-from #:lge2/wire/frame #:absent-p)
+  (:import-from #:lisp-graphics/client/js #:+true+ #:say)
+  (:import-from #:lisp-graphics/wire/frame #:absent-p)
   (:export #:*target* #:*inhibit-lock* #:ask-for-lock #:locked-p))
-(in-package #:lge2/client/lock)
+(in-package #:lisp-graphics/client/lock)
 
 (defvar *target* nil)
 (defvar *inhibit-lock* nil "A loose mouse declaration keeps the native cursor available.")
@@ -24,7 +24,7 @@ it, and a rejected promise is not a CL condition, so the HANDLER-CASE that used
 to guard this saw nothing and the fallback under it never ran once. The symptom
 is a page that quietly never locks: the deltas are thrown away, the real cursor
 stays loose over the canvas, and every drag on it is the browser's own. See
-LGE2/CLIENT/ASSET, which says the same thing at length about fetch.
+LISP-GRAPHICS/CLIENT/ASSET, which says the same thing at length about fetch.
 
 WHERE IT BITES IS macOS, because unadjustedMovement is the option being asked
 for and Chrome there is where it is not answered. Everywhere else the first

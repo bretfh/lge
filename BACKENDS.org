@@ -1,0 +1,595 @@
+#+title: One Lisp application, SDL or browser
+#+subtitle: Backend independence in Lisp Graphics Environment
+#+options: toc:2 num:nil
+#+startup: show2levels
+#+date: 2026-12-23
+
+* The promise to the author
+
+Write the simulation, controls, graphics, materials and sound cues in one
+Common Lisp application. Choose the presentation when launching it. A
+player pressing Space should open the same gate, hear one cue and see the
+same animation on either host. The project, assets and shaders stay fixed.
+
+** Run it
+
+Follow the [[file:README.org::*Run the same application on either host][Courtyard quickstart]] or load one of the application systems below.
+The launchers provide separate dependency profiles. =app:run= loads the
+selected adapter before calling the zero-argument factory. Here and below
+=app= stands for =lisp-graphics/app=.
+
+| Application system | Root class | What to inspect |
+|--------------------+------------+-----------------|
+| =bounce/application= | =bounce:bounce= | [[file:examples/bounce/game.lisp][Sprite rows and input]] |
+| =flock/application= | =flock:flock= | [[file:examples/flock/game.lisp][Simulation and batched drawing]] |
+| =stage/application= | =stage:stage= | [[file:examples/stage/game.lisp][Skinning, labels and an offscreen pass]] |
+| =arcade/application= | =arcade:arcade= | [[file:examples/arcade/game.lisp][Several render targets and a CRT shader]] |
+| =orrery/application= | =orrery:orrery= | [[file:examples/orrery/game.lisp][Camera, controls and audio cues]] |
+
+For example, load Stage in =sh native/lisp=. Use =:browser :port 8391=
+in place of =:sdl= in =./lisp-graphics-sbcl= and open [[http://127.0.0.1:8391/][the local player]].
+Keep the returned browser host for =app:stop=.
+
+#+begin_src lisp
+(require :asdf)
+(asdf:load-system "stage/application")
+(lisp-graphics/app:run (lambda () (make-instance 'stage:stage))
+                       :backend :sdl :width 1280 :height 720)
+#+end_src
+
+To test a saved project, load =lisp-graphics/scene=. The factory captures
+the document once and constructs a new world per launch. Studio's
+[[file:src/studio/transport.lisp][scene replay adapter]] uses this same constructor.
+
+#+name: headless-project
+#+begin_src lisp
+(require :asdf)
+(asdf:load-system "lisp-graphics/scene")
+(let* ((project (lisp-graphics/scene:load-project "examples/courtyard/project.json"))
+       (factory (lisp-graphics/scene:project-factory project))
+       (host (lisp-graphics/app:run factory :rate 60 :seed 42)))
+  (unwind-protect
+       (progn
+         (lisp-graphics/app:drive host :events '((:key :w)))
+         (lisp-graphics/app:drive host :seconds 1/60)
+         (lisp-graphics/app:tick host))
+    (lisp-graphics/app:stop host)))
+#+end_src
+
+Expect =1=. The initial presentation and input-only call each leave the
+tick unchanged. With =:rate= a turn advances at most eight steps.
+=app:dropped-time= reports discarded seconds. Pass =:observe= a function
+to receive read-only samples. Each plist contains =:tick=, =:sample=,
+=:elapsed=, =:seconds=, =:input=, resource changes in =:resources=, retained
+node contributions in =:output= and numbered one-shot cues in =:events=.
+The [[file:test/app.lisp][replay test]] feeds recorded inputs and deltas into another host.
+A recording references Lisp objects and assumes the same initial assets.
+For a controlled live test, supply a zero-argument =:clock= function that
+returns monotonic seconds. =:seed= initializes the session's random state.
+
+** Edit a running application
+
+Use =app:post= from another REPL thread. It runs the function before the
+next turn's input, with that session's declarations bound. For example,
+after launching Courtyard as =*host*= in the [[file:README.org::*Run the same application on either host][quickstart]], open the gate
+without simulating a keyboard event.
+
+#+begin_src lisp
+(lisp-graphics/app:post
+ *host*
+ (lambda () (lisp-graphics/core:dispatch (lisp-graphics/app:root *host*) :open)))
+#+end_src
+
+The same mechanism can call your asset declarations again. Edits run
+in order. A function that signals an error can leave earlier mutations
+in place. Use a fresh root when changing the shape of the simulation.
+For headless work, =app:with-session= also gives direct synchronous
+access to the session's resource tables on its owner thread.
+
+** Current coverage and limits
+
+- =make check= exercises lifecycle, input, replay, retained output and
+  isolated declarations. =make client-live= also opens real browser pages.
+  =make studio-lisp-check= runs SDL offscreen, including shader recovery.
+  =make app-parity= loads both profiles and compares initial scene data
+  across three hosts for the five example systems. It also compares
+  Courtyard RGB pixels. With =LGE_RIG= set to an animated GLB, it adds a
+  posed figure with a selected joint to the pixel test. Each image permits less than 1% outliers above 12 levels per channel and requires
+  mean absolute error below one level.
+- [[file:native/application/graph.lisp][SDL scene rendering]] uses OpenGL ES 3 through SDL3 to execute the same
+  shader sources as WebGL2. The native component window still uses SDL GPU
+  and its existing text renderer. Test the target driver before deployment.
+- The browser serves one application per SBCL image on loopback. Viewers
+  share simulation and a logical viewport. Component focus and edit state
+  are per viewer. Per-player cameras and private game audio require the
+  existing game host. SDL playback currently supports WAV one-shots.
+- The sample programs exercise presentation on both hosts. Pixel comparison
+  covers Courtyard and the optional rig. Exact gesture, text, rig-edit and sound parity, device
+  loss, long-run budgets and consumer migration remain in the
+  [[*Acceptance matrix][acceptance matrix]]. The two Studio shells retain their own presenters.
+
+The 1280×800 offscreen run on this checkout compared 1,024,000 pixels per
+image. Courtyard had 359 outliers and a mean absolute RGB error of 0.037.
+The rig fixture had 74 outliers and a mean error of 0.008. These are
+observations on one machine. They do not establish driver portability.
+
+** The root behind the example
+
+The host option belongs to the launcher. A game system depends on the
+portable packages it uses. Its source contains no feature conditionals,
+SDL events, DOM calls, socket IDs, wire frames or alternate shader bodies.
+
+*Works today* — from the checkout in a fresh =./lisp-graphics-sbcl=, this
+is the entire simulation for the first acceptance case. Each call creates
+a fresh world. The test uses an intentional input-only turn.
+
+#+name: portable-gate
+#+begin_src lisp
+(require :asdf)
+(asdf:load-system "lisp-graphics/core")
+(asdf:load-system "lisp-graphics/world")
+
+(defpackage #:portable-gate
+  (:use #:cl)
+  (:local-nicknames (#:core #:lisp-graphics/core)
+                    (#:world #:lisp-graphics/world)))
+(in-package #:portable-gate)
+
+(defclass courtyard (core:scene)
+  ((level :reader level :initarg :level)))
+
+(defun make-courtyard ()
+  (let ((file (asdf:system-relative-pathname
+               "lisp-graphics" "examples/courtyard/project.json")))
+    (make-instance 'courtyard
+                   :level (world:make-world (world:load-project file)))))
+
+(defmethod core:handle-event ((self courtyard) (event (eql :open)))
+  (let ((level (level self)))
+    (world:interact level :target (world:find-actor level "west")))
+  (core:invalidate self)
+  t)
+
+(defmethod core:advance ((self courtyard) seconds)
+  (world:advance (level self) :seconds seconds)
+  (core:invalidate self))
+
+(defmethod core:next-wakeup ((self courtyard)) 1/60)
+
+(let* ((root (make-courtyard)) (level (level root)))
+  (core:mount root (make-instance 'core:headless))
+  (unwind-protect
+       (progn
+         (core:drive root :events '(:open))
+         (loop repeat 60 do (core:drive root :seconds 1/60))
+         (flet ((state (id key)
+                  (world:state-value (world:find-actor level id) key)))
+           (assert (= 1 (state "west" "amount")))
+           (assert (zerop (state "east" "amount")))
+           (state "lamps" "count")))
+    (core:unmount root)))
+#+end_src
+
+Expected result =1=. A second launch starts closed. There is no drawing
+in that block. Here are the presentation methods, in the same package
+with local nicknames for =lisp-graphics/app= and =lisp-graphics/render=.
+
+#+begin_src lisp
+(defmethod core:enter ((self courtyard) (host app:context))
+  (app:bind-action host :open :key :space :edge :press))
+
+(defmethod core:render ((self courtyard) (host app:context))
+  (render:draw-world host (level self) :camera :fit))
+#+end_src
+
+The binding produces the domain event =:open= once per press. The renderer
+uses the world's geometry, active poses and a camera fitted to the initial
+bounds. The host supplies the viewport. A project with an authored player
+can instead pass its own camera. An application that only builds controls
+keeps its =ui:view= and =ui:handle-action= methods.
+
+** What runs where
+
+#+begin_example
+  Author's ASDF system · one root factory and one set of assets
+                              │
+                  Common Lisp runtime (SBCL)
+       normalized input → core:drive → retained scene and UI
+                              │
+           resources + ordered draws + audio + viewer state
+                 ┌────────────┼──────────────────┐
+                 ▼            ▼                  ▼
+           SDL adapter    browser adapter    headless recorder
+          local buffers   existing protocol  inspect and replay
+          SDL3 + GLES 3   HTTP + WebSocket
+          SDL audio       JSCL → WebGL2 + Web Audio
+#+end_example
+
+The browser configuration runs application Lisp on SBCL, as the existing
+[[file:src/game/serve.lisp][game host]] does. The generated JSCL client presents it. SDL runs in
+the same SBCL process as the application without a server. Headless tests
+advance the same root with a supplied clock. Switching between launches
+is the guarantee. A standalone web build with no SBCL server, moving a
+running session between devices and compiling arbitrary SBCL programs
+into Miser are separate projects.
+
+* Review of the original implementation
+
+This review records the starting point before the changes above. The
+remaining sections preserve the design goals and release criteria.
+
+
+** Three paths already exist
+
+| Path | What is reusable | Where portability breaks |
+|------+------------------+--------------------------|
+| [[file:src/browser-scene.lisp][Browser scene]] and [[file:src/client/render.lisp][WebGL renderer]] | Scene setup, named resources, graph, viewer updates, client interpolation | =browser-game= sends directly during greeting and tick. Draw state and asset arrival are resolved inside JSCL. |
+| [[file:native/application/application.lisp][SBCL window]] and [[file:native/studio/scene.lisp][SDL viewport]] | Main-thread pump, UI compositor, device, pipeline, offscreen capture | The Studio viewport reads editor state and uploads its own geometry. It does not interpret arbitrary =render:pass= declarations. |
+| [[file:native/host/graph.c][Miser graph]] and [[file:native/gpu/device.c][GPU bridge]] | Ordered draws, resource handling, translated shaders, packaged and live comparisons | The live player connects to a game server. Offline games have [[file:MISER.org::*Add your own render graph game][export recipes and callbacks]]. Studio does not use this C renderer. |
+
+Keep the direct Common Lisp SDL path. Use Miser as an independent reference
+for behavior and fixtures. Routing native applications through a loopback
+server would preserve the browser dependency. Making the C bridge the new
+application API would also leave two owners of SDL presentation.
+
+** What I verified in fresh SBCL images
+
+The review used the working tree on 23 December, including local edits.
+These probes exercised Lisp dispatch and declaration data in memory.
+They did not open windows, contact clients or decode audio.
+
+| Probe | Result | Contract to add |
+|-------+--------+-----------------|
+| Mount a =game:game= subclass with counting methods, drive once at 1/60, unmount | Setup/tick/teardown counts were =1/1/1= under =network-host= and =0/1/0= under both =core:headless= and a UI runtime =application= as host | Every application host runs setup and teardown exactly once. |
+| Register a two-byte placeholder clip after loading =scene=, then load =browser= | The original payload still contained =#(NIL)=. A newly registered clip acquired a URL. | Register source bytes once. Resolve them when each backend needs them, including a late join. |
+| Declare the same layout name with three floats then two unsigned shorts | The old object kept stride 12. Lookup returned stride 4. | An active frame pins one revision. Another session cannot overwrite its layout. |
+| Load =lisp-graphics/scene= by itself | No SDL GPU, JSCL builder, socket host or ECS scheduler package | Keep the first three optional. Make the scheduler independently loadable. |
+
+The first result follows from [[file:src/game/protocol.lisp][the game methods]] specializing =enter= and
+=leave= on =network-host=, while =advance= accepts a game regardless of
+host. The second follows from [[file:src/audio/sound.lisp][sound registration]] capturing URLs before
+[[file:src/serve/asset.lisp][the asset service]] installs the hooks in [[file:src/gl/bulk.lisp][bulk storage]]. A clean ASDF load
+alone cannot detect either problem.
+
+** Where the same frame diverges
+
+1. [[file:src/core.lisp][Core]] already dispatches events, updates parents before children and
+   draws dirty children before their parent. [[file:native/application/input.lisp][SDL]] can drive an input-only
+   turn, then advance elapsed time capped at 0.1 seconds. The [[file:src/game/serve.lisp][browser host]]
+   schedules ticks separately from inbound socket dispatch and flushes
+   shading and batches in =core:render=. Moving a socket callback into
+   an SDL event handler would change ordering.
+2. [[file:src/scene/geometry.lisp][Geometry]] emits common block and surface rows. [[file:src/scene/display.lisp][Scene display]] packs
+   rows for wire updates. [[file:native/studio/scene.lisp][Studio]] builds float streams and skins vertices
+   on the CPU. The [[file:src/client/skin.lisp][browser]] samples a palette texture. Both can use
+   [[file:src/scene/rig.lisp][figure-palette]]. The reusable boundary is the sampled pose, original
+   primitive identity and placement, before transport or GPU packing.
+3. [[file:src/ui/presentation.lisp][UI traversal]] and [[file:src/ui/input.lisp][routing]] already work with multiple painters.
+   [[file:src/ui/screen.lisp][Game screens]] mount a viewer-specific host and batch atlas rows.
+   The [[file:native/application/application.lisp][native host]] composites Cairo/Pango pixels, scene content and
+   overlays. Browser Studio's [[file:src/studio/page.lisp][HTML panels]] are a third UI. Sharing a game
+   interface does not require rebuilding the editor in the game UI.
+4. [[file:src/client/run.lisp][The browser loop]] selects a sprite path or a render graph.
+   [[file:examples/bounce/game.lisp][Bounce]] and [[file:examples/flock/game.lisp][Flock]] send packed sprite state. [[file:examples/arcade/game.lisp][Arcade]] composes
+   offscreen targets, fullscreen passes and a HUD. Passing Courtyard
+   alone proves neither path.
+
+* Proposed design
+
+** One application loop, multiple destinations
+
+Use [[file:src/core.lisp][core:drive]] as the sole owner of traversal. Keep =game:setup=,
+=game:tick= and =game:teardown= as conveniences over the lifecycle.
+Extract portable behavior from =game:game= and move address, port, client
+build checks and socket lifetime to the browser host. Preserve existing
+entry points while converting their callers. Audit method precedence on
+=scene-game=, which inherits both =world-scene= and =game:game=.
+
+| Owner | Lifetime and responsibilities |
+|-------+-------------------------------|
+| Session | One root, simulation clock, seeded random source, resource registry, ordered input queue, pending revisions and audio timeline. |
+| Viewer | Logical size, drawable size, camera, focus, held inputs, pointer capture, UI state, last presented sample and private output. SDL supplies one local viewer. |
+| Backend | Device or connection, shader cache, uploaded generations, pending transfers, presentation and cleanup. |
+| Project | Authored scenes, assets, controls and stable identifiers. Never store a device handle, port or connection ID here. |
+
+Run a turn in this order.
+
+1. Queue normalized events with viewer, sequence and target simulation
+   step. The application owner drains them in order. A socket thread
+   never mutates the scene while the SDL or simulation thread is drawing.
+2. Dispatch input, then advance once per due simulation step. Input-only
+   turns preserve the current time. Offer a fixed-step game clock and
+   event-driven applications. Record elapsed time, skipped time, random
+   seed and event order. Apply one documented catch-up limit on both.
+3. Rebuild dirty contributions in tree order. Retain the last contribution
+   of unchanged nodes. Detaching a subtree removes its draws and looping
+   emitters. Do not let another viewer advance the simulation a second time.
+4. Publish one coherent sample. A viewer can redraw the last sample on
+   resize or interpolate consecutive samples without re-running game logic.
+   Tag picks with the displayed sample and viewport transform, following
+   [[file:src/studio/transport.lisp][Studio's sample receipts]]. Reject expired picks.
+5. On shutdown, stop accepting work, unmount the tree, retire outstanding
+   uploads and release resources on their owning thread. Roll back a
+   partial mount. A window close, failed shader and browser disconnect
+   have distinct scopes. Disconnect releases one viewer.
+
+Default to one shared simulation with independent views. Support a project
+factory for one world per player and explicit shared multiplayer sessions.
+Farreach already pairs some players and advances only the authoritative
+world. A backend must never infer that policy from connection count.
+
+** The boundary between declaration and presentation
+
+Keep =render:layout=, =render:mesh=, =render:program=, =render:target=,
+=render:texture= and =render:pass= as the resource vocabulary. Today
+[[file:src/render.lisp][render]] re-exports definitions from =gl/*=. Make those definitions
+produce backend-neutral data before either host sees them. Keep the
+validation and change notifications in [[file:src/gl/registry.lisp][the registry]].
+
+Three different kinds of data cross the boundary. They need different
+delivery rules.
+
+| Kind | Examples | Semantics |
+|------+----------+-----------|
+| Resource revision | Mesh, program, texture, font, clip, skeleton, pass graph | Validate dependencies before activation. Reconstruct current state on attach or recovery. |
+| Retained state | Camera, ordered draw rows, pose, material values, current loop and bus levels | Replace by stable key. A newer complete sample may supersede an older one. An explicit removal clears stale state. |
+| Event | Button press, one-shot sound, pointer-lock request, completion | Deliver once in sequence. Never replay a past one-shot as part of a snapshot. Report denial or failure. |
+
+Use ordinary Lisp structures and typed arrays inside the runtime. Provide
+a recording implementation first. The minimum internal operations are
+to prepare a revision, publish or discard it, submit a viewer sample and
+retire a revision. The internal protocol is per batch. Avoid one generic
+call per vertex, glyph, joint or particle.
+
+For example, [[file:examples/arcade/game.lisp][Arcade]] supplies a named draw for its three cabinets
+inside =core:render=.
+
+#+begin_src lisp
+(render:draw host "cabinets" :pass "world" :mesh "cabinet"
+             :layout "solid-rows" :instances (length +cabinets+)
+             :data (rows-bytes))
+#+end_src
+
+Scope the draw name to a viewer and contributing node. Rebuilding the
+node replaces its complete set of draws. Omitting a name removes it, even
+when another node uses the same mesh. An unchanged node retains its draws.
+Zero instances draws nothing. Omitting the instance count draws the mesh
+once without an instance stream. Snapshot mutable input on submission so
+the author can reuse scratch space as soon as the call returns.
+
+- Key resources by session, kind and logical name. Resolve a generation
+  when sealing a sample. Scope the existing special tables for the
+  transition, then store the registry explicitly on the session. Ensure
+  worker jobs capture their owning session. Test two roots called =main=
+  with different layouts and independent reloads in the same image.
+- Own canonical bytes independently of [[file:src/gl/bulk.lisp][bulk:ship]]. The browser chooses
+  inline bytes or a content URL at publication. SDL consumes the same
+  bytes directly. Export reads the same resource snapshot. Test both
+  sides of the current 65,536-byte threshold and startup in either order.
+- Compile and validate changed dependencies together. Stage uploads before
+  switching a viewer at a frame boundary. Keep the previous working
+  revision on failure. Pin retired buffers through the last GPU fence or
+  pending client fetch. Reject stale completions after replacement.
+- Send a full snapshot on join, reconnect or context loss, then deltas
+  against a known baseline. Bound each queue. Coalesce superseded state,
+  preserve ordered events and resynchronize when a delta base is lost.
+  Keep [[file:src/serve/batch.lisp][batching]], [[file:src/serve/echo.lisp][echo suppression]] and HTTP in the browser adapter.
+
+** Graphics and materials
+
+| Contract | Existing difference | Required change and proof |
+|----------+---------------------+---------------------------|
+| Draw identity | [[file:src/client/render.lisp][accept-draws]] keys by pass and mesh. [[file:native/graph.lisp][Miser]] has the same replacement rule. | Give output a stable draw ID and explicit order. Batch compatible instances. Extend the browser key if two draws of one mesh need different bindings. Check replacement, removal, plain mesh and zero instances. |
+| Layout and indices | [[file:src/gl/layout.lisp][Layouts]] have seven scalar kinds plus integer and normalization flags. [[file:native/application/pipeline.lisp][SDL mesh]] uploads float streams and 32-bit indices. | Compile one stride/offset description into both bindings. Validate signedness, alignment, divisors, bounds and index width. Include packed colors and instanced rows. |
+| Pass graph | [[file:src/gl/pass.lisp][Passes]] sort by priority then name. SDL's current draw helper targets the device output and couples depth writing to testing. | Preserve order and independent clear, depth, winding, cull and blend states. Add named targets, fullscreen draws, multiple bindings and resize. Reject an unreadable target, a feedback loop or an invalid read before producing a frame. |
+| Texture and material | [[file:src/gl/target.lisp][Targets]] include byte and float formats. The direct SDL helper binds one optional fragment texture. | Define dimensions, format, color space, origin, mip levels, wrap, filtering, texture arrays and vertex-stage sampling. Exercise atlas edges, a sampled offscreen target and a joint palette. |
+| Poses | Studio CPU skinning applies four influences. The browser reads three affine rows per joint. | Sample once in Lisp. Compare joint matrices, selected vertices and part IDs before pixels. Keep CPU skinning as a reference and explicit fallback. |
+| Sprite streams | [[file:src/client/run.lisp][Browser draw]] chooses sprites or graph. [[file:native/client.lisp][Miser dispatch]] expands packed sprites. | Lower sprites to ordered instanced quads, including empty streams. Compare Bounce and Flock at fixed seeds, then combine sprites with a mesh and UI in one frame. |
+
+*One material source.* Preserve the existing Lisp shader entities and
+typed declarations. [[file:src/gl/program.lisp][Program registration]] currently prepends a GLSL version
+and precision. Retain the original body and declared interface before
+that step. Start with a documented portable shader subset and built-in
+materials for common tasks. Do not promise conversion of every raw shader.
+
+- Produce both targets from one interface describing attributes, varying
+  locations, uniform types, offsets, array strides, sampler slots and stages.
+  Use Common Lisp for the mapping and validation. Reuse the native compiler
+  tools for binary output. Compare the compiled interface to the declaration.
+- Reconcile [[file:native/studio/material.lisp][Walk's Lisp translator]] and [[file:native/gpu/shaders.py][Miser's shader translator]].
+  Walk handles a restricted uniform set and one fragment array sampler.
+  Miser also rewrites vertex/instance IDs, arrays and the vertical axis.
+  Use both as fixtures. Retire duplicate translation only after comparison.
+- Choose a single convention. Use column-major matrices, logical UI
+  coordinates from the top left, a documented texture origin and the
+  existing GL clip depth range. Convert depth and orientation once in the
+  adapter. Test an asymmetric image, winding, depth overlap, scissor,
+  framebuffer readback and a second pass sampling the first.
+- Negotiate limits at startup and on new viewers. Report the resource,
+  pass, requested feature, available limit and possible fallback in Lisp
+  and Studio. A missing required capability must fail before activation.
+  Optional fallbacks must be declared and visible to the author.
+
+** Input, UI and media
+
+- *Input.* Translate [[file:native/application/sdl.lisp][SDL events]] and [[file:src/client/input.lisp][browser events]] into the same
+  logical keys, actions, button edges, wheel units, pointer deltas, touch
+  and text composition. Keep physical keys distinct from produced text.
+  Transform coordinates through scale, viewport and letterboxing exactly
+  once. Release held input on blur, unlock and disconnect. Preserve
+  text-edit subject identity across rerenders.
+- *Controls.* Mount the same =ui:component= under both adapters. Reuse
+  [[file:src/ui/screen.lisp][per-viewer routing]] and [[file:src/ui/draw.lisp][atlas batching]]. Define one portable set of
+  controls, text metrics, clipping and paint operations. Verify focus,
+  scroll, nested capture, modal isolation, IME and paste with the same
+  event trace. Keep native custom painters as explicit extensions until
+  they can express their work through portable operations.
+- *Audio.* Declare clip bytes once. Give the session a timeline for
+  one-shots, persistent emitters, spatial parameters, bus levels and
+  stop/seek. Adapt [[file:src/client/audio.lisp][Web Audio]] and the [[file:native/studio/audio.lisp][SDL mixer]] separately. Test cue
+  order, mute, looping, unlock, reconnect and resource replacement using
+  existing fixtures. Browser gesture restrictions and unavailable devices
+  are host states. Surface them to the application.
+- *Animation and tools.* Keep [[file:src/scene/animation.lisp][clip phase, blend and corrections]] in
+  Lisp. Preserve authored time separately from sampled runtime time.
+  Carry primitive ID, actor path, rig revision and sample ID through
+  drawing and picking. A material shared by many parts cannot identify a
+  selection. Preserve original-versus-corrected comparison and replay.
+
+* System and source changes
+
+Keep [[file:lisp-graphics.asd][lisp-graphics.asd]] readable from the point of view of a caller.
+These are the intended responsibilities. The coverage section above identifies outstanding work.
+
+| System under =lisp-graphics/= | Change |
+|------------------------------+--------|
+| =core=, =ui=, =world=, =game= | Keep independent loads. Move network configuration and raw =:client= dispatch out of the portable lifecycle. |
+| =app= | Own the session, host protocol, input vocabulary, clock, root factory, headless recording and launch selection. Depend on core. Keep renderer details out of it. |
+| =render= | Separate resources, typed data and frame construction from serialization. Move the current wire encoders and atlas output behind their consumers. Break the current dependency on all UI controls. |
+| =audio= | Own clips, cues, emitters and mix state independently of the render graph and URL service. |
+| =ecs= | Extract [[file:src/ecs/schedule.lisp][the scheduler]] and its worker dependencies from =browser=. An ECS simulation should attach to any root without a socket. |
+| =scene= | Produce the common world presentation including geometry, poses and selection. Separate simulation from the render declarations needed for 3D. |
+| =app-sdl= | Connect application sessions to =window= and =gpu=. Own SDL event translation, device resource generations, graph execution, UI composition and audio output. |
+| =app-browser= | Connect sessions to =browser=. Own viewer connections, client build, resource delivery, wire encoding, input decoding and reconnect. Fold the current =browser-scene= sender into this adapter. |
+| =workspace=, =studio=, =browser-studio= | Editors use the portable player for preview. Preserve independent editor shells, drafts, inspector and browser tooling. |
+| =miser= | Keep explicit. Later let the exporter read a portable snapshot. Continue to declare its supported subset and requirements separately. |
+
+The application system can load with neither backend installed. Only the
+launcher resolves the requested adapter. Use a fixed mapping from backend
+keywords to ASDF systems and factories. Keep the dependency direction
+one-way and avoid interning arbitrary user strings. Load an adapter before
+constructing the root. A missing dependency yields a launch error without
+starting the simulation. Preserve the small [[file:native/manifest.scm][native Guix profile]] and
+[[file:manifest.scm][browser development profile]]. Test a combined environment separately.
+
+** Specific code to untangle
+
+- [[file:src/game/protocol.lisp][Game protocol]] handles a =:client= list by calling =first=.
+  Route normalized input before the legacy decoder. A domain keyword such
+  as =:open= must also work on a game. Keep old =game:act= handling in
+  the adapter until the last wire-dependent caller moves.
+- [[file:src/game/declare.lisp][declared]] currently produces ordered key/frame pairs. Extract a neutral
+  snapshot maintaining the asset, program, texture, graph, mesh, UI and
+  sound dependencies. Serialize only when sending. Keep [[file:src/game/resend.lisp][live redefinition]]
+  working. Detect simultaneous incompatible replacements before publishing.
+- [[file:src/ui/runtime.lisp][UI runtime]] combines interaction state with native window and device
+  slots. Move native fields to the host. Preserve a separate layout and
+  focus context per viewer. Build the UI from the same application model,
+  then submit its paint list in the viewer's viewport. A redraw may
+  evaluate a view again but must never run a second simulation tick.
+- [[file:src/client/blend.lisp][Interpolation]], [[file:src/client/carry.lisp][prediction]] and [[file:src/client/instances.lisp][shared instance updates]] are
+  client-side today. Specify the intended sampled result before optimizing
+  the encoding. Compare the same simulation sample first, then compare
+  presentation at controlled times with latency, jitter and a reconnect.
+- Keep game-specific code in its project. In a sibling checkout, inspect
+  =farreach/src/server.lisp= for per-player camera, keys, pairing and
+  frame publication, =src/skin.lisp= for palettes and cloth, and
+  =src/sound.lisp= for private cues. Use =automatty/desktop/widgets.lisp=
+  to distinguish portable controls from custom Cairo terminal painting.
+  Neither consumer becomes an engine dependency.
+
+* Delivery plan and proof
+
+These steps are a dependency order. Completion requires the full matrix
+below. Keep the existing paths available during conversion and remove
+duplicate code only when its replacement passes the same fixtures.
+
+** IN-PROGRESS 1. Freeze behavior and make the probes permanent
+
+- [-] Extend [[file:test/protocol.lisp][protocol]] and [[file:test/api.lisp][API tests]] with the lifecycle counts, failed
+  startup, input-only dispatch, repeated close and session isolation.
+- [-] Extend [[file:test/asset.lisp][asset tests]] with both declaration/load orders. Check that a late
+  browser client retrieves identical bytes. Exercise replacement during
+  a fetch and drop before completion.
+- [-] Use [[file:test/examples.lisp][the manual example runner]] for =portable-gate=. Capture existing
+  counter, Courtyard, Stage and Arcade behavior before replacing hosts.
+  Record fixture revisions, seeds, input steps, viewport, device and
+  build configuration with each comparison.
+
+** IN-PROGRESS 2. Introduce the session and recording adapter
+
+- [-] Implement launch, stop, event translation and a supplied clock.
+  Keep =core:drive= central. Define ownership for multiple viewers and
+  scopes for resource declarations made during loading or at the REPL.
+- [-] Record the ordered operations at the boundary, including resource
+  generations, draw IDs, camera, poses and audio event IDs. Keep decoded
+  values for failures. Never use a serialized WebGL message as the oracle.
+- [-] Run the counter and gate headlessly, then with an SDL window and
+  a browser. Both adapters must receive real input and present the result.
+  Reuse the existing UI and scene presenters for these first checks.
+  Exercise custom passes and materials in the graph tests below.
+  Validate fresh loads, both load orders and a viewer joining mid-run.
+
+** IN-PROGRESS 3. Share rendering and asset delivery
+
+- [-] Make the browser consume the neutral snapshot first. Preserve
+  current live editing, HUD ownership, retries and client-side scheduling.
+  Existing socket and pixel tests must still pass.
+- [-] Implement the same graph in the direct SDL host. Extend the existing
+  [[file:native/application/gpu.lisp][device]] and [[file:native/application/pipeline.lisp][pipeline]] implementations. Cache static buffers, update
+  changed streams and handle device recreation. Port built-in materials,
+  sprites, text, offscreen passes and skinning through this path.
+- [-] Compare both hosts to the recorder after each feature. A failed
+  shader edit leaves the old frame usable. A valid next edit recovers
+  without restarting. Verify asset memory returns to a stable plateau
+  after repeated load, replace, close and reopen cycles.
+
+** IN-PROGRESS 4. Complete the shared application experience
+
+- [-] Route UI, action bindings, pointer lock, text and audio through
+  session services. Define fallbacks for denied clipboard, lock and audio
+  access. Check two clients with different sizes and private UI.
+- [-] Give both Studio previews the same root factory as a standalone
+  launch. Preview from a draft snapshot, keep editor selection separate,
+  stop without changing the draft, then reproduce a recorded divergence
+  at the same tick. Use [[file:src/studio/replay.lisp][existing replay]] for timing and observations.
+- [-] Port examples and then real callers in their own repositories.
+  Remove transport and device calls from portable code. Publish working
+  examples and capability limits through [[file:src/help.lisp][Lisp help]], Studio and the
+  manuals. Retain an explicit escape hatch for host-specific integrations.
+
+** Acceptance matrix
+
+| Same application source | Required on SDL and browser |
+|-------------------------+-----------------------------|
+| [[file:APPLICATION.org::*Write an application][Counter]] plus a text field | One click adds two. Enter commits to the original subject. Escape cancels. Focus, modal hit tests, IME and resize agree. |
+| [[file:examples/courtyard/project.json][Courtyard]] | Space opens west only. East stays shut. Lamps count one event. Pick the displayed actor, pause, seek, branch and restore. |
+| [[file:examples/bounce/game.lisp][Bounce]] and [[file:examples/flock/game.lisp][Flock]] | Same seeded simulation and packed sprite counts. Empty rows remove the batch. No stale sprites after reload. |
+| [[file:examples/stage/game.lisp][Stage]] | Rig, atlas, menus, text, offscreen presentation and a label that depth-tests without writing depth. |
+| [[file:examples/orrery/game.lisp][Orrery]] | Same camera, HUD and cue sequence. One-shot sounds do not repeat on reconnect. |
+| [[file:examples/arcade/game.lisp][Arcade]] | Ordered passes through CRT, marquee and room targets. Fullscreen triangle, uniform updates and reload agree. |
+| Registered animated GLB | Same bone sample, selected part, weight colors, pose correction and original comparison. Change the rig without changing geometry. Invalidate stale pose and pick caches. |
+| Consumer integration | Farreach keeps player-specific views and cues isolated. Automatty's existing native terminal remains functional. Any native-only control has an explicit capability requirement. |
+
+** Release criteria
+
+1. *Source parity.* The same project entry, methods, asset references,
+   control map and shader source run with either launch option. Check
+   imports and call sites, including package-local nicknames. No private
+   per-backend game loop, hand-authored JavaScript or second asset recipe.
+2. *Behavior parity.* Replay identical normalized events at identical
+   steps. Compare state, resource identity, draw order, selection and cue
+   sequence exactly. Compare floats with documented per-fixture tolerances.
+   First divergence reports tick, viewer, resource and expected/actual
+   values. Repeat with an independent viewer and after a reconnect.
+3. *Visual parity.* Capture the same logical size and frame time via
+   [[file:src/client/readback.lisp][browser readback]] and [[file:test/native-gpu.lisp][SDL readback]]. Normalize origin, channels,
+   color encoding and alpha first. Use exact flat-color probes, geometry
+   landmarks and bounded region differences for antialiasing and text.
+   Publish the diff and tolerance with the test. Reject missing passes,
+   mirrored images, depth errors and wrong hit targets regardless of score.
+4. *Independence.* Test in clean processes. SDL runs without browser
+   libraries, JSCL, a listening socket or a Miser build. Browser runs
+   without SDL. Headless runs without either. Loading one after the other
+   leaves exports, registered data and active sessions intact.
+5. *Performance and recovery.* Measure cold start, frame-time percentiles,
+   bytes allocated, uploaded and sent, and live GPU resources against
+   the existing path on the same machine. Set budgets from the recorded
+   baseline before migration. Static scenes should not continuously upload
+   unchanged buffers. Test resize, hidden tabs, focus loss, device loss,
+   failed hot reload, shutdown and restart.
+
+Run the existing =make verify client-live=, =make studio-lisp-check=,
+=make studio-check= and =make miser-offline-check= with the documented
+fixtures. Extend them with the cross-host comparisons. A green run of
+today's suites establishes a baseline. It cannot certify the proposed API.

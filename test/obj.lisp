@@ -1,12 +1,12 @@
 (require :asdf)
-(asdf:load-system :lge2)
+(asdf:load-system :lisp-graphics/browser)
 
-(defpackage #:lge2/test/obj
+(defpackage #:lisp-graphics/test/obj
   (:use #:cl)
-  (:local-nicknames (#:layout #:lge2/gl/layout)
-                    (#:geometry #:lge2/gl/mesh)
-                    (#:obj #:lge2/gl/obj)))
-(in-package #:lge2/test/obj)
+  (:local-nicknames (#:layout #:lisp-graphics/gl/layout)
+                    (#:geometry #:lisp-graphics/gl/mesh)
+                    (#:obj #:lisp-graphics/gl/obj)))
+(in-package #:lisp-graphics/test/obj)
 
 (defvar *checks* 0)
 (defvar *failures* 0)
@@ -21,7 +21,7 @@
             (error (e) (fail "~a~%      ~a" ,name e)))))
 
 (defun root ()
-  (asdf:system-source-directory :lge2))
+  (asdf:system-source-directory :lisp-graphics))
 
 (defun fixture ()
   (merge-pathnames "test/cube.obj" (root)))

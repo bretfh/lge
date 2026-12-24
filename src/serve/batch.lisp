@@ -1,11 +1,11 @@
-(defpackage #:lge2/serve/batch
+(defpackage #:lisp-graphics/serve/batch
   (:use #:cl)
-  (:local-nicknames (#:sock #:lge2/serve/socket) (#:echo #:lge2/serve/echo)
-                    (#:blob #:lge2/wire/blob) (#:jzon #:com.inuoe.jzon)
-                    (#:meter #:lge2/serve/meter) (#:pool #:lge2/run/pool))
+  (:local-nicknames (#:sock #:lisp-graphics/serve/socket) (#:echo #:lisp-graphics/serve/echo)
+                    (#:blob #:lisp-graphics/wire/blob) (#:jzon #:com.inuoe.jzon)
+                    (#:meter #:lisp-graphics/serve/meter) (#:pool #:lisp-graphics/run/pool))
   (:documentation "A client's frames for one tick as one binary message.")
   (:export #:send-batch #:send-batches #:flush-pending #:stop-encoders #:*encoders* #:*on* #:gather #:*stamp* #:clock #:with-shared-frames))
-(in-package #:lge2/serve/batch)
+(in-package #:lisp-graphics/serve/batch)
 
 (defvar *on* t)
 (defvar *stamp* nil)
@@ -14,7 +14,7 @@
   (/ (coerce (get-internal-real-time) 'double-float) internal-time-units-per-second))
 (defvar *held* (make-hash-table :test 'equal))
 (defvar *queued* (make-hash-table :test 'equal))
-(defparameter +key+ "lge2/batch")
+(defparameter +key+ "lisp-graphics/batch")
 (defvar *lock* (bordeaux-threads:make-lock "batch"))
 
 (defmethod sock:release-client-state :after ((id string))
@@ -136,7 +136,7 @@ Group blobs by length and bound comparisons within each bucket."
     (values out (nreverse charges))))
 
 (defun send-batch (id pairs &key (server sock:*server*) force)
-  (lge2/run/trace:span ("send-batch")
+  (lisp-graphics/run/trace:span ("send-batch")
     (%send-batch id pairs server force)))
 
 (defun flush-pending ()
@@ -161,7 +161,7 @@ Snapshot pending IDs under the lock. SEND-BATCH takes that lock itself."
     (when parts
       (let ((parts (%merge id (nreverse parts) server)))
         (multiple-value-bind (message charges)
-            (lge2/run/trace:span ("assemble") (%assemble parts))
+            (lisp-graphics/run/trace:span ("assemble") (%assemble parts))
           (let ((meter:*parts* charges))
             (sock:write-to id message server +key+)))))))
 

@@ -1,5 +1,5 @@
-(defpackage #:lge2/wire/probe
-  (:use #:cl #:lge2/wire/frame)
+(defpackage #:lisp-graphics/wire/probe
+  (:use #:cl #:lisp-graphics/wire/frame)
   (:documentation "A round trip, measured from the page.
 
 PING goes up with the page's clock and a sequence number and PONG comes straight
@@ -14,7 +14,7 @@ rounded to the nearest half millisecond and a round trip that jitters by that
 much for no reason. A millisecond is finer than anything this measures.")
   (:export #:ping #:ping-stamp #:ping-seq
            #:pong #:pong-stamp #:pong-seq))
-(in-package #:lge2/wire/probe)
+(in-package #:lisp-graphics/wire/probe)
 
 (defframe ping (:from :client)
   (stamp :int)

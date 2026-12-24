@@ -1,13 +1,13 @@
 (require :asdf)
-(asdf:load-system :lge2)
+(asdf:load-system :lisp-graphics/browser)
 (load (merge-pathnames "headless.lisp" *load-truename*))
 
-(defpackage #:lge2/test/shots
+(defpackage #:lisp-graphics/test/shots
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data)
+  (:local-nicknames (#:d #:lisp-graphics/data)
                     (#:jzon #:com.inuoe.jzon)
                     (#:wsd #:websocket-driver)))
-(in-package #:lge2/test/shots)
+(in-package #:lisp-graphics/test/shots)
 
 (defparameter +port+ 9333)
 (defparameter +settle+ 4.0
@@ -120,13 +120,13 @@ and the client says what it is doing.")
                      return c ? c.width+'x'+c.height : 'no canvas'})()")
           (look 11 "(document.getElementById('fault')||{}).textContent||''")
           (look 12 "(function(){try{
-                     var p=jscl.packages['LGE2/CLIENT/RUN'];
+                     var p=jscl.packages['LISP-GRAPHICS/CLIENT/RUN'];
                      return p ? 'client package present' : 'no client package'}
                      catch(e){return 'jscl not up: '+e}})()")))
 
 (defun main (url out)
   (unwind-protect
-       (progn (setf *chrome* (lge2/test/headless:start url +port+))
+       (progn (setf *chrome* (lisp-graphics/test/headless:start url +port+))
               (connect (page-socket))
               (ask 2 "Runtime.enable")
               (sleep +settle+)
@@ -142,7 +142,7 @@ and the client says what it is doing.")
                   (sb-ext:exit :code 1))))
     (unwind-protect
          (when *socket* (ignore-errors (wsd:close-connection *socket*)))
-      (lge2/test/headless:stop *chrome* +port+))))
+      (lisp-graphics/test/headless:stop *chrome* +port+))))
 
 (main (or (second sb-ext:*posix-argv*) "http://localhost:8090/")
       (or (third sb-ext:*posix-argv*) "output/shot.png"))

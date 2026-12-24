@@ -1,5 +1,5 @@
-(asdf:load-system :lge2/studio-app-tools)
-(in-package #:lge2/studio/app-tools)
+(asdf:load-system :lisp-graphics/studio-app-tools)
+(in-package #:lisp-graphics/studio/app-tools)
 
 (defun client (dir token run)
   (let ((child (sb-ext:run-program sb-ext:*runtime-pathname*
@@ -43,7 +43,7 @@
   (assert (zerop (a:rail-width 900 230 180 800))))
 
 (defun another-scene (session)
-  (a:with-app (app (a:make-app :scene (make-instance 'search-scene) :value ""))
+  (win:with-app (app (a:make-app :scene (make-instance 'search-scene) :value ""))
     (call-with-scene session app
       (lambda (target)
         (assert (eq target app))
@@ -60,7 +60,7 @@
     (assert (not (find "ui_input" tools::*extensions* :key #'caar :test #'equal)))
     (format t "PASS scoped Studio tools on a second scene without reset or replay~%")))
 
-(let* ((dir (lge2/studio/store:create-store
+(let* ((dir (lisp-graphics/studio/store:create-store
               (concatenate 'string (uiop:getenv "LGE_TEST_DIR") "mcp/")
               (load-project "examples/courtyard/project.json")))
        (read-only (sessions:issue-session dir "Read only" :permissions '("inspect"))))

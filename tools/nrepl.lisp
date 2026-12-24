@@ -1,8 +1,8 @@
 (require :sb-bsd-sockets)
 
-(defpackage #:lge2/tools/nrepl
+(defpackage #:lisp-graphics/tools/nrepl
   (:use #:cl))
-(in-package #:lge2/tools/nrepl)
+(in-package #:lisp-graphics/tools/nrepl)
 
 (defconstant +i+ (char-code #\i))
 (defconstant +l+ (char-code #\l))
@@ -100,13 +100,13 @@
          sock :input t :output t :element-type '(unsigned-byte 8)))
     (error (c)
       (format *error-output*
-              "~&nrepl: can't reach 127.0.0.1:~d (~a) -- is (lge2/serve/nrepl:start) running?~%"
+              "~&nrepl: can't reach 127.0.0.1:~d (~a) -- is (lisp-graphics/serve/nrepl:start) running?~%"
               port c)
       (sb-ext:exit :code 2))))
 
 (defun cache-dir ()
   (ensure-directories-exist
-   (merge-pathnames ".cache/lge2-nrepl/" (user-homedir-pathname))))
+   (merge-pathnames ".cache/lisp-graphics-nrepl/" (user-homedir-pathname))))
 
 (defun cache-path (port)
   (merge-pathnames (format nil "~d.session" port) (cache-dir)))

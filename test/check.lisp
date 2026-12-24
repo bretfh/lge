@@ -1,27 +1,27 @@
 (require :asdf)
-(asdf:load-system :lge2)
+(asdf:load-system :lisp-graphics/browser)
 
-(defpackage #:lge2/test
+(defpackage #:lisp-graphics/test
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:blob #:lge2/wire/blob)
-                    (#:frame #:lge2/wire/frame)
-                    (#:build #:lge2/build/client)
-                    (#:actors #:lge2/run/actors)
-                    (#:fault #:lge2/run/fault)
-                    (#:s #:lge2/shared/scalar)
-                    (#:store #:lge2/ecs/store)
-                    (#:world #:lge2/ecs/world)
-                    (#:ecs #:lge2/ecs/component)
-                    (#:ecs-iterate #:lge2/ecs/iterate)
-                    (#:shader #:lge2/gl/shader)
-                    (#:layout #:lge2/gl/layout)
-                    (#:target #:lge2/gl/target)
-                    (#:pass #:lge2/gl/pass)
-                    (#:program #:lge2/gl/program)
-                    (#:scene #:lge2/wire/scene)
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:blob #:lisp-graphics/wire/blob)
+                    (#:frame #:lisp-graphics/wire/frame)
+                    (#:build #:lisp-graphics/build/client)
+                    (#:actors #:lisp-graphics/run/actors)
+                    (#:fault #:lisp-graphics/run/fault)
+                    (#:s #:lisp-graphics/shared/scalar)
+                    (#:store #:lisp-graphics/ecs/store)
+                    (#:world #:lisp-graphics/ecs/world)
+                    (#:ecs #:lisp-graphics/ecs/component)
+                    (#:ecs-iterate #:lisp-graphics/ecs/iterate)
+                    (#:shader #:lisp-graphics/gl/shader)
+                    (#:layout #:lisp-graphics/gl/layout)
+                    (#:target #:lisp-graphics/gl/target)
+                    (#:pass #:lisp-graphics/gl/pass)
+                    (#:program #:lisp-graphics/gl/program)
+                    (#:scene #:lisp-graphics/wire/scene)
                     (#:jzon #:com.inuoe.jzon)))
-(in-package #:lge2/test)
+(in-package #:lisp-graphics/test)
 
 (defvar *checks* 0)
 (defvar *failures* 0)
@@ -52,7 +52,7 @@ and has no arm for it.")
             (error (e) (fail "~a~%      ~a" ,name e)))))
 
 (defun root ()
-  (asdf:system-source-directory :lge2))
+  (asdf:system-source-directory :lisp-graphics))
 
 (defun src-files ()
   (remove-if (lambda (f) (char= #\. (char (file-namestring f) 0)))
@@ -115,7 +115,7 @@ explaining the thing it forbids."
 (defun expected-package (file)
   (let* ((dirs (pathname-directory file))
          (tail (subseq dirs (1+ (position "src" dirs :test #'equal)))))
-    (format nil "#:lge2/~{~a/~}~a" tail (pathname-name file))))
+    (format nil "#:lisp-graphics/~{~a/~}~a" tail (pathname-name file))))
 
 (defun skip-form (text i)
   "The index just past the form beginning at or after I."
@@ -169,7 +169,7 @@ that exists so nothing calls (SIN X) is itself reported for containing (SIN X)."
   "Every symbol every package under src/ says it exports, with its package."
   (loop :for package :in (list-all-packages)
         :for name := (package-name package)
-        :when (and (>= (length name) 5) (string= "LGE2/" name :end2 5))
+        :when (uiop:string-prefix-p "LISP-GRAPHICS/" name)
           :append (loop :for s :being :the :external-symbols :of package
                         :collect (cons package s))))
 
@@ -190,13 +190,13 @@ getting an undefined function out of a package that says it has one."
 
 EXEMPT, AND THE EXEMPTION IS THE POINT OF THE RULE RATHER THAN A HOLE IN IT. A
 DEFFRAME gives the sending image a constructor and the receiving image a reader
-per field, and both images register the declaration -- so LGE2/WIRE/VIEW exports
+per field, and both images register the declaration -- so LISP-GRAPHICS/WIRE/VIEW exports
 DRAWS-MESH, which exists in the browser and does not exist here, on purpose. A
 rule that could not say so would be answered by deleting the exports that make
 the wire one vocabulary."
   (let ((name (string-downcase (package-name package))))
-    (and (> (length name) 5)
-         (member (concatenate 'string "src/" (subseq name 5))
+    (and (uiop:string-prefix-p "lisp-graphics/" name)
+         (member (concatenate 'string "src/" (subseq name (length "lisp-graphics/")))
                  build:*client-files* :test #'string=)
          t)))
 
@@ -386,8 +386,8 @@ the wire one vocabulary."
 
 (check "a batch carries its tick's stamp and each frame's blobs as bytes after a header that places them"
        (let* ((f (probe :seed 1 :name "x" :lit t :verts #(1.0 2.0)))
-              (out (multiple-value-bind (shape octets) (lge2/serve/batch::%shape f)
-                     (lge2/serve/batch::%assemble (list (list "k" shape octets)))))
+              (out (multiple-value-bind (shape octets) (lisp-graphics/serve/batch::%shape f)
+                     (lisp-graphics/serve/batch::%assemble (list (list "k" shape octets)))))
               (n (logior (aref out 0) (ash (aref out 1) 8) (ash (aref out 2) 16) (ash (aref out 3) 24)))
               (head (jzon:parse (sb-ext:octets-to-string out :start 4 :end (+ 4 n) :external-format :utf-8)))
               (entry (aref head 1))
@@ -436,25 +436,25 @@ the wire one vocabulary."
               '(15 20 24 30 50 60 72 100 144)))
 
 (check "a page folding its pending looks reaches the pose the server reports"
-       (let* ((k (lge2/shared/scalar:deg 0.13))
+       (let* ((k (lisp-graphics/shared/scalar:deg 0.13))
               (looks '((1 4.0 -2.0) (2 -7.5 1.0) (3 300.0 40.0) (4 -2.0 -90.0)))
               (yaw 0.3) (pitch 0.1))
          (dolist (l looks)
-           (setf yaw (lge2/shared/scalar:wrap-angle (- yaw (* (second l) k)))
-                 pitch (lge2/shared/scalar:clamp (- pitch (* (third l) k))
+           (setf yaw (lisp-graphics/shared/scalar:wrap-angle (- yaw (* (second l) k)))
+                 pitch (lisp-graphics/shared/scalar:clamp (- pitch (* (third l) k))
                                                  -1.55 1.55)))
-         (let ((mine (lge2/shared/look:settle 0.3 0.1 (reverse looks)
+         (let ((mine (lisp-graphics/shared/look:settle 0.3 0.1 (reverse looks)
                                               (- k) (- k) -1.55 1.55)))
            (and (< (abs (- (car mine) yaw)) 1e-5)
                 (< (abs (- (cdr mine) pitch)) 1e-5)
-                (equal (lge2/shared/look:unacked (reverse looks) 2)
+                (equal (lisp-graphics/shared/look:unacked (reverse looks) 2)
                        '((4 -2.0 -90.0) (3 300.0 40.0)))))))
 
 (check "a frame between two palettes is the straight line between them"
        (let ((out (make-array 4 :element-type 'single-float))
              (was (make-array 4 :element-type 'single-float :initial-contents '(0.0 2.0 -1.0 10.0)))
              (now (make-array 4 :element-type 'single-float :initial-contents '(1.0 4.0 1.0 10.0))))
-         (lge2/shared/mix:mix-floats out was now 0.25 4)
+         (lisp-graphics/shared/mix:mix-floats out was now 0.25 4)
          (and (< (abs (- (aref out 0) 0.25)) 1e-6)
               (< (abs (- (aref out 1) 2.5)) 1e-6)
               (< (abs (- (aref out 2) -0.5)) 1e-6)
@@ -841,39 +841,39 @@ the wire one vocabulary."
          (null twice)))
 
 (check "a rig's eye is where the orbit matrix puts the camera"
-       (let ((rig (lge2/camera/rig:make-rig :x 3.0 :y 2.0 :z -1.0 :yaw 0.7 :pitch -0.3
+       (let ((rig (lisp-graphics/camera/rig:make-rig :x 3.0 :y 2.0 :z -1.0 :yaw 0.7 :pitch -0.3
                                             :zoom 6.0 :want 6.0 :shoulder 0.5 :rise 1.2)))
-         (lge2/camera/rig:tick! rig 0.1)
-         (multiple-value-bind (ex ey ez) (lge2/camera/rig:eye rig)
-           (let ((p (lge2/shared/math:m4transform-point
-                     (lge2/shared/look:orbit 3.0 2.0 -1.0 0.7 -0.3 6.0 0.5 1.2)
-                     (lge2/shared/math:v3 ex ey ez))))
+         (lisp-graphics/camera/rig:tick! rig 0.1)
+         (multiple-value-bind (ex ey ez) (lisp-graphics/camera/rig:eye rig)
+           (let ((p (lisp-graphics/shared/math:m4transform-point
+                     (lisp-graphics/shared/look:orbit 3.0 2.0 -1.0 0.7 -0.3 6.0 0.5 1.2)
+                     (lisp-graphics/shared/math:v3 ex ey ez))))
              (< (+ (abs (aref p 0)) (abs (aref p 1)) (abs (aref p 2))) 1.0e-4)))))
 
 (check "a wall pulls the boom in at once and lets it out slowly"
-       (let ((rig (lge2/camera/rig:make-rig :zoom 10.0 :want 10.0))
+       (let ((rig (lisp-graphics/camera/rig:make-rig :zoom 10.0 :want 10.0))
              (wall 4.0))
          (flet ((ray (x y z dx dy dz far)
                   (declare (ignore x y z dx dy dz))
                   (and wall (< wall far) wall)))
-           (lge2/camera/rig:tick! rig 0.016 #'ray)
-           (let ((in (lge2/camera/rig:rig-boom rig)))
+           (lisp-graphics/camera/rig:tick! rig 0.016 #'ray)
+           (let ((in (lisp-graphics/camera/rig:rig-boom rig)))
              (setf wall nil)
-             (lge2/camera/rig:tick! rig 0.016 #'ray)
-             (let ((out (lge2/camera/rig:rig-boom rig)))
+             (lisp-graphics/camera/rig:tick! rig 0.016 #'ray)
+             (let ((out (lisp-graphics/camera/rig:rig-boom rig)))
                (and (< (abs (- in 3.7)) 1.0e-4) (< in out 5.0)))))))
 
 (check "swing-back starts on a change of held movement and a held button stops it"
-       (let ((rig (lge2/camera/rig:make-rig :yaw 1.0)))
-         (lge2/camera/rig:follow! rig 0.0 0.016 0 '(:forward))
-         (let ((moved (lge2/camera/rig:rig-yaw rig)))
-           (dotimes (i 200) (lge2/camera/rig:follow! rig 0.0 0.016 0 '(:forward)))
-           (let ((home (lge2/camera/rig:rig-yaw rig)))
-             (setf (lge2/camera/rig:rig-yaw rig) 1.0)
-             (lge2/camera/rig:follow! rig 0.0 0.016 2 '(:back))
+       (let ((rig (lisp-graphics/camera/rig:make-rig :yaw 1.0)))
+         (lisp-graphics/camera/rig:follow! rig 0.0 0.016 0 '(:forward))
+         (let ((moved (lisp-graphics/camera/rig:rig-yaw rig)))
+           (dotimes (i 200) (lisp-graphics/camera/rig:follow! rig 0.0 0.016 0 '(:forward)))
+           (let ((home (lisp-graphics/camera/rig:rig-yaw rig)))
+             (setf (lisp-graphics/camera/rig:rig-yaw rig) 1.0)
+             (lisp-graphics/camera/rig:follow! rig 0.0 0.016 2 '(:back))
              (and (< moved 1.0) (< (abs home) 1.0e-4)
-                  (= 1.0 (lge2/camera/rig:rig-yaw rig))
-                  (null (lge2/camera/rig:rig-returning rig)))))))
+                  (= 1.0 (lisp-graphics/camera/rig:rig-yaw rig))
+                  (null (lisp-graphics/camera/rig:rig-returning rig)))))))
 
 (format t "~&~d checks, ~d failures~%" *checks* *failures*)
 (sb-ext:exit :code (if (plusp *failures*) 1 0))

@@ -8,8 +8,8 @@
   (when (and (string= "act" (frame:frame-type what)) (scene:act-down what))
     (when (equal (scene:act-action what) "higher")
       ;; Harmless GLSL change exercises real registry-driven live recompilation.
-      (let ((lge2/gl/program:*precision*
-              (format nil "~a~%// native integration" lge2/gl/program:*precision*)))
+      (let ((lisp-graphics/gl/program:*precision*
+              (format nil "~a~%// native integration" lisp-graphics/gl/program:*precision*)))
         (reshade))
       (chime :source "test")
       (chime :source "test"))

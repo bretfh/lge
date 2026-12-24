@@ -1,7 +1,7 @@
-(defpackage #:lge2/gl/uniform
+(defpackage #:lisp-graphics/gl/uniform
   (:use #:cl)
-  (:local-nicknames (#:program #:lge2/gl/program)
-                    (#:wire #:lge2/wire/uniforms))
+  (:local-nicknames (#:program #:lisp-graphics/gl/program)
+                    (#:wire #:lisp-graphics/wire/uniforms))
   (:documentation "One uniform, declared once and spent twice.
 
 A GAME CANNOT HAND A SHADER A VALUE UNLESS BOTH ENDS AGREE ABOUT THE NAME, and
@@ -16,7 +16,7 @@ is no second place to keep in step.
 WHAT THIS FILE HOLDS IS THE DECLARATION AND NOT THE CLASS. Everything below is a
 pure function of a slot name, a type and a count: the GLSL line, the name the
 client caches a location under, the element names an array resolves to, and the
-frame a set of values packs into. lge2/gl/shader owns the metaclass and the
+frame a set of values packs into. lisp-graphics/gl/shader owns the metaclass and the
 caching; this owns what a uniform IS. Split that way because the metaclass half
 needs this at class-definition time and this needs nothing back, so the
 dependency is one directional and the file order says so.
@@ -27,8 +27,8 @@ resolves to nothing and every write to it is dropped without a word. That is
 what PROGRAM:ARRAY-UNIFORMS was written for and this is what calls it.")
   (:export #:uniform #:uniform-slot #:uniform-name #:uniform-type
            #:uniform-count #:uniform-rate #:validate #:derived-name
-           #:line-of #:block-of #:element-names #:names #:values-frame))
-(in-package #:lge2/gl/uniform)
+           #:line-of #:block-of #:element-names #:names #:values-frame #:pack-values #:packed-frames))
+(in-package #:lisp-graphics/gl/uniform)
 
 (defstruct (uniform (:constructor %make (slot name type count rate)))
   "One declared uniform: which slot holds it, what the client caches it under,
@@ -105,7 +105,7 @@ THE BARE NAME IS FIRST AND AN ARRAY HAD NOT GOT ONE, WHICH IS WHY NO ARRAY
 UNIFORM HAS EVER REACHED A SHADER. The row %ROW builds carries the uniform's own
 name -- u_glow_at -- because that is what it is called; the client reads that
 name, looks it up in the locations it cached, and every one of them was an
-ELEMENT name, u_glow_at[0]. LGE2/CLIENT/GL:%WHERE answers NIL for a name it has
+ELEMENT name, u_glow_at[0]. LISP-GRAPHICS/CLIENT/GL:%WHERE answers NIL for a name it has
 no location under and %WRITE drops the call without a word, so the whole array
 was declared, packed, shipped and thrown away in silence.
 
@@ -193,6 +193,10 @@ and keeps moving until the game sends it again. That is what lets a game turn
 the sky without the whole block going out every tick for the one angle in it
 that changed; the game anchors the value whenever the block goes out anyway,
 and the page carries it between."
+  (multiple-value-call #'packed-frames passes uniforms (pack-values uniforms object)))
+
+(defun pack-values (uniforms object)
+  "Snapshot and validate the float and integer streams of a shader instance."
   (let ((floats '()) (ints '()) (rates 0))
     (loop for u in uniforms for index from 0 do
       (let* ((row (wire:type-row (uniform-type u)))
@@ -213,7 +217,10 @@ and the page carries it between."
               (t (dolist (x got) (push (float x 1.0) floats))
                  (when rate
                    (dolist (x rate) (push (float x 1.0) floats)))))))
-      (values (wire:uniforms :passes (coerce passes 'vector)
-                             :floats (coerce (nreverse floats) 'vector)
-                             :ints (coerce (nreverse ints) 'vector))
-              (%rows-frame passes uniforms rates))))
+    (values (coerce (nreverse floats) '(simple-array single-float (*)))
+            (coerce (nreverse ints) 'vector) rates)))
+
+(defun packed-frames (passes uniforms floats ints rates)
+  "Encode a validated uniform snapshot for the browser."
+  (values (wire:uniforms :passes (coerce passes 'vector) :floats floats :ints ints)
+          (%rows-frame passes uniforms rates)))

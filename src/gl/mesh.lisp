@@ -1,10 +1,10 @@
-(defpackage #:lge2/gl/mesh
+(defpackage #:lisp-graphics/gl/mesh
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:bulk #:lge2/gl/bulk)
-                    (#:layout #:lge2/gl/layout)
-                    (#:registry #:lge2/gl/registry)
-                    (#:wire #:lge2/wire/mesh))
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:bulk #:lisp-graphics/gl/bulk)
+                    (#:layout #:lisp-graphics/gl/layout)
+                    (#:registry #:lisp-graphics/gl/registry)
+                    (#:wire #:lisp-graphics/wire/mesh))
   (:documentation "Geometry, declared in the image and sent as a frame.
 
 A mesh is a name, a layout name, the bytes of a vertex buffer, the bytes of an
@@ -30,7 +30,7 @@ fails at the draw call; all three come back as geometry that looks nearly
 right.
 
 GEOMETRY THAT IS TOO BIG FOR A FRAME GOES OVER HTTP INSTEAD OF GETTING A BIGGER
-FRAME. Over LGE2/GL/BULK:*LIMIT* octets the two buffers are registered as one
+FRAME. Over LISP-GRAPHICS/GL/BULK:*LIMIT* octets the two buffers are registered as one
 asset and the frame carries a URL where the blobs were, which is one fetch a
 browser caches rather than a megabyte on every connect and every reconnect.
 
@@ -44,7 +44,7 @@ has to be told twice.")
   (:export #:mesh #:defmesh #:meshes #:named #:forget
            #:name #:layout-name #:verts #:indices #:bounds #:vertices #:tris
            #:payload #:frame #:frames #:unmesh-frame))
-(in-package #:lge2/gl/mesh)
+(in-package #:lisp-graphics/gl/mesh)
 
 (defvar *meshes* (d:table))
 
@@ -56,17 +56,11 @@ has to be told twice.")
    (bounds :initarg :bounds :reader bounds)
    (vertices :initarg :vertices :reader vertices)
    (tris :initarg :tris :reader tris)
-   (payload :initarg :payload :reader payload))
-  (:documentation "One piece of geometry, with the frame that carries it
-already built.
-
-PAYLOAD IS THE ENCODED FRAME AND IT IS BUILT ONCE, HERE. horror-lge measured
-the other way round: re-encoding one chunk every time it entered a player's
-resident set cost 0.46 seconds on the websocket handler thread, blocking it,
-and it ran again on every re-entry, so walking out of a building and back in
-re-encoded the same nineteen megabytes. Base64 over a vertex buffer is a
-function of the buffer and of nothing else, so it belongs to the mesh and not
-to the send."))
+   (payload :initarg :payload :reader publication))
+  (:documentation "Private vertex and index arrays for one mesh.
+SDL reads the arrays directly. PAYLOAD caches an encoded frame for the
+current publisher. Installing a browser publisher after declaration
+rebuilds the frame on demand, including any content URL."))
 
 (defmethod print-object ((m mesh) stream)
   (print-unreadable-object (m stream :type t)
@@ -180,6 +174,7 @@ resends looks NAME up and finds the payload just encoded. A mesh that fails one
 of the three checks never reaches the KEEP! and so notifies nothing: what the
 client holds is the last version that was whole."
   (let* ((vertices (%vertices name layout verts))
+         (verts (copy-seq verts)) (indices (copy-seq indices))
          (tris (%tris name indices vertices))
          (box (%bounds name bounds)))
     (d:keep! *meshes* name
@@ -187,13 +182,17 @@ client holds is the last version that was whole."
                             :name name :layout-name layout :verts verts
                             :indices indices :bounds box :vertices vertices
                             :tris tris
-                            :payload (%payload name layout verts indices
-                                               box tris))))
+                            :payload (bulk:defer (%payload name layout verts indices
+                                               box tris)))))
   (registry:changed :mesh name)
   name)
 
 (defmacro defmesh (name &body options)
   `(mesh ,name ,@options))
+
+(defun payload (resource)
+  "Return this revision's frame for the current asset publisher."
+  (bulk:resolve (publication resource)))
 
 (defun frame (name)
   "The frame for the mesh called NAME, encoded when it was declared and the

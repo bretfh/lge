@@ -1,12 +1,12 @@
-(defpackage #:lge2/gl/pass
+(defpackage #:lisp-graphics/gl/pass
   (:use #:cl)
-  (:local-nicknames (#:d #:lge2/data)
-                    (#:layout #:lge2/gl/layout)
-                    (#:program #:lge2/gl/program)
-                    (#:target #:lge2/gl/target)
-                    (#:picture #:lge2/gl/texture)
-                    (#:registry #:lge2/gl/registry)
-                    (#:wire #:lge2/wire/render))
+  (:local-nicknames (#:d #:lisp-graphics/data)
+                    (#:layout #:lisp-graphics/gl/layout)
+                    (#:program #:lisp-graphics/gl/program)
+                    (#:target #:lisp-graphics/gl/target)
+                    (#:picture #:lisp-graphics/gl/texture)
+                    (#:registry #:lisp-graphics/gl/registry)
+                    (#:wire #:lisp-graphics/wire/render))
   (:documentation "One step of the frame: a program, somewhere to put it, and
 the state it runs under.
 
@@ -25,7 +25,7 @@ wall beside it. Drawn two-sided those pairs z-fight, which horror-lge saw as a
 seam down every door jamb and around every skirting; culled, the face turned
 away is simply not drawn.
 
-PASSES ARE PRIORITY-ORDERED, the way the GLSL fragments in lge2/gl/shader are,
+PASSES ARE PRIORITY-ORDERED, the way the GLSL fragments in lisp-graphics/gl/shader are,
 so a game inserts a pass between two others without renumbering anything. Ties
 break on name, so the order is the same in two images and the same twice in
 one.
@@ -39,7 +39,7 @@ is the one failure that costs an afternoon rather than a minute.")
            #:cull #:winding #:blend #:textures
            #:+kinds+ #:+depth-funcs+ #:+faces+ #:+windings+ #:+blends+
            #:+clear-bits+ #:wire #:frame))
-(in-package #:lge2/gl/pass)
+(in-package #:lisp-graphics/gl/pass)
 
 (defvar *passes* (d:table))
 
