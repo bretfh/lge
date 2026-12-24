@@ -57,3 +57,23 @@
   (assert (= 2 (lisp-graphics/test/app-controls:total root)))
   (assert (eq :original (first (lisp-graphics/test/app-controls:result root)))))
 (format t "~&PASS portable SDL counter, tab and commit through the window queue~%")
+
+(let ((first nil) (budget nil) (count 0))
+  (lisp-graphics/app:run #'courtyard:make-courtyard :backend :sdl :width 320 :height 200
+    :frames 24 :clock (constantly 0) :rate 60
+    :capture
+    (lambda (host)
+      (let* ((driver (lisp-graphics/app/runtime:driver host))
+             (device (lisp-graphics/app-sdl::driver-device driver))
+             (uploads (lisp-graphics/sdl/graph:device-uploaded device))
+             (live (hash-table-count (lisp-graphics/sdl/graph:device-resources device)))
+             (bytes (lisp-graphics/app-sdl:read-pixels host)))
+        (incf count)
+        (unless first (setf first bytes budget live))
+        (assert (and (equalp first bytes) (= live budget) (plusp live)))
+        (assert (if (member count '(1 9 17)) (plusp uploads) (zerop uploads)))
+        (when (member count '(8 16))
+          (lisp-graphics/app:post host (lambda () (lisp-graphics/app-sdl::recreate-context driver))))
+        (lisp-graphics/core:invalidate (lisp-graphics/app:root host)))))
+  (assert (= count 24))
+  (format t "~&PASS ~D stable graph resources, no redundant uploads across 21 redraws and two context replacements~%" budget))

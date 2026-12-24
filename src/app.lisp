@@ -3,16 +3,32 @@
   (:local-nicknames (#:core #:lisp-graphics/core) (#:rt #:lisp-graphics/app/runtime))
   (:documentation "Launch one root factory. Bind actions in CORE:ENTER and submit output in CORE:RENDER.")
   (:export #:run #:stop #:post #:drive #:root #:context #:bind-action #:sample #:tick
+           #:viewer #:viewer-id #:current-viewer #:viewers #:render-view #:viewer-joined #:viewer-left
            #:width #:height #:with-session #:elapsed #:dropped-time))
 (in-package #:lisp-graphics/app)
 (defstruct context
   "Host passed to portable scene methods. Its lifetime is one mount."
   session)
+(defstruct (viewer (:constructor make-viewer (id width height controls)))
+  "A local presentation of one simulation. Its ID is stable until departure."
+  (id 0 :read-only t) width height controls output node)
+(setf (documentation 'viewer-id 'function)
+      "Return a number unique within this session. Reconnecting creates a new viewer.")
+(defgeneric viewer-joined (root host viewer)
+  (:documentation "Initialize player state after the viewer joins the mounted root.")
+  (:method (root host viewer) (declare (ignore root host viewer))))
+(defgeneric viewer-left (root host viewer)
+  (:documentation "Release player state after held keys have been released.")
+  (:method (root host viewer) (declare (ignore root host viewer))))
+(defgeneric render-view (root host viewer)
+  (:documentation "Submit private camera, draw, pose or material values for VIEWER.
+Runs after shared rendering. Keep simulation changes in input and advance methods.")
+  (:method (root host viewer) (declare (ignore root host viewer))))
 (defstruct session
   root backend driver width height variables values observer clock
   (generation 0) changes (lock (sb-thread:make-mutex :name "application edits")) edits
   (status :starting) (tick 0) (sample 0) (elapsed 0) (dropped 0)
-  period (lag 0) (held (make-hash-table :test #'equal)) bindings
+  viewers (next-viewer 0) seed period (lag 0) (held (make-hash-table :test #'equal)) bindings
   (cache (make-hash-table :test 'equal))
   (nodes (make-hash-table)) (next-node 0)
   (output (make-hash-table)) contributions pending events)
@@ -46,14 +62,37 @@
 (defmacro define-reader (name slot doc)
   `(defun ,name (host) ,doc (,slot (context-session host))))
 (define-reader root session-root "Return the mounted application root.")
-(define-reader width session-width "Logical viewport width in pixels.")
-(define-reader height session-height "Logical viewport height in pixels.")
+(defun width (target)
+  "Return the host's logical width or a viewer's current window width in pixels."
+  (etypecase target (context (session-width (context-session target))) (viewer (viewer-width target))))
+(defun height (target)
+  "Return the host's logical height or a viewer's current window height in pixels."
+  (etypecase target (context (session-height (context-session target))) (viewer (viewer-height target))))
+(defun current-viewer ()
+  "The viewer during its input, lifecycle or RENDER-VIEW call. NIL during shared work."
+  rt:*viewer*)
+(defun viewers (host)
+  "List current viewers in connection order. A headless or SDL launch starts with one."
+  (copy-list (session-viewers (context-session host))))
+(defun rt:require-viewer (host viewer)
+  (unless (member viewer (session-viewers (context-session host)))
+    (error "Viewer ~S does not belong to this session" viewer))
+  viewer)
+(defun rt:new-viewer (host width height &optional controls)
+  (check-type width (integer 1 *))
+  (check-type height (integer 1 *))
+  (make-viewer (incf (session-next-viewer (context-session host))) width height controls))
+(defun rt:controls (viewer) (and viewer (viewer-controls viewer)))
+(defun rt:private-output (viewer) (viewer-output viewer))
 (define-reader tick session-tick "Number of completed simulation steps.")
 (define-reader sample session-sample "Sequence number of the last presentation.")
 (define-reader elapsed session-elapsed "Seconds advanced by the simulation.")
 (define-reader dropped-time session-dropped "Seconds skipped by the catch-up limit.")
 (define-reader rt:contributions session-contributions "Ordered, retained (node-id . output) pairs.")
 (define-reader rt:events session-events "Transient events from the last presentation.")
+(defun rt:viewer-events (host viewer)
+  (loop for event in (rt:events host) for id = (rt:audience event)
+        when (or (null id) (eql id (viewer-id viewer))) collect event))
 (define-reader rt:backend session-backend "Destination selected by the launcher.")
 (define-reader rt:driver session-driver "Adapter-owned state.")
 (defun (setf rt:driver) (value host) (setf (session-driver (context-session host)) value))
@@ -65,18 +104,25 @@
     (if clock (funcall clock) (/ (get-internal-real-time) internal-time-units-per-second))))
 (defun rt:resize (host width height)
   (let ((state (context-session host)))
+    (when (eq :sdl (session-backend state))
+      (let ((local (first (session-viewers state))))
+        (setf (viewer-width local) width (viewer-height local) height)))
     (setf (session-width state) width (session-height state) height)
     (core:invalidate (root host))))
 (defun rt:local (host key factory)
   (let ((cache (session-cache (context-session host))))
     (or (gethash key cache) (setf (gethash key cache) (funcall factory)))))
 (defun rt:node-key (host)
+  (unless (and *node* (eq host (core:context *node*)))
+    (error "A presentation needs its owning node and host"))
   (let* ((s (context-session host)) (ids (session-nodes s)))
-    (or (gethash *node* ids) (setf (gethash *node* ids) (incf (session-next-node s))))))
+    (if rt:*viewer*
+        (or (viewer-node rt:*viewer*) (setf (viewer-node rt:*viewer*) (incf (session-next-node s))))
+        (or (gethash *node* ids) (setf (gethash *node* ids) (incf (session-next-node s)))))))
 (defun rt:submit (host name item)
   "Collect a named contribution. A successful render replaces the entire previous batch."
   (unless (and *node* (eq (core:context *node*) host))
-    (error "Submit ~S during CORE:RENDER on its owning host" name))
+    (error "Submit ~S during CORE:RENDER or APP:RENDER-VIEW on its owning host" name))
   (when (assoc name *batch* :test #'equal) (error "Duplicate draw name ~S" name))
   (push (cons name item) *batch*)
   item)
@@ -127,10 +173,45 @@
   (let ((code (or (rt:key-code key) (error "Unknown physical key ~S" key))))
     (pushnew (list target code edge action) (session-bindings (context-session host)) :test #'equal))
   action)
+(defun join-viewer (host viewer)
+  (let* ((state (context-session host)) (rt:*viewer* viewer))
+    (setf (session-viewers state) (append (session-viewers state) (list viewer)))
+    (viewer-joined (root host) host viewer)))
+
+(defun render-viewers (host state)
+  (dolist (viewer (session-viewers state))
+    (let ((rt:*viewer* viewer) (*node* (root host)) (*batch* nil))
+      (render-view *node* host viewer)
+      (when (and *batch* (null (viewer-node viewer)))
+        (setf (viewer-node viewer) (incf (session-next-node state))))
+      (setf (viewer-output viewer)
+            (loop for (name . item) in (nreverse *batch*) collect (cons (viewer-node viewer) item))))))
+
 (defun dispatch-input (host event)
   (when (rt::input-p event)
-    (let ((rt:*viewer* (rt::input-viewer event)))
-      (return-from dispatch-input (dispatch-input host (rt::input-event event)))))
+    (let ((rt:*viewer* (rt::input-viewer event))
+          (value (rt::input-event event))
+          (state (context-session host)))
+      (return-from dispatch-input
+        (if (rt::input-lifecycle-p event)
+            (ecase value
+              (:join (join-viewer host rt:*viewer*))
+              (:leave
+               (unwind-protect
+                    (progn (dispatch-input host '(:blur))
+                           (viewer-left (root host) host rt:*viewer*))
+                 (remhash rt:*viewer* (session-held state))
+                 (setf (session-viewers state) (delete rt:*viewer* (session-viewers state))
+                       (viewer-output rt:*viewer*) nil))))
+            (progn
+              (rt:require-viewer host rt:*viewer*)
+              (when (and (consp value) (eq (car value) :resize))
+                (destructuring-bind (kind width height) value
+                  (declare (ignore kind))
+                  (check-type width (integer 1 *))
+                  (check-type height (integer 1 *))
+                  (setf (viewer-width rt:*viewer*) width (viewer-height rt:*viewer*) height)))
+              (dispatch-input host value))))))
   (let* ((s (context-session host)) (keys (session-held s)) (kind (and (consp event) (car event))))
     (case kind
       ((:key :key-up)
@@ -184,15 +265,18 @@ Headless applications process edits on their next DRIVE."
         (error (condition) (warn "Application edit failed. ~A" condition))))
     (when edits (core:invalidate (session-root state)))))
 
-(defun drive (host &key events seconds)
+(defun drive (host &key events seconds viewer)
   "Dispatch EVENTS, advance by SECONDS if supplied and present once. Return the sample number.
+Supply :VIEWER for input to a particular headless viewer. The first is the default.
 With :RATE at launch, accumulate fractional steps and run at most eight steps per turn."
   (unless (rt:running-p host) (error "Application is stopped"))
   (when seconds (check-type seconds (real 0 *)))
   (with-session (host)
     (let* ((state (context-session host)) (scene (root host)) (period (session-period state)))
       (apply-edits state)
-      (dolist (event events) (dispatch-input host event))
+      (let ((source (if viewer (rt:require-viewer host viewer) (first (session-viewers state)))))
+        (dolist (event events)
+          (dispatch-input host (if (rt::input-p event) event (rt:from-viewer source event)))))
       (flet ((advance (dt)
                (core:drive scene :seconds dt)
                (incf (session-tick state)) (incf (session-elapsed state) dt)))
@@ -205,12 +289,20 @@ With :RATE at launch, accumulate fractional steps and run at most eight steps pe
                  (incf (session-dropped state) (* period (max 0 (- steps 8))))
                  (if (zerop steps) (core:drive scene)
                      (loop repeat (min 8 steps) do (advance period)))))))
-      (setf (session-contributions state) (collect-output scene (session-output state))
-            (session-events state) (nreverse (shiftf (session-pending state) nil)))
+      (setf (session-contributions state) (collect-output scene (session-output state)))
+      (render-viewers host state)
+      (setf (session-events state) (nreverse (shiftf (session-pending state) nil)))
       (when (session-observer state)
         (let ((number (1+ (session-sample state))))
           (funcall (session-observer state)
                    (list :sample number :tick (tick host) :elapsed (elapsed host) :seconds seconds
+                         :seed (session-seed state) :dropped-time (dropped-time host)
+                         :viewers (loop for v in (session-viewers state)
+                                        collect (list (viewer-id v) (width v) (height v) (viewer-output v)))
+                         :input-viewers (loop for e in events
+                                              for v = (if (rt::input-p e) (rt::input-viewer e)
+                                                          (or viewer (first (session-viewers state))))
+                                              collect (and v (viewer-id v)))
                          :input (loop for e in events collect (if (rt::input-p e) (rt::input-event e) e))
                          :resources (nreverse (shiftf (session-changes state) nil))
                          :output (rt:contributions host)
@@ -227,20 +319,26 @@ With :RATE at launch, accumulate fractional steps and run at most eight steps pe
       (let ((s (context-session host)))
         (sb-thread:with-mutex ((session-lock s))
           (setf (session-status s) :stopped (session-edits s) nil)))
-      (unwind-protect (core:unmount (root host))
-        (rt:close-host (rt:backend host) host))))
+      (unwind-protect
+           (dolist (viewer (viewers host))
+             (dispatch-input host (rt:viewer-change viewer :leave)))
+        (unwind-protect (core:unmount (root host))
+          (rt:close-host (rt:backend host) host)))))
   nil)
 
 (defun run (factory &rest options &key (backend :headless) (width 1280) (height 800)
-                                   rate title port seed frames capture observe clock)
+                                   rate title port seed frames capture observe clock viewports)
   "Call zero-argument FACTORY once. :HEADLESS returns a manually driven host.
 :SDL runs on the calling thread until close. :BROWSER serves locally until STOP.
 Supply :RATE in steps per second to request fixed-step simulation.
+:VIEWPORTS lists (width height) pairs for multi-viewer headless tests.
 :CLOCK is an optional zero-argument function returning monotonic seconds for live hosts.
 :OBSERVE receives one read-only plist before presentation, including the initial frame.
 Its :INPUT and :SECONDS can drive another single-viewer session with the same :SEED.
 :SEED initializes a private random state. :FRAMES and :CAPTURE bound an SDL test run."
   (declare (ignore title port capture))
+  (when (and viewports (not (eq backend :headless)))
+    (error "Only a headless host accepts simulated viewports"))
   (when seed (check-type seed (integer 0 *)))
   (when frames (check-type frames (integer 1 *)))
   (check-type width (integer 1 *)) (check-type height (integer 1 *))
@@ -249,7 +347,7 @@ Its :INPUT and :SECONDS can drive another single-viewer session with the same :S
     (:headless)
     (:sdl (asdf:load-system "lisp-graphics/app-sdl"))
     (:browser (asdf:load-system "lisp-graphics/app-browser")))
-  (let ((s (make-session :observer observe :clock clock :backend backend :width width :height height :period (and rate (/ rate))
+  (let ((s (make-session :seed seed :observer observe :clock clock :backend backend :width width :height height :period (and rate (/ rate))
                          :variables (cons '*random-state* (mapcar #'car *locals*))
                          :values (cons (if seed (sb-ext:seed-random-state seed) (make-random-state))
                                        (loop for (var . init) in *locals* collect (funcall init backend var))))))
@@ -266,6 +364,9 @@ Its :INPUT and :SECONDS can drive another single-viewer session with the same :S
            (progn
              (with-session (host)
                (core:mount root host)
+               (unless (eq backend :browser)
+                 (loop for (w h) in (or viewports (list (list width height)))
+                       do (join-viewer host (rt:new-viewer host w h))))
                (rt:start backend host options))
              (rt:activate backend host)
              (setf ok t)

@@ -86,6 +86,82 @@ in place. Use a fresh root when changing the shape of the simulation.
 For headless work, =app:with-session= also gives direct synchronous
 access to the session's resource tables on its owner thread.
 
+** Give each viewer a camera
+
+A viewer represents a window or connected browser tab. The application
+owns the world. Use =core:advance= for simulation and =core:render= for
+shared drawing. =app:render-view= can replace the camera, a skeleton pose
+or the parameters of a pass for just one viewer. Draws and sound emitters
+submitted there are private. Each has its own lifetime.
+
+=app:viewer-joined= and =app:viewer-left= receive the root, host and
+viewer. Store player state on the root keyed by the viewer. A reconnect
+gets a new =app:viewer-id=. These numbers identify viewers within one
+session. They are independent of network addresses and login identity.
+
+Try this in a fresh REPL. The second viewer presses Space. Both views
+read the resulting score and get one presentation per turn.
+
+#+name: two-viewers
+#+begin_src lisp
+(require :asdf)
+(asdf:load-system "lisp-graphics/app")
+(defpackage #:viewer-example
+  (:use #:cl)
+  (:local-nicknames (#:core #:lisp-graphics/core) (#:app #:lisp-graphics/app)))
+(in-package #:viewer-example)
+
+(defclass match-scene (core:scene)
+  ((last-player :accessor last-player :initform nil)
+   (score :accessor score :initform 0)))
+
+(defmethod core:enter ((scene match-scene) (host app:context))
+  (app:bind-action host :score :key :space))
+
+(defmethod core:handle-event ((scene match-scene) (action (eql :score)))
+  (setf (last-player scene) (app:viewer-id (app:current-viewer)))
+  (incf (score scene)))
+
+(let ((host (app:run (lambda () (make-instance 'match-scene))
+                     :viewports '((640 480) (960 540)))))
+  (unwind-protect
+       (let ((second-player (second (app:viewers host))))
+         (app:drive host :viewer second-player :events '((:key :space)) :seconds 1/60)
+         (list (last-player (app:root host)) (score (app:root host)) (app:tick host)))
+    (app:stop host)))
+#+end_src
+
+The result is =(2 1 1)=. See [[file:test/app-viewers.lisp][the two-viewer fixture]] for the camera method.
+=app:width= and =app:height= on a viewer report window dimensions. On a
+host they report the shared logical viewport. Use the viewer dimensions
+for a camera that follows the window. Fixed-size targets keep their own
+coordinates. Recordings include =:seed=, =:dropped-time=, =:input-viewers=
+parallel to =:input=, and =:viewers= with each ID, size and private output.
+
+** Choose between a cue and an emitter
+
+Declare the clip bytes once with =audio:sound=. In an input method,
+=(audio:play host "notice" :viewer (app:current-viewer))= sends a private
+cue. Omit the viewer for a shared cue. Passing NIL explicitly signals an error.
+The simulation chooses the clip
+variant once and records its index. One-shots are absent from reconnect
+snapshots. A viewer must be connected to receive its private cues.
+
+For a sound that follows a vehicle, call this in its render method.
+
+#+begin_src lisp
+(audio:emit host "motor" "idle" :position (vehicle-position vehicle)
+            :gain 0.5 :ref 2 :rolloff 1)
+#+end_src
+
+Movement keeps playback running. Change =:offset= in seconds to seek.
+Omit the ID when rendering again or detach the node to stop playback.
+Use =(setf (audio:level :master) 0)= inside the session to mute the mix.
+SDL accepts WAV data. A browser may require a user gesture to unlock
+audio. SDL uses distance attenuation and equal-power stereo panning.
+Web Audio uses its own panner and filtering, so waveform equality is
+outside these checks.
+
 ** Current coverage and limits
 
 - =make check= exercises lifecycle, input, replay, retained output and
@@ -94,18 +170,24 @@ access to the session's resource tables on its owner thread.
   =make app-parity= loads both profiles and compares initial scene data
   across three hosts for the five example systems. It also compares
   Courtyard RGB pixels. With =LGE_RIG= set to an animated GLB, it adds a
-  posed figure with a selected joint to the pixel test. Each image permits less than 1% outliers above 12 levels per channel and requires
-  mean absolute error below one level.
+  posed figure with a selected joint to the pixel test. Each image permits
+  less than 1% outliers above 12 levels per channel and requires mean
+  absolute error below one level.
 - [[file:native/application/graph.lisp][SDL scene rendering]] uses OpenGL ES 3 through SDL3 to execute the same
   shader sources as WebGL2. The native component window still uses SDL GPU
   and its existing text renderer. Test the target driver before deployment.
 - The browser serves one application per SBCL image on loopback. Viewers
-  share simulation and a logical viewport. Component focus and edit state
-  are per viewer. Per-player cameras and private game audio require the
-  existing game host. SDL playback currently supports WAV one-shots.
+  share a simulation and logical viewport. Windows, cameras, controls,
+  key state and private cues have independent viewer identities.
+- The SDL test replaces the GL context twice in 24 frames. It checks
+  that the pixels match, the graph keeps five live cache entries and 21
+  unchanged redraws upload zero vertex, index, instance or texture bytes.
+  Browser context restoration reloads the page and rejoins the session.
+  This keeps the running world and discards that viewer's private edits.
 - The sample programs exercise presentation on both hosts. Pixel comparison
-  covers Courtyard and the optional rig. Exact gesture, text, rig-edit and sound parity, device
-  loss, long-run budgets and consumer migration remain in the
+  covers Courtyard and the optional rig. Gesture, text, rig-edit and audio
+  parity, physical device failure, long-run budgets and migration of
+  existing game hosts remain in the
   [[*Acceptance matrix][acceptance matrix]]. The two Studio shells retain their own presenters.
 
 The 1280×800 offscreen run on this checkout compared 1,024,000 pixels per
@@ -496,8 +578,8 @@ duplicate code only when its replacement passes the same fixtures.
 
 ** IN-PROGRESS 1. Freeze behavior and make the probes permanent
 
-- [-] Extend [[file:test/protocol.lisp][protocol]] and [[file:test/api.lisp][API tests]] with the lifecycle counts, failed
-  startup, input-only dispatch, repeated close and session isolation.
+- [X] Check lifecycle counts, failed startup, input-only dispatch,
+  repeated close and session isolation in [[file:test/protocol.lisp][protocol]], [[file:test/api.lisp][API]] and [[file:test/app.lisp][application tests]].
 - [-] Extend [[file:test/asset.lisp][asset tests]] with both declaration/load orders. Check that a late
   browser client retrieves identical bytes. Exercise replacement during
   a fetch and drop before completion.
@@ -508,45 +590,51 @@ duplicate code only when its replacement passes the same fixtures.
 
 ** IN-PROGRESS 2. Introduce the session and recording adapter
 
-- [-] Implement launch, stop, event translation and a supplied clock.
-  Keep =core:drive= central. Define ownership for multiple viewers and
-  scopes for resource declarations made during loading or at the REPL.
+- [X] Launch and stop one session with a supplied clock. Advance the
+  root through =core:drive=. Keep declarations in the session and
+  route translated input and private output by viewer.
+- [X] Check two sizes, independent held keys, private cues, cameras,
+  disconnect and reconnect in [[file:test/app.lisp][headless]] and [[file:test/app-browser.lisp][live browser tests]].
 - [-] Record the ordered operations at the boundary, including resource
   generations, draw IDs, camera, poses and audio event IDs. Keep decoded
   values for failures. Never use a serialized WebGL message as the oracle.
-- [-] Run the counter and gate headlessly, then with an SDL window and
-  a browser. Both adapters must receive real input and present the result.
-  Reuse the existing UI and scene presenters for these first checks.
-  Exercise custom passes and materials in the graph tests below.
-  Validate fresh loads, both load orders and a viewer joining mid-run.
+- [X] Run the counter and gate headlessly, through the [[file:test/app-sdl.lisp][SDL window
+  queue]] and with [[file:test/app-browser.lisp][browser input]]. Check that a late viewer sees the
+  open gate without replaying the key.
+- [-] Validate fresh loads and both adapter load orders while keeping
+  already running sessions intact.
 
 ** IN-PROGRESS 3. Share rendering and asset delivery
 
 - [-] Make the browser consume the neutral snapshot first. Preserve
   current live editing, HUD ownership, retries and client-side scheduling.
   Existing socket and pixel tests must still pass.
-- [-] Implement the same graph in the direct SDL host. Extend the existing
-  [[file:native/application/gpu.lisp][device]] and [[file:native/application/pipeline.lisp][pipeline]] implementations. Cache static buffers, update
-  changed streams and handle device recreation. Port built-in materials,
-  sprites, text, offscreen passes and skinning through this path.
-- [-] Compare both hosts to the recorder after each feature. A failed
-  shader edit leaves the old frame usable. A valid next edit recovers
-  without restarting. Verify asset memory returns to a stable plateau
-  after repeated load, replace, close and reopen cycles.
+- [X] Execute the scene graph in [[file:native/application/graph.lisp][SDL OpenGL ES]] with the WebGL shader
+  sources. Exercise sprites, text, offscreen passes and skinning. Keep
+  the existing SDL GPU device and pipeline for component windows.
+- [X] Recover from a rejected shader edit on both hosts. Verify unchanged
+  redraws after two SDL context replacements. Force WebGL loss and
+  check that the new viewer receives the running scene.
+- [-] Compare both hosts to the recorder after each feature. Verify
+  memory returns to a stable plateau after repeated load, replace,
+  close and reopen cycles. Test physical device loss under load.
 
 ** IN-PROGRESS 4. Complete the shared application experience
 
-- [-] Route UI, action bindings, pointer lock, text and audio through
-  session services. Define fallbacks for denied clipboard, lock and audio
-  access. Check two clients with different sizes and private UI.
+- [X] Route UI focus and actions per viewer. Play private cues and
+  retained emitters. Check emitter movement, seek and removal in
+  [[file:test/app-examples.lisp][SDL]] and playback and removal in [[file:test/app-browser.lisp][Chrome]].
+- [ ] Compare IME composition and pointer lock across hosts. Test
+  denied clipboard, pointer lock and audio access with visible feedback.
 - [-] Give both Studio previews the same root factory as a standalone
   launch. Preview from a draft snapshot, keep editor selection separate,
   stop without changing the draft, then reproduce a recorded divergence
   at the same tick. Use [[file:src/studio/replay.lisp][existing replay]] for timing and observations.
-- [-] Port examples and then real callers in their own repositories.
-  Remove transport and device calls from portable code. Publish working
-  examples and capability limits through [[file:src/help.lisp][Lisp help]], Studio and the
-  manuals. Retain an explicit escape hatch for host-specific integrations.
+- [X] Run the five [[*Run it][portable examples]] on all three hosts. Publish
+  launch, viewer and audio examples in [[file:src/help.lisp][Lisp help]] and the manual.
+- [ ] Migrate real callers in their own repositories. Keep transport
+  and device calls in host-specific integrations. Show capability
+  limits in Studio.
 
 ** Acceptance matrix
 

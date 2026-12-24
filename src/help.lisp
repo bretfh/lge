@@ -21,8 +21,17 @@ Use LOOKUP for one structured result, or TASKS to choose an entry point.")
     ("Step an application" "app:drive" "app:tick"
      "(app:drive host :events '((:key :space)) :seconds 1/60)"
      "Dispatch input before advancing the simulation on a headless host.")
+    ("Give a player a camera" "app:render-view" "app:current-viewer"
+     "(defmethod app:render-view ((game arena) host viewer) (draw-camera game host viewer))"
+     "Submit the player's camera after shared drawing. Each viewer gets one call per sample.")
+    ("Play a private cue" "audio:play" "app:current-viewer"
+     "(audio:play host \"notice\" :viewer (app:current-viewer))"
+     "Call during viewer input. Omit :viewer to play a shared cue.")
+    ("Move a sound" "audio:emit" "audio:level"
+     "(audio:emit host \"motor\" \"idle\" :position #(2 0 0) :gain 0.5)"
+     "Call during rendering. Omitting this ID on the next render stops the emitter.")
     ("Submit a mesh" "render:draw" "render:draws"
-     "(render:draw host :gate :pass \"objects\" :mesh \"unit\")"
+     "(render:draw host \"gate\" :pass \"objects\" :mesh \"unit\")"
      "Submit during core:render. A new render replaces the node's previous draws.")
     ("Run a component" "window:run" "ui:with-view"
      "(window:run (make-instance 'counter) :title \"Counter\")"

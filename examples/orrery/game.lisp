@@ -346,17 +346,8 @@ every browser that runs WebGL2."
     (coerce out '(simple-array (unsigned-byte 8) (*)))))
 
 (defun declare-sound ()
-  "One chime, three takes, over HTTP.
-
-THREE CLIPS AND NOT ONE, because a sound repeated identically is the thing that
-makes a demo grating, and picking among takes is the client's job -- it holds
-the list and chooses. The interval is per source and the source below is the
-body that crossed, so a dozen bodies crossing together are a dozen chimes and
-one body crossing twice inside the interval is one.
-
-They go over HTTP because they are over LISP-GRAPHICS/GL/BULK:*LIMIT*, and that is the
-only reason: a sound is a URL to a browser whatever its size, and the engine
-decides which side of the limit it is on without this file saying."
+  "Declare three takes of the same sound. The simulation chooses one per cue.
+Each body has its own 90 millisecond interval between crossings."
   (sound:defsound "chime"
     :clips (list (wav-octets 523.25 0.55)
                  (wav-octets 659.25 0.55)

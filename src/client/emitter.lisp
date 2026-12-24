@@ -2,7 +2,7 @@
   (:use #:cl #:jscl/ffi)
   (:import-from #:lisp-graphics/client/js #:say #:+true+)
   (:import-from #:lisp-graphics/wire/frame #:absent-p)
-  (:import-from #:lisp-graphics/wire/sound #:emit-id #:emit-name #:emit-stop
+  (:import-from #:lisp-graphics/wire/sound #:emit-id #:emit-name #:emit-stop #:emit-clip #:emit-offset
                 #:emit-x #:emit-y #:emit-z
                 #:emit-gain #:emit-ref #:emit-rolloff #:emit-occlusion
                 #:emit-detune #:emit-fade)
@@ -26,7 +26,7 @@ rather than by bus, so a game may crossfade two.")
 (in-package #:lisp-graphics/client/emitter)
 
 (defvar *emitters* '()
-  "Emitter id to (id name source level muffle panner gain occlusion x y z fade).
+  "Emitter id to (id name source level muffle panner gain occlusion x y z fade url offset bus).
 A plain alist rebuilt on write, as every registry in this client is.")
 
 (defvar *wanted* '()
@@ -91,6 +91,9 @@ game's tick and a gain that steps is a click."
 (defun %y (h) (nth 9 h))
 (defun %z (h) (nth 10 h))
 (defun %fade (h) (nth 11 h))
+(defun %url (h) (nth 12 h))
+(defun %offset (h) (nth 13 h))
+(defun %bus (h) (nth 14 h))
 
 (defun %held (id) (assoc id *emitters* :test #'string=))
 
@@ -118,13 +121,13 @@ One distance and two automation events each; nothing here builds a node."
   (let ((asked (emit-fade parsed)))
     (if (or (null asked) (< asked 0.0)) 0.0 asked)))
 
-(defun %row (id parsed entry node level muffle at)
+(defun %row (id parsed entry node level muffle at url)
   (list id (emit-name parsed) node level muffle at
         (* (entry-gain entry) (let ((asked (emit-gain parsed)))
                                 (if (null asked) 1.0 asked)))
         (let ((occ (emit-occlusion parsed))) (if (null occ) 0.0 occ))
         (emit-x parsed) (emit-y parsed) (emit-z parsed)
-        (%fade-of parsed)))
+        (%fade-of parsed) url (emit-offset parsed) (entry-bus entry)))
 
 (defun %detune (node cents)
   "Shift this source by CENTS. Detune where the browser has it, playbackRate
@@ -146,7 +149,7 @@ so a continuous hum would stutter at the tick rate. A bed has no panner and so
 nothing to place; it is retuned by this same call."
   (let* ((at (%panner held))
          (row (%row (%id held) parsed entry
-                    (%source held) (%level held) (%muffle held) at))
+                    (%source held) (%level held) (%muffle held) at (%url held)))
          (ref (emit-ref parsed))
          (rolloff (emit-rolloff parsed)))
     (unless (null at)
@@ -199,8 +202,12 @@ mid-waveform, and that discontinuity is a click."
         ((oget muffle "connect") (bus-node (entry-bus entry)))
         (progn ((oget muffle "connect") at)
                ((oget at "connect") (bus-node (entry-bus entry)))))
-    (%begin node)
-    (let ((row (%row id parsed entry node level muffle at)))
+    (let ((offset (emit-offset parsed)))
+      (if offset
+          ((oget node "start") 0 (mod offset (oget (buffer-of url) "duration")))
+          (%begin node)))
+    (setf *wanted* (remove id *wanted* :key #'car :test #'string=))
+    (let ((row (%row id parsed entry node level muffle at url)))
       (setf *emitters* (cons row (remove id *emitters* :key #'car
                                                        :test #'string=)))
       (%occlude muffle level (%occlusion row) (%gain row)
@@ -245,18 +252,24 @@ is remembered in *WANTED* and started by the decode hook."
           ((emit-stop parsed) (%stop id (emit-fade parsed)))
           (t
            (let ((entry (sound-entry name))
-                 (held (%held id)))
+                 (held (%held id))
+                 (clip (emit-clip parsed)))
              (cond
                ((null entry)
                 (say (concatenate 'string "audio: emitter " id
                                   " names the sound " name
                                   ", which is not declared"))
                 nil)
-               ((and held (string= name (%name held)))
+               ((and held (string= name (%name held))
+                     (string= (%bus held) (entry-bus entry))
+                     (eql (%offset held) (emit-offset parsed))
+                     (eq (null (%panner held)) (null (emit-x parsed)))
+                     (if clip (equal (%url held) (nth clip (entry-clips entry)))
+                         (member (%url held) (entry-clips entry) :test #'string=)))
                 (%tune held parsed entry))
                (t
                 (unless (null held) (%stop id (%fade held)))
-                (let ((url (pick-clip (entry-clips entry))))
+                (let ((url (if clip (nth clip (entry-clips entry)) (pick-clip (entry-clips entry)))))
                   (cond ((null url) nil)
                         ((null (buffer-of url))
                          (want-clip url)

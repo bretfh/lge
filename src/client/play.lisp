@@ -1,7 +1,7 @@
 (defpackage #:lisp-graphics/client/play
   (:use #:cl #:jscl/ffi)
   (:import-from #:lisp-graphics/client/js #:say #:+true+)
-  (:import-from #:lisp-graphics/wire/sound #:play-name #:play-source #:play-gain
+  (:import-from #:lisp-graphics/wire/sound #:play-name #:play-clip #:play-source #:play-gain
                 #:play-x #:play-y #:play-z #:mix-bus #:mix-gain)
   (:import-from #:lisp-graphics/audio/throttle #:allow-play)
   (:import-from #:lisp-graphics/client/audio #:context #:said #:now #:master #:*master*
@@ -19,9 +19,7 @@ and the level of each bus. What a PLAY or a MIX frame reaches.")
 against; holding the node alone is lge's bug 4.")
 
 (defvar *wanted* '()
-  "Bus name to the sound name a loop was asked for before its clip had decoded.
-Without this the request is lost and the music never starts, which is bug 1's
-symptom and not bug 1.")
+  "Pending (bus name clip) requests. Keep the chosen variant through decoding.")
 
 (defun pick-clip (urls)
   "One of URLS at random: the cheap variation lge is right about. MIN and not
@@ -61,10 +59,11 @@ deciding the mix for every other."
 (defun %shot (name entry parsed)
   "One one-shot, if the throttle lets this source have one. THE CLIP IS FOUND
 BEFORE THE THROTTLE IS ASKED: a play that cannot sound must not spend the gap."
-  (let ((url (pick-clip (entry-clips entry))))
+  (let* ((clip (play-clip parsed))
+         (url (if clip (nth clip (entry-clips entry)) (pick-clip (entry-clips entry)))))
     (cond ((null url) nil)
           ((null (buffer-of url)) (want-clip url) nil)
-          ((allow-play name (play-source parsed) (now) (interval-of entry))
+          ((or clip (allow-play name (play-source parsed) (now) (interval-of entry)))
            (%sound-node entry parsed url))
           (t nil))))
 
@@ -94,28 +93,22 @@ BEFORE THE THROTTLE IS ASKED: a play that cannot sound must not spend the gap."
 (defun %forget-want (bus)
   (setf *wanted* (remove bus *wanted* :key #'car :test #'string=)))
 
-(defun %loop-sound (name entry)
-  "Have this sound be what is looping on its bus, and do nothing if it already
-is. The fix for lge's bug 4.
-
-COMPARED BY URL AND NOT BY IDENTITY. lge holds the Audio element it started and
-tests the next request against it with EQ, while APPLY-AUDIO builds a fresh
-element for every zone naming a file -- so two zones sharing one piece of music
-are two objects that are never EQ, and it restarts from the top every time a
-player crosses between them. Compared here is the URL sounding against the URLs
-this sound is made of. A loop whose clip has not decoded is remembered.
-
-One per bus, which is right for music. An ambience bed is a non-positional
-emitter instead -- keyed by id, so a game may crossfade two."
+(defun %loop-sound (name entry &optional clip)
+  "Keep one loop per bus. A supplied clip must match exactly.
+For legacy requests any variant of the declared sound can keep playing."
   (let* ((bus (entry-bus entry))
-         (held (assoc bus *loops* :test #'string=)))
-    (if (and held (member (second held) (entry-clips entry) :test #'string=))
+         (held (assoc bus *loops* :test #'string=))
+         (clips (entry-clips entry))
+         (chosen (and clip (nth clip clips))))
+    (if (and held (if clip (equal chosen (second held))
+                      (member (second held) clips :test #'string=)))
         (progn (%forget-want bus) nil)
-        (let ((url (pick-clip (entry-clips entry))))
+        (let ((url (if clip chosen (pick-clip clips))))
           (cond ((null url) nil)
                 ((null (buffer-of url))
+                 (setf *wanted* (cons (list bus name (position url clips :test #'string=))
+                                      (%forget-want bus)))
                  (want-clip url)
-                 (setf *wanted* (cons (cons bus name) (%forget-want bus)))
                  nil)
                 (t (%stop-loop bus)
                    (%start-loop bus entry url)
@@ -131,7 +124,7 @@ is satisfied if it is. Which of the two a name is was declared with the sound."
     (cond ((null entry)
            (say (concatenate 'string "audio: no sound is declared as " name))
            nil)
-          ((loops-p entry) (%loop-sound name entry))
+          ((loops-p entry) (%loop-sound name entry (play-clip parsed)))
           (t (%shot name entry parsed)))))
 
 (defun bus-gain (name)
@@ -173,7 +166,7 @@ element, and reached into three named channels by hand to half-fix it."
 (on-decode :loops
            (lambda (url)
              (dolist (want *wanted*)
-               (let ((entry (sound-entry (cdr want))))
-                 (unless (null entry)
-                   (when (member url (entry-clips entry) :test #'string=)
-                     (%loop-sound (cdr want) entry)))))))
+               (let* ((name (second want)) (clip (third want))
+                      (entry (sound-entry name)))
+                 (when (and entry (equal url (nth clip (entry-clips entry))))
+                   (%loop-sound name entry clip))))))

@@ -126,7 +126,7 @@
        (equal '("buses" "table") (mapcar #'car (frame:frame-fields "sounds"))))
 
 (check "the play frame carries the fields the client reads"
-       (equal '("name" "source" "gain" "x" "y" "z")
+       (equal '("clip" "name" "source" "gain" "x" "y" "z")
               (mapcar #'car (frame:frame-fields "play"))))
 
 ;;; --- emitters: a noise that is being made somewhere, or nowhere ---
@@ -135,7 +135,7 @@
 (snd:defsound "check-hum" :clips (clips 48 48) :bus "ambience" :looping t)
 
 (check "the emit frame carries the fields the client reads"
-       (equal '("id" "name" "stop" "x" "y" "z"
+       (equal '("clip" "offset" "id" "name" "stop" "x" "y" "z"
                 "gain" "ref" "rolloff" "occlusion" "detune" "fade")
               (mapcar #'car (frame:frame-fields "emit"))))
 

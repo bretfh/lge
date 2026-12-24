@@ -50,7 +50,13 @@
        (js "window.dispatchEvent(new Event('blur'));return 1")
        (check "blur lets go of every key" (equal (held) "NIL"))
        (check "blur says forward went up and the mouse came back"
-              (sent "some(f=>f.action==='forward'&&f.down===false) && framesSent.at(-1).name==='unlock'"))
+              (let* ((frames (page::evaluate "framesSent"))
+                     (released (position-if (lambda (f)
+                                              (and (equal "forward" (gethash "action" f))
+                                                   (null (gethash "down" f)))) frames)))
+                (and released
+                     (position "unlock" frames :start (1+ released) :test #'equal
+                               :key (lambda (f) (gethash "name" f))))))
        (key "KeyA" t)
        (js "framesSent=[];Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});
             document.dispatchEvent(new Event('visibilitychange'));delete document.hidden;return 1")

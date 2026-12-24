@@ -265,7 +265,7 @@ is a slider that does nothing until the first note."
   (wire:sounds :buses (coerce +buses+ 'vector)
                :table (coerce (mapcar #'payload (sounds)) 'vector)))
 
-(defun play-frame (name &key source gain x y z)
+(defun play-frame (name &key source gain x y z clip)
   "Ask every client to play NAME.
 
 SOURCE is whoever is making the noise, and it is what the throttle counts apart:
@@ -290,4 +290,4 @@ line in a console nobody is reading; here it is an error where the game said it.
             or none, and a missing coordinate would have to be invented as zero, ~
             which is a real place in the world"
            name x y z))
-  (wire:play :name name :source source :gain gain :x x :y y :z z))
+  (wire:play :name name :clip clip :source source :gain gain :x x :y y :z z))

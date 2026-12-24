@@ -27,6 +27,20 @@
          (funcall body (app:root host)))
     (page:close-page)))
 
+(defun client-lisp (expression)
+  (page:page-js (format nil "return L(~A)" (com.inuoe.jzon:stringify expression))))
+
+(defun check-context-recovery (host)
+  (let ((old (first (app:viewers host))))
+    (assert (eql 1 (client-lisp
+       "(progn (defvar *loss* ((jscl/ffi:oget (lisp-graphics/client/gl:context) \"getExtension\") (jscl/ffi:jsstring \"WEBGL_lose_context\")))
+               ((jscl/ffi:oget *loss* \"loseContext\")) 1)")))
+    (await-state (lambda () (null (app:viewers host))))
+    (client-lisp "((jscl/ffi:oget *loss* \"restoreContext\"))")
+    (await-state (lambda () (and (first (app:viewers host))
+                                 (not (eq old (first (app:viewers host)))))))
+    (await-state (lambda () (eql 1 (client-lisp "(if (lisp-graphics/client/render:graph-p) 1 0)"))))))
+
 (defun check-reload (host)
   (let ((old nil))
     (flet ((log-count (prefix)
@@ -54,10 +68,75 @@
                (flet ((state (name key) (world:state-value (world:find-actor world name) key)))
                  (when (zerop attempt) (check-reload host) (press " " "Space"))
                  (await-state (lambda () (= 1 (state "west" "amount"))))
+                 (when (zerop attempt) (check-context-recovery host))
+                 (assert (= 1 (state "west" "amount")))
                  (assert (zerop (state "east" "amount")))
                  (assert (= 1 (state "lamps" "count"))))))))
     (app:stop host)))
-(format t "~&PASS portable browser shader rollback, input and reconnect~%")
+(format t "~&PASS portable browser shader rollback, input, WebGL context loss and reconnect~%")
+
+(load "test/app-viewers.lisp")
+(in-package #:lisp-graphics/test/app-browser)
+
+(defun connect-viewer (port width height)
+  (let ((socket (websocket-driver:make-client (format nil "ws://127.0.0.1:~D/" port)))
+        (frames (lisp-graphics/data:box nil)))
+    (websocket-driver:on :message socket
+      (lambda (text)
+        (let ((frame (com.inuoe.jzon:parse text)))
+          (lisp-graphics/data:swap! frames (lambda (old) (cons frame old)))
+          (when (equal "welcome" (lisp-graphics/wire/frame:frame-type frame))
+            (dolist (request (list (lisp-graphics/wire/frame:build
+                                    "hello" :schema (lisp-graphics/wire/frame:schema-hash))
+                                   (lisp-graphics/wire/frame:build "act" :name "size" :action ""
+                                                                 :x width :y height :down nil)))
+              (websocket-driver:send socket (com.inuoe.jzon:stringify request)))))))
+    (websocket-driver:start-connection socket)
+    (cons socket frames)))
+
+(defun received (client type)
+  (remove-if-not (lambda (frame) (equal type (lisp-graphics/wire/frame:frame-type frame)))
+                 (lisp-graphics/data:held (cdr client))))
+
+(defun has-camera (client id w h)
+  (let ((view (first (received client "view"))))
+    (and view (equal (gethash "eye" view)
+                     (lisp-graphics/wire/blob:f32-blob (vector id w h))))))
+
+(let* ((port (+ 23000 (random 500)))
+       (host (app:run #'lisp-graphics/test/app-viewers:make-root :backend :browser :port port))
+       (a nil) (b nil))
+  (unwind-protect
+       (progn
+         (setf a (connect-viewer port 320 200))
+         (await-state (lambda () (has-camera a 1 320 200)))
+         (setf b (connect-viewer port 800 600))
+         (await-state (lambda () (has-camera b 2 800 600)))
+         (websocket-driver:send (car b) (com.inuoe.jzon:stringify
+            (lisp-graphics/wire/frame:build "act" :name "Space" :action "" :x 0 :y 0 :down t)))
+         (await-state (lambda () (received b "play")))
+         (assert (= 0 (gethash "clip" (first (received b "play")))))
+         (assert (= 1/4 (gethash "offset" (first (received b "emit")))))
+         (assert (null (received a "emit")))
+         (await-state (lambda ()
+                        (find-if (lambda (frame) (and (equal "master" (gethash "bus" frame))
+                                                      (= .5 (gethash "gain" frame))))
+                                 (received a "mix"))))
+         (websocket-driver:send (car b) (com.inuoe.jzon:stringify
+            (lisp-graphics/wire/frame:build "act" :name "KeyQ" :action "" :x 0 :y 0 :down t)))
+         (await-state (lambda () (gethash "stop" (first (received b "emit")))))
+         (websocket-driver:close-connection (car b))
+         (setf b nil)
+         (await-state (lambda () (= 1 (lisp-graphics/test/app-viewers:departures (app:root host)))))
+         (setf b (connect-viewer port 400 300))
+         (await-state (lambda () (has-camera b 3 400 300)))
+         (assert (has-camera a 1 320 200))
+         (assert (null (received a "play")))
+         (assert (null (received b "play")))
+         (assert (zerop (app:tick host))))
+    (dolist (client (list a b)) (when client (websocket-driver:close-connection (car client))))
+    (app:stop host)))
+(format t "~&PASS independent cameras and cue isolation on simultaneous WebSockets and reconnect~%")
 
 (load "test/app-controls.lisp")
 (in-package #:lisp-graphics/test/app-browser)
@@ -117,6 +196,30 @@
     (loop for i below (length pixels) by 16 count (> (aref pixels i) 90) into bright
           finally (return (> bright 30)))))
 
+(defclass moving-source (lisp-graphics/core:node) ())
+(defmethod lisp-graphics/core:render ((node moving-source) (host app:context))
+  (lisp-graphics/audio:emit host "fixture" "chime" :clip 1 :offset .25 :position #(1 0 0)))
+
+(defun check-emitter (host root)
+  (let ((child (make-instance 'moving-source)))
+    (flet ((count-is (n)
+             (assert (eql n (page:page-until
+                             "return L('(lisp-graphics/client/emitter:emitters-sounding)')"
+                             (lambda (count) (eql n count)))))))
+      (page:click 50 50)
+      (app:post host (lambda () (lisp-graphics/core:attach root child)))
+      (count-is 1)
+      (assert (eql 1 (client-lisp
+        "(let* ((entry (lisp-graphics/client/audio:sound-entry \"chime\"))
+                (url (nth 1 (lisp-graphics/client/audio:entry-clips entry)))
+                (source (first lisp-graphics/client/emitter::*emitters*)))
+           (lisp-graphics/client/play::%loop-sound \"chime\" entry 1)
+           (prog1 (if (and (equal url (lisp-graphics/client/emitter::%url source))
+                           (equal url (second (first lisp-graphics/client/play::*loops*)))) 1 0)
+             (lisp-graphics/client/play:stop-loops)))")))
+      (app:post host (lambda () (lisp-graphics/core:detach child)))
+      (count-is 0))))
+
 (loop for name in '("bounce" "flock" "stage" "arcade" "orrery") for port = (+ 20000 (random 900))
       do (asdf:load-system (format nil "~A/application" name))
          (let* ((package (string-upcase name)) (class (find-symbol package package))
@@ -124,8 +227,8 @@
            (unwind-protect
                 (with-client host port
                   (lambda (root)
-                    (declare (ignore root))
                     (await-state #'screen-has-image)
+                    (when (equal name "orrery") (check-emitter host root))
                     (assert (equal "" (page:fault-text)))
                     (format t "~&PASS web ~A~%" name)))
              (app:stop host))))

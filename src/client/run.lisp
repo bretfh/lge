@@ -311,7 +311,15 @@ early would restore exactly the thing this removes."
       (setf *told-ready* t)
       (send (ready :frames *drawn*)))))
 
+(defvar *context-lost* nil)
+(defun suspend-viewer ()
+  "Stop the loop and disconnect this viewer while the world keeps running."
+  (setf *context-lost* t)
+  (lisp-graphics/client/net:hang-up)
+  (say "WebGL context lost, waiting for restoration"))
+
 (defun %tick (stamp)
+  (when *context-lost* (return-from %tick nil))
   (handler-case (progn (note-start) (%flush) (lisp-graphics/client/trace:span ("frame") (draw (%seconds stamp)))
                        (lisp-graphics/client/skin::present-streams)
                        (note-frame stamp)
@@ -335,6 +343,9 @@ early would restore exactly the thing this removes."
                            (clstring (oget #j:window:location "search")))
                    t))
         (init *canvas* *readback* t)
+        (lisp-graphics/client/gl:watch-context
+         *canvas* #'suspend-viewer
+         (lambda () (when *context-lost* ((oget #j:window:location "reload")))))
         (add-target "screen" 0 0 "RGBA8" t t
                     (oget *canvas* "width") (oget *canvas* "height"))
         ((oget #j:window "addEventListener") "resize"

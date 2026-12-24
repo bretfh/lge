@@ -85,7 +85,7 @@ Supply a UI-SCENE with a VIEW method or a :VIEW callback. RUN opens the window."
 (w:defwidget control role title style disabled painter drag drop rows row-height build)
 (w:defwidget region owner)
 (defun viewer-context (scene)
-  (let ((viewer lisp-graphics/app/runtime:*viewer*))
+  (let ((viewer (lisp-graphics/app/runtime:controls lisp-graphics/app/runtime:*viewer*)))
     (if (typep viewer 'application) viewer (core:context scene))))
 (defun embed (scene &key (w :grow) (h :grow))
   "Compose a mounted child view in the current layout. Its controls keep their owner."

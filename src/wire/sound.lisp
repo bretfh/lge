@@ -79,9 +79,9 @@ identical frequencies sum into one loud tone rather than sounding like several.
 FADE IS SECONDS AND IT IS BOTH ENDS. A game can ramp by re-emitting every tick,
 which is a frame per tick per ramp and a ramp quantised to the tick rate.")
   (:export #:sounds #:sounds-buses #:sounds-table
-           #:play #:play-name #:play-source #:play-gain
+           #:play #:play-clip #:play-name #:play-source #:play-gain
            #:play-x #:play-y #:play-z #:+sounds-key+
-           #:emit #:emit-id #:emit-name #:emit-stop
+           #:emit #:emit-clip #:emit-offset #:emit-id #:emit-name #:emit-stop
            #:emit-x #:emit-y #:emit-z
            #:emit-gain #:emit-ref #:emit-rolloff #:emit-occlusion
            #:emit-detune #:emit-fade
@@ -102,6 +102,7 @@ beat.")
   (table :raw))
 
 (defframe play ()
+  (clip :int)
   (name :string)
   (source :string)
   (gain :float)
@@ -130,6 +131,8 @@ nowhere else: it is the one every other feeds, and it is turned the same way."
   (gain :float))
 
 (defframe emit ()
+  (clip :int)
+  (offset :float)
   (id :string)
   (name :string)
   (stop :bool)

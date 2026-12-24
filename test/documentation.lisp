@@ -33,6 +33,7 @@
 
 (assert (= 1 (run-example "BACKENDS.org" "portable-gate")))
 (assert (= 1 (run-example "BACKENDS.org" "headless-project")))
+(assert (equal '(2 1 1) (run-example "BACKENDS.org" "two-viewers")))
 (assert (= 1 (run-example "README.org" "courtyard-repl")))
 (assert (equal "available" (run-example "README.org" "help-query")))
 (assert (zerop (run-example "APPLICATION.org" "scene-tree")))

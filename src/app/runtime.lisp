@@ -2,7 +2,8 @@
   (:use #:cl)
   (:export #:pending-p #:now #:initial-bindings #:capture-bindings #:make-host #:start #:activate #:present #:close-host #:quiesce #:register-local #:submit
            #:contributions #:emit #:events #:backend #:local #:key-code #:resize
-           #:*viewer* #:from-viewer #:resource-changed #:driver #:running-p #:node-key))
+           #:*viewer* #:from-viewer #:viewer-change #:new-viewer #:controls #:private-output #:audience
+           #:viewer-events #:require-viewer #:resource-changed #:driver #:running-p #:node-key))
 (in-package #:lisp-graphics/app/runtime)
 
 (defgeneric make-host (root width height))
@@ -15,5 +16,10 @@
 (defgeneric quiesce (backend host) (:method (backend host) (declare (ignore backend host))))
 (defgeneric close-host (backend host))
 
+(defgeneric audience (event)
+  (:documentation "Session-local viewer number for a private event, or NIL for shared delivery.")
+  (:method (event) (declare (ignore event)) nil))
 (defvar *viewer* nil)
-(defstruct (input (:constructor from-viewer (viewer event))) viewer event)
+(defstruct (input (:constructor from-viewer (viewer event))
+                  (:constructor viewer-change (viewer event &aux (lifecycle-p t))))
+  viewer event lifecycle-p)

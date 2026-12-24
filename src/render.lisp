@@ -41,9 +41,28 @@ a static scene. Use SAMPLE-POSE for an engine clip on a registered skeleton.")
 (defstruct camera projection view eye)
 (defstruct (pose (:conc-name joint-)) skeleton palette)
 
-(defun draws (host)
-  "Read the ordered draws from the last sample. Treat their buffers as immutable."
-  (loop for (id . item) in (rt:contributions host) when (draw-p item) collect item))
+(defstruct parameters pass uniforms floats ints rates)
+
+(defun overrides-p (private shared)
+  (typecase private
+    (camera (camera-p shared))
+    (pose (and (pose-p shared) (equal (joint-skeleton private) (joint-skeleton shared))))
+    (parameters (and (parameters-p shared) (equal (parameters-pass private) (parameters-pass shared))))))
+
+(defun output-for (host viewer)
+  "A viewer can replace the shared camera, pose or pass parameters and add draws."
+  (let ((shared (rt:contributions host))
+        (private (when viewer (rt:private-output (rt:require-viewer host viewer)))))
+    (if private
+        (append (remove-if (lambda (entry)
+                             (some (lambda (row) (overrides-p (cdr row) (cdr entry))) private))
+                           shared)
+                private)
+        shared)))
+
+(defun draws (host &optional viewer)
+  "Read the last sample's shared draws or include VIEWER's private draws. Treat buffers as immutable."
+  (loop for (id . item) in (output-for host viewer) when (draw-p item) collect item))
 
 (defun draw (host name &key pass mesh instances layout data)
   "Submit a named mesh from CORE:RENDER. Omit INSTANCES for a plain mesh.
@@ -81,8 +100,6 @@ Names are local to the rendering node. DATA can be reused after this call."
 
 (defgeneric draw-world (host world &key camera selection review original)
   (:documentation "Present WORLD with a fitted or explicit camera. Load lisp-graphics/scene for this method."))
-
-(defstruct parameters pass uniforms floats ints rates)
 
 (defun shade (host pass entity)
   "Snapshot the uniform slots of shader ENTITY for PASS on this frame."

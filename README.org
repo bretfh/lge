@@ -93,7 +93,8 @@ own project chooses its names. The last column shows where to start.
 | Simulate a project | =lisp-graphics/world= | =world:load-project=, =world:make-world= |
 | Choose the host | =lisp-graphics/app= | =app:run=, =app:drive=, =app:stop= |
 | Draw a scene | =lisp-graphics/scene= | =scene:project-factory=, =render:draw-world= |
-| Play a declared clip | =lisp-graphics/audio= | =audio:sound=, =audio:play= |
+| Give each player a camera | =lisp-graphics/app= | [[file:BACKENDS.org::*Give each viewer a camera][Input and private views]] · =app:render-view= |
+| Play a clip or move a sound | =lisp-graphics/audio= | [[file:BACKENDS.org::*Choose between a cue and an emitter][Cues and emitters]] · =audio:play=, =audio:emit= |
 | Declare geometry | =lisp-graphics/render= | =render:layout=, =render:mesh=, =render:pass= |
 | Write a game | =lisp-graphics/game= | =game:setup=, =game:tick= |
 | Preview a change | =lisp-graphics/draft= | =draft:propose-property-change=, =draft:preview= |

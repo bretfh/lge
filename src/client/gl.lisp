@@ -2,7 +2,7 @@
   (:use #:cl #:jscl/ffi)
   (:import-from #:lisp-graphics/client/js #:complain #:say #:+true+ #:+false+ #:aget
                 #:alen)
-  (:export #:init #:context #:add-program #:use #:program-named #:location
+  (:export #:init #:watch-context #:context #:add-program #:use #:program-named #:location
            #:viewport #:clear #:bits #:constant #:constant-named
            #:set-1f #:set-2f #:set-3f #:set-4f #:set-1i #:set-mat4
            #:set-2i #:set-3i #:set-4i #:set-mat3 #:set-many #:set-matrices))
@@ -132,6 +132,15 @@ vertexAttribPointer and configures an attribute out of NaN."
   (let ((mask 0))
     (dolist (name names mask)
       (setf mask (logior mask (constant name))))))
+
+(defun watch-context (canvas lost restored)
+  "Allow WebGL to restore the context and tell the host when to rebuild its resources."
+  ((oget canvas "addEventListener") "webglcontextlost"
+   (lambda (event)
+     ((oget event "preventDefault"))
+     (funcall lost)))
+  ((oget canvas "addEventListener") "webglcontextrestored"
+   (lambda (event) (declare (ignore event)) (funcall restored))))
 
 (defun init (canvas &optional preserve depth)
   "A WebGL2 context.
