@@ -7,7 +7,7 @@
            #:profile-summary))
 (in-package #:lisp-graphics/studio/replay)
 
-(defstruct (adapter (:constructor %adapter)) name build create advance observe save restore)
+(defstruct (adapter (:constructor %adapter)) name build create advance observe save restore state)
 (defstruct (run (:constructor %run)) adapter id revision seed world (tick 0) (stride 30)
   (limit 3600) (frames (make-array 0 :adjustable t :fill-pointer 0)) checkpoints
   (verified nil) (fallback nil) (image c::*image-revision*))
@@ -16,19 +16,20 @@
   (print-unreadable-object (run stream :type t)
     (format stream "~A at ~D / ~D" (adapter-name (run-adapter run)) (run-tick run) (length (run-frames run)))))
 
-(defun make-adapter (name build create advance observe &key save restore)
+(defun make-adapter (name build create advance observe &key save restore (state #'identity))
   "Define a trusted scenario on build ID BUILD. CREATE accepts a seed and
 returns a new world. ADVANCE takes world, seconds and recorded input. OBSERVE
 returns detached JSON state, including all fields needed to detect divergence.
-Optional SAVE and RESTORE must round-trip independent snapshots. Omit both
+STATE projects the simulation object into the read-only value borrowed by a
+presenter. Optional SAVE and RESTORE must round-trip independent snapshots. Omit both
 for replay from the beginning. With no CREATE or ADVANCE supply captured
 observations as inputs and use NIL for all three callbacks."
-  (unless (and (stringp name) (plusp (length name)) (stringp build) (plusp (length build))
+  (unless (and (functionp state) (stringp name) (plusp (length name)) (stringp build) (plusp (length build))
                (or (every #'functionp (list create advance observe))
                    (not (or create advance observe save restore)))
                (or (not (or save restore)) (and (functionp save) (functionp restore))))
     (error "Incomplete replay adapter"))
-  (%adapter :name name :build build :create create :advance advance :observe observe :save save :restore restore))
+  (%adapter :name name :build build :create create :advance advance :observe observe :save save :restore restore :state state))
 
 (defun cursor (run)
   "Selected tick, with zero denoting the initial world."
@@ -40,7 +41,7 @@ observations as inputs and use NIL for all three callbacks."
 
 (defun state (run)
   "Borrow the current world for display only. The next seek can replace it."
-  (run-world run))
+  (funcall (adapter-state (run-adapter run)) (run-world run)))
 
 (defun capability (run)
   "Return capture, replay or seek. Checkpoint support is advertised only after verified restoration."
@@ -91,7 +92,7 @@ LIMIT bounds retained observations. Only the last eight checkpoints are kept."
   (let ((save (adapter-save (run-adapter run))))
     (when (and save (not (run-fallback run)) (zerop (mod (cursor run) (run-stride run))))
       (handler-case
-          (let ((entry (cons (cursor run) (funcall save (state run)))))
+          (let ((entry (cons (cursor run) (funcall save (run-world run)))))
             (push entry (run-checkpoints run))
             (when (> (length (run-checkpoints run)) 8) (setf (cdr (nthcdr 7 (run-checkpoints run))) nil)))
         (error () (setf (run-checkpoints run) nil (run-fallback run) "Checkpoint unavailable"))))))
@@ -130,10 +131,10 @@ exclude profiling metadata."
                    (incf (fifth entry) (- (sb-ext:get-bytes-consed) bytes)))))))
       (let* ((lisp-graphics/run/trace:*observer* #'measure)
              (wall (lisp-graphics/run/trace:now)) (start (cpu-us)) (bytes (sb-ext:get-bytes-consed))
-             (result (evaluate-step (run-adapter run) (state run) seconds data))
+             (result (evaluate-step (run-adapter run) (run-world run) seconds data))
              (cpu (- (cpu-us) start)) (elapsed (- (lisp-graphics/run/trace:now) wall))
              (allocated (- (sb-ext:get-bytes-consed) bytes)))
-        (object "tick" tick "seconds" seconds "input" data "observation" result
+        (object "tick" tick "seconds" seconds "input" data "observation" (copy-value result)
                 "micros" elapsed "cpuUs" cpu "allocated" allocated
                 "spans" (map 'vector
                              (lambda (e)
@@ -182,6 +183,28 @@ INPUT as JSON data. To change earlier input, use BRANCH."
     (checkpoint run)
     tick))
 
+(defun difference (expected actual &optional path)
+  "Locate the first mismatch in canonical JSON order. Return a detached diagnostic."
+  (labels ((report-value (x y)
+             (object "path" (coerce (reverse path) 'vector)
+                     "expected" (copy-value x) "actual" (copy-value y))))
+    (cond
+      ((and (hash-table-p expected) (hash-table-p actual))
+       (let ((keys (union (loop for k being the hash-keys of expected collect k)
+                          (loop for k being the hash-keys of actual collect k) :test #'equal)))
+         (loop for k in (sort keys #'string<)
+               thereis (difference (gethash k expected :missing) (gethash k actual :missing)
+                                   (cons k path)))))
+      ((or (eq expected :missing) (eq actual :missing))
+       (report-value (if (eq expected :missing) "<missing>" expected)
+                     (if (eq actual :missing) "<missing>" actual)))
+      ((and (vectorp expected) (vectorp actual) (not (stringp expected)) (not (stringp actual)))
+       (or (loop for x across expected for y across actual for i from 0
+                 thereis (difference x y (cons i path)))
+           (unless (= (length expected) (length actual))
+             (difference (length expected) (length actual) (cons "length" path)))))
+      ((not (equal (o:encode expected) (o:encode actual))) (report-value expected actual)))))
+
 (defun reconstruct (run tick point)
   (let* ((a (run-adapter run))
          (world (if point (funcall (adapter-restore a) (cdr point))
@@ -191,7 +214,10 @@ INPUT as JSON data. To change earlier input, use BRANCH."
           for seen = (if (and point (= i (car point))) (funcall (adapter-observe a) world)
                          (evaluate-step a world (field row "seconds") (field row "input")))
           unless (equal (o:encode seen) (o:encode (field row "observation")))
-            do (error "Replay diverged at tick ~D" i))
+            do (let ((delta (difference (field row "observation") seen))
+                     (*print-length* 8) (*print-level* 5))
+                 (error "Replay diverged at tick ~D in ~S. Expected ~S, received ~S"
+                        i (field delta "path") (field delta "expected") (field delta "actual"))))
     world))
 
 (defun seek (run tick)
@@ -237,7 +263,17 @@ Report the first different observation or clock and retain both recordings."
                                       (equal (o:encode (field a "observation")) (o:encode (field b "observation"))))
                             return (1+ i))
                     (unless (= (duration left) (duration right)) (1+ n)))))
-    (object "left" (run-id left) "right" (run-id right) "common" n "firstDivergence" (or first 0))))
+    (let ((out (object "left" (run-id left) "right" (run-id right)
+                       "common" n "firstDivergence" (or first 0))))
+      (when first
+        (setf (gethash "difference" out)
+              (if (> first n)
+                  (difference (duration left) (duration right) '("duration"))
+                  (let ((a (aref (run-frames left) (1- first))) (b (aref (run-frames right) (1- first))))
+                    (if (= (field a "seconds") (field b "seconds"))
+                        (difference (field a "observation") (field b "observation"))
+                        (difference (field a "seconds") (field b "seconds") '("seconds")))))))
+      out)))
 
 (defun fixed-pose (run tick evaluate)
   "Compare a detached observation with EVALUATE's result at a fixed pose.

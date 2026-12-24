@@ -8,6 +8,33 @@
                     (#:c #:lisp-graphics/studio/core) (#:p #:lisp-graphics/studio/picking)))
 (in-package #:lisp-graphics/test/studio-replay)
 
+(let* ((doc (load-project "examples/courtyard/project.json"))
+       (factory (project-factory doc))
+       (run (r:start (tr:scene-adapter doc "main") "detached" :stride 2))
+       (host (lisp-graphics/app:run factory)))
+  (unwind-protect
+       (progn
+         (setf (gethash "entry" doc) "edited-after-launch")
+         (loop for i from 1 for dt in '(0 .02 .4 .05) do
+           (let ((start (= i 1)))
+             (r:append-step run dt (if start (object "trigger" "west") (object "keys" #("KeyW"))))
+             (lisp-graphics/app:drive host
+               :events (case i (1 '((:trigger "west"))) (2 '((:key :w))))
+               :seconds (when (plusp dt) dt))
+             (assert (equalp (field (r:sample run) "observation")
+                             (tr::observe-world (s:live-world (lisp-graphics/app:root host)))))))
+         (r:seek run 2)
+         (r:seek run 4)
+         (assert (equalp (tr::observe-world (r:state run))
+                         (tr::observe-world (s:live-world (lisp-graphics/app:root host)))))
+         (let* ((change (r:compare-runs run (r:branch run 1 (object "trigger" "east"))))
+                (delta (field change "difference")))
+           (assert (= 1 (field change "firstDivergence")))
+           (assert (equal "actors" (aref (field delta "path") 0)))
+           (assert (not (equalp (field delta "expected") (field delta "actual"))))))
+    (lisp-graphics/app:stop host)))
+(format t "~&PASS standalone and Studio draft, input-only trigger, time clamp, seek and branch~%")
+
 (let* ((adapter (r:make-adapter
                  "profile" "1" #'identity
                  (lambda (world seconds input)

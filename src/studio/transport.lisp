@@ -20,12 +20,12 @@
         (loop for a in (world-actors world)
               collect (cons (snapshot (actor-properties a)) (snapshot (actor-state a))))))
 
-(defun restore-world (create saved)
-  (let ((world (funcall create 0)))
+(defun restore-world (scene saved)
+  (let ((world (s:live-world scene)))
     (setf (doc:world-clock world) (car saved))
     (loop for a in (world-actors world) for row in (cdr saved) do
       (setf (doc:actor-properties a) (snapshot (car row)) (doc:actor-state a) (snapshot (cdr row))))
-    world))
+    scene))
 
 (defun observe-world (world)
   (let ((actors (object)))
@@ -41,19 +41,23 @@
     (object "clock" (doc:world-clock world) "actors" actors)))
 
 (defun scene-adapter (project scene)
-  "Make a Courtyard-compatible scene adapter. Node callbacks must keep
-mutable state in JSON properties and state tables. Assets remain immutable."
-  (let* ((factory (project-factory project :scene scene))
-         (create (lambda (seed) (declare (ignore seed)) (s:live-world (funcall factory)))))
-    (r:make-adapter scene (concatenate 'string "scene/1/" (if (rig-info) (field (rig-info) "revision") "plain"))
-      create
-      (lambda (world dt input)
-        (let ((target (field input "trigger")))
-          (when target (trigger world (unless (equal target "") target)))
-          (when (plusp dt)
-            (lisp-graphics/run/trace:span ("Simulation") (advance world dt (coerce (field input "keys" #()) 'list))))))
-      (lambda (world) (lisp-graphics/run/trace:span ("Observation") (observe-world world)))
-      :save #'save-world :restore (lambda (saved) (restore-world create saved)))))
+  "Capture the draft and drive the same WORLD-SCENE as a standalone application.
+The editor borrows its world while keeping selection and camera on the presenter."
+  (let ((factory (project-factory project :scene scene)))
+    (r:make-adapter scene (concatenate 'string "scene/2/" (if (rig-info) (field (rig-info) "revision") "plain"))
+      (lambda (seed) (declare (ignore seed)) (funcall factory))
+      (lambda (root dt input)
+        (let ((path (field input "trigger")))
+          (setf (s:held-keys root) (coerce (field input "keys" #()) 'list))
+          (lisp-graphics/run/trace:span ("Simulation")
+            (lisp-graphics/core:drive root
+              :events (when path (list (list :trigger (unless (equal path "") path))))
+              :seconds (when (plusp dt) dt)))))
+      (lambda (root)
+        (lisp-graphics/run/trace:span ("Observation") (observe-world (s:live-world root))))
+      :state #'s:live-world
+      :save (lambda (root) (save-world (s:live-world root)))
+      :restore (lambda (saved) (restore-world (funcall factory) saved)))))
 
 (defun begin (id)
   "Start a new isolated preview for scene ID at the active draft revision."

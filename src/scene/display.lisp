@@ -216,6 +216,10 @@ void main(){
       (setf (held-keys g) (remove code (held-keys g) :test #'equal))))
 
 (defmethod lisp-graphics/core:handle-event ((scene world-scene) event)
+  (when (and (consp event) (eq (car event) :trigger))
+    (trigger (live-world scene) (second event))
+    (lisp-graphics/core:invalidate scene)
+    (return-from lisp-graphics/core:handle-event t))
   (let ((code (and (consp event) (member (first event) '(:key :key-up))
                    (cdr (assoc (second event) '((4 . "KeyA") (7 . "KeyD") (8 . "KeyE")
                                                  (22 . "KeyS") (26 . "KeyW")))))))
