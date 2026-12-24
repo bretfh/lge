@@ -19,7 +19,6 @@
                     (#:skin #:lisp-graphics/gl/skin)
                     (#:pose #:lisp-graphics/wire/pose)
                     (#:view #:lisp-graphics/wire/view)
-                    (#:scene #:lisp-graphics/wire/scene)
                     (#:wid #:lisp-graphics/ui/widget)
                     (#:uidraw #:lisp-graphics/ui/draw)
                     (#:ui #:lisp-graphics/ui/screen)

@@ -150,11 +150,14 @@ second field exists to disagree with the first."
 
 (dolist (name '(*ship* *drop*))
   (lisp-graphics/app/runtime:register-local
-   name (lambda (backend symbol) (and (eq backend :browser) (symbol-value symbol)))))
+   name (lambda (backend symbol) (and (eq backend :browser) (sb-ext:symbol-global-value symbol)))))
 (lisp-graphics/app/runtime:register-local
  'lisp-graphics/gl/registry::*listeners*
  (lambda (backend symbol)
    (declare (ignore backend symbol))
    (let ((listeners (lisp-graphics/data:table)))
-     (lisp-graphics/data:keep! listeners "application-recording" #'lisp-graphics/app/runtime:resource-changed)
+     (lisp-graphics/data:keep! listeners "application-recording"
+       (lambda (kind name)
+         (unless (eq kind :asset)
+           (lisp-graphics/app/runtime:resource-changed kind name))))
      listeners)))

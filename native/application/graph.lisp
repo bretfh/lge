@@ -253,7 +253,7 @@
            (if intp (incf ni n)
                (incf nf (if (logbitp i (r::parameters-rates parameters)) (* 2 n) n)))))
 
-(defun samplers (program pass targets palettes)
+(defun samplers (program pass targets palettes images)
   (let ((unit 0))
     (flet ((activate (loc)
              (gl "ActiveTexture" :uint (+ #x84c0 unit) :void)
@@ -263,7 +263,8 @@
               (when (equal name (p:target-name pass)) (error "Feedback loop in ~A" (p:name pass)))
               (activate loc)
               (gl "BindTexture" :uint #xde1 :uint (second fb) :void))
-      (loop for (name . uniform) in (p:textures pass) for image = (tex:named name)
+      (loop for (name . uniform) in (p:textures pass)
+            for image = (or (find name images :key #'tex:name :test #'equal) (tex:named name))
             for target = (if (eq (tex:kind image) :2d) #xde1 #x8c1a)
             for palette = (cdr (assoc name palettes :test #'equal))
             do (activate (location program uniform))
@@ -289,8 +290,8 @@
          (camera (find-if #'r::camera-p output :key #'cdr))
          (palettes (loop for (node . item) in output when (r::pose-p item)
                          collect (cons (pose:palette-texture (r::joint-skeleton item))
-                                       (pose:pack-palette (r::joint-palette item)
-                                                          (/ (length (r::joint-palette item)) 16)))))
+                                       (r::packed-palette item))))
+         (images (loop for (node . item) in output when (typep item 'tex:texture) collect item))
          (targets nil))
     (setf (device-uploaded device) 0)
     (check :begin-frame)
@@ -317,7 +318,7 @@
         (loop for (node . item) in output
               when (and (r::parameters-p item) (equal (r::parameters-pass item) (p:name pass)))
                 do (shader-values program item))
-        (samplers program pass targets palettes)
+        (samplers program pass targets palettes images)
         (if (eq (p:kind pass) :fullscreen)
             (gl "DrawArrays" :uint 4 :int 0 :int 3 :void)
             (loop for (node . item) in output

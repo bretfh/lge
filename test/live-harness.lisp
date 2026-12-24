@@ -19,7 +19,7 @@ one letter helper L for evaluating Lisp. A question that throws answers a string
 beginning ERR rather than killing the run, because a check that cannot read the
 page has failed and should say what it could not read.")
   (:export #:open-page #:close-page #:page-js #:page-until #:page-steady
-           #:said #:fault-text #:shoot #:erred-p #:click))
+           #:*reply-seconds* #:said #:fault-text #:shoot #:erred-p #:click))
 (in-package #:lisp-graphics/test/live-harness)
 
 (defvar *chrome* nil)
@@ -90,6 +90,9 @@ page has failed and should say what it could not read.")
     (wsd:start-connection socket)
     (setf *socket* socket)))
 
+(defvar *reply-seconds* 20
+  "Deadline for one DevTools reply, including first-use shader compilation and readback.")
+
 (defun ask (method &optional params)
   (let ((table (make-hash-table :test 'equal))
         (id (d:swap! *next* #'1+)))
@@ -97,7 +100,7 @@ page has failed and should say what it could not read.")
           (gethash "method" table) method)
     (when params (setf (gethash "params" table) params))
     (wsd:send *socket* (jzon:stringify table))
-    (loop :repeat 400
+    (loop :repeat (ceiling *reply-seconds* .05)
           :for answer := (d:at (d:all *answers*) id)
           :when answer :do (return-from ask answer)
           :do (sleep 0.05))

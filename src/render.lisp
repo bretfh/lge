@@ -1,6 +1,7 @@
 (defpackage #:lisp-graphics/render
   (:use #:cl)
   (:local-nicknames (#:rt #:lisp-graphics/app/runtime)
+                    (#:tex #:lisp-graphics/gl/texture)
                     (#:layout #:lisp-graphics/gl/layout)
                     (#:mesh #:lisp-graphics/gl/mesh)
                     (#:pass #:lisp-graphics/gl/pass))
@@ -16,7 +17,7 @@ a static scene. Use SAMPLE-POSE for an engine clip on a registered skeleton.")
   (:import-from #:lisp-graphics/gl/pass #:pass)
   (:import-from #:lisp-graphics/gl/gltf #:read-glb #:read-scene #:joint-of #:anim-named)
   (:import-from #:lisp-graphics/gl/motion #:pose-buffer #:sample-pose #:pose-palette)
-  (:export #:shade #:sprites #:draw #:draw-world #:camera #:pose #:draws
+  (:export #:shade #:sprites #:draw #:draw-world #:camera #:pose #:draws #:image #:use-image
            #:draw-name #:draw-pass #:draw-mesh #:draw-layout #:draw-instances #:draw-data
            #:layout #:mesh #:texture #:program #:target #:pass
            #:read-scene #:read-glb #:joint-of #:anim-named
@@ -39,18 +40,38 @@ a static scene. Use SAMPLE-POSE for an engine clip on a registered skeleton.")
       (documentation 'draw-instances 'function) "Row count, including zero for an empty batch, or NIL for a single mesh."
       (documentation 'draw-data 'function) "Snapshot of the packed instance bytes. Treat as read-only.")
 (defstruct camera projection view eye)
-(defstruct (pose (:conc-name joint-)) skeleton palette)
+(defstruct (pose (:conc-name joint-)) skeleton palette packed)
+
+(defun image (name &key width height levels (kind :2d) (layers 1) (texel :rgba8)
+                        (min-filter :nearest-mipmap-linear) (mag-filter :nearest)
+                        (wrap-s :repeat) (wrap-t :repeat))
+  "Build a reusable private texture without replacing its declaration.
+Use the same :WIDTH, :HEIGHT, :LEVELS, :TEXEL and sampling options as TEXTURE.
+Keep the image while the pixels are unchanged. Submit with USE-IMAGE."
+  (let ((lisp-graphics/gl/bulk:*ship* nil))
+    (tex::make-image name :width width :height height :levels levels :kind kind :layers layers
+                     :texel texel :min-filter min-filter :mag-filter mag-filter
+                     :wrap-s wrap-s :wrap-t wrap-t)))
+
+(defun use-image (host image)
+  "Override a declared texture in CORE:RENDER or APP:RENDER-VIEW for this sample.
+Omitting a private image on the next render restores the shared texture."
+  (let* ((name (tex:name image)) (base (tex:named name)))
+    (unless (and base (eq (tex:kind base) (tex:kind image)))
+      (error "Declare a matching texture target for ~S before using this image" name))
+    (rt:submit host (list :texture name) image)))
 
 (defstruct parameters pass uniforms floats ints rates)
 
 (defun overrides-p (private shared)
   (typecase private
     (camera (camera-p shared))
+    (tex:texture (and (typep shared 'tex:texture) (equal (tex:name private) (tex:name shared))))
     (pose (and (pose-p shared) (equal (joint-skeleton private) (joint-skeleton shared))))
     (parameters (and (parameters-p shared) (equal (parameters-pass private) (parameters-pass shared))))))
 
 (defun output-for (host viewer)
-  "A viewer can replace the shared camera, pose or pass parameters and add draws."
+  "A viewer can replace the shared camera, image, pose or pass parameters and add draws."
   (let ((shared (rt:contributions host))
         (private (when viewer (rt:private-output (rt:require-viewer host viewer)))))
     (if private
@@ -91,12 +112,27 @@ Names are local to the rendering node. DATA can be reused after this call."
   (rt:submit host :camera (make-camera :projection (copy-seq projection)
                                        :view (copy-seq view) :eye (copy-seq eye))))
 
-(defun pose (host skeleton palette)
-  "Supply the animated joint matrices for SKELETON in column-major order."
-  (let ((count (lisp-graphics/gl/skin:joint-count (lisp-graphics/gl/skin:skeleton-named skeleton))))
-    (unless (= (* 16 count) (length palette)) (error "Wrong palette size for ~A" skeleton))
+(defun joint-count (item)
+  (/ (length (joint-palette item)) (if (joint-packed item) 12 16)))
+
+(defun packed-palette (item)
+  (if (joint-packed item) (joint-palette item)
+      (lisp-graphics/wire/pose:pack-palette (joint-palette item) (joint-count item))))
+
+(defun pose (host skeleton palette &key packed)
+  "Submit column-major joint matrices for SKELETON.
+Use :PACKED T for three RGBA rows per joint, including procedural cloth
+without a skeleton. Declare a 3 by N palette texture for those rows."
+  (let* ((rig (lisp-graphics/gl/skin:skeleton-named skeleton))
+         (image (and packed (tex:named (lisp-graphics/wire/pose:palette-texture skeleton))))
+         (count (if rig (lisp-graphics/gl/skin:joint-count rig)
+                    (and image (= 3 (tex:width image)) (tex:height image)))))
+    (unless (and count (= (* (if packed 12 16) count) (length palette)))
+      (error "Missing declaration or wrong palette size for ~A" skeleton))
     (rt:submit host (list :pose skeleton)
-               (make-pose :skeleton skeleton :palette (copy-seq palette)))))
+               (make-pose :skeleton skeleton :packed packed
+                          :palette (map '(simple-array single-float (*))
+                                        (lambda (v) (float v 1f0)) palette)))))
 
 (defgeneric draw-world (host world &key camera selection review original)
   (:documentation "Present WORLD with a fitted or explicit camera. Load lisp-graphics/scene for this method."))

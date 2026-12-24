@@ -38,9 +38,9 @@
            (let ((type (frame:frame-type what)))
              (cond ((string= "look" type)
                     (incf *spin* (* 0.004 (view:look-dx what))))
-                   ((and (string= "act" type) (scene:act-down what)
-                         (not (string= "pointer" (scene:act-name what))))
-                    (fly (keymap:action (scene:act-action what)))))))
+                   ((and (string= "act" type) (lisp-graphics/wire/scene:act-down what)
+                         (not (string= "pointer" (lisp-graphics/wire/scene:act-name what))))
+                    (fly (keymap:action (lisp-graphics/wire/scene:act-action what)))))))
 
 (defmethod game:tick :after ((g arcade) seconds)
   (declare (ignore seconds))

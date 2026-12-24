@@ -5,15 +5,15 @@
   (setf *orbit* 0.0))
 (defmethod game:act :after ((g orrery) id what)
   (declare (ignore id))
-  (when (and (string= "act" (frame:frame-type what)) (scene:act-down what))
-    (when (equal (scene:act-action what) "higher")
+  (when (and (string= "act" (frame:frame-type what)) (lisp-graphics/wire/scene:act-down what))
+    (when (equal (lisp-graphics/wire/scene:act-action what) "higher")
       ;; Harmless GLSL change exercises real registry-driven live recompilation.
       (let ((lisp-graphics/gl/program:*precision*
               (format nil "~a~%// native integration" lisp-graphics/gl/program:*precision*)))
         (reshade))
       (chime :source "test")
       (chime :source "test"))
-    (when (equal (scene:act-action what) "run")
+    (when (equal (lisp-graphics/wire/scene:act-action what) "run")
       (when (and (= *distance* 14) (< (abs (- *eye-height* 6.1)) .001)
                  (< (abs (- *spin* .54)) .001) (= *bodies* 128)
                  (zerop *rate*) (equal (second *last-press*) "more"))

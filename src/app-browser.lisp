@@ -4,6 +4,7 @@
                     (#:core #:lisp-graphics/core) (#:ui #:lisp-graphics/ui/runtime)
                     (#:draw #:lisp-graphics/ui/draw) (#:r #:lisp-graphics/render)
                     (#:font #:lisp-graphics/gl/font) (#:pose #:lisp-graphics/wire/pose)
+                    (#:tex #:lisp-graphics/gl/texture)
                     (#:skin #:lisp-graphics/gl/skin) (#:audio #:lisp-graphics/audio)
                     (#:sound #:lisp-graphics/audio/sound) (#:mix #:lisp-graphics/audio/mix)
                     (#:media #:lisp-graphics/wire/sound) (#:view #:lisp-graphics/wire/view)
@@ -43,7 +44,7 @@ void main(){frag=vec4(color.rgb,color.a*texture(u_font,st).r);}"
               :textures (when text (list (cons font:+built-in-texture+ "u_font"))))))
   (setf (ui:app-backend host) (draw:make-atlas-backend :font (font:named font:+built-in+))))
 
-(defstruct viewer id local keys emitters)
+(defstruct viewer id local keys emitters assets images rigs)
 (defun viewer-controls (viewer) (rt:controls (viewer-local viewer)))
 (defun make-controls (host)
   "Keep focus, overlays, composition and scrolling local to one viewer."
@@ -79,9 +80,15 @@ void main(){frag=vec4(color.rgb,color.a*texture(u_font,st).r);}"
              (let ((text (wire:act-action frame)))
                (when (and (stringp text) (< (length text) 65536))
                  (list (if (equal name "text") :text :composition) text))))
-            ((and (equal name "pointer") (realp x) (realp y)) (list (if down :down :up) x y 1))
+            ((and (equal name "pointer") (realp x) (realp y))
+             (list (if down :down :up) x y
+                   (cond ((equal (wire:act-action frame) "right") 3)
+                         ((equal (wire:act-action frame) "middle") 2) (t 1))))
+            ((and (equal name "scroll") (realp x) (realp y) (member (wire:act-seq frame) '(-1 1)))
+             (list :wheel x y (wire:act-seq frame)))
             ((and (equal name "hover") (realp x) (realp y)) (list :move x y))
-            ((rt:key-code name) (list (if down :key :key-up) (rt:key-code name) 0))))))
+            (t (let ((code (app:key-code name)))
+                 (when code (list (if down :key :key-up) code 0))))))))
 (defun drain (host d)
   (let ((queue (bt:with-lock-held ((driver-lock d)) (nreverse (shiftf (driver-queue d) nil))))
         (events nil))
@@ -117,10 +124,10 @@ void main(){frag=vec4(color.rgb,color.a*texture(u_font,st).r);}"
      (cons view:+view-key+ (view:view :projection (r::camera-projection item)
                                      :camera (r::camera-view item) :eye (r::camera-eye item))))
     (r::pose
-     (let* ((name (r::joint-skeleton item)) (count (skin:joint-count (skin:skeleton-named name))))
+     (let* ((name (r::joint-skeleton item)) (count (r::joint-count item)))
        (cons (concatenate 'string "pose/" name)
              (pose:pose :skeleton name :clip "source" :joints count
-                        :palette (pose:pack-palette (r::joint-palette item) count)))))
+                        :palette (r::packed-palette item)))))
     (r:draw
      (let ((frame (view:draws :pass (r:draw-pass item) :mesh (r:draw-mesh item)
                               :layout (r:draw-layout item) :instances (r:draw-instances item)
@@ -137,7 +144,37 @@ void main(){frag=vec4(color.rgb,color.a*texture(u_font,st).r);}"
                         passes (r::parameters-uniforms item) (r::parameters-floats item)
                         (r::parameters-ints item) (r::parameters-rates item))
                      (list (cons (u:rows-key passes) rows) (cons (u:uniforms-key passes) values))))
-        else collect (encode node item)))
+        else unless (typep item 'tex:texture) collect (encode node item)))
+
+(defun send-images (viewer output refresh)
+  "Send changed overrides only. Never publish private pixels in the shared asset store."
+  (let ((images (loop for (node . item) in output when (typep item 'tex:texture) collect item))
+        (old (viewer-images viewer)))
+    (flet ((publish (image)
+             (sock:send-to (viewer-id viewer) (tex:payload image)
+                           :key (lisp-graphics/wire/texture:texture-key (tex:name image)))))
+      (unless refresh
+        (dolist (image old)
+          (unless (find (tex:name image) images :test #'equal :key #'tex:name)
+            (let ((base (tex:named (tex:name image)))) (when base (publish base))))))
+      (let ((lisp-graphics/gl/bulk:*ship* nil))
+        (dolist (image images)
+          (when (or refresh (not (member image old))) (publish image)))))
+    (setf (viewer-images viewer) images)))
+
+(defun send-declarations (viewer declarations)
+  "Retire omitted resources under their original keys so re-adding identical bytes works."
+  (let ((id (viewer-id viewer))
+        (assets (loop for (key . frame) in declarations
+                      when (member (gethash "type" frame) '("mesh" "texture") :test #'equal)
+                        collect key)))
+    (dolist (key (set-difference (viewer-assets viewer) assets :test #'equal))
+      (sock:send-to id (if (uiop:string-prefix-p "mesh/" key)
+                           (lisp-graphics/gl/mesh:unmesh-frame (subseq key 5))
+                           (lisp-graphics/gl/texture:untexture-frame (subseq key 8)))
+                    :key key))
+    (setf (viewer-assets viewer) assets)
+    (dolist (pair declarations) (sock:send-to id (cdr pair) :key (car pair)))))
 
 (defun send-scene (host viewer declarations frames output)
   (let* ((id (viewer-id viewer)) (controls (viewer-controls viewer)) (local (viewer-local viewer))
@@ -149,10 +186,18 @@ void main(){frag=vec4(color.rgb,color.a*texture(u_font,st).r);}"
       (sock:send-to id (media:emit :id name :stop t) :key (media:emit-key name)))
     (setf (viewer-keys viewer) keys (viewer-emitters viewer) emitters)
     (when declarations
-      (dolist (pair declarations) (sock:send-to id (cdr pair) :key (car pair)))
-      (sock:send-to id (view:grab :lock nil))
-      (loop for (node . item) in output when (r::pose-p item)
-            do (sock:send-to id (skin:skeleton-frame (skin:skeleton-named (r::joint-skeleton item))))))
+      (send-declarations viewer declarations)
+      (sock:send-to id (view:grab :lock nil)))
+    (send-images viewer output declarations)
+    (setf (viewer-rigs viewer)
+          (loop for (node . item) in output when (r::pose-p item) collect
+            (let* ((name (r::joint-skeleton item)) (rig (skin:skeleton-named name))
+                   (revision (or rig (r::joint-count item))))
+              (unless (eql revision (cdr (assoc name (viewer-rigs viewer) :test #'equal)))
+                (sock:send-to id (if rig (skin:skeleton-frame rig)
+                                     (pose:skeleton :name name :joints revision))
+                              :key (concatenate 'string "skeleton/" name)))
+              (cons name revision))))
     (dolist (key removed)
       (let ((frame (view:draws :pass "" :mesh "" :instances 0)))
         (setf (gethash "drawId" frame) key (gethash "removed" frame) t)
@@ -172,7 +217,9 @@ void main(){frag=vec4(color.rgb,color.a*texture(u_font,st).r);}"
                                               :x x :y y :z z)))))))
 
 (defmethod rt:present ((backend (eql :browser)) host)
-  (let ((d (rt:driver host)))
+  "Bound each viewer's combined cache of declarations, draws and poses during presentation."
+  (let ((d (rt:driver host))
+        (lisp-graphics/serve/echo:*bound* (max 1024 lisp-graphics/serve/echo:*bound*)))
     (when (driver-viewers d)
       (let* ((levels (cons (mix:master) (mix:levels)))
              (changed (unless (equal levels (driver-mix d)) (mix:frames)))

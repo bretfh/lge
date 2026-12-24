@@ -1,10 +1,10 @@
 (in-package #:flock)
 
 (defun scene-frame ()
-  (scene:scene :packed (packed) :tint (tints) :count *count* :time *clock*))
+  (lisp-graphics/wire/scene:scene :packed (packed) :tint (tints) :count *count* :time *clock*))
 
 (defun config-frame ()
-  (scene:config :width *width* :height *height*
+  (lisp-graphics/wire/scene:config :width *width* :height *height*
                 :clear *clear* :program "boid" :shape "dart"))
 
 (defmethod game:declared ((g flock))
@@ -15,7 +15,7 @@ canvas size, the clear colour, the program to draw with and the shape to draw.
 A game with a render graph declares those four things four other ways and sends
 no CONFIG at all."
   (append (call-next-method)
-          (list (cons scene:+config-key+ (config-frame)))))
+          (list (cons lisp-graphics/wire/scene:+config-key+ (config-frame)))))
 
 (defmethod game:greet ((g flock) id)
   (call-next-method)
@@ -28,9 +28,9 @@ Sockets deliver on their own threads and the tick owns the boid arrays, so
 nothing here touches them. It is the smallest version of the rule that lets a
 bigger world tick its regions in parallel."
   (declare (ignore id))
-  (when (and (string= "act" (frame:frame-type what)) (scene:act-down what))
+  (when (and (string= "act" (frame:frame-type what)) (lisp-graphics/wire/scene:act-down what))
     (d:swap! *pending*
-             (lambda (all) (cons (list (scene:act-name what)) all)))))
+             (lambda (all) (cons (list (lisp-graphics/wire/scene:act-name what)) all)))))
 
 (defmethod game:tick :after ((g flock) seconds)
   (declare (ignore seconds))

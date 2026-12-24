@@ -32,6 +32,7 @@ file loads so a saved image keeps it. A game sets it to its own.")
     "src/wire/mesh"
     "src/wire/render"
     "src/wire/view"
+    "src/wire/pointer"
     "src/wire/pose"
     "src/client/js"
     "src/client/kernel"

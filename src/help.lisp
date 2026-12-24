@@ -24,6 +24,12 @@ Use LOOKUP for one structured result, or TASKS to choose an entry point.")
     ("Give a player a camera" "app:render-view" "app:current-viewer"
      "(defmethod app:render-view ((game arena) host viewer) (draw-camera game host viewer))"
      "Submit the player's camera after shared drawing. Each viewer gets one call per sample.")
+    ("Show a private texture" "render:use-image" "render:image"
+     "(render:use-image host (player-map viewer))"
+     "Build the image once per revision with render:image. Omit it to restore the shared texture.")
+    ("Name a key" "app:key-name" "app:key-code"
+     "(app:key-name 26)"
+     "Returns KeyW for the physical key. Use app:key-code to resolve a saved binding.")
     ("Play a private cue" "audio:play" "app:current-viewer"
      "(audio:play host \"notice\" :viewer (app:current-viewer))"
      "Call during viewer input. Omit :viewer to play a shared cue.")

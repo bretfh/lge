@@ -1,7 +1,7 @@
 (defpackage #:lisp-graphics/app/runtime
   (:use #:cl)
   (:export #:pending-p #:now #:initial-bindings #:capture-bindings #:make-host #:start #:activate #:present #:close-host #:quiesce #:register-local #:submit
-           #:contributions #:emit #:events #:backend #:local #:key-code #:resize
+           #:contributions #:emit #:events #:backend #:local #:resize
            #:*viewer* #:from-viewer #:viewer-change #:new-viewer #:controls #:private-output #:audience
            #:viewer-events #:require-viewer #:resource-changed #:driver #:running-p #:node-key))
 (in-package #:lisp-graphics/app/runtime)

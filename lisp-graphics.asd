@@ -104,13 +104,12 @@
                              (:file "look") (:file "mix")))
                (:module "wire"
                 :serial t
-                :components ((:file "blob") (:file "frame") (:file "handshake")
-                             (:file "probe")
-                             (:file "shaders") (:file "scene") (:file "mesh")
-                             (:file "render") (:file "view") (:file "carry") (:file "mouse")
+                :components ((:file "blob") (:file "frame")
+                             (:file "shaders") (:file "mesh")
+                             (:file "render") (:file "view")
                              (:file "texture") (:file "pose")
                              (:file "sound") (:file "space") (:file "keymap")
-                             (:file "uniforms") (:file "repl") (:file "trace") (:file "page") (:file "touch")))
+                             (:file "uniforms")))
                (:file "gl/bulk")))
 
 (asdf:defsystem #:lisp-graphics/audio
@@ -201,7 +200,11 @@
                #:websocket-driver)
   :serial t
   :pathname "src/"
-  :components ((:file "run/phase") (:file "run/actors")
+  :components ((:module "wire"
+                :components ((:file "handshake") (:file "probe") (:file "scene")
+                             (:file "pointer") (:file "carry") (:file "mouse")
+                             (:file "repl") (:file "trace") (:file "page") (:file "touch")))
+               (:file "run/phase") (:file "run/actors")
                (:module "build"
                 :serial t
                 :components ((:file "client") (:file "jscl")))

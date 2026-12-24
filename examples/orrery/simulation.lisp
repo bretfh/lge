@@ -23,7 +23,6 @@
                     (#:store #:lisp-graphics/ecs/store)
                     (#:sys #:lisp-graphics/ecs/system)
                     (#:view #:lisp-graphics/wire/view)
-                    (#:scene #:lisp-graphics/wire/scene)
                     (#:m #:lisp-graphics/shared/math)
                     (#:s #:lisp-graphics/shared/scalar)
                     (#:app #:lisp-graphics/app)

@@ -239,16 +239,11 @@ nothing about a level's size has to be derived from its dimensions."
                   :mag-filter (filter-gl mag-filter)
                   :wrap-s (wrap-gl wrap-s) :wrap-t (wrap-gl wrap-t))))
 
-(defun texture (name &key (kind :2d) width height (layers 1) levels
+(defun make-image (name &key (kind :2d) width height (layers 1) levels
                        (texel :rgba8) (min-filter :nearest-mipmap-linear)
                        (mag-filter :nearest) (wrap-s :repeat) (wrap-t :repeat)
                        &allow-other-keys)
-  "Declare NAME as a picture: WIDTH by HEIGHT by LAYERS of TEXEL, whose LEVELS
-are octet vectors coarsest last, sampled under the two filters and the two wraps.
-
-Answers the name, as every registering function here does. Redeclaring replaces
-and re-encodes, which is what a texture being edited from the REPL wants. The
-notification follows the KEEP!, so a texture that fails a check notifies nothing."
+  "Validate and copy the levels for a reusable texture revision."
   (kind-gl kind) (wrap-gl wrap-s) (wrap-gl wrap-t) (filter-gl min-filter)
   (when (mip-filter-p mag-filter)
     (error "texture ~a magnifies with ~a. Magnifying is the case where there is ~
@@ -258,15 +253,21 @@ notification follows the KEEP!, so a texture that fails a check notifies nothing
   (%size name width height layers kind)
   (%levels name width height layers texel levels min-filter)
   (setf levels (mapcar #'copy-seq levels))
-  (d:keep! *textures* name
-           (make-instance 'texture
-                          :name name :kind kind :width width :height height
-                          :layers layers :levels levels :texel texel
-                          :min-filter min-filter :mag-filter mag-filter
-                          :wrap-s wrap-s :wrap-t wrap-t
-                          :payload (bulk:defer (%payload name kind width height layers
-                                             levels texel min-filter mag-filter
-                                             wrap-s wrap-t))))
+  (make-instance 'texture
+                 :name name :kind kind :width width :height height
+                 :layers layers :levels levels :texel texel
+                 :min-filter min-filter :mag-filter mag-filter
+                 :wrap-s wrap-s :wrap-t wrap-t
+                 :payload (bulk:defer (%payload name kind width height layers
+                                                levels texel min-filter mag-filter
+                                                wrap-s wrap-t))))
+
+(defun texture (name &rest options &key width height levels kind layers texel
+                                    min-filter mag-filter wrap-s wrap-t &allow-other-keys)
+  "Declare a texture using the dimensions, mip levels and sampling options of RENDER:IMAGE.
+Register the new revision after validation succeeds. Notify listeners once."
+  (declare (ignore width height levels kind layers texel min-filter mag-filter wrap-s wrap-t))
+  (d:keep! *textures* name (apply #'make-image name options))
   (registry:changed :texture name)
   name)
 

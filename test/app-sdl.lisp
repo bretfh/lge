@@ -3,6 +3,10 @@
 (load "examples/courtyard/application.lisp")
 (assert (not (find-package :lisp-graphics/serve/socket)))
 (assert (not (find-package :lisp-graphics/build/jscl)))
+(dolist (name '(:handshake :probe :scene :carry :mouse :repl :trace :page :touch))
+  (assert (null (find-package (format nil "LISP-GRAPHICS/WIRE/~A" name)))))
+(dolist (name '("GRAB" "LOOK"))
+  (assert (not (fboundp (find-symbol name :lisp-graphics/wire/view)))))
 (let ((first nil) (count 0) (now 0))
   (lisp-graphics/app:run #'courtyard:make-courtyard :backend :sdl :width 320 :height 200 :frames 3
     :clock (lambda () (incf now 1/60))

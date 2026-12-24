@@ -1,7 +1,7 @@
 (defpackage #:lisp-graphics/client/texture
   (:use #:cl #:jscl/ffi)
   (:import-from #:lisp-graphics/client/js #:aget #:alen #:complain)
-  (:import-from #:lisp-graphics/client/asset #:fetch-bytes)
+  (:import-from #:lisp-graphics/client/asset #:fetch-bytes #:cancel-fetch)
   (:import-from #:lisp-graphics/client/gl #:context #:constant #:constant-named #:set-1i)
   (:import-from #:lisp-graphics/wire/frame #:decode #:absent-p)
   (:import-from #:lisp-graphics/wire/texture #:texture-name #:texture-kind #:texture-width
@@ -60,6 +60,10 @@ alist and then the name a character at a time.")
     (if (eq found #j:undefined) nil found)))
 
 (defun drop-texture (name)
+  (cancel-fetch (concatenate 'string "texture/" name))
+  (%delete-texture name))
+
+(defun %delete-texture (name)
   "Delete the texture called NAME. Actually delete it: this is the call
 horror-lge never made anywhere."
   (let ((held (texture-named name)))
@@ -169,7 +173,7 @@ difference."
          (arrayp (string= kind "TEXTURE_2D_ARRAY"))
          (target (constant-named kind))
          (handle nil))
-    (drop-texture name)
+    (%delete-texture name)
     (setf handle ((oget gl "createTexture")))
     ((oget gl "bindTexture") target handle)
     (%levels gl target arrayp
@@ -226,13 +230,15 @@ nothing about its cause."
     (cond ((not (absent-p url))
            (fetch-bytes url (lambda (body)
                               (unless (%posed-p (texture-name frame))
-                                (%upload frame body)))))
+                                (%upload frame body)))
+                        (concatenate 'string "texture/" (texture-name frame))))
           ((absent-p levels)
            (complain (concatenate 'string "texture " (texture-name frame)
                                   " arrived with neither levels nor a url to "
                                   "fetch them from, so there was nothing to "
                                   "upload")))
-          (t (%upload frame nil)))))
+          (t (cancel-fetch (concatenate 'string "texture/" (texture-name frame)))
+             (%upload frame nil)))))
 
 (defun bind-texture (name program uniform unit)
   "Bind the texture called NAME to texture UNIT and tell PROGRAM's UNIFORM which

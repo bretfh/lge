@@ -1,11 +1,11 @@
 (in-package #:bounce)
 
 (defun scene-frame ()
-  (scene:scene :packed (packed) :tint (tints)
+  (lisp-graphics/wire/scene:scene :packed (packed) :tint (tints)
                :count (fill-pointer *bodies*) :time *clock*))
 
 (defun config-frame ()
-  (scene:config :width *width* :height *height*
+  (lisp-graphics/wire/scene:config :width *width* :height *height*
                 :clear *clear* :program "body" :shape "quad"))
 
 (defmethod game:declared ((g bounce))
@@ -14,7 +14,7 @@
 CONFIG belongs to the sprite path and carries the canvas size, which is the one
 thing in it a game still has to say."
   (append (call-next-method)
-          (list (cons scene:+config-key+ (config-frame)))))
+          (list (cons lisp-graphics/wire/scene:+config-key+ (config-frame)))))
 
 (defmethod game:greet ((g bounce) id)
   (call-next-method)
@@ -26,11 +26,11 @@ thing in it a game still has to say."
 Sockets deliver on their own threads and the tick owns the body vector, so
 nothing here touches it."
   (declare (ignore id))
-  (when (and (string= "act" (frame:frame-type what)) (scene:act-down what))
+  (when (and (string= "act" (frame:frame-type what)) (lisp-graphics/wire/scene:act-down what))
     (d:swap! *pending*
              (lambda (all)
-               (cons (list (scene:act-name what) (scene:act-x what)
-                           (scene:act-y what))
+               (cons (list (lisp-graphics/wire/scene:act-name what) (lisp-graphics/wire/scene:act-x what)
+                           (lisp-graphics/wire/scene:act-y what))
                      all)))))
 
 (defmethod game:tick :after ((g bounce) seconds)

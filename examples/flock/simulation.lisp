@@ -4,7 +4,6 @@
   (:local-nicknames (#:d #:lisp-graphics/data)
                     (#:knob #:lisp-graphics/game/knob)
                     (#:program #:lisp-graphics/gl/program)
-                    (#:scene #:lisp-graphics/wire/scene)
                     (#:s #:lisp-graphics/shared/scalar)
                     (#:app #:lisp-graphics/app)
                     (#:core #:lisp-graphics/core)

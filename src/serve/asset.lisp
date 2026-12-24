@@ -388,5 +388,10 @@ the way the relay's own route is taken."
   (sock:forget "progress")
   (sock:unroute +route+))
 
-(setf bulk:*ship* 'asset
-      bulk:*drop* 'retire)
+(defun install-publisher ()
+  "Install browser defaults even when ASDF runs inside an SDL or headless session.
+Preserve the calling session's dynamic bindings."
+  (setf (sb-ext:symbol-global-value 'bulk:*ship*) 'asset
+        (sb-ext:symbol-global-value 'bulk:*drop*) 'retire))
+
+(install-publisher)

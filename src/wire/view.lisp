@@ -121,12 +121,3 @@ is its type and nothing else.")
   (layout :string)
   (count :int)
   (data :u8-blob))
-
-(defframe grab ()
-  (lock :bool))
-
-(defframe look (:from :client)
-  (dx :float)
-  (dy :float)
-  (buttons :int)
-  (seq :int))

@@ -7,8 +7,18 @@
   (:use #:cl)
   (:local-nicknames (#:page #:lisp-graphics/test/live-harness)
                     (#:world #:lisp-graphics/world) (#:app #:lisp-graphics/app)
+                    (#:tex #:lisp-graphics/gl/texture) (#:asset #:lisp-graphics/serve/asset)
+                    (#:sock #:lisp-graphics/serve/socket)
                     (#:ui #:lisp-graphics/ui) (#:web #:lisp-graphics/app-browser)))
 (in-package #:lisp-graphics/test/app-browser)
+
+(flet ((decode (name action seq)
+         (web::input (lisp-graphics/wire/frame:build "act"
+                      :name name :action action :seq seq :x 42 :y 37 :down t))))
+  (assert (equalp '(:down 42 37 3) (decode "pointer" "right" 0)))
+  (assert (equalp '(:down 42 37 2) (decode "pointer" "middle" 0)))
+  (assert (equalp '(:wheel 42 37 -1) (decode "scroll" "" -1)))
+  (assert (equalp '(:key 229 0) (decode "ShiftRight" "" 0))))
 
 (defun keyboard (type key code)
   (let ((params (make-hash-table :test 'equal)))
@@ -29,6 +39,64 @@
 
 (defun client-lisp (expression)
   (page:page-js (format nil "return L(~A)" (com.inuoe.jzon:stringify expression))))
+
+(defclass private-picture (lisp-graphics/core:node)
+  ((image :reader picture :initarg :image)))
+(defmethod lisp-graphics/core:render ((node private-picture) (host app:context))
+  (lisp-graphics/render:use-image host (picture node)))
+
+(defun check-asset-edits (host)
+  "Hold an HTTP response until the browser processes a replacement or removal."
+  (let ((name "revision-test")
+        (baseline (client-lisp "(lisp-graphics/client/asset:cache-size)")))
+    (labels ((publish (width)
+               (app:post host
+                 (lambda ()
+                   (tex:texture name :width width :height 128 :min-filter :nearest
+                                :levels (list (make-array (* width 128 4)
+                                                          :element-type '(unsigned-byte 8)
+                                                          :initial-element (mod width 255)))))))
+             (forget () (app:post host (lambda () (tex:forget name))))
+             (width ()
+               (client-lisp
+                "(let ((item (lisp-graphics/client/texture:texture-named \"revision-test\")))
+                   (if item (jscl/ffi:oget item \"width\") 0))"))
+             (wait-width (w) (await-state (lambda () (eql w (width)))))
+             (race (old new)
+               (let ((requested (sb-thread:make-semaphore)) (release (sb-thread:make-semaphore)))
+                 (unwind-protect
+                      (progn
+                        (sock:route asset:+route+
+                          (lambda (env path)
+                            (when (uiop:string-prefix-p "/asset/texture/revision-test/" path)
+                              (sb-thread:signal-semaphore requested)
+                              (sb-thread:wait-on-semaphore release :timeout 12))
+                            (asset:route env path)))
+                        (publish old)
+                        (assert (sb-thread:wait-on-semaphore requested :timeout 8))
+                        (sock:route asset:+route+ #'asset:route)
+                        (if (plusp new) (publish new) (forget))
+                        (wait-width new))
+                   (sb-thread:signal-semaphore release)
+                   (sock:route asset:+route+ #'asset:route))
+                 (await-state (lambda () (eql 0 (client-lisp
+                                 "(if (lisp-graphics/client/asset:fetching-p) 1 0)"))))
+                 (assert (= new (width))))))
+      (race 201 32)
+      (let ((child (make-instance 'private-picture
+                     :image (lisp-graphics/render:image name :width 1 :height 1 :min-filter :nearest
+                              :levels (list (make-array 4 :element-type '(unsigned-byte 8)
+                                                         :initial-element 255))))))
+        (app:post host (lambda () (lisp-graphics/core:attach (app:root host) child)))
+        (wait-width 1)
+        (app:post host (lambda () (lisp-graphics/core:detach child)))
+        (wait-width 32))
+      (race 202 0)
+      (dotimes (i 3)
+        (publish 203) (wait-width 203)
+        (forget) (wait-width 0)
+        (assert (= baseline (client-lisp "(lisp-graphics/client/asset:cache-size)"))))
+      (format t "~&PASS late HTTP replies after replace and drop, repeated re-add and cache release~%"))))
 
 (defun check-context-recovery (host)
   (let ((old (first (app:viewers host))))
@@ -68,7 +136,7 @@
                (flet ((state (name key) (world:state-value (world:find-actor world name) key)))
                  (when (zerop attempt) (check-reload host) (press " " "Space"))
                  (await-state (lambda () (= 1 (state "west" "amount"))))
-                 (when (zerop attempt) (check-context-recovery host))
+                 (when (zerop attempt) (check-asset-edits host) (check-context-recovery host))
                  (assert (= 1 (state "west" "amount")))
                  (assert (zerop (state "east" "amount")))
                  (assert (= 1 (state "lamps" "count"))))))))
@@ -103,8 +171,25 @@
     (and view (equal (gethash "eye" view)
                      (lisp-graphics/wire/blob:f32-blob (vector id w h))))))
 
+(defclass map-test (lisp-graphics/test/app-viewers::player-test)
+  ((map-image :accessor map-image)))
+
+(defmethod lisp-graphics/core:enter :after ((root map-test) (host app:context))
+  (flet ((pixels (n) (list (make-array (* n 4) :element-type '(unsigned-byte 8) :initial-element 1))))
+    (tex:texture "map" :width 1 :height 1 :min-filter :nearest :levels (pixels 1))
+    (setf (map-image root)
+          (lisp-graphics/render:image "map" :width 2 :height 1 :min-filter :nearest :levels (pixels 2)))))
+
+(defmethod app:render-view :after ((root map-test) host viewer)
+  (when (member viewer (lisp-graphics/test/app-viewers::emitting root))
+    (lisp-graphics/render:use-image host (map-image root))))
+
+(defun map-widths (client)
+  (loop for frame in (received client "texture") when (equal (gethash "name" frame) "map")
+          collect (gethash "width" frame)))
+
 (let* ((port (+ 23000 (random 500)))
-       (host (app:run #'lisp-graphics/test/app-viewers:make-root :backend :browser :port port))
+       (host (app:run (lambda () (make-instance 'map-test)) :backend :browser :port port))
        (a nil) (b nil))
   (unwind-protect
        (progn
@@ -118,6 +203,8 @@
          (assert (= 0 (gethash "clip" (first (received b "play")))))
          (assert (= 1/4 (gethash "offset" (first (received b "emit")))))
          (assert (null (received a "emit")))
+         (assert (equal '(2 1) (map-widths b)))
+         (assert (equal '(1) (map-widths a)))
          (await-state (lambda ()
                         (find-if (lambda (frame) (and (equal "master" (gethash "bus" frame))
                                                       (= .5 (gethash "gain" frame))))
@@ -125,12 +212,15 @@
          (websocket-driver:send (car b) (com.inuoe.jzon:stringify
             (lisp-graphics/wire/frame:build "act" :name "KeyQ" :action "" :x 0 :y 0 :down t)))
          (await-state (lambda () (gethash "stop" (first (received b "emit")))))
+         (await-state (lambda () (equal '(1 2 1) (map-widths b))))
          (websocket-driver:close-connection (car b))
          (setf b nil)
          (await-state (lambda () (= 1 (lisp-graphics/test/app-viewers:departures (app:root host)))))
          (setf b (connect-viewer port 400 300))
          (await-state (lambda () (has-camera b 3 400 300)))
          (assert (has-camera a 1 320 200))
+         (assert (equal '(1) (map-widths a)))
+         (assert (equal '(1) (map-widths b)))
          (assert (null (received a "play")))
          (assert (null (received b "play")))
          (assert (zerop (app:tick host))))

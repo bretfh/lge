@@ -266,6 +266,8 @@ Ordinary capture still resets the deltas on gain. See *WARPED*."
      (when (and *may-lock* (not *touch-mode*) (not (locked-p))) (ask-for-lock)))))
 
 (defun %bit (event) (let ((b (oget event "button"))) (cond ((= b 0) 1) ((= b 2) 2) ((= b 1) 4) (t 0))))
+(defun %button (event)
+  (let ((b (oget event "button"))) (cond ((= b 2) "right") ((= b 1) "middle") (t "left"))))
 (defun %press-at (event)
   (cond ((and *locked* *free-cursor* *at*) (%reported (car *at*) (cdr *at*)))
         (*locked* (multiple-value-bind (in-w in-h) (%reported-size) (values (/ in-w 2) (/ in-h 2))))
@@ -315,13 +317,12 @@ stated. It states it."
    (lambda (event)
      (unlock-audio)
      (multiple-value-bind (x y) (%press-at event)
-       (send (act :name "pointer" :down t :x x :y y)))))
+       (send (act :name "pointer" :action (%button event) :down t :x x :y y)))))
   ((oget *canvas* "addEventListener") "pointerup"
    (lambda (event)
      (unless (and *locked* (not *free-cursor*))
        (multiple-value-bind (x y) (%press-at event)
-         (send (act :name "pointer" :down nil :x x :y y)))))))
-
+         (send (act :name "pointer" :action (%button event) :down nil :x x :y y)))))))
 (defun %ours-p (code event)
   "Whether this page should stop the browser acting on CODE as well as hearing
 about it.

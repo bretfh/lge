@@ -1,7 +1,7 @@
 (defpackage #:lisp-graphics/client/mesh
   (:use #:cl #:jscl/ffi)
   (:import-from #:lisp-graphics/client/js #:+true+ #:+false+ #:+null+ #:aget #:alen #:say)
-  (:import-from #:lisp-graphics/client/asset #:fetch-bytes)
+  (:import-from #:lisp-graphics/client/asset #:fetch-bytes #:cancel-fetch)
   (:import-from #:lisp-graphics/client/gl #:context #:constant #:constant-named)
   (:import-from #:lisp-graphics/client/kernel #:define-kernel)
   (:documentation "Meshes on the card, held by name, and nothing that knows what
@@ -116,6 +116,10 @@ bone -- with no error, because nothing about it is illegal."
           ((oget gl "vertexAttribDivisor") where divisor))))))
 
 (defun drop-mesh (name)
+  (cancel-fetch (concatenate 'string "mesh/" name))
+  (%delete-mesh name))
+
+(defun %delete-mesh (name)
   "Delete the mesh called NAME: its vertex array and both its buffers.
 
 ACTUALLY DELETE THEM. horror-lge shipped with no deletion anywhere in its client
@@ -137,6 +141,10 @@ replaces, and that is what ADD-MESH calls this for."
       name)))
 
 (defun add-mesh (name layout verts indices &optional box)
+  (cancel-fetch (concatenate 'string "mesh/" name))
+  (%upload-mesh name layout verts indices box))
+
+(defun %upload-mesh (name layout verts indices box)
   "Upload VERTS and INDICES as the mesh called NAME, to be read under LAYOUT.
 
 VERTS is a Uint8Array and INDICES a Uint32Array. This file does not know or care
@@ -151,7 +159,7 @@ declared with, which is what lets the frame loop cull it. See MESH-BOX.
 The vertex array is unbound at the end. The ELEMENT_ARRAY_BUFFER binding is part
 of vertex array state, so a VAO left bound here would quietly capture the next
 index buffer anybody uploaded."
-  (drop-mesh name)
+  (%delete-mesh name)
   (let* ((gl (context))
          (vao ((oget gl "createVertexArray")))
          (vbo ((oget gl "createBuffer")))
@@ -204,8 +212,9 @@ of frames, it does not hold it yet."
   (fetch-bytes url
                (lambda (bytes)
                  (let ((parts (%split bytes tris)))
-                   (add-mesh name layout (second parts) (first parts) box)
-                   (say (concatenate 'string "mesh ok: " name))))))
+                   (%upload-mesh name layout (second parts) (first parts) box)
+                   (say (concatenate 'string "mesh ok: " name))))
+               (concatenate 'string "mesh/" name)))
 
 (defun draw-mesh (name)
   "Draw the whole of the mesh called NAME as triangles.

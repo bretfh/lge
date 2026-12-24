@@ -2,7 +2,7 @@
   (:use #:cl)
   (:local-nicknames (#:core #:lisp-graphics/core) (#:rt #:lisp-graphics/app/runtime))
   (:documentation "Launch one root factory. Bind actions in CORE:ENTER and submit output in CORE:RENDER.")
-  (:export #:run #:stop #:post #:drive #:root #:context #:bind-action #:sample #:tick
+  (:export #:run #:stop #:post #:drive #:root #:context #:bind-action #:key-code #:key-name #:sample #:tick
            #:viewer #:viewer-id #:current-viewer #:viewers #:render-view #:viewer-joined #:viewer-left
            #:width #:height #:with-session #:elapsed #:dropped-time))
 (in-package #:lisp-graphics/app)
@@ -152,25 +152,40 @@ Runs after shared rendering. Keep simulation changes in input and advance method
           (gethash node table)))
 
 (defparameter *keys*
-  '((:enter . 40) (:escape . 41) (:backspace . 42) (:tab . 43) (:space . 44)
-    (:home . 74) (:delete . 76) (:end . 77) (:right . 79) (:left . 80)
-    (:down . 81) (:up . 82) (:shift . 225) (:control . 224)))
-(defun rt:key-code (key)
-  "Translate a named key, a browser physical code or a USB keyboard usage."
+  (let ((names (make-array 256 :initial-element nil)))
+    (loop for c across "ABCDEFGHIJKLMNOPQRSTUVWXYZ" for i from 4 do
+      (setf (aref names i) (format nil "Key~C" c)))
+    (loop for c across "1234567890" for i from 30 for j from 89 do
+      (setf (aref names i) (format nil "Digit~C" c) (aref names j) (format nil "Numpad~C" c)))
+    (loop for (start . group) in
+          '((40 "Enter" "Escape" "Backspace" "Tab" "Space" "Minus" "Equal" "BracketLeft"
+                "BracketRight" "Backslash" nil "Semicolon" "Quote" "Backquote" "Comma"
+                "Period" "Slash" "CapsLock")
+            (73 "Insert" "Home" "PageUp" "Delete" "End" "PageDown" "ArrowRight" "ArrowLeft"
+                "ArrowDown" "ArrowUp" "NumLock" "NumpadDivide" "NumpadMultiply" "NumpadSubtract"
+                "NumpadAdd" "NumpadEnter")
+            (99 "NumpadDecimal")
+            (224 "ControlLeft" "ShiftLeft" "AltLeft" "MetaLeft"
+                 "ControlRight" "ShiftRight" "AltRight" "MetaRight"))
+          do (replace names group :start1 start))
+    names))
+(defun key-name (usage)
+  "Return the physical name for a key event, e.g. KeyW for 26, or NIL for unmapped keys."
+  (when (typep usage '(unsigned-byte 8)) (aref *keys* usage)))
+(defun key-code (key)
+  "Resolve a binding such as :W, KeyW or :UP to a USB keyboard usage. Unknown names return NIL."
   (if (typep key '(integer 0 511)) key
-      (let* ((name (string-upcase (string key)))
-             (plain (cond ((and (= (length name) 4) (eql 0 (search "KEY" name))) (subseq name 3))
-                          ((eql 0 (search "ARROW" name)) (subseq name 5))
-                          ((eql 0 (search "DIGIT" name)) (subseq name 5))
-                          (t name))))
-        (or (cdr (assoc plain *keys* :test #'string=))
-            (when (= 1 (length plain))
-              (let ((i (position (char plain 0) "ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890")))
-                (when i (+ i 4))))))))
+      (let ((name (string key)))
+        (or (cdr (assoc name '((:right . 79) (:left . 80) (:down . 81) (:up . 82)
+                               (:shift . 225) (:control . 224)) :test #'string-equal))
+            (when (= 1 (length name))
+              (let ((i (position (char-upcase (char name 0)) "ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890")))
+                (when i (+ i 4))))
+            (position name *keys* :test (lambda (a b) (and b (string-equal a b))))))))
 (defun bind-action (host action &key key (edge :press) (target (root host)))
   "Dispatch ACTION to TARGET once on :PRESS or :RELEASE of KEY, e.g. :SPACE or :A."
   (check-type edge (member :press :release))
-  (let ((code (or (rt:key-code key) (error "Unknown physical key ~S" key))))
+  (let ((code (or (key-code key) (error "Unknown physical key ~S" key))))
     (pushnew (list target code edge action) (session-bindings (context-session host)) :test #'equal))
   action)
 (defun join-viewer (host viewer)
@@ -215,7 +230,7 @@ Runs after shared rendering. Keep simulation changes in input and advance method
   (let* ((s (context-session host)) (keys (session-held s)) (kind (and (consp event) (car event))))
     (case kind
       ((:key :key-up)
-       (let* ((code (or (rt:key-code (second event)) (error "Unknown key ~S" event)))
+       (let* ((code (or (key-code (second event)) (error "Unknown key ~S" event)))
               (down (eq kind :key)) (held (member code (gethash rt:*viewer* keys)))
               (edge (if down :press :release)) (bound nil))
          (if down (pushnew code (gethash rt:*viewer* keys))

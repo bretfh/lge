@@ -14,7 +14,6 @@
                               (#:text #:lisp-graphics/gl/text)
                               (#:keymap #:lisp-graphics/game/keymap)
                               (#:view #:lisp-graphics/wire/view)
-                              (#:scene #:lisp-graphics/wire/scene)
                               (#:m #:lisp-graphics/shared/math)
                               (#:s #:lisp-graphics/shared/scalar)
                               (#:app #:lisp-graphics/app)

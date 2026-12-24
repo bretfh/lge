@@ -30,4 +30,6 @@ studio-source-check:
 .PHONY: app-parity
 app-parity:
 	SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy guix shell --no-grafts -m manifest.scm -m native/manifest.scm -- \
-	  sh -ec 'export LD_LIBRARY_PATH="$$GUIX_ENVIRONMENT/lib" CL_SOURCE_REGISTRY="$$PWD//:$$GUIX_ENVIRONMENT/share/common-lisp//" ASDF_OUTPUT_TRANSLATIONS="/:$$PWD/output/lisp-native/fasl/"; sbcl --no-userinit --no-sysinit --non-interactive --load test/app-parity.lisp'
+	  sh -ec 'export LD_LIBRARY_PATH="$$GUIX_ENVIRONMENT/lib" CL_SOURCE_REGISTRY="$$PWD//:$$GUIX_ENVIRONMENT/share/common-lisp//" ASDF_OUTPUT_TRANSLATIONS="/:$$PWD/output/lisp-native/fasl/"; \
+	    LGE_FIRST=sdl sbcl --no-userinit --no-sysinit --non-interactive --load test/app-load.lisp; \
+	    LGE_FIRST=browser sbcl --no-userinit --no-sysinit --non-interactive --load test/app-load.lisp --load test/app-parity.lisp'

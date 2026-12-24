@@ -42,7 +42,7 @@ under a fault banner about the picture it was showing. So the count is kept and
 a name that is not here while something is outstanding is a note in the console
 rather than a fault on the page. It goes back to being a fault the moment
 nothing is in flight, because then it is one again.")
-  (:export #:once #:forget-said #:fetch-bytes #:cached #:forget-cached #:cache-size #:fetching-p))
+  (:export #:once #:forget-said #:fetch-bytes #:cancel-fetch #:cached #:forget-cached #:cache-size #:fetching-p))
 (in-package #:lisp-graphics/client/asset)
 
 (defvar *cache* '()
@@ -84,53 +84,78 @@ outstanding count back and forgetting to say what happened to the tally."
   (setf *outstanding* (max 0 (- *outstanding* 1)))
   (if (eq bytes nil) (drop) (land (oget bytes "length"))))
 
-(defun %failed (url then attempt message)
-  "Keep an asset outstanding across retries so transient failures can
-recover."
-  (if (< attempt 2)
-      (#j:setTimeout (lambda () (%request url then (1+ attempt)))
-                     (* 200 (1+ attempt)))
-      (progn (%done nil) (complain message))))
+(defvar *owners* '()
+  "Current (slot URL) pairs. Identity distinguishes two requests for the same URL.")
 
-(defun %body (url response then attempt)
+(defun cancel-fetch (slot)
+  "Release a mesh or texture slot even if its first download is still in flight."
+  (let ((old (assoc slot *owners* :test #'string=)))
+    (when old
+      (setf *owners* (remove old *owners*))
+      (unless (find (second old) *owners* :key #'second :test #'string=)
+        (forget-cached (second old))))))
+
+(defun current-p (owner)
+  (or (null owner) (eq owner (assoc (first owner) *owners* :test #'string=))))
+
+(defun superseded ()
+  "Settle one obsolete request without treating an edit as a loading failure."
+  (decf *outstanding*)
+  (land 0))
+
+(defun %failed (url then owner attempt message)
+  (cond ((not (current-p owner)) (superseded))
+        ((< attempt 2)
+         (#j:setTimeout (lambda () (%request url then owner (1+ attempt)))
+                        (* 200 (1+ attempt))))
+        (t (%done nil) (complain message))))
+
+(defun %body (url response then owner attempt)
   (let ((buffering ((oget response "arrayBuffer"))))
     ((oget buffering "then")
      (lambda (buffer)
-       (let ((bytes (new #j:Uint8Array buffer)))
-         (%keep url bytes) (%done bytes)
-         (say (concatenate 'string "fetched " url))
-         (funcall then bytes)))
+       (if (current-p owner)
+           (let ((bytes (new #j:Uint8Array buffer)))
+             (%keep url bytes) (%done bytes)
+             (say (concatenate 'string "fetched " url))
+             (funcall then bytes))
+           (superseded)))
      (lambda (reason)
        (declare (ignore reason))
-       (%failed url then attempt (concatenate 'string "the body of " url " never arrived whole"))))))
+       (%failed url then owner attempt (concatenate 'string "the body of " url " never arrived whole"))))))
 
-(defun %answered (url response then attempt)
+(defun %answered (url response then owner attempt)
   (let ((status (oget response "status")))
-    (cond ((= status 200) (%body url response then attempt))
+    (cond ((not (current-p owner)) (superseded))
+          ((= status 200) (%body url response then owner attempt))
           ((>= status 500)
-           (%failed url then attempt (concatenate 'string url " repeatedly answered " (clstring (#j:String status)))))
+           (%failed url then owner attempt (concatenate 'string url " repeatedly answered " (clstring (#j:String status)))))
           (t (%done nil)
              (complain (concatenate 'string url " answered " (clstring (#j:String status))
                                    " rather than the octets that were asked for"))))))
 
-(defun %request (url then attempt)
-  (handler-case
-      (let ((asking (#j:fetch (jsstring url))))
-        ((oget asking "then")
-         (lambda (response) (%answered url response then attempt))
-         (lambda (reason)
-           (%failed url then attempt
-                    (concatenate 'string "could not fetch " url ": " (clstring (#j:String reason)))))))
-    (error (e)
-      (%failed url then attempt
-               (concatenate 'string "could not ask for " url ": " (princ-to-string e))))))
+(defun %request (url then owner attempt)
+  (if (current-p owner)
+      (handler-case
+          (let ((asking (#j:fetch (jsstring url))))
+            ((oget asking "then")
+             (lambda (response) (%answered url response then owner attempt))
+             (lambda (reason)
+               (%failed url then owner attempt
+                        (concatenate 'string "could not fetch " url ": " (clstring (#j:String reason)))))))
+        (error (e)
+          (%failed url then owner attempt
+                   (concatenate 'string "could not ask for " url ": " (princ-to-string e)))))
+      (superseded)))
 
-(defun fetch-bytes (url then)
-  "Fetch content-addressed bytes; retry transient transport/body failures twice.
-Loading accounting describes one logical asset, including its retry interval."
-  (let ((held (cached url)))
-    (if held (funcall then held)
-        (progn (incf *outstanding*) (ask) (%request url then 0)))))
+(defun fetch-bytes (url then &optional slot)
+  "Deliver bytes only to the current declaration of SLOT. Count retries as one request."
+  (let ((held (cached url)) (owner (and slot (list slot url))))
+    (when owner
+      (cancel-fetch slot)
+      (push owner *owners*))
+    (if held (progn (%keep url held) (funcall then held))
+        (progn (incf *outstanding*) (ask) (%request url then owner 0)))))
 
 (defvar *said* '())
 

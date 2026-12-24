@@ -170,7 +170,11 @@ GRAB may arrive while the player still holds Enter or the menu key."
   (setf (oget options "passive") +false+)
   ((oget #j:window "addEventListener") "wheel"
    (lambda (event)
-     (when *on*
-       ((oget event "preventDefault"))
-       (send (act :name "wheel" :action "" :down t :x 0.0 :y (oget event "deltaY") :seq 0))))
+     (cond (*on*
+            ((oget event "preventDefault"))
+            (send (act :name "wheel" :action "" :down t :x 0.0 :y (oget event "deltaY") :seq 0)))
+           ((and (not (lisp-graphics/client/input:may-lock-p)) (/= 0 (oget event "deltaY")))
+            ((oget event "preventDefault"))
+            (multiple-value-bind (x y) (lisp-graphics/client/input::%press-at event)
+              (send (act :name "scroll" :x x :y y :seq (if (> (oget event "deltaY") 0) -1 1)))))))
    options))

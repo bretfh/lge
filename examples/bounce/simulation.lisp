@@ -4,7 +4,6 @@
   (:local-nicknames (#:d #:lisp-graphics/data)
                     (#:frame #:lisp-graphics/wire/frame)
                     (#:program #:lisp-graphics/gl/program)
-                    (#:scene #:lisp-graphics/wire/scene)
                     (#:app #:lisp-graphics/app)
                     (#:core #:lisp-graphics/core)
                     (#:render #:lisp-graphics/render)

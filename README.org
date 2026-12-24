@@ -56,6 +56,7 @@ Keep the host to stop it when you finish.
 #+end_src
 
 The [[file:examples/courtyard/application.lisp][application source]] defines the root, input, simulation and rendering.
+Use [[file:BACKENDS.org::*Bind keys and show a private texture][physical keys and per-player images]] for remappable controls and private maps.
 See [[file:BACKENDS.org][backend support and tests]] for other examples and current limits.
 
 * Explore the engine from Lisp
@@ -123,7 +124,7 @@ Studio search accepts the same names. A scoped agent can use
 | Topic | Reference |
 |-------+-----------|
 | API map, dependencies and tests | [[file:API-DESIGN.org][Design and migration]] · [[file:lisp-graphics.asd][ASDF systems]] |
-| Write once for SDL and the browser | [[file:BACKENDS.org][Host selection, tests and remaining work]] |
+| Write once for SDL and the browser | [[file:BACKENDS.org][Host selection, tests and measurements]] |
 | Scene lifecycle, controls, SDL GPU and inspection | [[file:APPLICATION.org][Applications and Studio]] · [[file:src/core.lisp][core]] · [[file:src/scene.lisp][worlds and actors]] |
 | Editor, rigs, procedural meshes and builds | [[file:STUDIO.org][Studio handbook]] · [[file:STUDIO.org::*Release boundary][current limits]] |
 | Sprite editing, game logic, audio and tuning | [[file:STUDIO-PIXEL.org][Pixels]] · [[file:STUDIO-CANVAS.org][Canvas]] · [[file:STUDIO-PRODUCTION.org][Workshop]] |
