@@ -320,7 +320,7 @@
   :depends-on (#:lisp-graphics/source #:lisp-graphics/builder #:lisp-graphics/app #:lisp-graphics/files
                #:trivial-gray-streams #:sb-introspect)
   :pathname "src/studio/" :serial t
-  :components ((:file "project") (:file "templates") (:file "windows") (:file "program")))
+  :components ((:file "project") (:file "templates") (:file "changes") (:file "windows") (:file "program")))
 
 (asdf:defsystem #:lisp-graphics/builder
   :description "Visual documents, illustration compositing and Common Lisp view generation"

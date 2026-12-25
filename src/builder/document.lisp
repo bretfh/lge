@@ -4,7 +4,7 @@
   (:documentation "Design data and source generation. Applications load only their generated UI.")
   (:import-from #:lisp-graphics/ui #:composite)
   (:export #:read-view #:update-view #:new-design #:validate-design #:read-design #:write-design #:find-control
-           #:edit-design #:edit-rule #:make-layer #:composite #:view-source #:view-classes #:legacy-package
+           #:edit-design #:edit-rule #:make-layer #:composite #:view-source #:view-classes #:view-forms #:legacy-package
            #:design-view #:register-control #:control-kinds #:walk-controls #:layer-kinds))
 (in-package #:lisp-graphics/builder)
 

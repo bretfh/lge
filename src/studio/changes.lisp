@@ -1,0 +1,289 @@
+(in-package #:lisp-graphics/studio)
+
+(defclass change ()
+  ((project :initarg :project :reader change-project)
+   (files :accessor change-files)))
+
+(defgeneric change-label (change))
+(defgeneric changes (change))
+
+(defmethod initialize-instance :after ((change change) &key)
+  (setf (change-files change)
+        (remove-if (lambda (file) (equal (second file) (third file))) (changes change))))
+
+(defmethod print-object ((change change) stream)
+  (print-unreadable-object (change stream :type t) (write-string (change-label change) stream)))
+
+(defun write-text (path text)
+  (let ((path (ensure-directories-exist path)))
+    (files:replace-file path (files:octets text)
+                        :mode (if (uiop:file-exists-p path)
+                                  (logand #o777 (sb-posix:stat-mode (sb-posix:stat (namestring path)))) #o644))))
+
+(defun write-files (project files)
+  (files:locked
+   (project-directory project)
+   (lambda ()
+     (loop for (path before) in files
+           unless (equal before (read-text path))
+             do (error "~A changed on disk. Reload it first." (file-namestring path)))
+     (loop for (path nil after) in files do
+       (if after (write-text path after) (delete-file path))))))
+
+(defgeneric write-change (project change)
+  (:method ((project project) (change change)) (write-files project (change-files change)) change))
+
+(defgeneric apply-change (project change)
+  (:method ((project project) (change change))
+    (when (change-files change)
+      (write-change project change)
+      (push change (project-past project))
+      (setf (project-future project) nil))
+    change))
+
+(defgeneric can-undo-p (history) (:method ((project project)) (and (project-past project) t)))
+(defgeneric can-redo-p (history) (:method ((project project)) (and (project-future project) t)))
+
+(defgeneric undo (history)
+  (:method ((project project))
+    (when (project-past project)
+      (write-files project (loop for (path before after) in (change-files (first (project-past project)))
+                                 collect (list path after before)))
+      (push (pop (project-past project)) (project-future project))
+      (first (project-future project)))))
+
+(defgeneric redo (history)
+  (:method ((project project))
+    (when (project-future project)
+      (write-change project (first (project-future project)))
+      (push (pop (project-future project)) (project-past project))
+      (first (project-past project)))))
+
+(defun change (project class preview &rest initargs)
+  (let ((change (apply #'make-instance class :project project initargs)))
+    (if preview change (apply-change project change))))
+
+;;; One file
+
+(defclass save-file (change)
+  ((path :initarg :path :reader change-path)
+   (before :initarg :before)
+   (text :initarg :text :reader change-text)))
+
+(defmethod change-label ((change save-file)) (format nil "Edit ~A" (file-namestring (change-path change))))
+(defmethod changes ((change save-file))
+  (with-slots (path before text) change
+    (list (list path (if (slot-boundp change 'before) before (read-text path)) text))))
+
+(defun save-file (project path text &key preview)
+  (change project 'save-file preview :path path :text text))
+
+;;; The definition, and the files that go with it
+
+(defclass system-change (change)
+  ((system :initarg :system :initform nil :reader change-system)))
+
+(defgeneric definition-after (change))
+(defgeneric other-files (change) (:method ((change system-change)) nil))
+
+(defmethod shared-initialize :after ((change system-change) slots &key)
+  (declare (ignore slots))
+  (with-slots (project system) change
+    (unless (typep system 'system) (setf system (system project system)))))
+
+(defmethod changes ((change system-change))
+  (let ((after (definition-after change)))
+    (source:read-tree after)
+    (cons (list (project-file (change-project change)) (system-text (change-system change)) after)
+          (other-files change))))
+
+(defun add-option (system key value)
+  (let* ((text (system-text system)) (end (source:form-end (car (last (source:form-items (system-form system))))))
+         (comment (source:comment-after text end)))
+    (source:splice text (or comment end) (or comment (1- (source:form-end (system-form system))))
+                   (format nil "~%  ~A ~A" key value))))
+
+(defun add-item (system key item)
+  (let* ((text (system-text system)) (list (list-option text (system-form system) key))
+         (any (source:option text (items-of text (system-form system)) key)))
+    (cond (list (source:insert-item text list item))
+          ((null any) (add-option system key (format nil "(~A)" item)))
+          ((equal "nil" (source:token text any)) (source:replace-form text any (format nil "(~A)" item)))
+          (t (error "~A in ~A is computed. Edit the .asd as code." key (system-name system))))))
+
+(defun file-name (name)
+  (let ((name (if (uiop:string-suffix-p name ".lisp") (subseq name 0 (- (length name) 5)) name)))
+    (mapc #'check-name (uiop:split-string name :separator "/"))
+    name))
+
+(defclass add-file (system-change)
+  ((name :initarg :name :reader change-name)
+   (template :initarg :template :initform :blank)))
+
+(defmethod shared-initialize :after ((change add-file) slots &key)
+  (declare (ignore slots))
+  (with-slots (name template) change
+    (setf name (file-name name) template (template template))))
+
+(defun added-path (change)
+  (uiop:subpathname (system-directory (change-system change)) (change-name change) :type "lisp"))
+
+(defmethod change-label ((change add-file)) (format nil "Add ~A" (change-name change)))
+
+(defmethod definition-after ((change add-file))
+  (with-slots (project system name template) change
+    (when (uiop:file-exists-p (added-path change)) (error "~A exists" (added-path change)))
+    (when (find name (system-files system) :key #'source-file-name :test #'equal)
+      (error "~A already has a component named ~A" (system-name system) name))
+    (let* ((owner (nth-value 1 (project-package project (system-name system))))
+           (components (list-option (system-text system) (system-form system) ":components"))
+           (beside (and owner components (not (system-serial-p system))
+                        (= (source:form-start (source-file-owner owner)) (source:form-start components))
+                        (source-file-name owner)))
+           (after (add-item system ":components" (format nil "(:file ~S~@[ :depends-on (~S)~])" name beside))))
+      (dolist (use (template-uses template) after)
+        (let ((now (system project (system-name system) after)))
+          (unless (member use (system-depends-on now) :test #'equal)
+            (setf after (add-item now ":depends-on" (format nil "~S" use)))))))))
+
+(defmethod other-files ((change add-file))
+  (with-slots (project system name template) change
+    (multiple-value-bind (package owner) (project-package project (system-name system))
+      (list (list (added-path change) nil
+                  (file-text template project name (or package (system-name system))
+                             (and owner (read-text (source-file-path owner)))))))))
+
+(defun add-file (project name &key system (template :blank) preview)
+  (change project 'add-file preview :name name :system system :template template))
+
+(defclass file-change (system-change)
+  ((name :initarg :name :reader change-name)
+   (file :reader change-file)))
+
+(defmethod shared-initialize :after ((change file-change) slots &key)
+  (declare (ignore slots))
+  (with-slots (system name file) change
+    (setf file (or (find name (system-files system) :key #'source-file-name :test #'equal)
+                   (error "~A has no file named ~A" (system-name system) name)))))
+
+(defun mentions (change)
+  (let ((text (system-text (change-system change))))
+    (loop for item in (items-of text (source-file-owner (change-file change)))
+          for uses = (and (source:form-items item) (list-option text item ":depends-on"))
+          append (loop for use in (and uses (items-of text uses))
+                       when (equal (change-name change) (source:token text use)) collect (cons uses use)))))
+
+(defun last-first (forms &key (key #'identity))
+  (sort (copy-list forms) #'> :key (lambda (item) (source:form-start (funcall key item)))))
+
+(defclass rename-file (file-change) ((new :initarg :new :reader change-new)))
+
+(defmethod shared-initialize :after ((change rename-file) slots &key)
+  (declare (ignore slots))
+  (with-slots (name new) change
+    (let ((slash (position #\/ name :from-end t)))
+      (setf new (file-name new))
+      (when (and slash (not (find #\/ new))) (setf new (concatenate 'string (subseq name 0 (1+ slash)) new))))))
+
+(defmethod change-label ((change rename-file)) (format nil "Rename ~A to ~A" (change-name change) (change-new change)))
+
+(defmethod definition-after ((change rename-file))
+  (let* ((text (system-text (change-system change))) (form (source-file-form (change-file change))))
+    (when (source:option text (items-of text form) ":pathname")
+      (error "~A has its own :pathname. Edit the .asd as code." (change-name change)))
+    (dolist (form (last-first (cons (second (items-of text form)) (mapcar #'cdr (mentions change)))) text)
+      (setf text (source:replace-form text form (format nil "~S" (change-new change)))))))
+
+(defmethod other-files ((change rename-file))
+  (let* ((old (source-file-path (change-file change)))
+         (new (make-pathname :name (car (last (uiop:split-string (change-new change) :separator "/"))) :defaults old))
+         (contents (or (read-text old) (error "~A is missing" old))))
+    (when (uiop:file-exists-p new) (error "~A exists" new))
+    (list (list old contents nil) (list new nil contents))))
+
+(defun rename-file (project name new &key system preview)
+  (change project 'rename-file preview :name name :new new :system system))
+
+(defclass remove-file (file-change) ())
+
+(defmethod change-label ((change remove-file)) (format nil "Remove ~A" (change-name change)))
+
+(defmethod definition-after ((change remove-file))
+  (let ((text (system-text (change-system change))) (file (change-file change)))
+    (loop for (list . item) in (last-first (acons (source-file-owner file) (source-file-form file) (mentions change))
+                                           :key #'cdr)
+          do (setf text (source:remove-item text (source:same-form text list) (source:same-form text item))))
+    text))
+
+(defun remove-file (project name &key system preview)
+  (change project 'remove-file preview :name name :system system))
+
+(defclass dependency-change (system-change) ((name :initarg :name :reader change-name)))
+(defclass add-dependency (dependency-change) ())
+(defclass remove-dependency (dependency-change) ())
+
+(defmethod change-label ((change add-dependency)) (format nil "Use ~A" (change-name change)))
+(defmethod change-label ((change remove-dependency)) (format nil "Stop using ~A" (change-name change)))
+
+(defmethod definition-after ((change add-dependency))
+  (with-slots (system name) change
+    (when (member name (system-depends-on system) :test #'string-equal)
+      (error "~A already uses ~A" (system-name system) name))
+    (add-item system ":depends-on" (format nil "~S" (string-downcase name)))))
+
+(defmethod definition-after ((change remove-dependency))
+  (with-slots (system name) change
+    (let* ((text (system-text system)) (uses (list-option text (system-form system) ":depends-on"))
+           (item (find-if (lambda (form) (equalp name (read-dependency (kind-of text form) text form)))
+                          (and uses (items-of text uses)))))
+      (unless item (error "~A does not list ~A" (system-name system) name))
+      (source:remove-item text uses item))))
+
+(defun add-dependency (project name &key system preview)
+  (change project 'add-dependency preview :name (string name) :system system))
+(defun remove-dependency (project name &key system preview)
+  (change project 'remove-dependency preview :name (string name) :system system))
+
+(defclass set-entry-point (system-change) ((function :initarg :function)))
+
+(defgeneric function-text (function)
+  (:method ((name string)) name)
+  (:method ((name symbol))
+    (let ((*package* (find-package :keyword)) (*print-case* :downcase)) (prin1-to-string name))))
+
+(defmethod change-label ((change set-entry-point)) "Set the entry point")
+(defmethod definition-after ((change set-entry-point))
+  (with-slots (system function) change
+    (let* ((text (system-text system)) (value (format nil "~S" (function-text function)))
+           (old (source:option text (items-of text (system-form system)) ":entry-point")))
+      (if old (source:replace-form text old value) (add-option system ":entry-point" value)))))
+
+(defun set-entry-point (project function &key system preview)
+  (change project 'set-entry-point preview :function function :system system))
+
+(defclass add-system (system-change)
+  ((name :initarg :name) (template :initarg :template)))
+
+(defun added-name (change)
+  (format nil "~A/~A" (project-name (change-project change)) (check-name (slot-value change 'name))))
+(defun added-directory (change)
+  (uiop:subpathname (project-directory (change-project change)) (slot-value change 'name) :type :directory))
+
+(defmethod change-label ((change add-system)) (format nil "Add ~A" (added-name change)))
+
+(defmethod definition-after ((change add-system))
+  (with-slots (project system name template) change
+    (when (find (added-name change) (systems project) :key #'system-name :test #'equal)
+      (error "~A exists" (added-name change)))
+    (when (uiop:directory-exists-p (added-directory change)) (error "~A exists" (added-directory change)))
+    (format nil "~A~%~%~A" (string-right-trim '(#\Newline #\Space) (system-text system))
+            (system-definition (template template) (added-name change) name
+                               :directory (format nil "~A/" name) :uses (list (system-name system))))))
+
+(defmethod other-files ((change add-system))
+  (with-slots (name template) change
+    (loop for (file . text) in (starting-files (template template) (added-name change) name)
+          collect (list (merge-pathnames file (added-directory change)) nil text))))
+
+(defun add-system (project name &key (template :window) preview)
+  (change project 'add-system preview :name name :template template))

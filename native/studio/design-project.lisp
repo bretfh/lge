@@ -131,7 +131,8 @@
 
 (defun write-source (session path old text)
   (handler-bind ((error (lambda (e) (error "~A" e))))
-    (studio:save-file (design-session-project session) path text :before old :record nil))
+    (let ((project (design-session-project session)))
+      (studio:write-change project (make-instance 'studio:save-file :project project :path path :before old :text text))))
   (forget-project session)
   (setf (gethash (namestring path) (design-session-texts session)) text))
 

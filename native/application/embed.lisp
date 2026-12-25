@@ -8,44 +8,79 @@
            #:screen-host #:screen-delay))
 (in-package #:lisp-graphics/app-sdl/embed)
 
-(defstruct (screen (:constructor %screen (host)))
-  host window context device pixels (width 0) (height 0) (scale 1) (mixer (audio:make-mixer)))
+(defclass screen ()
+  ((host :initarg :host :reader screen-host)
+   (width :initform 0 :accessor screen-width)
+   (height :initform 0 :accessor screen-height)
+   (scale :initform 1 :accessor screen-scale)
+   (mixer :initform (audio:make-mixer) :reader screen-mixer)))
+(defclass interface-screen (screen) ())
+(defclass graphics-screen (screen)
+  ((window :initform nil :accessor screen-window)
+   (gl :initform nil :accessor screen-gl)
+   (device :initform nil :accessor screen-device)
+   (pixels :initform nil :accessor screen-pixels)))
 
-(defun interface-p (screen) (typep (screen-host screen) 'ui:application))
+(defgeneric open-screen (host))
+(defgeneric close-screen (screen))
+(defgeneric resize-screen (screen width height scale))
+(defgeneric update-screen (screen))
+(defgeneric draw-screen (screen surface x y))
+(defgeneric screen-delay (screen)
+  (:method ((screen screen)) (core:wait-time (app:root (screen-host screen)))))
 
-(defun open-screen (host)
-  (let ((screen (%screen host)))
-    (unless (interface-p screen)
-      (let ((window (sdl:open-window "" (app:width host) (app:height host) :gl t :hidden t)))
-        (setf (screen-window screen) window
-              (screen-context screen) (sdl:checked (sdl:gl-create window))
-              (screen-device screen) (graph:make-device))))
+(defmethod close-screen :before ((screen screen)) (audio:dispose (screen-mixer screen)))
+(defmethod update-screen :before ((screen screen)) (audio:update (screen-mixer screen) (screen-host screen)))
+(defmethod resize-screen :around ((screen screen) width height scale)
+  (let ((size (list (max 1 (floor width)) (max 1 (floor height)) scale)))
+    (unless (equal size (list (screen-width screen) (screen-height screen) (screen-scale screen)))
+      (setf (values (screen-width screen) (screen-height screen) (screen-scale screen)) (values-list size))
+      (apply #'call-next-method screen size)
+      t)))
+(defmethod resize-screen ((screen screen) width height scale)
+  (declare (ignore scale))
+  (rt:resize (screen-host screen) width height)
+  (app:drive (screen-host screen) :events (list (list :resize width height))))
+
+;;; Controls
+
+(defmethod open-screen ((host ui:application)) (make-instance 'interface-screen :host host))
+
+(defun forget-surface (host)
+  (when (ui:app-surface host) (p:dispose (shiftf (ui:app-surface host) nil))))
+
+(defmethod close-screen ((screen interface-screen))
+  (setf (ui:app-backend (screen-host screen)) (make-instance 'core:headless))
+  (forget-surface (screen-host screen)))
+
+(defmethod resize-screen :before ((screen interface-screen) width height scale)
+  (let ((host (screen-host screen)))
+    (forget-surface host)
+    (setf (ui:app-surface host) (p:make (floor (* width scale)) (floor (* height scale)) scale)
+          (ui:app-width host) width (ui:app-height host) height (ui:app-scale host) scale
+          (ui:app-backend host) host)))
+
+(defmethod update-screen ((screen interface-screen)))
+
+(defmethod draw-screen ((screen interface-screen) surface x y)
+  (let ((own (ui:app-surface (screen-host screen))) (scale (screen-scale screen)))
+    (when own
+      (p:image surface (p:pixels own) x y
+               (floor (* scale (screen-width screen))) (floor (* scale (screen-height screen))) (/ scale)))))
+
+;;; Graphics
+
+(defmethod open-screen ((host app:context))
+  (let ((screen (make-instance 'graphics-screen :host host))
+        (window (sdl:open-window "" (app:width host) (app:height host) :gl t :hidden t)))
+    (setf (screen-window screen) window
+          (screen-gl screen) (sdl:checked (sdl:gl-create window))
+          (screen-device screen) (graph:make-device))
     screen))
 
-(defun close-screen (screen)
-  (let ((host (screen-host screen)))
-    (audio:dispose (screen-mixer screen))
-    (if (interface-p screen)
-        (progn
-          (setf (ui:app-backend host) (make-instance 'core:headless))
-          (when (ui:app-surface host) (p:dispose (shiftf (ui:app-surface host) nil))))
-        (unwind-protect
-             (when (screen-context screen) (sdl:gl-destroy (shiftf (screen-context screen) nil)))
-          (when (screen-window screen) (sdl:close-window (shiftf (screen-window screen) nil)))))))
-
-(defun resize-screen (screen width height scale)
-  (let ((width (max 1 (floor width))) (height (max 1 (floor height))) (host (screen-host screen)))
-    (unless (and (= width (screen-width screen)) (= height (screen-height screen)) (= scale (screen-scale screen)))
-      (setf (screen-width screen) width (screen-height screen) height (screen-scale screen) scale)
-      (when (interface-p screen)
-        (let ((pw (floor (* width scale))) (ph (floor (* height scale))))
-          (when (ui:app-surface host) (p:dispose (shiftf (ui:app-surface host) nil)))
-          (setf (ui:app-surface host) (p:make pw ph scale)
-                (ui:app-width host) width (ui:app-height host) height (ui:app-scale host) scale
-                (ui:app-backend host) host)))
-      (rt:resize host width height)
-      (app:drive host :events (list (list :resize width height)))
-      t)))
+(defmethod close-screen ((screen graphics-screen))
+  (unwind-protect (when (screen-gl screen) (sdl:gl-destroy (shiftf (screen-gl screen) nil)))
+    (when (screen-window screen) (sdl:close-window (shiftf (screen-window screen) nil)))))
 
 (defun flip (rgba width height)
   (declare (type (simple-array (unsigned-byte 8) (*)) rgba) (type (unsigned-byte 16) width height)
@@ -60,27 +95,18 @@
                 (aref out (+ to i 2)) (aref rgba (+ from i))
                 (aref out (+ to i 3)) 255))))))
 
-(defun update-screen (screen)
-  (let ((host (screen-host screen)))
-    (audio:update (screen-mixer screen) host)
-    (unless (or (interface-p screen) (zerop (screen-width screen)))
-      (sdl:checked (sdl:gl-current (screen-window screen) (screen-context screen)))
-      (multiple-value-bind (ww wh) (sdl:window-size (screen-window screen))
-        (unless (and (= ww (screen-width screen)) (= wh (screen-height screen)))
-          (sdl:resize (screen-window screen) (screen-width screen) (screen-height screen))))
-      (multiple-value-bind (w h) (sdl:pixel-size (screen-window screen))
-        (app:with-session (host) (graph:frame (screen-device screen) host w h))
+(defmethod update-screen ((screen graphics-screen))
+  (let ((window (screen-window screen)) (width (screen-width screen)) (height (screen-height screen)))
+    (unless (zerop width)
+      (sdl:checked (sdl:gl-current window (screen-gl screen)))
+      (unless (equal (list width height) (multiple-value-list (sdl:window-size window)))
+        (sdl:resize window width height))
+      (multiple-value-bind (w h) (sdl:pixel-size window)
+        (app:with-session ((screen-host screen)) (graph:frame (screen-device screen) (screen-host screen) w h))
         (setf (screen-pixels screen) (list (flip (graph:read-pixels (screen-device screen) w h) w h) w h))))))
 
-(defun screen-delay (screen) (core:wait-time (app:root (screen-host screen))))
-
-(defun draw-screen (screen surface x y)
-  (if (interface-p screen)
-      (let ((host (screen-host screen)) (scale (screen-scale screen)))
-        (when (ui:app-surface host)
-          (p:image surface (p:pixels (ui:app-surface host)) x y
-                   (floor (* scale (screen-width screen))) (floor (* scale (screen-height screen))) (/ scale))))
-      (when (screen-pixels screen)
-        (destructuring-bind (bytes w h) (screen-pixels screen)
-          (cffi:with-pointer-to-vector-data (ptr bytes)
-            (p:image surface ptr x y w h (/ (screen-width screen) w)))))))
+(defmethod draw-screen ((screen graphics-screen) surface x y)
+  (when (screen-pixels screen)
+    (destructuring-bind (bytes w h) (screen-pixels screen)
+      (cffi:with-pointer-to-vector-data (pointer bytes)
+        (p:image surface pointer x y w h (/ (screen-width screen) w))))))

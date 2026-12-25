@@ -22,11 +22,33 @@
     (let* ((text (console-text s)) (eol (position #\Newline text :from-end t)))
       (- (length text) (if eol (1+ eol) 0)))))
 
-(defstruct (program (:constructor %program (project system label)))
-  project system label frames (status :running) (console (make-instance 'console)) problem backtrace thread
-  hosts titles (lock (impl:make-mutex :name "program windows")) (done (impl:make-semaphore :name "program")) (closed (impl:make-semaphore :name "window")))
-(defmethod print-object ((p program) stream)
-  (print-unreadable-object (p stream :type t) (format stream "~A ~A" (program-label p) (program-status p))))
+(defclass program ()
+  ((project :initarg :project :reader program-project)
+   (system :initarg :system :reader program-system)
+   (status :initform :running :accessor program-status)
+   (console :initform (make-instance 'console) :reader program-console)
+   (problem :initform nil :accessor program-problem)
+   (backtrace :initform nil :accessor program-backtrace)
+   (frames :initform nil :accessor program-frames)
+   (thread :initform nil :accessor program-thread)
+   (hosts :initform nil :accessor program-hosts)
+   (titles :initform nil :accessor program-titles)
+   (lock :initform (impl:make-mutex :name "program windows") :reader program-lock)
+   (done :initform (impl:make-semaphore :name "program") :reader program-done)
+   (closed :initform (impl:make-semaphore :name "window") :reader program-closed)))
+
+(defclass entry-run (program) ((function :initarg :function :initform nil)))
+(defclass test-run (program) ())
+
+(defgeneric program-label (program)
+  (:method ((program entry-run)) "Run")
+  (:method ((program test-run)) "Test"))
+
+(defgeneric execute (program))
+
+(defmethod print-object ((program program) stream)
+  (print-unreadable-object (program stream :type t)
+    (format stream "~A ~A" (program-system program) (program-status program))))
 
 (defun program-output (program)
   (let ((s (program-console program)))
@@ -53,14 +75,13 @@
     (loop while (rt:running-p host) do (impl:wait-on-semaphore (program-closed program)))
     host))
 
-(defun close-view (owner host)
-  (if (program-p owner)
-      (impl:with-recursive-lock ((program-lock owner)) (app:stop host))
-      (app:stop host))
-  (when (program-p owner)
-    (setf (program-hosts owner) (remove host (program-hosts owner)))
-    (impl:signal-semaphore (program-closed owner)))
-  nil)
+(defgeneric close-view (owner host)
+  (:method (owner host) (declare (ignore owner)) (app:stop host) nil)
+  (:method ((program program) host)
+    (impl:with-recursive-lock ((program-lock program)) (app:stop host))
+    (setf (program-hosts program) (remove host (program-hosts program)))
+    (impl:signal-semaphore (program-closed program))
+    nil))
 
 (defun contain-exit ()
   #+sbcl
@@ -96,27 +117,26 @@
             (sb-thread:interrupt-thread (program-thread program) (lambda () (when *stoppable* (throw 'program-end status))))))
   program)
 
-(defun call-as-program (project system label function)
+(defun start-program (program)
   (contain-exit)
-  (let ((program (%program project system label)))
-    (setf (program-thread program)
-          (impl:make-thread
-           (lambda ()
-             (let ((status :failed))
-               (unwind-protect
-                    (setf status
-                          (catch 'program-end
-                            (handler-bind
-                                ((error (lambda (e)
-                                          (record-problem program e)
-                                          (throw 'program-end :failed))))
-                              (let ((*stoppable* t)) (with-program (program) (funcall function)))
-                              :finished)))
-                 (dolist (host (program-hosts program)) (ignore-errors (close-view program host)))
-                 (setf (program-status program) (if (eq :running (program-status program)) status (program-status program)))
-                 (impl:signal-semaphore (program-done program)))))
-           :name (format nil "~A ~A" label system)))
-    program))
+  (setf (program-thread program)
+        (impl:make-thread (lambda () (run-to-end program))
+                          :name (format nil "~A ~A" (program-label program) (program-system program))))
+  program)
+
+(defun run-to-end (program)
+  (let ((status :failed))
+    (unwind-protect
+         (setf status
+               (catch 'program-end
+                 (handler-bind ((error (lambda (e)
+                                         (record-problem program e)
+                                         (throw 'program-end :failed))))
+                   (let ((*stoppable* t)) (with-program (program) (execute program)))
+                   :finished)))
+      (dolist (host (program-hosts program)) (ignore-errors (close-view program host)))
+      (when (eq :running (program-status program)) (setf (program-status program) status))
+      (impl:signal-semaphore (program-done program)))))
 
 (defun wait (program)
   (impl:wait-on-semaphore (program-done program))
@@ -143,20 +163,26 @@
     (asdf:load-system name)
     name))
 
+(defmethod initialize-instance :after ((program entry-run) &key)
+  (with-slots (project system function) program
+    (unless function
+      (setf function (or (system-entry-point (system project system))
+                         (error "~A has no :entry-point. Choose a function to run." system))))))
+
+(defmethod execute ((program entry-run))
+  (load-project (program-project program) :system (program-system program))
+  (funcall (uiop:ensure-function (slot-value program 'function) :package :cl-user)))
+
+(defmethod execute ((program test-run))
+  (load-definition (program-project program))
+  (asdf:test-system (program-system program)))
+
 (defun run (project &key system function)
-  (let* ((target (system project system)) (entry (or function (system-entry-point target))))
-    (unless entry (error "~A has no :entry-point. Choose a function to run." (system-name target)))
-    (call-as-program project (system-name target) "Run"
-                     (lambda ()
-                       (load-project project :system (system-name target))
-                       (funcall (if (functionp entry) entry (uiop:ensure-function entry :package :cl-user)))))))
+  (start-program (make-instance 'entry-run :project project :system (system-name (system project system))
+                                           :function function)))
 
 (defun test (project &key system)
-  (let ((name (system-name (system project system))))
-    (call-as-program project name "Test"
-                     (lambda ()
-                       (load-definition project)
-                       (asdf:test-system name)))))
+  (start-program (make-instance 'test-run :project project :system (system-name (system project system)))))
 
 (defun open-view (project class &key system (width 640) (height 480))
   (load-project project :system system)

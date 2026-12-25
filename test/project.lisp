@@ -40,7 +40,7 @@
       (assert (equal ours theirs) () "~A" (studio:system-name system)))))
 (format t "~&PASS source reading and every LGE system against ASDF~%")
 
-(dolist (template '(:blank :window :illustration :2d :3d :console))
+(dolist (template (mapcar #'car (studio:templates)))
   (let* ((name (format nil "try-~(~A~)" template)) (project (studio:new-project name :in *dir* :template template)))
     (assert (equal name (studio:project-name project)))
     (let ((program (studio:run project)))
