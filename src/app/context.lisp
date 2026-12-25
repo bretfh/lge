@@ -1,11 +1,11 @@
-(defpackage #:lisp-graphics/app
+(defpackage #:lisp-graphics/app/context
   (:use #:cl)
-  (:local-nicknames (#:core #:lisp-graphics/core) (#:rt #:lisp-graphics/app/runtime))
-  (:documentation "Launch one root factory. Bind actions in CORE:ENTER and submit output in CORE:RENDER.")
-  (:export #:run #:stop #:post #:drive #:root #:context #:bind-action #:key-code #:key-name #:sample #:tick
-           #:viewer #:viewer-id #:current-viewer #:viewers #:render-view #:viewer-joined #:viewer-left
-           #:width #:height #:with-session #:elapsed #:dropped-time))
-(in-package #:lisp-graphics/app)
+  (:local-nicknames (#:rt #:lisp-graphics/app/runtime))
+  (:documentation "Scene and viewer state shared by application hosts and embedded clients.")
+  (:export #:context #:make-context #:context-session
+                #:viewer #:viewer-id #:viewer-joined #:viewer-left #:render-view
+                #:make-viewer #:viewer-width #:viewer-height #:viewer-node #:viewer-output))
+(in-package #:lisp-graphics/app/context)
 (defstruct context
   "Host passed to portable scene methods. Its lifetime is one mount."
   session)

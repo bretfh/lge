@@ -31,7 +31,7 @@
   (append overrides (copy-list (ecase name (:dark *dark*) (:light *light*)))))
 (defclass ui-scene (core:scene) ()
   (:documentation "A scene capable of presenting a widget tree on a host."))
-(defstruct (application (:include lisp-graphics/app:context) (:conc-name app-) (:constructor make-app
+(defstruct (application (:include lisp-graphics/app/context:context) (:conc-name app-) (:constructor make-app
     (&key (backend (make-instance 'core:headless)) (scene (make-instance 'ui-scene)) view handler key render decorate blur minimum tick request-close on-close value (title "LGE") (width 1180) (height 740)
           (theme (theme)) (fixture nil))))
   backend scene title view handler key render decorate blur minimum tick request-close on-close value width height theme fixture

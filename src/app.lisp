@@ -1,3 +1,13 @@
+(defpackage #:lisp-graphics/app
+  (:use #:cl)
+  (:local-nicknames (#:core #:lisp-graphics/core) (#:rt #:lisp-graphics/app/runtime))
+  (:import-from #:lisp-graphics/app/context #:context #:make-context #:context-session
+                #:viewer #:viewer-id #:viewer-joined #:viewer-left #:render-view
+                #:make-viewer #:viewer-width #:viewer-height #:viewer-node #:viewer-output)
+  (:documentation "Launch one root factory. Bind actions in CORE:ENTER and submit output in CORE:RENDER.")
+  (:export #:run #:stop #:post #:drive #:root #:context #:bind-action #:key-code #:key-name #:sample #:tick
+           #:viewer #:viewer-id #:current-viewer #:viewers #:render-view #:viewer-joined #:viewer-left
+           #:width #:height #:with-session #:elapsed #:dropped-time))
 (in-package #:lisp-graphics/app)
 
 (defstruct session
