@@ -60,8 +60,7 @@ and delays plug-in unloading on SC 3.14.0 until nodes are destroyed.
 `make studio-collider-linux-package` produces
 `output/lisp-distribution/lge-studio-collider-linux-x86_64`. Copy that
 executable to an x86-64 Linux system with glibc 2.38 or newer and grant it execute permission.
-See [Studio packaging](../../../STUDIO.org) for system libraries and graphics
-requirements. The editor embeds SBCL, cl-collider, the mixer bank and a
+The editor embeds SBCL, cl-collider, the mixer bank and a
 Miser/SDL Canvas build kit. Install the distro's SuperCollider server and
 standard plug-ins separately if you want to render new audio. Studio looks
 for `scsynth` on absolute PATH entries. Restart Studio after installing it.

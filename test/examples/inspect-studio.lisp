@@ -1,0 +1,7 @@
+(asdf:load-system :lisp-graphics/studio)
+(lisp-graphics/studio/native:with-project ("examples/courtyard/project.json")
+  (lisp-graphics/window/host:with-app (app (lisp-graphics/studio/native:editor))
+    (lisp-graphics/window/host:frame app)
+    (lisp-graphics/window/host:click app "node-west")
+    (lisp-graphics/window/host:frame app)
+    (lisp-graphics/studio/model:selected lisp-graphics/studio/model:*work*)))

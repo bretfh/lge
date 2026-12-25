@@ -1,0 +1,6 @@
+(in-package #:counter-demo)
+(let ((self (make-instance 'counter)))
+  (ui:with-view (host self)
+    (ui:click host "add")
+    (assert (= 2 (total self)))
+    (total self)))

@@ -1,0 +1,6 @@
+(asdf:load-system :lisp-graphics/demo)
+(lisp-graphics/window/host:with-app (app (lisp-graphics/demo:fixture))
+  (lisp-graphics/window/host:frame app)
+  (lisp-graphics/window/host:click app "scene-2")
+  (lisp-graphics/window/host:frame app)
+  (getf (lisp-graphics/ui/runtime:app-value app) :selected))

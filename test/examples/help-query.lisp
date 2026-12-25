@@ -1,0 +1,7 @@
+(asdf:load-system "lisp-graphics/ui")
+(asdf:load-system "lisp-graphics/help")
+(lisp-graphics/help:tasks)
+(let ((info (lisp-graphics/help:lookup "ui:button")))
+  (dolist (field '("signature" "example" "effect" "related" "source"))
+    (format t "~A~%" (gethash field info)))
+  (gethash "status" info))

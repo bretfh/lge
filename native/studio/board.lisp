@@ -12,7 +12,7 @@
 (defvar *bound-loops* nil)
 
 (defun register-production (&key project file art play build publish take walk presentation)
-  "Attach trusted functions to one existing project. See STUDIO-PRODUCTION.org."
+  "Attach trusted functions to one existing project."
   (when presentation (assert (and walk (stringp presentation) (plusp (length presentation)))))
   (dolist (fn (list play build publish take walk)) (when fn (check-type fn function)))
   (setf *production* (list :project (truename project) :file (and file (merge-pathnames file))

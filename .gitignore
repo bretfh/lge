@@ -3,3 +3,5 @@ static/client.js
 static/jscl.js
 *.fasl
 native/gpu/__pycache__/
+
+/*.org

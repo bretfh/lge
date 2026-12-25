@@ -1,0 +1,31 @@
+(require :asdf)
+(asdf:load-system "lisp-graphics/draft")
+(defpackage #:gate-demo
+  (:use #:cl)
+  (:local-nicknames (#:draft #:lisp-graphics/draft)
+                    (#:world #:lisp-graphics/world)))
+(in-package #:gate-demo)
+
+(let* ((file (asdf:system-relative-pathname
+              :lisp-graphics "examples/courtyard/project.json"))
+       (draft (draft:open-draft (world:load-project file)))
+       (speed (draft:resolve-property draft "main" "west" "speed"))
+       (request (draft:propose-property-change
+                 draft :scene "main" :node "west" :property "speed"
+                 :value 2 :unit "fraction/s" :expected (gethash "value" speed))))
+  (assert (equal "override" (gethash "origin" speed)))
+  (multiple-value-bind (proposal candidate) (draft:preview draft request)
+    (assert (zerop (length (draft:history draft))))
+    (let ((receipt (draft:commit draft request)))
+      (assert (equalp (gethash "change" proposal) (gethash "change" receipt)))
+      (assert (equalp candidate (draft:project draft)))
+      (assert (equalp receipt (draft:commit draft request)))))
+  (draft:undo draft)
+  (draft:redo draft)
+  (let* ((world (world:make-world (draft:project draft)))
+         (west (world:find-actor world "west")))
+    (world:interact world :target west)
+    (world:advance world :seconds .5)
+    (assert (= 1 (world:state-value west "amount")))
+    (assert (zerop (world:state-value (world:find-actor world "east") "amount")))
+    (world:state-value (world:find-actor world "lamps") "count")))
