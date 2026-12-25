@@ -3,7 +3,7 @@
   (:shadow #:rename-file)
   (:local-nicknames (#:source #:lisp-graphics/source) (#:files #:lisp-graphics/files)
                     (#:app #:lisp-graphics/app) (#:rt #:lisp-graphics/app/runtime)
-                    (#:b #:lisp-graphics/builder) (#:impl #:lisp-graphics/implementation)
+                    (#:b #:lisp-graphics/builder) (#:ed #:lisp-graphics/editor) (#:impl #:lisp-graphics/implementation)
                     (#:gray #:trivial-gray-streams))
   (:export #:project #:open-project #:new-project #:project-name #:project-directory #:project-file
            #:available-systems #:system-file #:systems #:system #:system-name #:system-files #:system-depends-on
@@ -17,16 +17,23 @@
            #:set-entry-point #:add-system #:save-file #:add-handler
            #:template #:templates #:register-template #:template-title #:template-uses #:starting-files #:file-text
            #:run #:test #:load-project #:open-view #:close-view #:stop #:wait
-           #:program #:entry-run #:test-run #:load-run #:install-changes #:execute #:start-program
+           #:program #:entry-run #:test-run #:load-run #:install-changes #:consequence #:consequence-name #:needs-restart #:needs-recompile #:settle #:execute #:start-program
            #:program-status #:program-output #:program-problem #:program-hosts
            #:program-label #:program-places #:program-system #:program-backtrace #:program-frames #:program-restarts #:choose-restart
            #:frame-label #:frame-places #:frame-variables #:with-program #:host-title #:drive-host
-           #:windows #:window-class #:window-package #:window-path #:definition-place #:handler-place))
+           #:windows #:window-class #:window-package #:window-path #:definition-place #:handler-place
+           #:buffer #:project-listener #:unsaved-files #:form-before #:form-after #:selected-definition #:close-buffer #:reload-files #:merge-text #:name-at #:package-at #:find-name
+           #:indentation #:indent-lines #:completions #:operator-at #:call-text
+           #:match #:match-path #:match-start #:match-end #:match-line #:match-text
+           #:uses #:search-project #:find-definitions #:rename-definition
+           #:evaluation #:evaluation-values #:evaluation-package #:evaluation-text))
 (in-package #:lisp-graphics/studio)
 
 (defclass project ()
   ((name :initarg :name :reader project-name)
    (file :initarg :file :reader project-file)
+   (buffers :initform (make-hash-table :test 'equal) :reader project-buffers)
+   (listener :initform nil :accessor project-listener)
    (past :initform nil :accessor project-past)
    (future :initform nil :accessor project-future)))
 

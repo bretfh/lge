@@ -163,7 +163,7 @@
     (handler-case
         (let ((verb (if (consp action) (first action) action)))
           (when (and (modified-code-p desk) (not (member verb '(:code :theme)))
-                     (not (equal action '(:design :eval))))
+                     (not (equal action '(:design :enter))))
             (error "Save or revert the open file first"))
           (case verb
           (:code (code-command desk (second action) arg))
@@ -322,8 +322,8 @@
       (setf (preview-paused (desk-preview desk)) t (preview-keys (desk-preview desk)) 0
             (preview-pressed (desk-preview desk)) 0))))
 (defun request-close (app)
-  (when (modified-code-p (a:app-value app))
-    (setf (desk-problem (a:app-value app)) "Save or revert the open file before closing")
+  (when (or (modified-code-p (a:app-value app)) (unsaved-names (a:app-value app)))
+    (setf (desk-problem (a:app-value app)) (title "Save or revert ~{~A~^, ~} before closing" (or (unsaved-names (a:app-value app)) '("the open file"))))
     (return-from request-close (a:invalidate app)))
   (if (and (or (past *work*) (saved *work*)) (dirty-p))
       (progn

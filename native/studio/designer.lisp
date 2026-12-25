@@ -10,10 +10,14 @@
    (trouble :initform nil :accessor designer-trouble)
    (loader :initform nil :accessor designer-loader)
    (page :initform nil :accessor designer-page)
-   (texts :initform (make-hash-table :test 'equal) :reader designer-texts)
+   (changed :initform nil :accessor designer-changed)
+   (conflicts :initform nil :accessor designer-conflicts)
+   (consequences :initform nil :accessor designer-consequences)
+   (looked :initform 0 :accessor designer-looked)
+   (tabs :initform nil :accessor designer-tabs)
+   (tab :initform nil :accessor designer-tab)
    (systems :initform nil :accessor designer-systems)
    (windows :initform nil :accessor designer-windows)
-   (answers :initform "" :accessor designer-answers)
    (left :initform 228 :accessor dock-left)
    (right :initform 284 :accessor dock-right)
    (bottom :initform 210 :accessor dock-bottom)))
@@ -57,9 +61,7 @@
 
 (defun disk-text (path) (when (uiop:file-exists-p path) (uiop:read-file-string path :external-format :utf-8)))
 
-(defun file-text (designer path)
-  (let ((texts (designer-texts designer)) (key (namestring path)))
-    (or (gethash key texts) (setf (gethash key texts) (disk-text path)))))
+(defun file-text (designer path) (ed:text (studio:buffer (designer-project designer) path)))
 
 (defun window-text (designer) (file-text designer (studio:window-path (designer-window designer))))
 
@@ -90,7 +92,7 @@
 
 (defun reread (designer)
   (let ((project (designer-project designer)) (window (designer-window designer)))
-    (clrhash (designer-texts designer))
+    (setf (designer-conflicts designer) (studio:reload-files project))
     (setf (designer-systems designer) (studio:systems project) (designer-windows designer) (studio:windows project))
     (unless (find (designer-system designer) (designer-systems designer) :key #'studio:system-name :test #'equal)
       (setf (designer-system designer) (studio:system-name (studio:system project))))
@@ -105,21 +107,31 @@
   (dolist (file files)
     (destructuring-bind (path before after) file
       (when (and before after (equal "lisp" (pathname-type path)) (loaded-p designer))
-        (studio:install-changes before after))))
+        (setf (designer-consequences designer) (append (designer-consequences designer) (studio:install-changes before after))))))
   (refresh-running designer))
+
+(defun take-changes (designer)
+  (let ((files (shiftf (designer-changed designer) nil)))
+    (when files
+      (reread designer)
+      (install-files designer files))))
 
 (defun apply-edit (designer change)
   (studio:apply-change (designer-project designer) change)
-  (reread designer)
   (note (studio:change-label change))
-  (install-files designer (studio:change-files change)))
+  (take-changes designer))
 
-(defun write-file (designer path text &optional before)
+(defun unsaved-names (desk)
+  (let ((designer (desk-designer desk)))
+    (when (and designer (designer-project designer))
+      (mapcar #'file-namestring (studio:unsaved-files (designer-project designer))))))
+
+(defun write-file (designer path text)
   (when (equal "asd" (pathname-type path))
     (handler-case (lisp-graphics/source:read-tree text)
       (error (e) (error "Keep the .asd readable before saving. ~A" e))))
   (apply-edit designer (make-instance 'studio:save-file :project (designer-project designer) :path path :text text
-                                                        :before (or before (file-text designer path)))))
+                                                        :before (ed::original (studio:buffer (designer-project designer) path)))))
 
 (defun edit-window (designer text)
   (b:read-design text (studio:window-class (designer-window designer)))
@@ -129,10 +141,8 @@
   (:method ((designer designer) undo)
     (let ((change (funcall (if undo #'studio:undo #'studio:redo) (designer-project designer))))
       (when change
-        (reread designer)
         (note (title "~A: ~A" (if undo "Undid" "Redid") (studio:change-label change)))
-        (install-files designer (loop for (path before after) in (studio:change-files change)
-                                      collect (if undo (list path after before) (list path before after))))))))
+        (take-changes designer)))))
 
 ;;; Trust
 
@@ -174,7 +184,11 @@
     (dolist (class '(interface-page art-page lisp-page review-page running-page))
       (core:attach designer (make-instance class)))
     (show-page designer 'interface-page)
+    (setf (designer-tabs designer) (mapcar #'make-instance '(console-tab inspector-tab watch-tab thread-tab profile-tab package-tab help-tab))
+          (designer-tab designer) (first (designer-tabs designer)))
     (when project
+      (setf (studio:project-listener project)
+            (lambda (files) (setf (designer-changed designer) (append (designer-changed designer) files))))
       (setf (designer-system designer) (studio:system-name (studio:system project))
             (designer-file designer) (studio:project-file project))
       (reread designer)
@@ -201,8 +215,20 @@
   (stop-running designer)
   (when (designer-loader designer) (studio:stop (designer-loader designer))))
 
+(defun look-for-changes (designer seconds)
+  (when (and (designer-project designer) (< 1 (incf (designer-looked designer) seconds)))
+    (setf (designer-looked designer) 0)
+    (multiple-value-bind (conflicts changed) (studio:reload-files (designer-project designer))
+      (unless (and (null changed) (equal conflicts (designer-conflicts designer)))
+        (reread designer)
+        (core:invalidate designer)))))
+
 (defmethod core:advance ((designer designer) seconds)
-  (declare (ignore seconds))
+  (handler-case
+      (progn (take-changes designer)
+             (look-for-changes designer seconds)
+             (when (advance-tab (designer-tab designer) designer seconds) (core:invalidate designer)))
+    (error (e) (setf (desk-problem (a:app-value (core:context designer))) (princ-to-string e)) (core:invalidate designer)))
   (let ((loader (designer-loader designer)))
     (when (and loader (not (eq :running (studio:program-status loader))))
       (setf (designer-loader designer) nil
@@ -222,8 +248,8 @@
 
 ;;; Controls shared by the pages
 
-(defun db-button (id label op &optional arg (style :button) (width :grow) disabled)
-  (a:button (title "design-~A" id) label (list :design op) :arg arg :style style :w width :disabled disabled))
+(defun db-button (id label op &optional arg (style :button) (width :grow) disabled (height 34))
+  (a:button (title "design-~A" id) label (list :design op) :arg arg :style style :w width :h height :disabled disabled))
 (defun db-field (id label op text &optional key)
   (a:row (list (a:caption label :w 78 :style :small)
                (a:field (title "design-~A" id) (princ-to-string text) (list :design op key) :w :grow)) :gap 4 :h 34 :w :grow))
@@ -302,13 +328,16 @@
            (design-divider :bottom)
            (a:column
             (append
-             (list (a:caption (if project (title "~A   /   ~A" (designer-system designer) (studio:project-directory project)) "")
-                              :style :small :fg :accent)
-                   (a:caption (hint page) :style :small))
-             (problem-controls designer)
-             (list (a:row (list (a:caption "REPL" :w 48 :style :small)
-                                (a:field "design-repl" "" '(:design :eval) :w :grow)) :h 36 :w :grow)
-                   (a:scroll "design-console" (console-lines designer) 24)))
+             (list (a:row (append
+                           (loop for tab in (designer-tabs designer)
+                                 collect (db-button (title "tab-~(~A~)" (tab-title tab)) (tab-title tab) :tab tab
+                                                    (if (eq tab (designer-tab designer)) :active :tab) 82))
+                           (list (a:caption (if project (title "~A   ~A" (designer-system designer) (hint page)) "") :style :small :w :grow)))
+                          :h 32 :gap 4))
+             (conflict-controls designer)
+             (consequence-controls designer)
+             (when (typep (designer-tab designer) 'console-tab) (problem-controls designer))
+             (tab-view (designer-tab designer) designer))
             :h (min (floor (a:app-height app) 3) (dock-bottom designer)) :gap 2 :bg :panel :pad 6))
      :h :grow :w :grow :gap 2)))
 
@@ -327,7 +356,11 @@
   (load-window designer))
 (defmethod perform ((designer designer) (verb (eql :file)) path) (show-source designer path))
 (defmethod perform ((designer designer) (verb (eql :place)) place) (show-line designer (car place) (cdr place)))
-(defmethod perform ((designer designer) (verb (eql :save)) arg) (declare (ignore arg)) nil)
+(defmethod perform ((designer designer) (verb (eql :save)) arg)
+  (declare (ignore arg))
+  (dolist (path (studio:unsaved-files (designer-project designer)))
+    (ed:save (studio:buffer (designer-project designer) path)))
+  (take-changes designer))
 (defmethod perform ((designer designer) (verb (eql :reload)) arg)
   (declare (ignore arg))
   (if (designer-project designer) (reread designer) (setf (desk-designer (a:app-value *editor*)) nil)))
@@ -344,10 +377,6 @@
 (defmethod perform ((designer designer) (verb (eql :build)) arg)
   (declare (ignore arg))
   (build-system (designer-project designer) (designer-system designer)))
-(defmethod perform ((designer designer) (verb (eql :eval)) text)
-  (evaluate-form text)
-  (setf (designer-answers designer) *console*
-        (gethash "design-console" (a::app-scrolls (core:context designer))) 1000000))
 (defmethod perform ((designer designer) (verb (eql :divider)) drag)
   (destructuring-bind (side (kind x y &rest more)) drag
     (declare (ignore more))

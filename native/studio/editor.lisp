@@ -1,6 +1,6 @@
 (in-package #:lisp-graphics/studio/native)
 
-(defstruct code-page key buffer readonly (top 0) (left 0) composition (rows 1) (columns 1) goal)
+(defstruct code-page key buffer readonly (top 0) (left 0) composition (rows 1) (columns 1) goal shared (found ""))
 (defconstant +line-height+ 22)
 (defconstant +gutter+ 58)
 
@@ -11,19 +11,21 @@
              (or (ed:modified-p (code-page-buffer old)) (equal text (ed:text (code-page-buffer old)))))
         old
         (progn
-          (when (and old (ed:modified-p (code-page-buffer old))) (error "Save or revert the open file"))
+          (when (and old (not (code-page-shared old)) (ed:modified-p (code-page-buffer old))) (error "Save or revert the open file"))
           (setf (desk-code desk)
                 (make-code-page :key key :readonly (not writer)
                                 :buffer (ed:make-buffer text :writer writer)))))))
 
 (defun modified-code-p (desk)
-  (and (desk-code desk) (ed:modified-p (code-page-buffer (desk-code desk)))))
+  (let ((page (desk-code desk)))
+    (and page (not (code-page-shared page)) (ed:modified-p (code-page-buffer page)))))
 
 (defun save-code (desk)
-  (when (modified-code-p desk)
+  (when (and (desk-code desk) (ed:modified-p (code-page-buffer (desk-code desk))))
     (ed:save (code-page-buffer (desk-code desk)))
     (setf (desk-problem desk) nil)
-    (note "Source saved")))
+    (note "Source saved")
+    (when (desk-designer desk) (take-changes (desk-designer desk)))))
 
 (defun reveal-caret (page)
   (let* ((b (code-page-buffer page)) (i (ed:caret b)) (row (ed:line-index b i))
@@ -37,17 +39,33 @@
                  (search text str :test #'char-equal))))
     (unless at (error "No match"))
     (ed:select-range b at (+ at (length text)))
+    (setf (code-page-found page) text)
     (reveal-caret page)))
+
+(defun replace-text (page text)
+  (let* ((b (code-page-buffer page)) (old (code-page-found page)) (count 0) (from 0) (body (ed:text b)))
+    (when (equal old "") (error "Find something first"))
+    (let ((new (with-output-to-string (out)
+                 (loop for at = (search old body :start2 from :test #'char-equal) while at do
+                   (write-string body out :start from :end at) (write-string text out)
+                   (incf count) (setf from (+ at (length old))))
+                 (write-string body out :start from))))
+      (when (plusp count) (ed:replace-range b 0 (length body) new) (ed:select-range b 0 0))
+      (note (title "Replaced ~D" count)))))
 
 (defun code-command (desk op arg)
   (let* ((page (desk-code desk)) (b (code-page-buffer page)))
     (ecase op
       (:save (save-code desk))
-      (:revert (setf (desk-code desk) nil))
+      (:revert (if (code-page-shared page) (ed:revise b (ed::original b)) (setf (desk-code desk) nil)))
+      (:replace (replace-text page arg))
       (:find (find-text page arg))
       (:undo (ed:undo b))
       (:redo (ed:redo b)))
     (reveal-caret page)))
+
+(defgeneric code-focused (scene page) (:method (scene page) (declare (ignore scene page)) nil))
+(defgeneric code-key (scene page code mods) (:method (scene page code mods) (declare (ignore scene page code mods)) nil))
 
 (w:defwidget source-editor)
 (defmethod a:widget-role ((node source-editor)) :editor)
@@ -57,7 +75,7 @@
 (defun code-cell (app)
   (max 1 (p:extent (a:app-surface app) "M" 14 "Monospace")))
 
-(defun editor-view (page)
+(defun editor-view (page &optional beside)
   (let* ((b (code-page-buffer page)) (row (ed:line-index b (ed:caret b)))
          (read-only (code-page-readonly page)))
     (a:column
@@ -68,11 +86,15 @@
                          '(:code :save) :style :primary :w 76))
              (unless read-only (a:button "code-revert" "Revert" '(:code :revert) :w 73 :style :quiet))
              (a:caption "Find" :w 34 :style :small)
-             (a:field "code-find" "" '(:code :find) :w :grow)
+             (a:field "code-find" (code-page-found page) '(:code :find) :w :grow)
+             (unless read-only (a:caption "Replace" :w 52 :style :small))
+             (unless read-only (a:field "code-replace" "" '(:code :replace) :w :grow))
              (a:caption (title "Ln ~D   Col ~D" (1+ row) (1+ (- (ed:caret b) (ed:line-start b row))))
                         :w 124 :style :small))
        :gap 6 :h 44 :pad 5 :bg :bar)
-      (source-editor :id "code-editor" :arg page :w :grow :h :grow :bg :base))
+      (a:row (list (source-editor :id "code-editor" :arg page :w :grow :h :grow :bg :base)
+                   (when beside (source-editor :id "code-beside" :arg beside :w :grow :h :grow :bg :base)))
+             :gap 4 :w :grow :h :grow))
      :gap 2 :w :grow :h :grow)))
 
 (defun paint-source-line (app text start end offset limit x y cell)
@@ -208,8 +230,10 @@ Walk from the start of the line so horizontal scrolling keeps token colors."
                                  (round (- (second event) (layout:placed-x placed) +gutter+) (code-cell app)))))
                   (pos (min (ed:line-end b row) (+ (ed:line-start b row) col))))
              (ed:select-range b (if (eq kind :down) pos (ed:anchor b)) pos)
-             (setf (code-page-goal page) nil)))
-          (:key (editor-key app page (second event) (third event)))
+             (setf (code-page-goal page) nil)
+             (when (eq kind :down) (code-focused scene page))))
+          (:key (unless (code-key scene page (second event) (third event))
+                  (editor-key app page (second event) (third event))))
           (:text (change-code page (second event)))
           (:composition (setf (code-page-composition page) (second event))))
       (error (e) (setf (desk-problem (a:app-value app)) (princ-to-string e))))

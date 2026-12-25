@@ -148,6 +148,7 @@
   (let ((desk (a:app-value app)))
     (when (and (equal op "load-project") (not (equal "json" (pathname-type path))))
       (setf op "open-system" path (namestring (studio:project-file (studio:open-project path)))))
+    (when (unsaved-names desk) (error "Save or revert ~{~A~^, ~}" (unsaved-names desk)))
     (when (and (not discard) (not (equal op "save-as")) (dirty-p) (or (past *work*) (saved *work*)))
       (a:dialog app "discard?"
         (lambda (a)

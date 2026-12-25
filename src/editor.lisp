@@ -4,12 +4,12 @@
   (:export #:buffer #:make-buffer #:text #:modified-p #:select-range #:selection
            #:replace-range #:undo #:redo #:save #:execute #:serve #:line-count
            #:line-start #:line-end #:line-index #:caret #:anchor #:edit-file
-           #:can-undo-p #:can-redo-p #:open-file))
+           #:can-undo-p #:can-redo-p #:open-file #:revise #:revision))
 (in-package #:lisp-graphics/editor)
 
 (defstruct (buffer (:constructor %buffer) (:conc-name nil))
   "One document with a selection, undo history and optional save callback."
-  text original writer (caret 0) (anchor 0) starts past future)
+  text original writer (caret 0) (anchor 0) starts past future (revision 0))
 
 (setf (documentation 'text 'function) "Return the current string. Use REPLACE-RANGE to edit it."
       (documentation 'anchor 'function) "Fixed character offset of the selection."
@@ -64,6 +64,7 @@ Signal an error in WRITER to keep the buffer dirty when saving fails."
 (defun snapshot (b) (list (text b) (anchor b) (caret b)))
 (defun restore (b entry)
   (setf (text b) (first entry) (starts b) nil)
+  (incf (revision b))
   (select-range b (second entry) (third entry)))
 
 (defun replace-range (b from to replacement)
@@ -79,8 +80,22 @@ Signal an error in WRITER to keep the buffer dirty when saving fails."
       (push (snapshot b) (past b))
       (let ((limit (min 128 (max 1 (floor 8000000 (max 1 (length next)))))))
         (when (nthcdr (1- limit) (past b)) (setf (cdr (nthcdr (1- limit) (past b))) nil)))
+      (incf (revision b))
       (setf (future b) nil (starts b) nil (text b) next))
     (select-range b point point)))
+
+(defun revise (b text)
+  "Take TEXT as the saved contents. Keep the caret beside the same text, and undo."
+  (let* ((old (text b)) (head (mismatch old text)) (point (caret b)))
+    (when head
+      (let* ((room (- (min (length old) (length text)) head))
+             (tail (min room (- (length old) (or (mismatch old text :from-end t) 0))))
+             (end (- (length old) tail)) (after (- (length text) tail)))
+        (replace-range b head end (subseq text head after))
+        (let ((point (cond ((<= point head) point) ((>= point end) (+ point (- after end))) (t after))))
+          (select-range b point point))))
+    (setf (original b) text)
+    b))
 
 (defun can-undo-p (b)
   "Whether the buffer has an earlier edit."

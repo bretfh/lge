@@ -318,9 +318,9 @@
 (asdf:defsystem #:lisp-graphics/project
   :description "Open, create, change, run and test ordinary ASDF systems"
   :depends-on (#:lisp-graphics/source #:lisp-graphics/builder #:lisp-graphics/app #:lisp-graphics/files
-               #:trivial-gray-streams #:sb-introspect)
+               #:lisp-graphics/editor #:trivial-gray-streams #:sb-introspect)
   :pathname "src/studio/" :serial t
-  :components ((:file "project") (:file "templates") (:file "changes") (:file "windows") (:file "program")))
+  :components ((:file "project") (:file "templates") (:file "changes") (:file "windows") (:file "program") (:file "code")))
 
 (asdf:defsystem #:lisp-graphics/builder
   :description "Edit windows and artwork in their Lisp source"
@@ -331,7 +331,7 @@
 (asdf:defsystem #:lisp-graphics/studio
   :description "Studio on the main-thread SDL application runtime"
   :depends-on (#:lisp-graphics/app-sdl #:lisp-graphics/project #:lisp-graphics/editor
-               #:lisp-graphics/studio-pipeline #:lisp-graphics/build-paths #:cl-ppcre)
+               #:lisp-graphics/studio-pipeline #:lisp-graphics/build-paths #:cl-ppcre #:sb-sprof)
   :pathname "native/studio/" :serial t
   :components ((:file "workspace")
                (:file "pose") (:file "sidecar") (:file "canvas-data")
@@ -342,7 +342,7 @@
                (:file "walk") (:file "material") (:file "scene") (:file "display") (:file "preview")
                (:file "recording")
                (:file "art") (:file "references") (:file "editor") (:file "panels")
-               (:file "designer") (:file "interface") (:file "illustration") (:file "code") (:file "running")
+               (:file "designer") (:file "interface") (:file "illustration") (:file "code") (:file "running") (:file "dock")
                (:file "view") (:file "studio")
                (:file "launcher") (:file "api")))
 

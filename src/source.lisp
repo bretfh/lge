@@ -5,7 +5,7 @@
            #:read-tree #:form-text #:token #:contents #:head #:active-items #:option #:unreadable
            #:definitions #:definition #:definition-name #:definition-operator
            #:definition-start #:definition-end #:definition-form #:definition-signature
-           #:line-at #:splice #:set-option #:insert-before #:outdent #:form-at #:compile-form #:compile-definition #:compile-failed #:comment-after #:same-form #:insert-item #:remove-item #:replace-form))
+           #:line-at #:splice #:set-option #:insert-before #:outdent #:form-at #:compile-form #:compile-definition #:package-before #:column-of #:compile-failed #:comment-after #:same-form #:insert-item #:remove-item #:replace-form))
 (in-package #:lisp-graphics/source)
 
 (defclass form ()

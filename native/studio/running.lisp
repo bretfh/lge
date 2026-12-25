@@ -4,8 +4,8 @@
   ((program :initform nil :accessor page-program)
    (panes :initform nil :accessor page-panes)
    (shown :initform nil :accessor page-shown)
-   (seen :initform nil :accessor output-seen)
-   (inspected :initform nil :accessor page-inspected)))
+   (picking :initform nil :accessor page-picking)
+   (picked :initform nil :accessor page-picked)))
 
 (defclass pane ()
   ((host :initarg :host :reader pane-host)
@@ -53,7 +53,7 @@
   (trust-project (designer-project designer))
   (stop-running designer)
   (let ((program (start-kind kind designer)) (page (page-of designer 'running-page)))
-    (setf (page-program page) (studio:start-program program) (output-seen page) nil (page-inspected page) nil)
+    (setf (page-program page) (studio:start-program program) (page-picked page) nil)
     (show-page designer 'running-page)
     (note (title "~A ~A" (studio:program-label program) (designer-system designer)))))
 
@@ -62,10 +62,9 @@
   (when (running-p designer) (studio:stop (designer-program designer))))
 (defmethod perform ((page running-page) (verb (eql :screen)) host) (setf (page-shown page) host))
 (defmethod perform ((designer designer) (verb (eql :restart)) choice)
-  (destructuring-bind (restart text) (if (consp choice) choice (list choice ""))
-    (studio:choose-restart (designer-program designer) restart text)
+  (destructuring-bind ((program restart) text) choice
+    (studio:choose-restart program restart text)
     (dolist (pane (page-panes (page-of designer 'running-page))) (setf (pane-halted pane) nil))))
-(defmethod perform ((designer designer) (verb (eql :inspect)) value) (setf (page-inspected (page-of designer 'running-page)) (list value)))
 
 ;;; Panes
 
@@ -121,11 +120,7 @@
           (release-pane page pane)
           (a:invalidate app)))
       (dolist (host (studio:program-hosts program))
-        (when (rt:running-p host) (tick-pane page (or (find-pane page host) (adopt-host page host)) seconds)))
-      (let ((seen (list (length (studio:program-output program)) (studio:program-status program))))
-        (unless (equal seen (output-seen page))
-          (setf (output-seen page) seen (gethash "design-console" (a::app-scrolls app)) 1000000)
-          (a:invalidate app))))))
+        (when (rt:running-p host) (tick-pane page (or (find-pane page host) (adopt-host page host)) seconds))))))
 
 ;;; The window inside Studio
 
@@ -155,20 +150,52 @@
 (defmethod layout:deliver ((node running-view) scene placed event)
   (declare (ignore scene))
   (let* ((page (w:widget-arg node)) (pane (find-pane page (page-shown page))))
+    (when (and pane (page-picking page) (member (first event) '(:down :up :move)))
+      (when (eq :down (first event)) (pick-running page pane (local-event :down event placed)))
+      (return-from layout:deliver t))
     (when (and pane (eq :running (studio:program-status (page-program page))))
       (unless (member (first event) '(:move :wheel)) (setf (pane-focused pane) t))
       (drive-pane page pane (list (local-event (first event) event placed)))
       (a:invalidate (page-app page))
       t)))
 
+(defun pick-running (page pane event)
+  (let* ((host (pane-host pane)) (item (when (typep host 'a:application) (a::inspect-at host (second event) (third event)))))
+    (setf (page-picking page) nil
+          (page-picked page) (when item (list (a:id item) (a::entry-scene item))))
+    (a:invalidate (page-app page))))
+
+(defun window-of-object (designer object)
+  (find-if (lambda (window)
+             (and (string-equal (studio:window-class window) (class-name (class-of object)))
+                  (string-equal (studio:window-package window) (package-name (symbol-package (class-name (class-of object)))))))
+           (designer-windows designer)))
+
+(defun picked-fields (page)
+  (destructuring-bind (id object) (page-picked page)
+    (list (db-heading "PICKED")
+          (a:caption (title "~A~@[  ~A~]" (type-of object) id) :w :grow)
+          (db-button "inspect-picked" "Inspect" :inspect object)
+          (db-button "open-picked" "Open in the designer" :open-picked nil :button :grow
+                     (null (window-of-object (page-designer page) object))))))
+
+(defmethod perform ((page running-page) (verb (eql :pick)) arg) (declare (ignore arg)) (setf (page-picking page) (not (page-picking page))))
+(defmethod perform ((page running-page) (verb (eql :open-picked)) arg)
+  (declare (ignore arg))
+  (destructuring-bind (id object) (page-picked page)
+    (let ((designer (page-designer page)))
+      (open-window designer (window-of-object designer object))
+      (perform (show-page designer 'interface-page) :select id))))
+
 (defmethod middle ((page running-page))
   (let ((panes (page-panes page)) (program (page-program page)))
     (a:column
      (list
-      (when (cdr panes)
-        (a:row (loop for host in (mapcar #'pane-host panes) for i from 0
-                     collect (db-button (title "screen-~D" i) (or (studio:host-title program host) "Window") :screen host
-                                        (if (eq host (page-shown page)) :active :tab) 130))
+      (when panes
+        (a:row (append (loop for host in (mapcar #'pane-host panes) for i from 0
+                             collect (db-button (title "screen-~D" i) (or (studio:host-title program host) "Window") :screen host
+                                                (if (eq host (page-shown page)) :active :tab) 130))
+                       (list (a:gap) (db-button "pick" "Pick a control" :pick nil (if (page-picking page) :selected :quiet) 120)))
                :h 36))
       (if panes (running-view :id "running" :arg page :w :grow :h :grow)
           (message-pane (db-heading (string-upcase (studio:program-status program)))
@@ -177,16 +204,16 @@
 
 ;;; Problems
 
-(defun restart-row (restart i)
+(defun restart-row (program restart i)
   (let ((label (title "~A" restart)))
     (if (member (restart-name restart) '(use-value store-value))
         (list (a:caption label :w :grow :style :small)
-              (a:field (title "design-restart-~D" i) "" (list :design :restart restart) :w :grow))
-        (list (db-button (title "restart-~D" i) label :restart restart :item)))))
+              (a:field (title "design-restart-~D" i) "" (list :design :restart (list program restart)) :w :grow))
+        (list (db-button (title "restart-~D" i) label :restart (list (list program restart) "") :item)))))
 
-(defmethod fields ((page running-page))
-  (let ((program (page-program page)))
-    (when (and program (eq :paused (studio:program-status program)))
+(defgeneric debugger-rows (program)
+  (:method ((program studio:program))
+    (when (eq :paused (studio:program-status program))
       (append
        (list (db-heading "PAUSED"))
        (lines-of (princ-to-string (studio:program-problem program)))
@@ -194,36 +221,18 @@
        (loop for restart in (remove-duplicates (remove 'abort (studio:program-restarts program) :key #'restart-name)
                                                :key #'restart-name :from-end t)
              for i from 0
-             append (restart-row restart i))
+             append (restart-row program restart i))
        (loop for frame in (studio:program-frames program) for f from 0
              append (list* (db-heading "FRAME")
                            (db-button (title "frame-~D" f) (studio:frame-label frame) :place (first (studio:frame-places frame)) :item)
                            (loop for (name . value) in (studio:frame-variables frame) for v from 0
                                  collect (db-row (a:caption (string-downcase name) :w 72 :style :small)
                                                  (db-button (title "variable-~D-~D" f v)
-                                                            (let ((*print-length* 6) (*print-level* 2)) (prin1-to-string value))
-                                                            :inspect value :item)))))
-       (when (page-inspected page) (inspection (first (page-inspected page))))))))
+                                                            (short-text value) :inspect value :item)))))))))
 
-(defgeneric parts (value)
-  (:method (value) (list (cons "value" value)))
-  (:method ((value cons)) (loop for item in (if (listp (cdr (last value))) value (list (car value) (cdr value))) for i below 40
-                                collect (cons (princ-to-string i) item)))
-  (:method ((value vector)) (loop for item across value for i below 40 collect (cons (princ-to-string i) item)))
-  (:method ((value hash-table)) (loop for key being the hash-keys of value using (hash-value item) repeat 40
-                                      collect (cons (prin1-to-string key) item)))
-  (:method ((value structure-object)) (slots-of value))
-  (:method ((value standard-object)) (slots-of value)))
-(defun slots-of (value)
-  (loop for slot in (sb-mop:class-slots (class-of value)) for name = (sb-mop:slot-definition-name slot)
-        when (slot-boundp value name) collect (cons (string-downcase name) (slot-value value name))))
-
-(defun inspection (value)
-  (list* (db-heading (title "~A" (type-of value)))
-         (loop for (name . part) in (parts value) for i from 0
-               collect (db-row (a:caption name :w 90 :style :small)
-                               (db-button (title "part-~D" i) (let ((*print-length* 6) (*print-level* 2)) (prin1-to-string part))
-                                          :inspect part :item)))))
+(defmethod fields ((page running-page))
+  (append (when (page-program page) (debugger-rows (page-program page)))
+          (when (page-picked page) (picked-fields page))))
 
 (defun problem-controls (designer)
   (let ((program (designer-program designer)))
@@ -235,12 +244,3 @@
                                                 :place (cons path line) :button 170))
                        :h 34 :gap 6 :w :grow)))))))
 
-(defun console-lines (designer)
-  (let ((program (designer-program designer)))
-    (append
-     (when program
-       (let* ((text (studio:program-output program)) (at (max 0 (- (length text) 12000))))
-         (append (lines-of (string-right-trim '(#\Newline) (subseq text at)))
-                 (unless (eq :running (studio:program-status program))
-                   (list (info (title "~A ~(~A~)" (studio:program-label program) (studio:program-status program))))))))
-     (unless (equal "" (designer-answers designer)) (lines-of (designer-answers designer))))))

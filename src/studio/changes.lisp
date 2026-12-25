@@ -28,13 +28,22 @@
            unless (equal before (read-text path))
              do (error "~A changed on disk. Reload it first." (file-namestring path)))
      (loop for (path nil after) in files do
-       (if after (write-text path after) (delete-file path))))))
+       (if after (write-text path after) (delete-file path)))))
+  (loop for (path nil after) in files do (update-buffer project path after))
+  (when (project-listener project) (funcall (project-listener project) files)))
 
 (defgeneric write-change (project change)
   (:method ((project project) (change change)) (write-files project (change-files change)) change))
 
+(defgeneric check-saved (project change)
+  (:method ((project project) (change change))
+    (dolist (path (unsaved-files project))
+      (when (find path (change-files change) :key #'first :test #'uiop:pathname-equal)
+        (error "Save ~A first" (file-namestring path))))))
+
 (defgeneric apply-change (project change)
   (:method ((project project) (change change))
+    (check-saved project change)
     (when (change-files change)
       (write-change project change)
       (push change (project-past project))
@@ -47,6 +56,7 @@
 (defgeneric undo (history)
   (:method ((project project))
     (when (project-past project)
+      (check-saved project (first (project-past project)))
       (write-files project (loop for (path before after) in (change-files (first (project-past project)))
                                  collect (list path after before)))
       (push (pop (project-past project)) (project-future project))
@@ -55,6 +65,7 @@
 (defgeneric redo (history)
   (:method ((project project))
     (when (project-future project)
+      (check-saved project (first (project-future project)))
       (write-change project (first (project-future project)))
       (push (pop (project-future project)) (project-past project))
       (first (project-past project)))))
@@ -70,6 +81,7 @@
    (before :initarg :before)
    (text :initarg :text :reader change-text)))
 
+(defmethod check-saved ((project project) (change save-file)) nil)
 (defmethod change-label ((change save-file)) (format nil "Edit ~A" (file-namestring (change-path change))))
 (defmethod changes ((change save-file))
   (with-slots (path before text) change
