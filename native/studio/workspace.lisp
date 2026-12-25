@@ -8,7 +8,9 @@
                     (#:json #:com.inuoe.jzon) (#:sys #:sb-sys) (#:host #:sb-alien)
                     (#:b #:lisp-graphics/builder) (#:objects #:lisp-graphics/studio/objects)
                     (#:ed #:lisp-graphics/editor) (#:w #:lisp-graphics/ui/widget)
-                    (#:css #:lisp-graphics/ui/style) (#:layout #:lisp-graphics/ui/layout))
+                    (#:css #:lisp-graphics/ui/style) (#:layout #:lisp-graphics/ui/layout)
+                    (#:studio #:lisp-graphics/studio) (#:embed #:lisp-graphics/app-sdl/embed)
+                    (#:app #:lisp-graphics/app) (#:rt #:lisp-graphics/app/runtime))
   (:export #:start #:with-project #:editor #:active-buffer #:register-production))
 (in-package #:lisp-graphics/studio/native)
 
@@ -52,7 +54,7 @@
   designer code
   (page :scene) problem rotation orbit (walk (vector 0.0 2.0 6.0 0.0 -.18)) held
   (sprite 0) (stage 0) (layer 0) (frame 0) (swatch 0) stroke stroke-origin (brush :pencil) solo (seed 1)
-  (panel :projects) (project-name "Untitled") (export-name "my-game") (script 0) (track 0) (pitch 72)
+  (panel :projects) (project-name "") project-folder (find-system "") (export-name "my-game") (script 0) (track 0) (pitch 72)
   picture pinned (zoom 1) (pan-x 0) (pan-y 0) drag-origin sheet (art-time 0)
   walker preview blocks faces meshes last-data (accumulator 0.0))
 (defun command (op &rest args)

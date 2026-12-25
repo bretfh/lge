@@ -1,10 +1,10 @@
 (defpackage #:lisp-graphics/builder
   (:use #:cl)
-  (:local-nicknames (#:ui #:lisp-graphics/ui))
+  (:local-nicknames (#:ui #:lisp-graphics/ui) (#:source #:lisp-graphics/source))
   (:documentation "Design data and source generation. Applications load only their generated UI.")
   (:import-from #:lisp-graphics/ui #:composite)
   (:export #:read-view #:update-view #:new-design #:validate-design #:read-design #:write-design #:find-control
-           #:edit-design #:edit-rule #:make-layer #:composite #:view-source #:project-files
+           #:edit-design #:edit-rule #:make-layer #:composite #:view-source #:view-classes #:legacy-package
            #:design-view #:register-control #:control-kinds #:walk-controls #:layer-kinds))
 (in-package #:lisp-graphics/builder)
 
@@ -37,10 +37,12 @@ The designer uses LABEL as the initial text. No constructor is needed at run tim
 
 (defun new-design (&key (name "Example") (template :application))
   "Create a design with a working action. :ART includes a linked illustration."
-  (let ((art (eq template :art)))
+  (let ((art (member template '(:art :illustration))))
     (list :version 1 :name name :width 320 :height 180
           :layers (if art (sunset-layers)
-                      (list (make-layer :rectangle "Paper" :width 320 :height 180 :color #xfff3de))) :bindings t
+                      (unless (eq template :window)
+                        (list (make-layer :rectangle "Paper" :width 320 :height 180 :color #xfff3de))))
+          :bindings nil
           :styles '(("#main" :color "#30304c" :background-color "#fff3de"
                      :text-align "center")
                     ("#title" :font-family "Serif" :font-size "32px" :font-weight "bold")
@@ -233,11 +235,11 @@ a kind or source ID and optional sibling ID. ID is their destination layout.
     (let ((*print-pretty* t) (*print-right-margin* 88) (*print-readably* nil))
       (write-to-string (validate-design design)))))
 
-(defun read-forms (text &optional symbols spans)
+(defun read-forms (text &optional symbols spans (from 0) (to (length text)))
   "Read bounded data and a closed vocabulary of view forms without evaluation.
 When requested, index source ranges for preserving hand edits."
   (assert (<= (length text) 16777216))
-  (let ((at 0) (size (length text)) (count 0))
+  (let ((at from) (size to) (count 0))
     (labels ((ch () (when (< at size) (char text at)))
              (spacep () (member (ch) '(#\Space #\Tab #\Return #\Newline)))
              (skip () (loop while (ch) do

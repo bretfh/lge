@@ -26,7 +26,7 @@
         (when check
           (return-from start (win:with-app (app *editor*) (win:frame app) (funcall check))))
         (unless (production-hook :presentation)
-          (cond ((probe-file (merge-pathnames "view.lisp" (design-directory *path*)))
+          (cond ((project-definition *path*)
                  (handle-action *editor* :page :design))
                 ((not (uiop:getenv "LGE_PROJECT"))
                  (handle-action *editor* :page :studio))))

@@ -18,4 +18,7 @@
 (load "native/canvas/application.lisp")
 (setf *licenses* (uiop:read-file-string (merge-pathnames "LICENSE" (uiop:ensure-directory-pathname (uiop:getenv "LGE_MISER_BUILD")))))
 (lisp-graphics/gpu:cache-overlay-shaders)
+(dolist (name (asdf:already-loaded-systems))
+  (asdf:clear-system name)
+  (asdf:register-immutable-system name))
 (miser-exe:save-the-world "output/lisp-distribution/kit/canvas.mir" :exit t)

@@ -74,7 +74,7 @@
        (list (db-row (db-button "earlier" "Earlier" :shift -1)
                      (db-button "later" "Later" :shift 1))
              (db-button "delete" "Delete subtree" :delete)))
-     (list (db-button "source" "Edit view.lisp" :file :view)))))
+     (list (db-button "source" "Edit source" :file (design-session-view session))))))
 
 (defun paint-design (app x y width height)
   "Paint the running view's widgets, then use their clipped bounds for editing.
@@ -191,53 +191,25 @@ Preview controls cannot dispatch project events or capture Studio input."
            (if (eq mode :style) (style-fields session node) (layout-fields session)))))
 
 (defun design-editor (desk session)
-  (let* ((file (design-session-file session))
-         (page (open-code desk (list session file) (current-design-source session)
-                          (case file
-                            (:view
-                             (when (and (design-session-source session) (not (design-session-legacy session)))
-                               (lambda (new old)
-                                 (unless (equal old (design-session-source session))
-                                   (error "View changed. Reload first."))
-                                 (commit-design session
-                                                (b:read-view new (design-session-name session)
-                                                             (getf (design-session-document session) :name))
-                                                nil new))))
-                            (:actions (when (design-session-actions session)
-                            (lambda (new old)
-                              (unless (equal old (design-session-actions session))
-                                (error "Actions changed. Reload first."))
-                              (save-actions session new))))))))
+  (let* ((path (design-session-file session)) (text (or (session-text session path) ""))
+         (page (open-code desk (list session path) text
+                          (lambda (new old) (save-source session path new old)))))
     (when (design-session-jump session)
-      (find-text page (shiftf (design-session-jump session) nil)))
+      (let ((at (min (shiftf (design-session-jump session) nil) (length text))))
+        (ed:select-range (code-page-buffer page) at at)
+        (setf (code-page-top page) (max 0 (- (ed:line-index (code-page-buffer page) at) 4)))
+        (reveal-caret page)))
     (editor-view page)))
 
 (defun select-handler (session)
-  "Offer a specialized method without regenerating the rest of actions.lisp."
   (let* ((n (b:find-control (design-session-document session) (design-session-selected session)))
-         (key (getf n :action)) (text (design-session-actions session))
-         (needle (title "(eql :~A)" key)))
-    (unless text (error "Render the project first"))
-    (unless (cl-ppcre:scan
-             (title "(?i)\\(defmethod\\s+ui:handle-action\\s+\\(\\s*\\(\\w+\\s+main-view\\)\\s*\\([\\w-]+\\s+\\(eql :~A\\)" key)
-             text)
-      (save-actions session
-                    (title "~A~%(defmethod ui:handle-action ((self main-view) (verb ~A) event)~%  (setf (last-action self) (list verb (ui:event-value event)))~A)~%"
-                           text needle
-                           (if (and (getf (design-session-document session) :bindings)
-                                    (ignore-errors (b:find-control (design-session-document session) "title")))
-                               (title "~%  (set-text self \"title\" (string-capitalize verb))")
-                               ""))))
-    (setf (design-session-tab session) :lisp (design-session-file session) :actions
-          (design-session-jump session) needle)
-    (note (title "Action :~A in actions.lisp" key))))
-
-(defun design-file-list (session)
-  (list* (db-heading "PROJECT")
-         (loop for file in '(:view :actions)
-               collect (db-button (title "file-~A" file)
-                                  (case file (:view "view.lisp") (:actions "actions.lisp"))
-                                  :file file (if (eq file (design-session-file session)) :selected :item)))))
+         (key (getf n :action)) (project (design-session-project session)) (class (design-session-class session)))
+    (unless (studio:handler-place project class key)
+      (destructuring-bind (path before after) (first (studio:change-files (studio:add-handler project class key :preview t)))
+        (save-source session path after before)))
+    (multiple-value-bind (path at) (studio:handler-place project class key)
+      (show-source session path at)
+      (note (title ":~A in ~A" key (file-namestring path))))))
 
 (defun design-review-list (session)
   (list (db-heading "DESIGN REVIEW")
@@ -245,7 +217,7 @@ Preview controls cannot dispatch project events or capture Studio input."
         (db-button "accept" "Accept" :accept nil :primary :grow (null (design-session-proposal session)))
         (db-button "dismiss" "Dismiss" :dismiss)
         (a:caption "Read proposal.lisp" :style :small)
-        (a:caption "beside view.lisp" :style :small)
+        (a:caption (title "beside ~A" (file-namestring (design-session-view session))) :style :small)
         (a:caption "Accept is one undo." :style :small)))
 
 (defun review-controls (session)
@@ -256,12 +228,14 @@ Preview controls cannot dispatch project events or capture Studio input."
                               (list (db-heading label)
                                     (ui:picture (getf item :width) (getf item :height) (b:composite item) :height 130)
                                     (a:scroll (title "review-~A" label)
-                                              (loop for text in (uiop:split-string (b:view-source item (design-session-name session)) :separator '(#\Newline))
+                                              (loop for text in (uiop:split-string (b:view-source item (design-session-package session)
+                                                                                                  (design-session-class session))
+                                                                                   :separator '(#\Newline))
                                                     collect (a:caption text :style :code)) 24))
                               :w :grow :h :grow :bg :panel :pad 8 :gap 4))
                :h :grow :w :grow :gap 6)
         (a:column (list (db-heading "COMPARE A TEAMMATE'S DESIGN")
-                        (a:caption "Place their view.lisp here as proposal.lisp.")
+                        (a:caption (title "Place their ~A here as proposal.lisp." (file-namestring (design-session-view session))))
                         (a:caption (namestring (design-session-directory session)) :style :small)
                         (a:caption "Inspect, then accept or dismiss. Hand-written code stays separate." :style :small))
                   :pad 18 :w :grow :h :grow :bg :panel))))
@@ -277,67 +251,72 @@ Preview controls cannot dispatch project events or capture Studio input."
              :w (if (eq side :bottom) :grow 5) :h (if (eq side :bottom) 5 :grow)))
 
 (defun design-middle (desk session)
-  (cond ((design-session-instance session) (ui:embed (design-session-instance session)))
-        (t (ecase (design-session-tab session)
-             (:art (illustration-view session))
-             (:interface
-              (a:column (list (a:control :role :canvas :id "design-surface" :painter #'paint-design
-                                         :w :grow :h :grow))
-                        :pad 14 :w :grow :h :grow :bg :bar))
-             (:review (review-controls session))
-             (:lisp (design-editor desk session))))))
-
-(defun running-action (instance)
-  (let ((pkg (symbol-package (class-name (class-of instance)))))
-    (when (find-symbol "LAST-ACTION" pkg)
-      (uiop:symbol-call pkg "LAST-ACTION" instance))))
+  (case (design-session-tab session)
+    (:running (running-pane session))
+    (:lisp (if (design-session-file session) (design-editor desk session) (window-prompt session)))
+    (otherwise
+     (if (null (design-session-document session)) (window-prompt session)
+         (ecase (design-session-tab session)
+           (:art (illustration-view session))
+           (:interface
+            (a:column (list (a:control :role :canvas :id "design-surface" :painter #'paint-design
+                                       :w :grow :h :grow))
+                      :pad 14 :w :grow :h :grow :bg :bar))
+           (:review (review-controls session)))))))
 
 (defun design-workspace (app)
   (let* ((session (designer (a:app-value app))) (tab (design-session-tab session))
-         (instance (design-session-instance session)) (doc (design-session-document session))
-         (width (a:app-width app)) (right (member tab '(:art :interface)))
+         (doc (design-session-document session)) (project (design-session-project session))
+         (live (running-app-p session)) (width (a:app-width app)) (right (and doc (member tab '(:art :interface))))
          (left-size (min (design-session-left session) (floor width 4)))
          (right-size (min (design-session-right session) (floor width 3))))
     (a:column
      (list
       (a:row
        (append
-        (loop for k in '(:interface :art :lisp :review)
-              collect (db-button (string-downcase k) (string-capitalize k) :tab k
-                                 (if (eq k tab) :active :tab) 91 instance))
-        (list (a:gap) (db-button "reload" "Reload" :reload nil :quiet 78 instance)
-              (db-button "export" "Export" :export nil :button 74 instance)
-              (unless (eq tab :lisp) (db-button "render" "Save" :save nil :button 78 instance))
-              (db-button "run" (if instance "Stop" "Run Lisp") :run nil :primary 100)))
+        (loop for k in '(:interface :art :lisp :review :running)
+              when (or (not (eq k :running)) (design-session-program session))
+                collect (db-button (string-downcase k) (string-capitalize k) :tab k (if (eq k tab) :active :tab) 86))
+        (list (a:gap) (db-button "reload" "Reload" :reload nil :quiet 70)
+              (db-button "export" "Export" :export nil :button 70 (null project))
+              (db-button "test" "Test" :run :test :button 58 (or live (null project)))
+              (db-button "view" "Show" :run :view :button 62 (or live (null (design-session-class session))))
+              (if live (db-button "stop" "Stop" :stop nil :primary 70)
+                  (db-button "run" "Run" :run :run :primary 70 (null project)))))
        :gap 4 :h 46 :pad 6 :bg :bar)
       (a:row
-       (list
-        (unless instance
-          (design-rail session tab left-size
-                       (ecase tab
-                         (:art (layer-list session)) (:interface (control-tree session))
-                         (:lisp (design-file-list session)) (:review (design-review-list session)))))
-        (unless instance (design-divider :left))
-        (design-middle (a:app-value app) session)
-        (when (and right (not instance)) (design-divider :right))
-        (when (and right (not instance))
-          (design-rail session (title "props-~A" tab) right-size
-                       (if (eq tab :art) (layer-fields session) (control-fields session)))))
+       (append
+        (unless (eq tab :running)
+          (list (design-rail session tab left-size
+                             (append (unless (eq tab :lisp) (window-list session))
+                                     (cond ((eq tab :lisp) (append (system-list session) (window-list session)))
+                                           ((null doc) nil)
+                                           (t (ecase tab
+                                                (:art (layer-list session)) (:interface (control-tree session))
+                                                (:review (design-review-list session)))))))
+                (design-divider :left)))
+        (list (design-middle (a:app-value app) session))
+        (when right
+          (list (design-divider :right)
+                (design-rail session (title "props-~A" tab) right-size
+                             (if (eq tab :art) (layer-fields session) (control-fields session))))))
        :h :grow :w :grow)
       (design-divider :bottom)
       (a:column
-       (list (a:caption (title "~A   /   ~A" (getf doc :name) (design-session-directory session))
-                        :style :small :fg :accent)
-             (a:caption (cond (instance (title "Running   ~S" (ignore-errors (running-action instance))))
-                              ((eq tab :lisp) "Ctrl+S saves   •   Ctrl+F finds   •   Run Lisp loads trusted code")
-                              ((eq tab :art) "Link this composition by inserting Picture in Interface.")
-                              ((and (eq tab :interface) (eq (design-session-mode session) :style))
-                               "Italic values come from other rules. Enter applies a value. Clear it to remove the override.")
-                              (t "Drop into a row or column, or before a control. Select to inspect. Edits save immediately."))
-                        :style :small)
-             (a:row (list (a:caption "REPL" :w 48 :style :small)
-                          (a:field "design-repl" "" '(:design :eval) :w :grow)) :h 32 :w :grow)
-             (a:scroll "design-console" (lines-of (design-session-output session)) 24))
+       (append
+        (list (a:caption (if project (title "~A   /   ~A" (design-session-system session) (studio:project-directory project)) "")
+                         :style :small :fg :accent)
+              (a:caption (cond ((eq tab :running) "Click the window to give it the keyboard. Click elsewhere to take it back.")
+                               ((eq tab :lisp) "Ctrl+S saves   •   Ctrl+F finds   •   Run loads the system")
+                               ((eq tab :art) "Link this composition by inserting Picture in Interface.")
+                               ((and (eq tab :interface) (eq (design-session-mode session) :style))
+                                "Italic values come from other rules. Enter applies a value. Clear it to remove the override.")
+                               (t "Drop into a row or column, or before a control. Select to inspect. Edits save immediately."))
+                         :style :small))
+        (problem-links session)
+        (list (a:row (list (a:caption "REPL" :w 48 :style :small)
+                           (a:field "design-repl" "" '(:design :eval) :w :grow)) :h 36 :w :grow)
+              (a:scroll "design-console" (console-lines session) 24)))
        :h (min (floor (a:app-height app) 3) (design-session-bottom session))
        :gap 2 :bg :panel :pad 6))
      :h :grow :w :grow :gap 2)))
@@ -358,21 +337,29 @@ Preview controls cannot dispatch project events or capture Studio input."
         (:left (setf (design-session-left session) (max 160 (min 450 x))))
         (:right (setf (design-session-right session) (max 190 (min 450 (- (a:app-width app) x)))))
         (:bottom (setf (design-session-bottom session) (max 72 (min 400 (- (a:app-height app) 36 y))))))
-      (when (and (eq kind :up) (design-session-source session))
-        (replace-design-text session ".layout"
-                             (title "~D ~D ~D" (design-session-left session)
-                                    (design-session-right session) (design-session-bottom session)))))))
+      (when (eq kind :up)
+        (objects:replace-file (ensure-directories-exist (layout-file))
+                              (objects:octets (title "~D ~D ~D" (design-session-left session)
+                                                     (design-session-right session) (design-session-bottom session))))))))
 
 (defun design-action (app action arg)
   (let* ((desk (a:app-value app)) (session (designer desk))
          (op (second action)) (key (third action)) (id (design-session-selected session)))
     (ecase op
       (:tab (reset-design-caches session) (setf (design-session-tab session) arg))
-      (:run (if (design-session-instance session) (release-design session)
-                (confirm-panel app "Run trusted actions.lisp with your permissions?" :design-run nil)))
-      (:save (save-design session (design-session-document session)))
-      (:reload (setf (desk-designer desk) (open-design *path*)))
-      (:file (setf (design-session-tab session) :lisp (design-session-file session) arg))
+      (:run (start-run app session arg))
+      (:stop (when (design-session-program session) (studio:stop (design-session-program session))))
+      (:screen (setf (design-session-shown session) arg))
+      (:place (show-line session (car arg) (cdr arg)))
+      (:project (unless (equal "" arg) (change-panel app (project-edit session key arg))))
+      (:edit (change-panel app (project-edit session (first arg) (second arg))))
+      (:apply (a:dialog app nil nil 0 0) (apply-project-change session arg))
+      (:undo-project (apply-project-change session nil t))
+      (:system (setf (design-session-system session) arg))
+      (:window (open-window session arg))
+      (:save (when (design-session-legacy session) (save-design session (design-session-document session))))
+      (:reload (setf (desk-designer desk) (reload-design session)))
+      (:file (show-source session arg))
       (:select (setf (design-session-selected session) arg (design-session-state session) :normal
                      (design-session-scope session) :id))
       (:mode (setf (design-session-mode session) arg (design-session-state session) :normal))
@@ -380,12 +367,12 @@ Preview controls cannot dispatch project events or capture Studio input."
       (:state (setf (design-session-state session) arg))
       (:css (apply-style-edit session key arg))
       (:swatch (apply-style-edit session :background-color arg))
-      (:picture (when (eq :up (first arg)) (setf (design-session-selected session) key)))
       (:handler (select-handler session))
-      (:export (confirm-panel app "Build a native app using trusted actions.lisp?" :design-export nil))
+      (:export (confirm-panel app "Build a program from this system? Building runs its code." :design-export nil))
       (:eval
        (evaluate-form arg)
-       (setf (design-session-output session) *console*))
+       (setf (design-session-output session) *console*
+             (gethash "design-console" (a::app-scrolls app)) 1000000))
       (:drop (design-drop session key arg))
       (:add (design-place session id arg))
       (:shift (design-shift session arg))
@@ -402,3 +389,148 @@ Preview controls cannot dispatch project events or capture Studio input."
       ((:stage :accept :dismiss) (design-proposal session op))
       ((:layer-prop :new-layer :remove-layer :order :blend :lock :visible :clip :canvas-size)
        (edit-layer session op arg key)))))
+
+(defun show-source (session path &optional (at 0))
+  (setf (design-session-tab session) :lisp (design-session-file session) path (design-session-jump session) at))
+
+(defun show-line (session path line)
+  (let ((buffer (ed:make-buffer (or (session-text session path) ""))))
+    (show-source session path (ed:line-start buffer (max 0 (min (1- (or line 1)) (1- (ed:line-count buffer))))))))
+
+(defun kind-field (id label kind) (db-field id label :project "" kind))
+
+(defun system-list (session)
+  (let ((project (design-session-project session)))
+    (if (null project) (list (db-heading "NO PROJECT"))
+        (handler-case
+            (let* ((systems (session-systems session)) (name (design-session-system session))
+                   (system (find name systems :key #'studio:system-name :test #'equal))
+                   (chosen (and system (selected-component session system))) (root (studio:project-directory project)))
+              (append
+               (list (db-heading (if (cdr systems) (title "~A" name) "FILES")))
+               (loop for path in (cons (studio:project-file project)
+                                       (remove-duplicates (mapcar #'studio:source-file-path (and system (studio:system-files system)))
+                                                          :test #'uiop:pathname-equal :from-end t))
+                     for i from 0
+                     collect (db-button (title "file-~D" i) (enough-namestring path root) :file path
+                                        (if (uiop:pathname-equal path (design-session-file session)) :selected :item)
+                                        :grow (not (uiop:file-exists-p path))))
+               (list (kind-field "new-file" "New file" :add-file) (kind-field "new-window" "New window" :add-window))
+               (when chosen
+                 (list (db-field "rename" "Rename" :project (studio:source-file-name chosen) :rename)
+                       (db-button "remove-file" (title "Remove ~A" (studio:source-file-name chosen)) :edit '(:remove nil))))
+               (list (db-heading "USES"))
+               (loop for d in (and system (studio:system-depends-on system)) for i from 0
+                     collect (db-row (a:caption d :w :grow :style :small)
+                                     (db-button (title "unuse-~D" i) "×" :edit (list :unuse d) :quiet 30)))
+               (list (kind-field "use" "Add" :use)
+                     (db-heading "ENTRY POINT")
+                     (db-field "entry" "Start" :project (or (and system (studio:system-entry-point system)) "") :entry)
+                     (kind-field "add-system" "New system" :add-system))
+               (when (studio:can-undo-p project)
+                 (list (db-button "undo-project" "Undo project change" :undo-project)))
+               (when (cdr systems)
+                 (cons (db-heading "SYSTEMS")
+                       (loop for s in systems for i from 0 for n = (studio:system-name s)
+                             collect (db-button (title "system-~D" i) n :system n (if (equal n name) :selected :item)))))))
+          (error (e) (cons (db-heading "CANNOT READ THE .ASD") (lines-of (princ-to-string e))))))))
+
+(defun window-list (session)
+  (let ((project (design-session-project session)))
+    (when project
+      (let ((windows (session-windows session)))
+        (when (cdr windows)
+          (cons (db-heading "WINDOWS")
+                (loop for w in windows for i from 0
+                      collect (db-button (title "window-~D" i) (studio:window-class w) :window w
+                                         (if (and (equal (studio:window-class w) (design-session-class session))
+                                                  (equal (studio:window-path w) (design-session-view session)))
+                                             :selected :item)))))))))
+
+(defun window-prompt (session)
+  (a:column
+   (cond ((null (design-session-project session))
+          (list (db-heading "NO PROJECT HERE")
+                (a:caption "Create or open one to design windows and write Lisp." :w :grow)
+                (a:button "studio-open" "Projects" :page :arg :studio :w 120 :style :primary)))
+         ((design-session-class session)
+          (list (db-heading (string-upcase (design-session-class session)))
+                (a:caption "The designer cannot show this window yet." :w :grow)
+                (a:column (lines-of (or (design-session-trouble session) "")) :w :grow)
+                (db-button "source" "Edit as code" :file (design-session-view session) :primary 130)))
+         (t (list (db-heading "NO WINDOWS YET")
+                  (a:caption (title "Name one to add it to ~A." (design-session-system session)) :w :grow)
+                  (kind-field "new-window" "New window" :add-window))))
+   :pad 24 :gap 10 :w :grow :h :grow :bg :panel))
+
+(defun paint-running (app x y w h)
+  (let* ((session (designer (a:app-value app))) (pane (find-pane session (design-session-shown session))))
+    (p:rect (a:app-surface app) x y w h (a:ink app :base))
+    (when (and pane (plusp (min w h)))
+      (setf (pane-size pane) (list (floor w) (floor h) (a:app-scale app)))
+      (embed:draw-screen (pane-screen pane) (a:app-surface app) x y))))
+
+(w:defwidget running-view)
+
+(defmethod a:widget-role ((node running-view)) :application)
+
+(defmethod a:accepts-text-p ((node running-view)) t)
+
+(defmethod layout:paint ((node running-view) (app a:application) placed bounds)
+  (declare (ignore bounds))
+  (apply #'paint-running app (layout:rectangle placed)))
+
+(defmethod layout:deliver ((node running-view) scene placed event)
+  (let* ((app (lisp-graphics/core:context scene)) (session (designer (a:app-value app)))
+         (pane (find-pane session (design-session-shown session)))
+         (local (if (member (first event) '(:move :down :up :wheel))
+                    (list (first event) (- (second event) (layout:placed-x placed))
+                          (- (third event) (layout:placed-y placed)) (fourth event))
+                    event)))
+    (when (and pane (running-app-p session))
+      (unless (member (first event) '(:move :wheel)) (setf (pane-focused pane) t))
+      (drive-screen session pane (list local))
+      (a:invalidate app)
+      t)))
+
+(defun running-pane (session)
+  (let ((screens (design-session-screens session)) (program (design-session-program session)))
+    (a:column
+     (append
+      (when (cdr screens)
+        (list (a:row (loop for host in (mapcar #'pane-host screens) for i from 0
+                           collect (db-button (title "screen-~D" i) (or (studio:host-title program host) "Window") :screen host
+                                              (if (eq host (design-session-shown session)) :active :tab) 130))
+                     :h 36)))
+      (list (if screens (running-view :id "running" :w :grow :h :grow)
+                (a:column (list (db-heading (if program (string-upcase (studio:program-status program)) "NOT RUNNING"))
+                                (a:caption (cond ((null program) "Run starts the system's entry point.")
+                                                 ((running-app-p session) "No window. Its output is in the console.")
+                                                 (t "Its output is in the console."))
+                                           :w :grow))
+                          :pad 24 :gap 8 :w :grow :h :grow :bg :panel))))
+     :w :grow :h :grow)))
+
+(defun console-lines (session)
+  (let ((program (design-session-program session)))
+    (append
+     (when program
+       (let* ((text (studio:program-output program)) (at (max 0 (- (length text) 12000))))
+         (append (lines-of (string-right-trim '(#\Newline) (subseq text at)))
+                 (unless (eq :running (studio:program-status program))
+                   (list (info (title "~A ~(~A~)" (studio:program-label program) (studio:program-status program))))))))
+     (unless (equal "" (design-session-output session)) (lines-of (design-session-output session))))))
+
+(defun problem-links (session)
+  (let ((program (design-session-program session)))
+    (when (and program (or (studio:program-problem program) (eq :failed (studio:program-status program))))
+      (let ((places (studio:program-places program)))
+        (when places
+          (list (a:row (loop for (path . line) in places for i from 0 below 5
+                             collect (db-button (title "place-~D" i) (title "~A~@[:~D~]" (file-namestring path) line)
+                                                :place (cons path line) :button 170))
+                       :h 34 :gap 6 :w :grow)))))))
+
+(defun start-run (app session kind)
+  (if (trusted-p (design-session-project session)) (run-design session kind)
+      (confirm-panel app "Running this project gives its code your permissions. Continue?" :design-run kind)))

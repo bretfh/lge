@@ -1,6 +1,6 @@
 (defpackage #:lisp-graphics/sdl
   (:use #:cl #:cffi)
-  (:export #:gl-create #:gl-destroy #:gl-proc #:gl-swap #:ensure-loaded #:wake #:system-pointer #:select-pointer #:free-pointer #:open-window #:close-window #:window-size #:pixel-size
+  (:export #:gl-current #:gl-create #:gl-destroy #:gl-proc #:gl-swap #:ensure-loaded #:wake #:system-pointer #:select-pointer #:free-pointer #:open-window #:close-window #:window-size #:pixel-size
            #:minimum-size #:resize #:next-event #:push-event #:clipboard #:ime #:checked
            #:driver #:offscreen-p #:bindings #:with-record #:slot #:sub))
 (in-package #:lisp-graphics/sdl)
@@ -26,9 +26,10 @@
   (:unix "libSDL3.so.0"))
 (bindings
  (init "SDL_Init" :bool :uint32)
- (shutdown "SDL_Quit" :void)
+ (quit-subsystem "SDL_QuitSubSystem" :void :uint32)
  (gl-attribute "SDL_GL_SetAttribute" :bool :int :int)
  (gl-create "SDL_GL_CreateContext" :pointer :pointer)
+ (gl-current "SDL_GL_MakeCurrent" :bool :pointer :pointer)
  (gl-destroy "SDL_GL_DestroyContext" :bool :pointer)
  (gl-proc "SDL_GL_GetProcAddress" :pointer :string)
  (gl-swap "SDL_GL_SwapWindow" :bool :pointer)
@@ -64,7 +65,7 @@
 (defun ensure-loaded ()
   "Load the SDL shared library once, without opening a window."
   (unless (foreign-library-loaded-p 'sdl3) (use-foreign-library sdl3)))
-(defun open-window (title width height &key gl)
+(defun open-window (title width height &key gl hidden)
   (ensure-loaded)
   (checked (init #x20))
   (handler-case
@@ -75,9 +76,9 @@
           ;; GLES 3.0 accepts the same GLSL ES sources as WebGL 2.
           (dolist (attribute '((20 4) (17 3) (18 0) (6 24) (7 8)))
             (checked (apply #'gl-attribute attribute))))
-        (checked (create title width height (logior #x2020 (if gl 2 0) (if (offscreen-p) 8 0)))))
-    (error (e) (shutdown) (error e))))
-(defun close-window (window) (destroy window) (shutdown))
+        (checked (create title width height (logior #x2020 (if gl 2 0) (if (or hidden (offscreen-p)) 8 0)))))
+    (error (e) (quit-subsystem #x20) (error e))))
+(defun close-window (window) (destroy window) (quit-subsystem #x20))
 (defun size-of (fn window)
   (with-foreign-objects ((x :int) (y :int))
     (checked (funcall fn window x y))

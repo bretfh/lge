@@ -266,7 +266,7 @@
   :description "Run a portable application locally with SDL3"
   :depends-on (#:lisp-graphics/window #:lisp-graphics/scene #:lisp-graphics/audio)
   :pathname "native/application/" :serial t
-  :components ((:file "graph") (:file "audio") (:file "app-sdl")))
+  :components ((:file "graph") (:file "audio") (:file "app-sdl") (:file "embed")))
 
 (asdf:defsystem #:lisp-graphics/studio-core
   :description "Headless authoring, durable Studio drafts and three-way review"
@@ -310,15 +310,27 @@
   :depends-on (#:lisp-graphics/files)
   :components ((:file "src/editor")))
 
+(asdf:defsystem #:lisp-graphics/source
+  :description "Read Lisp files as text, without evaluating them"
+  :depends-on (#:lisp-graphics/editor)
+  :components ((:file "src/source")))
+
+(asdf:defsystem #:lisp-graphics/project
+  :description "Open, create, change, run and test ordinary ASDF systems"
+  :depends-on (#:lisp-graphics/source #:lisp-graphics/builder #:lisp-graphics/app #:lisp-graphics/files
+               #:trivial-gray-streams #:sb-introspect)
+  :pathname "src/studio/" :serial t
+  :components ((:file "project") (:file "templates") (:file "windows") (:file "program")))
+
 (asdf:defsystem #:lisp-graphics/builder
   :description "Visual documents, illustration compositing and Common Lisp view generation"
-  :depends-on (#:lisp-graphics/ui)
+  :depends-on (#:lisp-graphics/ui #:lisp-graphics/source)
   :pathname "src/builder/" :serial t
   :components ((:file "document") (:file "source")))
 
 (asdf:defsystem #:lisp-graphics/studio
   :description "Studio on the main-thread SDL application runtime"
-  :depends-on (#:lisp-graphics/window #:lisp-graphics/builder #:lisp-graphics/editor
+  :depends-on (#:lisp-graphics/app-sdl #:lisp-graphics/project #:lisp-graphics/editor
                #:lisp-graphics/studio-pipeline #:lisp-graphics/build-paths #:cl-ppcre)
   :pathname "native/studio/" :serial t
   :components ((:file "workspace")

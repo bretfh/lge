@@ -1,7 +1,7 @@
 (in-package #:lisp-graphics/window/host)
 
 (defmethod text-input ((backend application) app bounds)
-  (apply #'sdl:ime (app-window app) bounds))
+  (when (app-window app) (apply #'sdl:ime (app-window app) bounds)))
 (defmethod clipboard ((backend application)) (sdl:clipboard))
 (defmethod (setf clipboard) (text (backend application)) (setf (sdl:clipboard) text))
 (defmethod text-extent ((backend application) app text) (p:extent (app-surface app) text))

@@ -62,10 +62,10 @@
       #()))
 
 (defun remember-project ()
-  (let* ((path (namestring *path*))
+  (let* ((file (project-definition *path*))
+         (path (namestring (if (and file (equal (pathname-directory file) (pathname-directory *path*))) file *path*)))
          (list (cons path (remove path (coerce (read-recent) 'list) :test #'equal))))
     (setf *recent* (coerce (subseq list 0 (min 8 (length list))) 'vector))
-    ;; Recent files are a convenience. A cache failure cannot invalidate a save.
     (ignore-errors
       (let ((path (ensure-directories-exist (recent-file))))
         (uiop:with-temporary-file (:stream out :pathname tmp :external-format :utf-8
@@ -82,6 +82,8 @@
 
 (defun project-command (request)
   (when (or (run-id *work*) (gesture *work*)) (error "Finish the current action first"))
+  (when (equal "open-system" (field request "op"))
+    (return-from project-command (open-system-scene (truename (field request "value")))))
   (let* ((op (field request "op")) (path (project-file (field request "value")))
          (copy (equal op "save-as")) (open (equal op "load-project")))
     (when (and (not copy) (dirty-p) (not (equal "yes" (field request "discard"))))
@@ -171,3 +173,14 @@
     (error "No finished build available or a player is running"))
   (setf *player* (uiop:launch-program (list (export-path (if (field *export* "portable") "-linux-x86_64" "-guix")))
                                       :output :interactive :error-output :interactive)))
+
+(defun open-system-scene (file)
+  (let* ((path (make-pathname :type "json" :defaults file)) (text (lisp-graphics/studio/workspace:disk path))
+         (doc (if text (parse-project text) (new-document (pathname-name file))))
+         (next (start-work doc (lisp-graphics/studio/workspace:disk-revision text)))
+         (world (let ((*work* next)) (edit-world))))
+    (setf *path* path *work* next)
+    (install world)
+    (incf *project-sequence*)
+    (remember-project)
+    (note (title "Opened ~A" file))))

@@ -337,6 +337,8 @@ Supply :RATE in steps per second to request fixed-step simulation.
 Its :INPUT and :SECONDS can drive another single-viewer session with the same :SEED.
 :SEED initializes a private random state. :FRAMES and :CAPTURE bound an SDL test run."
   (declare (ignore title port capture))
+  (when (and rt:*embed* (eq backend :sdl))
+    (return-from run (funcall rt:*embed* factory options)))
   (when (and viewports (not (eq backend :headless)))
     (error "Only a headless host accepts simulated viewports"))
   (when seed (check-type seed (integer 0 *)))

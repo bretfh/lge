@@ -1,0 +1,22 @@
+(asdf:load-system :lisp-graphics/studio)
+(in-package #:lisp-graphics/studio/native)
+
+(defun build-and-check (project system words)
+  (setf *export* nil)
+  (build-system project system)
+  (loop while *job* do (sleep .2) (poll-build))
+  (let ((log (uiop:read-file-string (field *export* "log"))))
+    (unless (equal "Ready" (field *export* "state")) (error "~A did not build~%~A" system log)))
+  (let ((output (uiop:run-program (list (export-path "-guix") "--self-test") :output :string :error-output :output
+                                                                              :ignore-error-status t)))
+    (dolist (word words) (assert (search word output) () "~A" output)))
+  (format t "~&PASS ~A builds and starts by itself~%" system))
+
+(let* ((dir (uiop:ensure-directory-pathname (or (uiop:getenv "LGE_TEST_DIR") (error "Use native/test-run.lisp"))))
+       (*studio-dir* dir) (*path* (merge-pathnames "initial.json" dir)))
+  (with-project (*path*)
+    (dolist (template '(:console :window :2d :3d))
+      (let* ((name (title "built-~(~A~)" template)) (project (studio:new-project name :in dir :template template)))
+        (when (eq template :console) (studio:add-system project "client"))
+        (build-and-check project name (if (eq template :console) (list "PASS" (title "Hello from ~A" name)) '("PASS")))
+        (when (eq template :console) (build-and-check project "built-console/client" '("PASS")))))))

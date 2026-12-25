@@ -12,7 +12,7 @@ the required Lisp and shaders.
 | Command | What to try |
 | --- | --- |
 | `make application` | Drag a Library row onto the pin target. Press F12 to inspect controls. |
-| `make studio-lisp` | [Create an application](#design-an-application), draw a layer, drop a button and edit its Lisp handler. Or choose Scene to play Courtyard with F6. |
+| `make studio-lisp` | [Create or open any system](#design-an-application), design a window, edit its Lisp and run it. Or choose Scene to play Courtyard with F6. |
 | `make studio` | Visit [Studio](http://127.0.0.1:8390/studio) in a browser. |
 | `make repl` | Load the [Courtyard example](examples/courtyard/application.lisp) in SBCL. |
 
@@ -22,44 +22,44 @@ Ctrl+S saves the scene. Use one writer per project.
 
 ## Design an application
 
-1. Run `make studio-lisp`. Under **Projects**, enter Harbor and click
-   **Illustration**. Draw on a Paint layer. **Interface** shows the
-   composition in a Picture. **Application** starts without the picture.
+1. Run `make studio-lisp`. Under **Projects**, type a name such as
+   `harbor`, check the folder and click **Window**. Studio writes an
+   ordinary ASDF system there and opens its window in the designer.
 2. Select Start on the canvas. In **Style**, choose **Class** and click a
-   swatch. Choose **Hover** and enter `#125441` in Fill. Press Enter.
-   **This control** changes just the selected ID. Clear a field and press
-   Enter to remove that declaration.
-3. Open **Lisp → view.lisp**. The `*styles*` parameter contains the rules.
-   Change the hover color, press Ctrl+S, then return to **Interface**
-   and preview Hover. Studio reads the view without running project code.
-4. Drag a Button onto `main`. Under **Layout**, set its Text and Action,
-   pressing Enter for each. **Open handler** jumps to its method in
-   `actions.lisp` or adds one. Try `(set-text self "title" "Welcome")`
-   inside the method. Save, choose **Run Lisp**, then click the button.
-   Only run or export code you trust. **Stop** returns to editing.
+   swatch. Choose **Hover** and enter `#125441` in Fill. **This control**
+   changes just the selected ID. Clear a field to remove that declaration.
+3. Drag a Button onto `main`. Under **Layout**, set its Text and Action,
+   pressing Enter for each. **Open handler** goes to its method, or adds
+   one.
+4. **Run** loads the system and calls its `:entry-point`. The window runs
+   inside Studio with its own controls and focus. If something fails, the
+   button above the REPL goes to the line. **Show** opens one window by
+   itself. **Test** runs `asdf:test-system`.
+5. **Lisp** lists the system's files, dependencies and entry point. Adding,
+   renaming or removing one shows the change to the `.asd` before it is
+   saved. **New system** adds a client beside a server.
 
-**Review** compares a teammate's `view.lisp` saved beside yours as
+**Open** takes the name of any system ASDF can find, or a path to an
+`.asd`, folder or Lisp file. Opening never runs the project's code. Studio
+asks before the first run of a project it did not create.
+
+**Review** compares a teammate's file saved beside yours as
 `proposal.lisp`. **Export** builds a standalone SDL executable on Linux.
-Visual edits save directly to `view.lisp`.
-Keep custom logic in `actions.lisp`. The visual editor understands its
-built-in control constructors and literal style rules.
 
-The checkout writes under `output/studio-lisp/projects/harbor/`.
-Use [Save a copy](native/studio/SAFETY.md) to keep work elsewhere.
-The generated system runs independently of Studio. From a checkout REPL
-try the following with `:sdl`, `:browser` or `:headless`.
+The same calls work from a REPL, with no window needed.
 
 ~~~lisp
-(asdf:load-asd (truename "output/studio-lisp/projects/harbor/harbor.ui/harbor.asd"))
-(asdf:load-system :harbor)
-(lge-project-harbor:run :sdl)
+(asdf:load-system :lisp-graphics/project)
+(defvar *harbor* (lisp-graphics/studio:new-project "harbor" :in "~/src/" :template :window))
+(lisp-graphics/studio:add-file *harbor* "charts" :template :window)
+(lisp-graphics/studio:run *harbor*)
 ~~~
 
 ### One buffer, two ways to edit
 
 **Game code** and **Design → Lisp** use a multiline editor. Select with
 the mouse or Shift and arrows, find with Ctrl+F and undo or redo with
-Ctrl+Z/Y. In the Design REPL, try these on the open `actions.lisp` buffer.
+Ctrl+Z/Y. In the Design REPL, try these on the open buffer.
 
 ~~~lisp
 (ed:execute (active-buffer) "1,4n")
