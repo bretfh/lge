@@ -39,7 +39,7 @@ and keeping it out of the list means the registry is exactly the vocabulary a
 drawing side has to cover.")
   (:export #:defwidget #:widgets #:props-of #:own-props-of #:reader-of
            #:declaredp #:sharedp #:+props+
-           #:node #:nodep #:node-tag #:node-props #:node-children #:node-appearance #:prop
+           #:node #:nodep #:node-tag #:node-props #:node-children #:node-appearance #:node-origin #:prop
            #:widget-id #:widget-dir #:widget-gap #:widget-pad #:widget-w
            #:widget-h #:widget-align #:widget-justify #:widget-bg #:widget-fg
            #:widget-on #:widget-arg #:widget-pointer
@@ -82,8 +82,12 @@ expanding and a function defined later in this file is not there yet."
   ((tag :initarg :tag :reader node-tag)
    (props :initarg :props :reader node-props)
    (appearance :initarg :appearance :initform nil :reader node-appearance)
+   (origin :initarg :origin :initform nil)
    (children :initarg :children :reader node-children))
   (:documentation "A typed view declaration. The layout pass owns transient geometry."))
+
+(defgeneric node-origin (node)
+  (:method ((node node)) (or (slot-value node 'origin) node)))
 
 (defun nodep (x)
   "Whether X is a widget declaration."

@@ -35,14 +35,28 @@
    (titles :initform nil :accessor program-titles)
    (lock :initform (impl:make-mutex :name "program windows") :reader program-lock)
    (done :initform (impl:make-semaphore :name "program") :reader program-done)
-   (closed :initform (impl:make-semaphore :name "window") :reader program-closed)))
+   (debug :initarg :debug :initform nil :reader program-debug)
+   (restarts :initform nil :accessor program-restarts)
+   (choice :initform nil :accessor program-choice)
+   (chosen :initform (impl:make-semaphore :name "restart") :reader program-chosen)
+   (request :initform nil :accessor program-request)
+   (waiting :initform nil :accessor program-waiting)
+   (requested :initform (impl:make-semaphore :name "program window") :reader program-requested)
+   (answered :initform (impl:make-semaphore :name "program answer") :accessor program-answered)))
+
+(defclass frame ()
+  ((label :initarg :label :reader frame-label)
+   (places :initarg :places :reader frame-places)
+   (variables :initarg :variables :reader frame-variables)))
 
 (defclass entry-run (program) ((function :initarg :function :initform nil)))
 (defclass test-run (program) ())
+(defclass load-run (program) ())
 
 (defgeneric program-label (program)
   (:method ((program entry-run)) "Run")
-  (:method ((program test-run)) "Test"))
+  (:method ((program test-run)) "Test")
+  (:method ((program load-run)) "Load"))
 
 (defgeneric execute (program))
 
@@ -72,7 +86,10 @@
                            unless (member key '(:backend :title :port :frames :capture)) append (list key value)))))
     (push (cons host (getf options :title "Window")) (program-titles program))
     (setf (program-hosts program) (append (program-hosts program) (list host)))
-    (loop while (rt:running-p host) do (impl:wait-on-semaphore (program-closed program)))
+    (loop while (rt:running-p host)
+          do (impl:wait-on-semaphore (program-requested program))
+             (let ((request (shiftf (program-request program) nil)))
+               (when request (funcall request))))
     host))
 
 (defgeneric close-view (owner host)
@@ -80,7 +97,7 @@
   (:method ((program program) host)
     (impl:with-recursive-lock ((program-lock program)) (app:stop host))
     (setf (program-hosts program) (remove host (program-hosts program)))
-    (impl:signal-semaphore (program-closed program))
+    (impl:signal-semaphore (program-requested program))
     nil))
 
 (defun contain-exit ()
@@ -90,27 +107,59 @@
                         (lambda (function &rest args)
                           (if *program* (throw 'program-end :finished) (apply function args))))))
 
-(defun record-problem (program e)
-  (setf (program-problem program) e
+(defun record-problem (program condition)
+  (setf (program-problem program) condition
         (program-backtrace program) (with-output-to-string (out)
-                                      (uiop:print-backtrace :stream out :count 60 :condition e))
-        (program-frames program) (frame-places (program-project program)))
-  (with-program (program) (format t "~&~A~%" e)))
+                                      (uiop:print-backtrace :stream out :count 60 :condition condition))
+        (program-frames program) (frames (program-project program)))
+  (with-program (program) (format t "~&~A~%" condition)))
 
-(defun drive-host (program host &key events seconds)
-  (let ((result
-          (catch 'program-end
-            (impl:with-recursive-lock ((program-lock program))
-              (when (rt:running-p host)
-                (block drive
-                  (handler-bind ((error (lambda (e) (record-problem program e) (return-from drive nil))))
-                    (with-program (program) (app:drive host :events events :seconds seconds))
-                    t)))))))
-    (when (eq result :finished) (close-program program :finished))
-    (eq result t)))
+(defgeneric handle-problem (program condition)
+  (:method ((program program) condition)
+    (record-problem program condition)
+    (when (program-debug program)
+      (setf (program-restarts program) (compute-restarts condition)
+            (program-status program) :paused)
+      (impl:signal-semaphore (program-answered program))
+      (impl:wait-on-semaphore (program-chosen program))
+      (setf (program-restarts program) nil (program-problem program) nil (program-frames program) nil
+            (program-status program) :running)
+      (destructuring-bind (restart . text) (shiftf (program-choice program) nil)
+        (let ((*query-io* (make-two-way-stream (make-string-input-stream (format nil "~A~%" text)) (program-console program))))
+          (invoke-restart-interactively restart))))))
+
+(defun choose-restart (program restart &optional (text ""))
+  (unless (and (eq :paused (program-status program)) (member restart (program-restarts program)))
+    (error "That restart is no longer available"))
+  (setf (program-choice program) (cons restart text))
+  (impl:signal-semaphore (program-chosen program))
+  program)
+
+(defun drive-window (program host events seconds)
+  (block drive
+    (restart-case
+        (handler-bind ((error (lambda (condition)
+                                (handle-problem program condition)
+                                (return-from drive nil))))
+          (app:drive host :events events :seconds seconds)
+          t)
+      (keep-running () :report "Keep the window open" nil))))
+
+(defun drive-host (program host &key events seconds (patience 1/4))
+  (setf (program-waiting program) (append (program-waiting program) events))
+  (unless (or (program-request program) (not (eq :running (program-status program))) (not (rt:running-p host)))
+    (let ((events (shiftf (program-waiting program) nil)) (result nil))
+      (setf (program-answered program) (impl:make-semaphore :name "program answer"))
+      (setf (program-request program)
+            (lambda ()
+              (setf result (drive-window program host events seconds))
+              (impl:signal-semaphore (program-answered program))))
+      (impl:signal-semaphore (program-requested program))
+      (impl:wait-on-semaphore (program-answered program) :timeout patience)
+      result)))
 
 (defun close-program (program status)
-  (when (eq :running (program-status program))
+  (when (member (program-status program) '(:running :paused))
     (setf (program-status program) status)
     (dolist (host (program-hosts program)) (close-view program host))
     #+sbcl (ignore-errors
@@ -129,13 +178,14 @@
     (unwind-protect
          (setf status
                (catch 'program-end
-                 (handler-bind ((error (lambda (e)
-                                         (record-problem program e)
+                 (handler-bind ((error (lambda (condition)
+                                         (handle-problem program condition)
                                          (throw 'program-end :failed))))
                    (let ((*stoppable* t)) (with-program (program) (execute program)))
                    :finished)))
       (dolist (host (program-hosts program)) (ignore-errors (close-view program host)))
-      (when (eq :running (program-status program)) (setf (program-status program) status))
+      (when (member (program-status program) '(:running :paused)) (setf (program-status program) status))
+      (impl:signal-semaphore (program-answered program))
       (impl:signal-semaphore (program-done program)))))
 
 (defun wait (program)
@@ -173,16 +223,27 @@
   (load-project (program-project program) :system (program-system program))
   (funcall (uiop:ensure-function (slot-value program 'function) :package :cl-user)))
 
+(defmethod execute ((program load-run))
+  (load-project (program-project program) :system (program-system program)))
+
 (defmethod execute ((program test-run))
   (load-definition (program-project program))
   (asdf:test-system (program-system program)))
 
-(defun run (project &key system function)
-  (start-program (make-instance 'entry-run :project project :system (system-name (system project system))
+(defun install-changes (old new)
+  (let ((known (loop for definition in (source:definitions old) collect (source:form-text old (source:definition-form definition)))))
+    (loop for definition in (source:definitions new)
+          unless (member (source:form-text new (source:definition-form definition)) known :test #'equal)
+            do (handler-case (source:compile-definition new definition)
+                 (error (e) (error "~A was saved. The running version is unchanged. ~A" (source:definition-name definition) e)))
+            and collect (source:definition-name definition))))
+
+(defun run (project &key system function debug)
+  (start-program (make-instance 'entry-run :debug debug :project project :system (system-name (system project system))
                                            :function function)))
 
-(defun test (project &key system)
-  (start-program (make-instance 'test-run :project project :system (system-name (system project system)))))
+(defun test (project &key system debug)
+  (start-program (make-instance 'test-run :debug debug :project project :system (system-name (system project system)))))
 
 (defun open-view (project class &key system (width 640) (height 480))
   (load-project project :system system)
@@ -216,14 +277,31 @@
                                                 (source:read-tree text)))
                          when path collect (cons path (if d (source:line-at text (source:form-start d)) 1))))))
 
-(defun frame-places (project)
+(defun frame-title (name)
+  (let ((name (frame-name name)))
+    (string-downcase (if (eq :method (and (consp name) (first name))) (format nil "~A ~{~A~^ ~}" (second name) (third name))
+                         (princ-to-string name)))))
+
+(defun variable-name (symbol)
+  (if (symbol-package symbol) (symbol-name symbol) (string-right-trim "0123456789" (symbol-name symbol))))
+
+(defun frame-variables-of (frame)
+  #+sbcl
+  (let ((location (sb-di:frame-code-location frame)))
+    (loop for variable across (or (ignore-errors (sb-di::debug-fun-debug-vars (sb-di:frame-debug-fun frame))) #())
+          when (eq :valid (ignore-errors (sb-di:debug-var-validity variable location)))
+            collect (cons (variable-name (sb-di:debug-var-symbol variable))
+                          (sb-di:debug-var-value variable frame)))))
+
+(defun frames (project)
   #+sbcl
   (ignore-errors
-   (remove-duplicates
-    (loop for frame in (sb-debug:list-backtrace :count 80)
-          for name = (and (consp frame) (frame-name (first frame)))
-          append (and name (name-places project name)))
-    :test #'equal :from-end t)))
+   (loop for frame = (sb-di:top-frame) then (sb-di:frame-down frame) while frame repeat 120
+         for name = (sb-di:debug-fun-name (sb-di:frame-debug-fun frame))
+         for places = (let ((name (frame-name name))) (and name (name-places project name)))
+         when places
+           collect (make-instance 'frame :label (frame-title name)
+                                         :places places :variables (frame-variables-of frame)))))
 
 (defun output-places (project text)
   (let ((files (mapcar #'source-file-path (lisp-files project))))
@@ -237,7 +315,7 @@
                                    (cons path n))))))
 
 (defun program-places (program)
-  (let ((places (remove-duplicates (append (program-frames program)
+  (let ((places (remove-duplicates (append (mapcan (lambda (frame) (copy-list (frame-places frame))) (program-frames program))
                                            (output-places (program-project program) (program-output program)))
                                    :test #'equal :from-end t)))
     (or (remove nil places :key #'cdr) (last places))))

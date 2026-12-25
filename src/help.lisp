@@ -21,9 +21,9 @@ Use LOOKUP for one structured result, or TASKS to choose an entry point.")
     ("Print numbered lines" "editor:execute" "editor:replace-range"
      "(editor:execute (editor:make-buffer \"Hello\") \"1n\")"
      "Run one line command on a buffer. Only w invokes its writer.")
-    ("Generate a view" "builder:view-source" "builder:edit-design"
-     "(builder:view-source (builder:new-design) \"demo\")"
-     "Return Common Lisp source for the view in a generated project.")
+    ("Read a window's controls" "builder:controls" "builder:set-property"
+     "(builder:controls (builder:read-design \"(defmethod ui:view ((self main)) (ui:column (list)))\" \"main\"))"
+     "Edits return the file's new text. Forms you did not change stay as they were.")
     ("Choose a backend" "app:run" "app:stop"
      "(app:run #'make-courtyard :backend :browser :port 8391)"
      "Use :sdl for a local window. Keep the returned browser host to stop it.")

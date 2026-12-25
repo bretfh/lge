@@ -1,0 +1,18 @@
+(defpackage #:lisp-graphics/builder
+  (:use #:cl)
+  (:local-nicknames (#:ui #:lisp-graphics/ui) (#:source #:lisp-graphics/source)
+                    (#:w #:lisp-graphics/ui/widget) (#:style #:lisp-graphics/ui/style))
+  (:documentation "Read a UI:VIEW method as controls and edit its source in place.")
+  (:import-from #:lisp-graphics/ui #:composite)
+  (:export #:design #:read-design #:design-text #:design-class #:design-package #:design-root #:design-rules
+           #:controls #:find-control #:view-classes
+           #:control #:call #:container #:block-control #:read-control
+           #:control-key #:control-label #:control-text #:control-form #:control-parent #:control-children
+           #:properties #:property-text #:computed-property-p #:value-text #:event-property
+           #:set-property #:insert-control #:remove-control #:move-control #:group-control #:copy-control #:new-control #:fresh-ids #:prefix
+           #:rule #:rule-selector #:rule-value #:find-rule #:set-rule #:inline-value #:set-inline
+           #:draw-view #:control-of #:with-marks
+           #:palette #:register-control
+           #:artwork #:artworks #:artwork-name #:artwork-data #:write-artwork #:add-artwork #:artwork-definition
+           #:make-layer #:layer-kinds #:validate-artwork #:starting-artwork #:composite))
+(in-package #:lisp-graphics/builder)

@@ -178,10 +178,10 @@
        (when (= value 1)
          (setf (app-active app) nil (app-drag app) nil)
          (when held
-           (cond ((and item (control-drop (entry-node item)) (not (eq held item)))
-                  (emit app (control-drop (entry-node item)) (id held) item))
-                 ((control-drag (entry-node held))
+           (cond ((control-drag (entry-node held))
                   (emit app (control-drag (entry-node held)) (list kind x y) held))
+                 ((and item (control-drop (entry-node item)) (not (eq held item)))
+                  (emit app (control-drop (entry-node item)) (id held) item))
                  ((and (eq held item) (eq (role held) :button)) (activate app held))))
          (invalidate app))))))
 (defun route (app event)

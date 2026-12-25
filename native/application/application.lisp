@@ -60,6 +60,17 @@
   (getf (css:values-of node) :font-size
         (case (control-style node) (:heading 19) (:section 11) (:small 12) (otherwise 14))))
 
+(defmethod l:measure-content ((node control) (surface p:surface) width children)
+  (declare (ignore width children))
+  (multiple-value-bind (natural height) (call-next-method)
+    (let ((title (control-title node)) (pad (getf (css:values-of node) :padding (if (eq (widget-role node) :label) 3 10))))
+      (cond ((eq (w:widget-w node) :grow) (values natural height))
+            ((eq (widget-role node) :field) (values 160 height))
+            ((and (stringp title) (string/= "" title))
+             (multiple-value-bind (w h) (p:extent surface title (type-size node) (typeface node))
+               (values (max natural (+ w (* 2 pad))) (max height h))))
+            (t (values natural height))))))
+
 (defun paint-field (app node x y width height focus)
   (let* ((s (app-surface app)) (text (if focus (app-editing app) (control-title node)))
          (size (type-size node)) (face (typeface node)) (attrs (css:values-of node))

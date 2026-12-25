@@ -10,7 +10,7 @@
                     (#:ed #:lisp-graphics/editor) (#:w #:lisp-graphics/ui/widget)
                     (#:css #:lisp-graphics/ui/style) (#:layout #:lisp-graphics/ui/layout)
                     (#:studio #:lisp-graphics/studio) (#:embed #:lisp-graphics/app-sdl/embed)
-                    (#:app #:lisp-graphics/app) (#:rt #:lisp-graphics/app/runtime))
+                    (#:app #:lisp-graphics/app) (#:rt #:lisp-graphics/app/runtime) (#:core #:lisp-graphics/core))
   (:export #:start #:with-project #:editor #:active-buffer #:register-production))
 (in-package #:lisp-graphics/studio/native)
 

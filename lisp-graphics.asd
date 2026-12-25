@@ -323,10 +323,10 @@
   :components ((:file "project") (:file "templates") (:file "changes") (:file "windows") (:file "program")))
 
 (asdf:defsystem #:lisp-graphics/builder
-  :description "Visual documents, illustration compositing and Common Lisp view generation"
-  :depends-on (#:lisp-graphics/ui #:lisp-graphics/source)
+  :description "Edit windows and artwork in their Lisp source"
+  :depends-on (#:lisp-graphics/ui #:lisp-graphics/source #:sb-introspect)
   :pathname "src/builder/" :serial t
-  :components ((:file "document") (:file "source")))
+  :components ((:file "package") (:file "artwork") (:file "view")))
 
 (asdf:defsystem #:lisp-graphics/studio
   :description "Studio on the main-thread SDL application runtime"
@@ -342,7 +342,7 @@
                (:file "walk") (:file "material") (:file "scene") (:file "display") (:file "preview")
                (:file "recording")
                (:file "art") (:file "references") (:file "editor") (:file "panels")
-               (:file "design-project") (:file "illustration") (:file "designer")
+               (:file "designer") (:file "interface") (:file "illustration") (:file "code") (:file "running")
                (:file "view") (:file "studio")
                (:file "launcher") (:file "api")))
 

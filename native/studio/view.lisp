@@ -10,8 +10,9 @@
   (and (desk-code desk) (not (code-page-readonly (desk-code desk)))
        (case (desk-page desk)
          (:studio (and (eq :scripts (desk-panel desk)) (selected-script desk)))
-         (:design (let ((session (designer desk)))
-                    (eq :lisp (design-session-tab session)))))))
+         (:design (and (typep (designer-page (designer desk)) 'lisp-page)
+                       (let ((buffer (code-page-buffer (desk-code desk))))
+                         (or (ed:can-undo-p buffer) (ed:can-redo-p buffer))))))))
 
 (defun history-button (desk op)
   (let* ((undo (eq op :undo))
@@ -19,8 +20,8 @@
          (available
            (cond (buffer (if undo (ed:can-undo-p buffer) (ed:can-redo-p buffer)))
                  ((eq :design (desk-page desk))
-                  (let ((s (designer desk)))
-                    (if undo (design-session-past s) (design-session-future s))))
+                  (let ((project (designer-project (designer desk))))
+                    (and project (if undo (studio:can-undo-p project) (studio:can-redo-p project)))))
                  ((board-page-p desk) (if undo *workshop-undo* *workshop-redo*))
                  (t (if undo (past *work*) (future *work*))))))
     (a:button (string-downcase op) (string-capitalize op) (if buffer (list :code op) op)

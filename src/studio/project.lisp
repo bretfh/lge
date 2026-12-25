@@ -17,9 +17,10 @@
            #:set-entry-point #:add-system #:save-file #:add-handler
            #:template #:templates #:register-template #:template-title #:template-uses #:starting-files #:file-text
            #:run #:test #:load-project #:open-view #:close-view #:stop #:wait
-           #:program #:entry-run #:test-run #:execute #:start-program
+           #:program #:entry-run #:test-run #:load-run #:install-changes #:execute #:start-program
            #:program-status #:program-output #:program-problem #:program-hosts
-           #:program-label #:program-places #:program-system #:program-backtrace #:with-program #:host-title #:drive-host
+           #:program-label #:program-places #:program-system #:program-backtrace #:program-frames #:program-restarts #:choose-restart
+           #:frame-label #:frame-places #:frame-variables #:with-program #:host-title #:drive-host
            #:windows #:window-class #:window-package #:window-path #:definition-place #:handler-place))
 (in-package #:lisp-graphics/studio)
 

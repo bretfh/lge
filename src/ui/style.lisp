@@ -95,7 +95,8 @@ ID, descendant, state or comma-separated group. Unsupported values signal an err
 
 (defun derive (node props children appearance)
   (make-instance (class-of node) :tag (w:node-tag node) :props props
-                 :children children :appearance appearance))
+                 :children children :appearance appearance
+                                 :origin (w:node-origin node)))
 
 (defun styled (node &key name class stylesheet style)
   "Attach a style identity, classes, a scoped stylesheet or local declarations
@@ -164,7 +165,8 @@ to a widget without changing its control ID, event binding or children."
              (setf (getf values key) value (getf origins key) source)))
       (when p
         (dolist (key *inherited*)
-          (when (source-of parent key)
+          (when (and (source-of parent key)
+                     (not (and (eq key :color) (member (rt:widget-role node) '(:button :field)))))
             (put key (getf (values-of parent) key) (source-of parent key)))))
       (dolist (rule rules)
         (when (matches copy (rule-path rule) ancestors)

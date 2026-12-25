@@ -5,7 +5,7 @@
            #:read-tree #:form-text #:token #:contents #:head #:active-items #:option #:unreadable
            #:definitions #:definition #:definition-name #:definition-operator
            #:definition-start #:definition-end #:definition-form #:definition-signature
-           #:line-at #:splice #:comment-after #:same-form #:insert-item #:remove-item #:replace-form))
+           #:line-at #:splice #:set-option #:insert-before #:outdent #:form-at #:compile-form #:compile-definition #:compile-failed #:comment-after #:same-form #:insert-item #:remove-item #:replace-form))
 (in-package #:lisp-graphics/source)
 
 (defclass form ()
@@ -253,7 +253,7 @@
         (let* ((last (car (last items))) (end (form-end last)) (at (or (comment-after text end) end))
                (first (form-start (first items)))
                (column (1- (nth-value 1 (line-at text first)))))
-          (splice text at at (format nil "~%~VA~A" column "" item))))))
+          (splice text at at (format nil "~%~VA~A" column "" (shift-lines item column)))))))
 
 (defun remove-item (text form item)
   (let* ((items (form-items form)) (i (position-if (lambda (f) (<= (form-start f) (form-start item) (form-end item) (form-end f))) items))
@@ -263,3 +263,70 @@
           ((and previous (null (comment-after text end)) (blank-between-p text (form-end previous) start))
            (splice text (form-end previous) end ""))
           (t (splice text start end "")))))
+
+(defun form-at (text start)
+  (labels ((visit (forms)
+             (loop for form in forms
+                   when (= start (form-start form)) return form
+                   when (< (form-start form) start (form-end form)) return (visit (form-items form)))))
+    (or (visit (read-tree text)) (error "No form at ~D" start))))
+
+(defun column-of (text position) (1- (nth-value 1 (line-at text position))))
+
+(defun shift-lines (text columns)
+  (if (labels ((long-string-p (form)
+                 (or (and (typep form 'string-form) (find #\Newline (form-text text form)))
+                     (some #'long-string-p (form-items form)))))
+        (some #'long-string-p (read-tree text)))
+      text
+      (with-output-to-string (out)
+        (loop for (line . more) on (uiop:split-string text :separator '(#\Newline)) for first = t then nil
+              for blank = (or (position #\Space line :test #'char/=) (length line))
+              do (cond (first (write-string line out))
+                       ((minusp columns) (write-string line out :start (min blank (- columns))))
+                       ((plusp (length line)) (format out "~VA~A" columns "" line)))
+                 (when more (terpri out))))))
+
+(defun outdent (source form)
+  (shift-lines (form-text source form) (- (column-of (source-text source) (form-start form)))))
+
+(defun insert-before (text form item)
+  (let ((column (column-of text (form-start form))))
+    (splice text (form-start form) (form-start form) (format nil "~A~%~VA" (shift-lines item column) column ""))))
+
+(defun set-option (text form key value &key (start 1))
+  (let* ((items (active-items text (form-items form)))
+         (old (option text (nthcdr start items) key)) (at (and old (position old items))))
+    (cond ((and old value) (replace-form text old value))
+          (old (splice text (if (> at 1) (form-end (nth (- at 2) items)) (form-start (nth (1- at) items))) (form-end old) ""))
+          ((null value) text)
+          (items (let ((end (form-end (car (last items))))) (splice text end end (format nil " ~A ~A" key value))))
+          (t (replace-form text form (format nil "(~A ~A)" key value))))))
+
+(define-condition compile-failed (error) ((messages :initarg :messages :reader compile-messages))
+  (:report (lambda (condition out) (format out "~{~A~^~%~}" (compile-messages condition)))))
+
+(defun compile-form (lambda)
+  (let ((messages nil))
+    (multiple-value-bind (function warned failed)
+        (let ((*error-output* (make-broadcast-stream)))
+          (handler-bind ((style-warning #'muffle-warning)
+                         (warning (lambda (c) (push (princ-to-string c) messages) (muffle-warning c)))
+                         #+sbcl (sb-ext:compiler-note #'muffle-warning))
+            (compile nil lambda)))
+      (declare (ignore warned))
+      (when (or failed messages) (error 'compile-failed :messages (or (reverse messages) '("This form does not compile"))))
+      function)))
+
+(defun package-before (source position)
+  (let ((name "cl-user"))
+    (dolist (form (read-tree source :partial t))
+      (when (and (< (form-start form) position) (equal "in-package" (head source form)))
+        (setf name (token source (second (form-items form))))))
+    (or (find-package (string-upcase name)) (error "~A is not loaded yet" name))))
+
+(defgeneric compile-definition (source definition)
+  (:method (source name) (compile-definition source (or (definition source name) (error "No definition of ~A" name))))
+  (:method (source (definition definition))
+    (let ((*package* (package-before source (definition-start definition))))
+      (funcall (compile-form `(lambda () ,(read-from-string (form-text source (definition-form definition)))))))))

@@ -74,13 +74,31 @@
 ;;; Windows
 
 (defclass window-template (template)
-  ((design :initarg :design :initform :window :reader template-design)))
+  ((artwork :initarg :artwork :initform nil :reader template-artwork)))
 
-(defun window-text (package class title design)
-  (format nil "~A
+(defun window-text (package class title &optional artwork)
+  (let ((prefix (if (equal class "main") "" (format nil "~A-" class))))
+    (format nil "~A
 (defclass ~A (ui:component) ())
-~{~%~A~%~}" (in-package-text package) class
-          (mapcar #'cdr (b:view-forms (b:new-design :name title :template design) class))))
+
+(defparameter *~Astyles*
+  (ui:stylesheet
+   '(\".window\" :color \"#30304c\" :background-color \"#fff3de\" :text-align \"center\")
+   '(\".title\" :font-family \"Serif\" :font-size 32 :font-weight \"bold\")
+   '(\".primary\" :background-color \"#373961\" :color \"#fffaf0\" :border-radius 20 :font-size 15 :font-weight \"bold\")
+   '(\".primary:hover\" :background-color \"#555887\")
+   '(\".primary:active\" :background-color \"#252743\")))
+
+~@[~A
+~](defmethod ui:view ((self ~A))
+  (ui:column
+   (list ~:[~*~;(ui:picture 320 180 ~A :height 200)
+         ~](ui:label ~S :class \"title\" :width :grow :height 50)
+         (ui:button \"Start\" :id \"start\" :class \"primary\" :on-activate :start :width 182 :height 42))
+   :class \"window\" :stylesheet *~Astyles* :align :center :justify :center
+   :gap 10 :padding 18 :width :grow :height :grow))
+" (in-package-text package) class prefix
+            (when artwork (b:artwork-definition "*artwork*" (b:starting-artwork))) class artwork "*artwork*" title prefix)))
 
 (defun handler-text (class action &optional (body "(declare (ignore event))"))
   (format nil "(defmethod ui:handle-action ((self ~A) (action (eql :~A)) event)~%  ~A)~%" class action body))
@@ -96,16 +114,16 @@
 (defmethod starting-files ((template window-template) name file)
   (declare (ignore file))
   (destructuring-bind (package . more) (call-next-method)
-    (list* package (cons "main.lisp" (window-text name "main" name (template-design template))) more)))
+    (list* package (cons "main.lisp" (window-text name "main" name (template-artwork template))) more)))
 
 (defmethod file-text ((template window-template) project name package beside)
   (let* ((class (car (last (uiop:split-string name :separator "/"))))
          (title (string-capitalize (substitute #\Space #\- class)))
          (own (format nil "~A/~A" (project-name project) class)))
     (if (and beside (search "(#:ui #:lisp-graphics/ui)" beside :test #'char-equal))
-        (window-text package class title :window)
+        (window-text package class title)
         (concatenate 'string (package-definition own '(("ui" "lisp-graphics/ui")) class)
-                     (window-text own class title :window)))))
+                     (window-text own class title)))))
 
 ;;; 2D
 
@@ -207,7 +225,7 @@
       '((:blank blank-template :title "Blank")
         (:window window-template :title "Window" :uses ("lisp-graphics/ui")
          :nicknames (("ui" "lisp-graphics/ui") ("app" "lisp-graphics/app")))
-        (:illustration window-template :title "Illustration" :design :illustration :uses ("lisp-graphics/ui")
+        (:illustration window-template :title "Illustration" :artwork t :uses ("lisp-graphics/ui")
          :nicknames (("ui" "lisp-graphics/ui") ("app" "lisp-graphics/app")))
         (:2d sprite-template :title "2D" :uses ("lisp-graphics/render")
          :nicknames (("app" "lisp-graphics/app") ("core" "lisp-graphics/core") ("render" "lisp-graphics/render")))
