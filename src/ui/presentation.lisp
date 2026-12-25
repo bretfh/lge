@@ -34,14 +34,16 @@
                (loop for i from (floor offset step) below (control-rows node)
                      for top = (+ y (* step i) (- offset)) while (< top (+ y height))
                      for child = (funcall (control-build node) i)
-                     do (paint-tree app (l:arrange child :font (app-surface app) :x x :y top
+                     do (paint-tree app (l:arrange (lisp-graphics/ui/style:resolve-tree app child node)
+                                                  :font (app-surface app) :x x :y top
                                                   :width room :height step)
                                     visible item)))))
          (if (or live (region-owner node)) item owner)))
      clip parent)))
 
 (defun compose-tree (app tree &optional (x 0) (y 0) (w (app-width app)) (h (app-height app)))
-  (let ((placed (l:arrange tree :font (app-surface app) :width w :height h :x x :y y)))
+  (let ((placed (l:arrange (lisp-graphics/ui/style:resolve-tree app tree)
+                           :font (app-surface app) :width w :height h :x x :y y)))
     (paint-tree app placed (list x y w h) nil)
     placed))
 (defun compose-overlay (app)

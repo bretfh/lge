@@ -5,14 +5,38 @@
 (defun board-page-p (desk)
   (or (member (desk-page desk) '(:workshop :pixels :canvas))
       (and (eq :studio (desk-page desk)) (member (desk-panel desk) '(:scripts :sound :art :recovery)))))
+(defun editing-code-p (desk)
+  "Choose text history while the editable source page is in front."
+  (and (desk-code desk) (not (code-page-readonly (desk-code desk)))
+       (case (desk-page desk)
+         (:studio (and (eq :scripts (desk-panel desk)) (selected-script desk)))
+         (:design (let ((session (designer desk)))
+                    (and (eq :lisp (design-session-tab session))
+                         (member (design-session-file session) '(:view :actions))
+                         (not (design-session-instance session))))))))
+
+(defun history-button (desk op)
+  (let* ((undo (eq op :undo))
+         (buffer (when (editing-code-p desk) (code-page-buffer (desk-code desk))))
+         (available
+           (cond (buffer (if undo (ed:can-undo-p buffer) (ed:can-redo-p buffer)))
+                 ((eq :design (desk-page desk))
+                  (let ((s (designer desk)))
+                    (and (not (design-session-instance s))
+                         (if undo (design-session-past s) (design-session-future s)))))
+                 ((board-page-p desk) (if undo *workshop-undo* *workshop-redo*))
+                 (t (if undo (past *work*) (future *work*))))))
+    (a:button (string-downcase op) (string-capitalize op) (if buffer (list :code op) op)
+              :w 62 :style :quiet :disabled (not available))))
+
 (defun pages (app)
   (let* ((desk (a:app-value app)) (page (desk-page desk))
-         (compact (< (a:app-width app) 980)) (board (board-page-p desk)))
+         (compact (< (a:app-width app) 980)))
     (a:row
      (append
       (list (a:button "studio" (if compact "Studio" "LGE Studio") :page :arg :studio :w (if compact 70 116)
                       :style (if (eq page :studio) :primary :button) :disabled (or (running) (desk-preview desk))))
-      (loop for key in '(:scene :workshop :pixels :canvas :walk)
+      (loop for key in '(:design :scene :workshop :pixels :canvas :walk)
             for label = (string-capitalize key)
             collect (a:button label label :page :arg key :h 36
                               :w (+ (if compact 10 28) (* 8 (length label)))
@@ -21,11 +45,9 @@
             (when (and compact (eq page :scene) (not (running)))
               (a:button "outline" "Outline" :outline :w 78))
             (unless (or (desk-preview desk) (running) (eq page :walk))
-              (a:button "undo" "Undo" :undo :w 62 :style :quiet
-                        :disabled (null (if board *workshop-undo* (past *work*)))))
+              (history-button desk :undo))
             (unless (or compact (desk-preview desk) (running) (eq page :walk))
-              (a:button "redo" "Redo" :redo :w 62 :style :quiet
-                        :disabled (null (if board *workshop-redo* (future *work*)))))
+              (history-button desk :redo))
             (when (eq :scene page)
               (if (running) (tool-button "stop" "Stop" 78 :primary)
                   (tool-button "run" "Play" 78 :primary)))))
@@ -182,7 +204,10 @@
                             (viewport (eq page :walk) (desk-walker desk))
                             (motion-panel (desk-walker desk))
                             (when (and edit (>= width 760)) (inspector))) :gap 2 :h :grow)
-               (if (eq page :studio) (production-view app) (art-view app)))
+               (case page
+                 (:studio (production-view app))
+                 (:design (design-workspace app))
+                 (otherwise (art-view app))))
            (a:row (list (a:caption (label-of (document *work*)) :w 166 :style :small :fg :accent)
                         (a:caption (or (desk-problem desk) (first (messages *work*)) "") :w :grow
                                    :style :small :fg (if (desk-problem desk) :warn :subtle))

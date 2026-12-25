@@ -46,10 +46,15 @@
   :description "Short content identifiers for editing and asset URLs"
   :components ((:file "src/serve/digest")))
 
+(asdf:defsystem #:lisp-graphics/files
+  :description "Atomic writes for local tools"
+  :depends-on (#:sb-posix #:cffi)
+  :components ((:file "src/files")))
+
 (asdf:defsystem #:lisp-graphics/draft
   :description "Propose, validate and undo changes to a private project"
   :depends-on (#:lisp-graphics/world #:lisp-graphics/digest #:bordeaux-threads
-               #:ironclad #:sb-posix #:cffi)
+               #:ironclad #:lisp-graphics/files)
   :pathname "src/"
   :components ((:module "studio"
                 :components ((:file "registry")
@@ -89,8 +94,10 @@
   :components ((:module "controls" :pathname "ui/"
                 :components ((:file "runtime") (:file "events")
                              (:file "input" :depends-on ("runtime" "events"))
-                             (:file "presentation" :depends-on ("input"))))
-               (:file "ui" :depends-on ("controls"))))
+                             (:file "style" :depends-on ("runtime"))
+                             (:file "presentation" :depends-on ("input" "style"))))
+               (:file "ui" :depends-on ("controls"))
+               (:file "ui/illustration" :depends-on ("ui"))))
 
 (asdf:defsystem #:lisp-graphics/window
   :description "SDL host for scenes"
@@ -298,9 +305,21 @@
   :pathname "src/studio/"
   :components ((:file "pipeline")))
 
+(asdf:defsystem #:lisp-graphics/editor
+  :description "Text buffer and line commands, without a window or a browser"
+  :depends-on (#:lisp-graphics/files)
+  :components ((:file "src/editor")))
+
+(asdf:defsystem #:lisp-graphics/builder
+  :description "Visual documents, illustration compositing and Common Lisp view generation"
+  :depends-on (#:lisp-graphics/ui)
+  :pathname "src/builder/" :serial t
+  :components ((:file "document") (:file "source")))
+
 (asdf:defsystem #:lisp-graphics/studio
   :description "Studio on the main-thread SDL application runtime"
-  :depends-on (#:lisp-graphics/window #:lisp-graphics/studio-pipeline #:lisp-graphics/build-paths #:cl-ppcre)
+  :depends-on (#:lisp-graphics/window #:lisp-graphics/builder #:lisp-graphics/editor
+               #:lisp-graphics/studio-pipeline #:lisp-graphics/build-paths #:cl-ppcre)
   :pathname "native/studio/" :serial t
   :components ((:file "workspace")
                (:file "pose") (:file "sidecar") (:file "canvas-data")
@@ -310,7 +329,8 @@
                (:file "tools") (:file "audio") (:file "cue")
                (:file "walk") (:file "material") (:file "scene") (:file "display") (:file "preview")
                (:file "recording")
-               (:file "art") (:file "references") (:file "panels")
+               (:file "art") (:file "references") (:file "editor") (:file "panels")
+               (:file "design-project") (:file "illustration") (:file "designer")
                (:file "view") (:file "studio")
                (:file "launcher") (:file "api")))
 

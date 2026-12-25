@@ -1,0 +1,454 @@
+#+title: Designing applications in LGE
+#+subtitle: Common Lisp components, LASS rules and the Studio workbench
+#+date: 2026-12-25
+#+options: toc:2 num:nil
+
+* Studio implementation status
+
+The native Projects page, Design preview, Layout and Style inspectors,
+Lisp editor, Run and Review use the same =view.lisp=. The supported style
+properties and selectors live in [[file:../src/ui/style.lisp][ui/style]]. See [[file:../README.md][the Studio walkthrough]]
+for the working path. The editor recognizes built-in view forms. Opening
+arbitrary ASDF applications, DOM stylesheet integration and retaining a
+running component while editing remain planned.
+
+* What the author does
+
+Write a view, give its parts classes, and write ordinary LASS forms.
+Run it with =app:run=. Open that same view in Studio. Select a visible
+part, see which rule set its appearance, edit the rule, and watch the
+running view change. The application keeps its state, including the current
+selection, scroll position and keyboard focus.
+
+This is an implementation plan against =bd3d504= plus the current working
+tree. The API below is proposed. The last section distinguishes what has
+actually run from the tests still required. No global recoloring is planned.
+
+** One example all the way through
+
+The names =ui= and =app= refer to =lisp-graphics/ui= and =lisp-graphics/app=.
+The existing =ui:component=, =ui:view=, =ui:handle-action=, event objects
+and =app:run= stay. Add =ui:stylesheet=, =:class= and =:stylesheet=.
+=ui:stylesheet= takes the same Lisp rule lists a caller
+would pass to =lass:compile-and-write=. Quotes and backquotes are normal
+Common Lisp. A variable, function or macro can produce the lists.
+
+#+begin_src lisp
+(defparameter *menu-style*
+  (ui:stylesheet
+   '(".menu" :display "flex" :flex-direction "column"
+     :align-items "center" :justify-content "center" :gap "16px"
+     :background-color "#132d24" :color "#fff9da")
+   '(".menu .title" :font-family "Display" :font-size "64px"
+     :font-weight "700" :letter-spacing "-2px")
+   '(".menu .play" :width "224px" :height "56px"
+     :border-radius "18px" :border-width "0px"
+     :background-color "#e7fa61" :color "#132d24"
+     :font-size "22px" :font-weight "700")
+   '(".menu .play:hover" :background-color "#ff9662")
+   '(".menu .play:focus-visible" :outline "3px solid #fff9da"
+     :outline-offset "4px")))
+
+(defclass menu (ui:component)
+  ((started :initform nil :accessor started-p)))
+
+(defmethod ui:view ((self menu))
+  (ui:column
+   (list (ui:label "Berry Snake" :class "title")
+         (ui:button (if (started-p self) "Resume" "Play")
+                    :id "play" :class "play" :on-activate :start))
+   :class "menu" :stylesheet *menu-style*
+   :width :grow :height :grow))
+
+(defmethod ui:handle-action ((self menu) (verb (eql :start)) event)
+  (declare (ignore event))
+  (setf (started-p self) t))
+
+(defun run-menu (backend)
+  (app:run (lambda () (make-instance 'menu)) :backend backend))
+#+end_src
+
+Here =Display= denotes a registered font family supplied with the example.
+This small component demonstrates the binding and a state change. The real
+Snake acceptance case must enter playable gameplay. No application needs
+to instantiate a Studio object or choose a painter.
+
+A file manager can use the same control and interaction contract for a
+file row. It needs arbitrary child content, selection and keyboard focus.
+Allow the first argument of =ui:button= to be text or a widget. Require an
+accessible name for non-text content. A descendant icon or label participates
+in layout and paint. Its click bubbles to the owning button exactly once.
+
+#+begin_src lisp
+(defparameter *listing-style*
+  (ui:stylesheet
+   '(".listing" :background-color "#faf9f5" :color "#21252a"
+     :font-family "Body" :font-size "14px")
+   '(".listing .contents" :display "grid" :grid-template-columns "20px 1fr 90px"
+     :gap "10px" :align-items "center")
+   '(".listing .entry" :height "32px"
+     :padding "0 12px" :border-width "0px" :border-radius "0px"
+     :background-color "transparent" :text-align "left")
+   '(".listing .entry:hover" :background-color "#ecebe6")
+   '(".listing .entry.selected" :background-color "#d6e4ff" :color "#153577")
+   '(".listing .size" :text-align "right" :font-variant-numeric "tabular-nums")))
+
+(defun file-row (key name icon size selected)
+  (ui:button (ui:row (list icon (ui:label name) (ui:label size :class "size"))
+                     :class "contents")
+             :id key :class (if selected "entry selected" "entry")
+             :accessible-name name :on-activate :open :value key))
+#+end_src
+
+The row owns the grid. The button owns selection, focus and activation.
+Use the same row function in a virtual list and in Studio's preview.
+
+** One vocabulary at every level
+
+- =:id= is stable interaction identity. =:class= is a space-separated list
+  of reusable style classes. A style change never changes event identity.
+- =:stylesheet= applies to the node and its descendants. A sheet is a Lisp
+  value. Reuse a sheet in multiple components, combine sheets in order,
+  and nest styled components without a process-global current stylesheet.
+- Keep existing =:style :primary=, =:style :code= and similar roles as
+  compatibility defaults. Support a property list for local declarations
+  through =:style= on every widget. Preserve explicit =:width=, =:gap=,
+  =:padding=, =:foreground= and other existing arguments. Detect omitted
+  arguments so the current implicit 34-pixel button height cannot defeat
+  a rule. Reject conflicting explicit spellings on the same node.
+- Supply =ui:box= for a neutral container. Preserve =ui:row= and
+  =ui:column= as convenient flex defaults. Grid, overlay, stack and free
+  placement use the same style and layout machinery. Keep custom components
+  as Lisp functions or CLOS components. Use the existing =defwidget= and
+  measure, arrange, paint and deliver protocols for new primitives.
+- Every component may expose named parts using ordinary classes. A text
+  field exposes text, placeholder, selection, caret and focus ring. A list
+  exposes its viewport, rows, scroll track and thumb. Authors can style
+  those parts, replace the content and retain the control's behavior.
+
+* How one rule works
+
+Take the Play button. Its parent supplies the foreground and font defaults.
+The button's rule supplies size, font, fill and corner geometry. Hover
+changes one paint value. Tab displays the outline without shifting layout.
+Changing the font changes measured text and can invalidate parent layout.
+Clicking still dispatches =:start= with event ID ="play"=.
+
+#+begin_example
+Lisp view + LASS forms + fonts + interaction state
+  |
+  +-- SDL              match → cascade → measure → arrange → paint
+  +-- browser DOM      scoped LASS → browser style and layout → DOM events
+  +-- browser canvas   same resolved geometry and paint as native → atlas / GPU
+  +-- headless         same rules and layout → bounds, state and action assertions
+#+end_example
+
+There are two deployment backends. DOM and WebGL are existing presentation
+paths inside the browser. Headless exercises the shared implementation.
+SBCL and Miser are Lisp implementations. Neither determines appearance.
+
+** Source and compilation
+
+Keep authored LASS forms and a source location for each declaration.
+Use one normalized rule representation for the portable properties. A
+property definition contains syntax, initial value, inheritance, affected
+phases, valid units, Studio control and test fixtures. Values distinguish
+missing, explicit zero, transparent, inherit, initial and unset. Expand
+shorthands in source order before resolving longhands. Preserve the source
+declaration for inspection and undo.
+
+Start with literal and nested rules, grouped selectors, element names,
+classes, IDs, descendant and child combinators, compound selectors and
+interaction states. Include custom properties, =var()= fallback and cycle
+detection. Expand Common Lisp expressions only in trusted source. Parse
+data-only Studio files with a bounded reader. Preserve the current trust
+boundary for opening, reviewing and running projects.
+
+Keep the portable rules as data through the ASDF boundary. Browser DOM
+output uses LASS directly. In =ui-base= implement the selector and value
+semantics required for native and canvas rendering. If a LASS extension
+needs macro expansion in the authoring image, save the expanded rules with
+the generated view for delivery. A native binary must load offline. A
+browser-only extension is explicit, with a fallback or a diagnostic naming
+the selector, property, value and unsupported target. Never silently drop
+a declaration. Keep additional browser CSS available for HTML and overlays.
+
+** The engine SDL needs
+
+1. Match rules against the widget tree, including non-interactive ancestors.
+   Index candidates by rightmost ID, class or type. Compile each sheet once.
+   Resolve specificity by ID, class/state and type counts, then source
+   order. Include importance, inline declarations and the lower-priority
+   built-in defaults. Inherit text and custom properties. Resolve relative
+   lengths only when their containing dimensions and fonts are known.
+2. Track hover, active, focus, focus-visible, disabled, checked and selected
+   independently. Hover includes ancestors. Use the existing per-viewer
+   focus, pointer capture and composition state. Keep sibling Studio previews
+   and simultaneous browser viewers independent.
+3. Compute intrinsic min/max sizes, box sizing, margins, border, four-sided
+   padding and gaps. Support px, %, em, rem, viewport units, auto, min/max,
+   calc and aspect ratio. Implement flex grow, shrink, basis, wrap and
+   alignment, then grid tracks, spanning, overlay positioning, anchors,
+   clipping, scroll and stacking. Preserve current =:grow= behavior for
+   unstyled views. Resolve a virtual list's row pitch and visible range
+   from the same metrics used for drawing.
+4. Shape and measure using the selected font resource, fallback, weight,
+   size, line height, tracking, features and wrapping. Paint and hit testing
+   consume those same runs. Text selection, caret placement, scrolling
+   and IME must use them too. Package font files so machines agree. Add
+   a metrics provider for headless tests and a glyph cache for atlas output.
+5. Produce ordered drawing operations for backgrounds, images, gradients,
+   borders, radii, shadows, text, opacity groups, transforms and clips.
+   Use the same order for painting and inverse hit testing. A focus outline
+   can extend beyond the box without changing the click target. Integrate
+   custom drawing between background and foreground with the same transform
+   and clip. Preserve interleaved text and panels across overlapping windows.
+6. Invalidate only the affected parts. Paint-only changes reuse layout.
+   A changed inherited font dirties dependent measurements. Cache keys
+   include sheet revision, relevant ancestry, state, font revision and
+   viewport. Transitions and keyframes advance on the existing application
+   clock and request wakeups only while needed. Test deterministic seeking.
+
+** Browser behavior
+
+For ordinary application controls produce semantic HTML and scoped LASS
+rules. Keep a stable mapping from component owner and ID to element.
+Preserve native browser text editing, focus and accessibility. Patch changed
+nodes and styles from Lisp. Whole-layer replacement during typing destroys
+selection and composition. The existing HTML layer mechanism can bootstrap
+a view before the client connects.
+
+Map browser events through the same action and value contract. Validate
+incoming IDs against the active viewer and mounted controls. Preserve modal
+ownership. One click produces one action. DOM controls own their own hits.
+The canvas receives unclaimed input and retains the existing coordinate
+conversion. For inspector picking use the DOM's measured rectangles for DOM
+elements. Avoid an independent estimate of the browser's layout.
+
+Controls drawn inside the game, render targets and world-space surfaces
+need the WebGL paint path. Share compiled style, metrics and geometry with
+SDL. Preserve the existing canvas path during migration. Choose the
+presentation per surface, with the same component tree and actions on both.
+Do not draw a duplicate DOM and canvas control. Browser-only rules stay
+available on DOM surfaces. Browser viewers must retain independent state.
+
+* Code changes in this checkout
+
+| Area | Current implementation | Required change |
+|------+------------------------+-----------------|
+| [[file:../lisp-graphics.asd][ASDF]] | =ui-base= loads metrics, widget and layout. =ui= adds runtime and input. | Put rule data, selector compilation, values and cascade in =ui-base=. Keep the browser compiler with the browser systems. Preserve the dependency assertions in [[file:../test/native-studio.lisp][native-studio]]. |
+| [[file:../src/ui/widget.lisp][Widget registry]] | =defwidget= constructs a closed list of properties. The constructor stores missing values too. | Carry classes, declarations, stylesheet and supplied argument information. Share a property registry with Studio. Keep the unknown-property checks. |
+| [[file:../src/ui.lisp][Public UI]] and [[file:../src/ui/runtime.lisp][runtime]] | A public label is a runtime caption. Buttons and fields carry titles. | Add common style arguments, structured contents, stable parts and accessible names. Make the built-in look overridable through the same rules. |
+| [[file:../src/ui/layout.lisp][Layout]] and [[file:../src/ui/metrics.lisp][metrics]] | =%measure= reads raw props. The dedicated text method specializes on the low-level label. | Resolve styles before measurement. Add control text measurement, box edges and layout algorithms. Keep computed style and used values on placed nodes. |
+| [[file:../src/ui/presentation.lisp][Presentation]] and [[file:../src/ui/input.lisp][input]] | =compose-tree= arranges the root. =paint-tree= arranges virtual rows separately. | Retain ancestor style context for rows, embedded views and overlays. Make input use placed geometry and matching font runs. |
+| [[file:../native/application/application.lisp][SDL controls]] and [[file:../native/application/paint.lisp][paint]] | =paint-control= picks fonts, size, radius and states directly. Cairo/Pango already accept geometry and faces. | Move visual choices to rules. Consume computed paint operations in the existing SDL host. Extend the painter for effects and complex geometry. |
+| [[file:../src/ui/draw.lisp][Atlas]] and [[file:../src/ui/screen.lisp][named screens]] | Runtime controls draw panel and text batches. A screen can reuse a placed tree. | Implement the same visual operations and clipping. Invalidate cached placement on relevant style changes, preserve stacking order and batch adjacent compatible operations. |
+| [[file:../src/app-browser.lisp][Browser application]] | =prepare-controls= sets up an atlas. =input= translates raw browser events. | Add the DOM application adapter and viewer-local action routing. Keep WebGL controls for drawn surfaces. |
+| [[file:../src/serve/page.lisp][Page]], [[file:../src/client/page.lisp][client]], [[file:../src/wire/page.lisp][wire]] | Initial HTML/CSS layers, live layer frames, delegated =data-on= presses and whole-layer updates already exist. | Reuse bootstrapping and extend the Lisp client with keyed updates, form events, focus and geometry reports. |
+| [[file:../src/builder/document.lisp][Design data]] and [[file:../src/builder/source.lisp][generation]] | Layout values are persisted and emitted by hand per control kind. | Persist rule forms, assets and stable component/part references. Migrate existing documents. Round-trip matching LASS forms into generated ordinary Lisp. |
+| [[file:../native/studio/designer.lisp][Designer]] | =editable-view= substitutes selection controls for the live view. | Mount the real component, draw a selection overlay, intercept input only in edit mode. Keep Run and Design on the same layout and style implementation. |
+| [[file:../native/studio/design-project.lisp][Projects]] | Run assumes a generated package, =actions.lisp= and =view.lisp=. | Register arbitrary ASDF application factories, source files, assets and editable views. Retain existing generated projects. Use the real entry point for Run, reload and export. |
+
+* What Studio must let us do
+
+** Open a real application
+
+Start on a project library with New, Open, Import ASDF, recent items and
+thumbnails from real application frames. First launch offers the two
+installed examples when available. Discover them through the same project
+metadata used by any application. A missing example has no effect on LGE.
+Project metadata describes a system, factory, source roots, assets, named
+views and optional preview states. Opening a project reads metadata. Running
+trusted code is explicit. Keep example code outside the engine.
+
+** Design in context
+
+#+begin_example
+Projects   Files / Browser      Design   Lisp   Art   Review      Run ▾
+┌───────────────────┬──────────────────────────────────┬──────────────────────┐
+│ Components        │ Actual running file manager      │ Layout   Style   On  │
+│ Browser           │                                  │ .listing .entry      │
+│   Toolbar         │ Home  /  pictures       Filter   │ Normal Hover Focus   │
+│   Split view      │                                  │                      │
+│     File list     │ garden.png      128 KB           │ Grid  20px 1fr 90px  │
+│       Entry    ◀──│ coast.png       264 KB           │ Gap   10   Height 32 │
+│     Preview       │                                  │ Color  #153577       │
+│                   │ [the selected file's preview]    │ From .entry.selected │
+├───────────────────┴──────────────────────────────────┴──────────────────────┤
+│ REPL   Output   Diagnostics   Changes   Timeline     viewport / zoom / DPI │
+└─────────────────────────────────────────────────────────────────────────────┘
+#+end_example
+
+Pick any visible part, including a repeated row or decorative label. Show
+the authored declaration, matched selectors, winning source, inherited
+values, used pixel size and box diagram. Hover, pressed, focus, disabled,
+selection and viewport size can be previewed without changing application
+state. Distinguish editing this instance, the component definition or a
+shared rule. Show affected uses before changing a shared rule.
+
+Drag to reorder or place. Resize writes a constraint appropriate to the
+active layout. Show snap lines, spacing, anchors, min/max bounds and a
+preview of the property being changed. Provide visual controls for type,
+fill, stroke, gradients, shadows, corners, transforms, images, clipping
+and motion. Expose the same properties on custom components. Keep source,
+art, events and the selected control linked across tabs.
+
+** Edit from Lisp, the inspector or automation
+
+An inspector edit and a Lisp call produce the same undoable document
+operation. Store a stable rule ID and source span separately from the
+selector. Repeated selectors and grouped rules are legal. A preview edit
+updates the mounted tree. Save publishes validated data and generated
+forms. A failed compile keeps the last usable view and points to the
+declaration. A live REPL experiment stays in memory until explicitly saved.
+
+#+begin_src lisp
+;; Proposed inspection and edit API. No string evaluation is required.
+(ui:computed-style host "play" :state '(:hover))
+(ui:explain-style host "play" :background-color :state '(:hover))
+(builder:edit-rule design rule-id :border-radius "12px")
+#+end_src
+
+The first call returns resolved properties. The second returns winning
+and overridden declarations with source locations. The third returns an
+updated design and affected uses, following the copy
+semantics of =builder:edit-design=. The inspector, local automation and permitted Studio tools
+share these operations. Existing editor buffers and line commands edit the
+same source. Literal rules can be edited at their source span. A computed
+rule links to its defining Lisp expression and supports explicit overrides.
+Preserve handwritten handlers, formatting and unrelated forms. Test a
+source conflict, rejection, undo, redo, close and reopen.
+
+* Implementation order and proof
+
+These are dependencies within one release. Both applications exercise
+every stage. Keep the existing appearance for clients that supply no rules.
+
+1. Establish regression fixtures using real views from both examples.
+   Record current geometry, input traces, font resources and images.
+   Add tests for specificity, inheritance, nested selectors, states,
+   shorthand expansion and intentional unsupported declarations.
+2. Implement the shared stylesheet compiler, property registry, computed
+   style inspection and widget integration. Verify a rule can be changed
+   live without restarting either application. Test two simultaneous viewers.
+3. Implement layout, text, paint, clipping and hit testing across SDL,
+   headless and atlas. Verify bounds, baselines, wrapping, scroll, focus,
+   keyboard actions and pixel samples at multiple sizes and scale factors.
+4. Integrate browser DOM presentation and LASS output. Exercise real browser
+   clicks, text editing, composition, keyboard focus, scrolling, resize and
+   canvas coexistence. Compare expected geometry and actions across paths.
+   Document tolerances for glyph rasterization. Never claim pixel identity
+   solely from matching event logs or declaration strings.
+5. Integrate the project library, live inspector, source round-trip, style
+   editing, art references and exports. Use Studio to design its own project
+   library. Verify edit and Run preserve state and do not duplicate controls.
+6. Ship the two external applications as openable, runnable Studio projects.
+   Build offline packages, test clean launch and inspect the captured visuals.
+   Include guides for making a component, editing it visually, extending a
+   property and choosing a backend. Add every new check to continuous tests.
+
+** Required demonstrations
+
+| Actual application | Design and behavior | Evidence for review |
+|--------------------+---------------------+---------------------|
+| Snake | Illustrated title menu, distinctive type, Start, pause, restart, score, playfield, motion, game over and keyboard and pointer control. | Open from Projects, select Play in Design, change a hover rule and the title art, jump to its handler, run through a game and reopen. |
+| Files | Compact navigation, breadcrumbs, filter, resizable panes, icons, virtualized rows, selection, preview, keyboard operation, folder creation and error feedback. | Open from Projects, select a repeated file row, adjust columns and typography, test focus and scrolling, change its handler, run and reopen. |
+| Studio | Project library, live work surface, component tree, inspector, code, REPL, diagnostics, art layers, revision review. | A full desktop screenshot of each actual project in Design and Lisp, the launcher with both thumbnails, and running applications on SDL and in the browser. |
+
+For Files use a scoped test directory. Keep filesystem operations on the
+Lisp host, with explicit roots and allowed operations for browser sessions.
+Inspect an empty folder, a large listing, long mixed-script names and a
+permission error. Match UI behavior across backends within those grants.
+
+Run =make page widget widget-live studio-lisp-check studio-ui-check app-parity
+documentation-check= plus native and Linux package checks. Add =page= to
+the appropriate aggregate browser checks. Exercise SBCL and Miser SDL
+delivery with no browser dependencies. Include screenshots at 1440×900
+and 1920×1080 and a narrow-window layout check. The release review compares
+the actual rendered results and tests a full edit, save, run, reopen cycle.
+
+* Evidence and boundaries
+
+The original LGE page uses LASS in [[file:../src/serve/page.lisp][serve/page]] since =76d0da2=.
+=4de720b= introduced live HTML layers and presses, =6525c40= initial page
+layers, and =593c456= the browser Studio stylesheet in
+[[file:../src/studio/style.lisp][studio/style]]. =c6fbf89= introduced server-laid-out GL widgets.
+The current browser application path renders shared controls through the
+atlas. The HTML layer press protocol needs an explicit bridge to application
+events. See [[file:../test/page.lisp][page tests]], [[file:../test/widget.lisp][widget tests]] and [[file:../test/widget-live.lisp][browser input tests]].
+
+During this review =make page widget= passed 7 page and 35 widget checks.
+The following in-memory probe also ran. It feeds one declaration to the
+current LGE page, painter and headless view. It manually maps a few values.
+It demonstrates the existing primitives and identifies precisely the
+translation the engine must automate. It does not implement a cascade,
+mount a DOM application, or show a completed styled control.
+
+#+begin_src lisp
+(require :asdf)
+(asdf:load-system :lisp-graphics/browser)
+(asdf:load-system :lisp-graphics/window)
+(defpackage #:lge-style-check
+  (:use #:cl)
+  (:local-nicknames (#:page #:lisp-graphics/serve/page)
+                    (#:paint #:lisp-graphics/paint)
+                    (#:ui #:lisp-graphics/ui)
+                    (#:rt #:lisp-graphics/ui/runtime)))
+(in-package #:lge-style-check)
+
+(defparameter *rule*
+  '(".play" :width "224px" :height "56px" :border-radius "18px"
+            :background-color "#e7fa61" :color "#132d24" :font-size "22px"))
+
+(defun px (value)
+  (let ((end (- (length value) 2)))
+    (assert (and (plusp end) (string= value "px" :start1 end)))
+    (parse-integer value :end end)))
+
+(defun rgb (value)
+  (assert (and (= 7 (length value)) (char= #\# (char value 0))))
+  (parse-integer value :start 1 :radix 16))
+
+(let* ((css (lass:compile-and-write *rule*))
+       (html (spinneret:with-html-string
+               (:button :class "play" :data-on "start" "Play")))
+       (page:*layers* (list (list "menu" html css)))
+       (page (page:render)))
+  (assert (and (search css page) (search html page)))
+  (format t "~&~A~%~A~%" css html))
+
+(let* ((style (rest *rule*))
+       (width (px (getf style :width)))
+       (height (px (getf style :height)))
+       (radius (px (getf style :border-radius)))
+       (color (rgb (getf style :background-color)))
+       (s (paint:make width height)))
+  (unwind-protect
+       (progn
+         (paint:clear s)
+         (paint:rect s 0 0 width height color radius)
+         (paint:text s "Play" 82 12 (rgb (getf style :color))
+                     :size (px (getf style :font-size)))
+         (let ((pixels (paint:pixels s)))
+           (assert (zerop (cffi:mem-aref pixels :uint32 0)))
+           (assert (= (logior #xff000000 color)
+                      (cffi:mem-aref pixels :uint32 (+ (* 28 width) 20)))))
+         (format t "~&Passed native fill and corner checks.~%"))
+    (paint:dispose s)))
+
+(defclass menu (ui:component) ((last-action :accessor last-action)))
+(defmethod ui:view ((self menu))
+  (let ((style (rest *rule*)))
+    (ui:button "Play" :id "play" :on-activate :start
+               :width (px (getf style :width)) :height (px (getf style :height)))))
+(defmethod ui:handle-action ((self menu) action event)
+  (setf (last-action self) (list action (ui:event-id event))))
+
+(let ((menu (make-instance 'menu)))
+  (ui:with-view (host menu)
+    (let ((bounds (rt:bounds (rt:target host "play"))))
+      (assert (equalp bounds '(0 0 224 56)))
+      (ui:click host "play")
+      (assert (equal (last-action menu) '(:start "play")))
+      (format t "~&~S => ~S~%" bounds (last-action menu)))))
+#+end_src

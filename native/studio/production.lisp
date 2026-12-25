@@ -20,7 +20,15 @@
                           (when test-scene (scene-id *work*)) (production-data)))
   (note "Launched project preview"))
 
-(defun build-production (text &optional (builder (production-hook :build)))
+(defun application-builder (dir name kind)
+  (if *bundled-canvas*
+      (list (namestring sb-ext:*runtime-pathname*) "--bake-application" (namestring dir) name kind)
+      (append (canvas-builder dir name) (list kind))))
+
+(defun scene-builder (dir name)
+  (application-builder dir name "scene"))
+
+(defun build-production (text &optional (builder (production-hook :build)) interface-p)
   (when (or *job* (run-id *work*)) (error "Finish the current build or play session"))
   (when (dirty-p) (error "Save changes before exporting"))
   (let* ((name (export-name text))
@@ -44,7 +52,9 @@
       (assert (and (consp cmd) (every #'stringp cmd)) () "Build adapter must return an argument list")
       (setf *export* (object "state" "Failed" "project" (label-of (document *work*)) "game" name
                              "folder" (namestring dir) "log" (namestring log) "revision" (revision *work*)
-                             "portable" (and *portable* (eq builder #'canvas-builder)))
+                             "portable" (and *portable* (or (eq builder #'canvas-builder)
+                                                            (eq builder #'scene-builder)
+                                                            interface-p)))
             *job* (uiop:launch-program cmd :directory (uiop:pathname-directory-pathname *path*)
                                        :output log :if-output-exists :error :error-output :output)
             (gethash "state" *export*) "Building")

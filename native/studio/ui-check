@@ -28,9 +28,9 @@ press add-script
 type Sample
 key 40
 shot empty
-press line-0
+press code-editor
 type (defun update () nil)
-key 40
+press code-save
 press syntax
 shot scripts
 EOF

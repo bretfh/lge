@@ -31,11 +31,13 @@
          (source (when copy (fresh-workshop-text))))
     (lisp-graphics/studio/objects:locked
      dir (lambda ()
-           (when (or (file-entry path) (file-entry side) (file-entry (history-file side)))
-             (error "Project, Workshop or recovery file already exists. Choose a different name."))
+           (when (or (file-entry path) (file-entry side) (file-entry (history-file side))
+                     (probe-file (design-directory path)))
+             (error "Project, design, Workshop or recovery file already exists. Choose a different name."))
            (let ((ours nil) (done nil))
              (unwind-protect
                   (progn
+                    (when copy (setf source (copy-design *path* path source)))
                     (when source
                       (copy-cue-audio (production-data) *workshop-path* side)
                       (setf ours (publish-new side source)))

@@ -1,5 +1,6 @@
 (defpackage #:lisp-graphics/studio/objects
   (:use #:cl #:lisp-graphics/scene/document)
+  (:import-from #:lisp-graphics/files #:octets #:locked #:replace-file)
   (:local-nicknames (#:json #:com.inuoe.jzon))
   (:documentation "Canonical JSON, immutable SHA-256 objects and atomic local file updates.")
   (:export #:content-id #:encode #:put-object #:get-object #:put-bytes #:get-bytes
@@ -7,10 +8,6 @@
 (in-package #:lisp-graphics/studio/objects)
 
 (defvar *stage-hook* nil "Test hook called at storage boundaries for deterministic fault injection.")
-
-(defun octets (string)
-  "Encode a string as UTF-8 with no byte order mark."
-  (sb-ext:string-to-octets string :external-format :utf-8))
 
 (defun encode (value)
   "Return Studio canonical JSON v1. Object keys sort by character code,
@@ -42,31 +39,6 @@ array order is significant, and JZON writes round-trippable JSON scalars."
 (defun content-id (value)
   "Identify a JSON value by SHA-256 of its canonical UTF-8 bytes."
   (digest (octets (encode value))))
-
-(defun locked (dir fn)
-  "Run FN under an exclusive advisory lock on a local project directory.
-Separate file descriptions coordinate independent processes and threads."
-  (let ((fd (sb-posix:open (namestring dir) sb-posix:o-rdonly 0)))
-    (unwind-protect
-         (progn
-           (unless (zerop (cffi:foreign-funcall "flock" :int fd :int 2 :int))
-             (error "Cannot lock revision directory ~A" dir))
-           (funcall fn))
-      (sb-posix:close fd))))
-
-(defun sync-directory (dir)
-  (let ((fd (sb-posix:open (namestring dir) sb-posix:o-rdonly 0)))
-    (unwind-protect (sb-posix:fsync fd) (sb-posix:close fd))))
-
-(defun replace-file (file bytes)
-  "Flush a sibling temporary file before rename, then flush its directory."
-  (let ((dir (uiop:pathname-directory-pathname file)))
-    (uiop:with-temporary-file (:stream out :pathname tmp :directory dir :element-type '(unsigned-byte 8))
-      (write-sequence bytes out)
-      (finish-output out)
-      (sb-posix:fsync (sb-sys:fd-stream-fd out))
-      (sb-posix:rename (namestring tmp) (namestring file))
-      (sync-directory dir))))
 
 (defun blob (dir key)
   (unless (and (stringp key) (= (length key) 64)

@@ -40,7 +40,8 @@
                  '("src/core.lisp" "src/app/runtime.lisp" "src/app/context.lisp"
                    "src/run/fault.lisp" "src/gl/registry.lisp" "src/ui/metrics.lisp"
                    "src/ui/widget.lisp" "src/ui/layout.lisp" "src/ui/runtime.lisp"
-                   "src/ui/events.lisp" "src/ui/input.lisp" "src/ui/presentation.lisp"))))))))
+                   "src/ui/events.lisp" "src/ui/input.lisp" "src/ui/style.lisp"
+                   "src/ui/presentation.lisp"))))))))
     (home-page "https://github.com/bretfh/lge")
     (synopsis "Lisp Graphics scenes and SDL3 support for embedded editors")
     (description "This package provides the portable scene and widget sources,

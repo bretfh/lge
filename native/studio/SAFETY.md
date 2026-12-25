@@ -1,6 +1,8 @@
 # Native Studio saves and recovery
 
-**Save a copy** in Projects copies the current scene draft and the saved Workshop into a new pair such as `reef.json` and `reef.workshop.json`. A project with no saved Workshop creates its sidecar on the first Workshop edit. Workshop edits save immediately. Press Enter to commit any line being edited before copying.
+**Save a copy** in Projects copies the current scene draft and the saved Workshop into a new pair such as `reef.json` and `reef.workshop.json`. A project with no saved Workshop creates its sidecar on the first Workshop edit. Workshop controls save immediately. Use Ctrl+S to save a script or handler before copying.
+
+Design projects also get a sibling `reef.ui/` directory. The copy retains the original ASDF system name, editable view, handlers, layout and exported Studio PNGs. Studio adjusts links to these images. Keep custom modules and other assets under version control. If copying fails midway, preserve the incomplete folder and retry with a fresh name.
 
 Use the same folder to keep relative art references working. To move folders, preserve those relative paths by copying the referenced files too. Embedded assets, scripts, stages, tuning and music travel with the Workshop. Launcher hooks, history and external art files stay with the original.
 

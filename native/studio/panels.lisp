@@ -15,19 +15,102 @@
   (loop for line in (uiop:split-string text :separator '(#\Newline))
         append (loop for i from 0 below (max 1 (length line)) by 76
                      collect (info (subseq line i (min (length line) (+ i 76)))))))
-(defun project-controls (desk)
-  (append
-   (list (info (namestring *path*))
-         (button-row (action "save-current" "Save project" :save)
-                     (action "project-copy" "Save a copy…" :path "save-as")
-                     (action "project-open" "Open…" :path "load-project"))
-         (input "new-name" "New project" (desk-project-name desk) :name)
-         (button-row (action "project-new" "Create project…" :path "new-project")
-                     (action "scene-new" "Add scene" :new-scene)
-                     (action "entry" "Set as entry scene" :entry))
-         (info "RECENT PROJECTS"))
-   (loop for path across *recent* for i from 0
-         collect (action (title "recent-~D" i) (file-namestring path) :open path))))
+(defvar *template-art* nil)
+
+(defun draw-template (app kind x y w h)
+  "Draw each workspace with the same paint primitives used by its tools."
+  (let* ((s (a:app-surface app)) (cx (+ x (floor w 2))) (cy (+ y (floor h 2)))
+         (scale (min (/ w 306) (/ h 154))))
+    (flet ((box (u v width height color &optional (radius 0))
+             (p:rect s (+ cx (* u scale)) (+ cy (* v scale))
+                     (* width scale) (* height scale) color radius))
+           (line (u v a b color &optional (weight 1))
+             (p:line s (+ cx (* u scale)) (+ cy (* v scale))
+                     (+ cx (* a scale)) (+ cy (* b scale)) color weight)))
+      (p:with-clip (s x y w h)
+        (ecase kind
+          (:art
+           (let ((zoom (max (/ w 320) (/ h 180))))
+             (draw-composite s (or *template-art* (setf *template-art* (b:composite (b:new-design :template :art))))
+                             (round (- cx (* 160 zoom))) (round (- cy (* 90 zoom))) zoom)))
+          (:application
+           (p:rect s x y w h #x334377)
+           (box -101 -57 202 114 #xf5edda 6)
+           (box -101 -57 202 17 #x181d38 5)
+           (loop for i from 0 for c in '(#xf88b5d #xf6d262 #x90e3b6)
+                 do (box (+ -93 (* 10 i)) -51 5 5 c 3))
+           (box -86 -26 65 9 #x2a3055 2)
+           (box -86 -9 79 4 #x9393ad)
+           (box -86 1 53 4 #x9393ad)
+           (box -86 20 48 19 #xe56942 5)
+           (box 6 -26 78 65 #x98abd8 4)
+           (loop for i from 0 for n in '(20 34 25 43)
+                 do (box (+ 15 (* i 16)) (- 29 n) 11 n #x314172 2))
+           (dolist (u '(6 84)) (dolist (v '(-26 39)) (box (- u 3) (- v 3) 6 6 #xffffff))))
+          (:scene
+           (p:rect s x y w h #x173b3e)
+           (loop for u from -360 to 360 by 36 do
+             (line (- u 165) -80 (+ u 155) 80 #x295356)
+             (line (+ u 165) -80 (- u 155) 80 #x295356))
+           (loop for i from 0 below 50 do
+             (let ((v (/ i 2)))
+               (line (- i 50) (+ -4 v) (- i 50) (+ 39 v) #x43928b 2)
+               (line i (- 21 v) i (- 64 v) #x277173 2)
+               (line (- i 50) (- -4 v) i (- 21 v) #x91d5bb 2)))
+           (line 0 21 0 -68 #xffcf6b 2)
+           (line 0 21 92 67 #xff8975 2)
+           (line 0 21 -92 67 #x9eb7ff 2)
+           (p:circle s cx (+ cy (* 21 scale)) 4 #xffffff)))))))
+
+(defun template-card (id kind label hint action &optional arg)
+  (a:control
+   :id id :role :button :on action :arg arg :title label :w :grow :h :grow
+   :painter
+   (lambda (app x y w h)
+     (let* ((s (a:app-surface app))
+            (hot (or (equal id (a:app-hover app)) (equal id (a:app-focus app))))
+            (desc (and (> w 224) (> h 126))) (bottom (+ y h)) (base (- bottom (if desc 66 40))))
+       (p:rect s x y w h (a:ink app (if hot :hover :raised)) 8)
+       (draw-template app kind (+ x 5) (+ y 5) (- w 10) (max 1 (- base y 5)))
+       (p:text s label (+ x 14) (+ base 9) (a:ink app :text) :face "Sans Bold" :size 16)
+       (when desc (p:text s hint (+ x 14) (+ base 35) (a:ink app :subtle) :size 13))
+       (when hot (p:rect s (1+ x) (1+ y) (- w 2) (- h 2) (a:ink app :accent) 8 2))))))
+
+(defun project-hub (app desk)
+  "Keep creation, open, recent projects and current scene actions in one place."
+  (let* ((h (a:app-height app)) (compact (< h 680))
+         (wide (>= (a:app-width app) 1060))
+         (pad (if (and wide (not compact)) 32 10)))
+    (a:column
+     (list
+      (a:row (list (ui:label "Projects" :width :grow
+                             :style '(:font-size 26 :font-weight "bold"))
+                   (a:button "project-open" "Open project…" '(:panel :path)
+                             :arg "load-project" :w 156 :style :primary))
+             :h 42 :w :grow)
+      (a:row (list (a:caption "New project" :style :section :w 98)
+                   (a:field "new-name" (desk-project-name desk) '(:panel :name) :w :grow)
+                   (when wide (a:caption "Choose a template to create it" :style :small :w 211)))
+             :gap 12 :h 38 :w :grow)
+      (a:row (list (template-card "new-application" :application "Application" "Controls and Lisp actions" :new-application)
+                   (template-card "new-art" :art "Illustration" "Layers linked to a view" :new-art)
+                   (template-card "project-new" :scene "3D scene…" "Scene tree and viewport" '(:panel :path) "new-project"))
+             :h (if compact 96 (min 274 (floor h 3))) :gap 14 :w :grow)
+      (unless compact (a:caption "Recent projects" :style :heading :h 35))
+      (a:scroll "recent-projects"
+                (or (loop for path across *recent* for i from 0
+                          collect (a:button (title "recent-~D" i)
+                                            (title "~A      ~A" (file-namestring path)
+                                                   (uiop:pathname-directory-pathname path))
+                                            '(:panel :open) :arg path :style :item :w :grow))
+                    (list (info "Projects you open or save will appear here."))) 42)
+      (unless compact (a:caption (title "Current   /   ~A" *path*) :style :small))
+      (button-row (action "save-current" "Save project" :save)
+                  (action "project-copy" "Save a copy…" :path "save-as")
+                  (action "scene-new" "Add scene" :new-scene)
+                  (action "entry" "Set entry" :entry)))
+     :pad pad :gap (if compact 6 14) :h :grow :w :grow :bg :base)))
+
 (defun project-switch (app op path &optional discard)
   (let ((desk (a:app-value app)))
     (when (and (not discard) (not (equal op "save-as")) (dirty-p) (or (past *work*) (saved *work*)))
@@ -43,12 +126,16 @@
     (reset-workshop) (reset-take) (stop-audio)
     (a:dialog app nil nil 0 0)
     (release-scene app)
-    (setf (a:app-value app) (make-desk))))
+    (setf (a:app-value app) (make-desk))
+    (when (and (equal op "load-project") (probe-file (merge-pathnames "view.lisp" (design-directory *path*))))
+      (let ((opened (a:app-value app)))
+        (setf (desk-designer opened) (open-design *path*) (desk-page opened) :design)))))
 (defun build-controls (desk)
   (let ((busy (or *player* *job*)))
     (list (info "Builds use a saved snapshot. Only run or export projects whose code you trust.")
           (input "game-name" "Output name" (desk-export-name desk) :game-name)
-          (button-row (action "scene-export" "Export scene" :export :scene (or busy (not (export-ready-p))))
+          (button-row (action "scene-export" "Export scene" :export :scene
+                              (or busy (not (or (and *bundled-canvas* (null *rig-file*)) (export-ready-p)))))
                       (action "canvas-export" "Export Canvas" :export :canvas
                               (or busy (not (or *bundled-canvas* *engine-root*))
                                   (zerop (length (canvas-list (production-data) "scripts"))))))
@@ -64,36 +151,29 @@
 (defun selected-script (desk)
   (let ((v (canvas-list (production-data) "scripts")))
     (when (plusp (length v)) (aref v (setf (desk-script desk) (min (desk-script desk) (1- (length v))))))))
-(defun script-lines (script)
-  (or (uiop:split-string (field script "source") :separator '(#\Newline)) (list "")))
-(defun script-controls (desk)
-  (let ((script (selected-script desk)))
-    (append
-     (list (input "add-script" "New script" "" :script-new))
-     (loop for tab across (canvas-list (production-data) "scripts") for i from 0
-           collect (action (title "script-~D" i) (label-of tab) :script i))
-     (when script
-       (append (list (info "Enter saves a line. Paste multiple lines to insert a block. Preview runs from Canvas.")
-                     (input "find-line" "Find in script" (desk-search desk) :find)
-                     (button-row (action "syntax" "Check syntax" :syntax)
-                                 (action "insert-line" "Append line" :append)
-                                 (action "earlier" "Load earlier" :earlier nil (zerop (desk-script desk)))))
-               (loop for line in (script-lines script) for i from 0
-                     when (search (desk-search desk) line :test #'char-equal) collect
-                 (a:row (list (a:caption (princ-to-string (1+ i)) :w 44)
-                              (a:field (title "line-~D" i) line (list :panel :line i) :w :grow)
-                              (a:button (title "insert-~D" i) "+" '(:panel :insert) :arg i :w 44)
-                              (a:button (title "delete-~D" i) "−" '(:panel :delete) :arg i :w 44))
-                        :gap 6 :w :grow :h 36)))))))
-(defun edit-code (desk op index text)
-  (let* ((script (selected-script desk)) (lines (script-lines script)))
-    (ecase op
-      (:line (setf (nth index lines) text))
-      (:delete (setf lines (append (subseq lines 0 index) (nthcdr (1+ index) lines))))
-      (:insert (push "" (cdr (nthcdr index lines))))
-      (:append (setf lines (append lines (list "")))))
-    (board-edit "script" "index" (desk-script desk) "value"
-                (json:stringify (object "name" (label-of script) "source" (format nil "~{~A~^~%~}" lines))))))
+(defun script-editor (desk)
+  (let* ((script (selected-script desk)) (i (desk-script desk)) (name (and script (label-of script))))
+    (a:row
+     (list
+      (a:column
+       (list (a:caption "New script" :w :grow :style :small)
+             (a:field "add-script" "" '(:panel :script-new) :w :grow)
+             (a:scroll "scripts-nav"
+                       (loop for tab across (canvas-list (production-data) "scripts") for j from 0
+                             collect (action (title "script-~D" j) (label-of tab) :script j)) 38)
+             (when script (action "syntax" "Check syntax" :syntax))
+             (when script (action "earlier" "Load earlier" :earlier nil (zerop i))))
+       :w 184 :h :grow :gap 6)
+      (if script
+          (editor-view
+           (open-code desk (list *path* :script i name) (field script "source")
+                      (lambda (new old)
+                        (unless (and (= i (desk-script desk)) (equal old (field (selected-script desk) "source")))
+                          (error "Script changed. Reopen it first."))
+                        (board-edit "script" "index" i "value"
+                                    (json:stringify (object "name" name "source" new))))))
+          (a:caption "Enter a new script name to start editing." :w :grow)))
+     :gap 8 :w :grow :h :grow)))
 (defun current-track (desk)
   (let ((tracks (field (production-data) "tracks")))
     (when (plusp (length tracks)) (aref tracks (setf (desk-track desk) (min (desk-track desk) (1- (length tracks))))))))
@@ -164,9 +244,9 @@
                    collect (input (title "parameter-~A" key) (field spec "label") (field spec "value") :parameter key)))))))
 (defun panel-contents (desk)
   (case (desk-panel desk)
-    (:projects (project-controls desk))
+    (:projects nil)
     (:build (build-controls desk))
-    (:scripts (script-controls desk))
+    (:scripts nil)
     (:sound (sound-controls desk))
     (:takes (take-controls))
     (:mesh (generator-controls))
@@ -192,10 +272,14 @@
                                   (a:button (string-downcase key) label '(:panel :select) :arg key :w :grow
                                             :style (if (eq key panel) :selected :item))) 40))
                 :pad 14 :w 210 :bg :panel :h :grow)
-      (a:column (list (a:caption (second (assoc panel *panels*)) :style :heading :h 42)
-                      (if (eq panel :art) (reference-view desk)
-                          (a:scroll (title "page-~A" panel) content 44)))
-                :pad 20 :w :grow :bg :panel :h :grow))
+      (if (eq panel :projects)
+          (project-hub app desk)
+          (a:column (list (a:caption (second (assoc panel *panels*)) :style :heading :h 42)
+                      (case panel
+                        (:art (reference-view desk))
+                        (:scripts (script-editor desk))
+                        (otherwise (a:scroll (title "page-~A" panel) content 44))))
+                :pad 20 :w :grow :bg :panel :h :grow)))
      :gap 2 :h :grow)))
 (defun confirm-panel (app message op arg)
   (a:dialog app "confirm-action"
@@ -228,20 +312,19 @@
         (:play (play-production arg))
         (:launch (play-export))
         (:export (ecase arg
-                   (:scene (begin-export (desk-export-name desk)))
+                   (:scene (if (and *bundled-canvas* (null *rig-file*))
+                               (build-production (desk-export-name desk) #'scene-builder)
+                               (begin-export (desk-export-name desk))))
                    (:canvas (build-production (desk-export-name desk) #'canvas-builder))
                    (:project (build-production (desk-export-name desk)))))
-        (:script-new (setf (desk-search desk) "")
-                     (let ((i (length (canvas-list (production-data) "scripts"))))
+        (:script-new (let ((i (length (canvas-list (production-data) "scripts"))))
                        (board-edit "script" "index" i "value" (json:stringify (object "name" arg "source" "")))
                        (setf (desk-script desk) i)))
-        (:script (setf (desk-script desk) arg (desk-search desk) ""))
-        (:find (setf (desk-search desk) arg))
+        (:script (setf (desk-script desk) arg))
         (:syntax (let ((script (selected-script desk)))
                    (note (title "Read ~D forms successfully"
                                 (process-game-source (field script "source") (label-of script) nil)))))
         (:earlier (board-edit "earlier" "index" (desk-script desk)) (decf (desk-script desk)))
-        ((:insert :delete :line :append) (edit-code desk op (or key arg) arg))
         (:track (stop-audio) (setf (mixer-mask *mixer*) 0) (art-action app :track nil) (setf (desk-track desk) (1- (length (field (production-data) "tracks")))))
         (:open-sound (stop-audio) (setf (desk-page desk) :studio (desk-panel desk) :sound
                                          (desk-track desk) arg (mixer-mask *mixer*) 0))

@@ -29,10 +29,16 @@
              (engine (uiop:getenv "LGE_ENGINE"))
              (*engine-root* (when engine (truename (uiop:ensure-directory-pathname engine))))
              (*studio-dir* (merge-pathnames "LGE/" (user-homedir-pathname))))
+        (when (equal (first args) "--ed")
+          (return-from studio-main (run-studio args)))
         #+darwin
         (let ((bundle (uiop:ensure-directory-pathname (uiop:getenv "LGE_BUNDLE"))))
           (push (merge-pathnames "Frameworks/" bundle) cffi:*foreign-library-directories*))
         ;; The child runs only the trusted snapshot created by Export.
+        #-darwin
+        (when (and (= 4 (length args)) (equal (first args) "--bake-application"))
+          (apply #'bake-application (rest args))
+          (return-from studio-main))
         #-darwin
         (when (and (= 3 (length args)) (equal (first args) "--bake-canvas"))
           (let ((dir (uiop:ensure-directory-pathname (second args))))

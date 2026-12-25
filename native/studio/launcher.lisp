@@ -15,16 +15,21 @@
   (format t "~&PASS seven Studio shader stages for ~A~%" (if metal "Metal" "Vulkan")))
 
 (defun start (&key (path (or (uiop:getenv "LGE_PROJECT") (merge-pathnames "project.json" *studio-dir*)))
-                   check)
+                   check (width 1180) (height 740))
   "Open a local editor. CHECK runs with the same SDL and project lifetime as interactive use."
   (let ((rig (uiop:getenv "LGE_RIG")))
     (when (and rig (plusp (length rig)))
       (setf *rig-file* (truename rig))
       (load-rig rig))
     (with-project (path)
-      (let ((*editor* (editor)))
+      (let ((*editor* (editor :width width :height height)))
         (when check
           (return-from start (win:with-app (app *editor*) (win:frame app) (funcall check))))
+        (unless (production-hook :presentation)
+          (cond ((probe-file (merge-pathnames "view.lisp" (design-directory *path*)))
+                 (handle-action *editor* :page :design))
+                ((not (uiop:getenv "LGE_PROJECT"))
+                 (handle-action *editor* :page :studio))))
         (when (production-hook :presentation)
           (setf (start-presentation (a:app-scene *editor*)) t))
         (win:run *editor*)))))
@@ -51,6 +56,10 @@
       (format t "~&PASS Studio scene, console, API search, playback, Walk and audio~%"))))
 
 (defun run-studio (args)
+  (when (equal (first args) "--ed")
+    (unless (= 2 (length args)) (error "Usage: Studio --ed FILE"))
+    (ed:edit-file (second args))
+    (return-from run-studio))
   (let ((pipeline (uiop:getenv "LGE_PIPELINE")) (plugin (uiop:getenv "LGE_STUDIO_PLUGIN")))
     (unwind-protect
          (sb-int:with-float-traps-masked (:invalid :divide-by-zero :overflow :underflow :inexact)
@@ -59,7 +68,7 @@
            (cond ((or (equal args '("--check")) (equal args '("--self-test")))
                   (start :path "unused-test-project.json" :check #'smoke-test))
                  ((null args) (start))
-                 (t (error "Usage: Studio [--self-test]"))))
+                 (t (error "Usage: Studio [--self-test | --ed FILE]"))))
       (when pipeline (lisp-graphics/studio/pipeline:stop)))))
 
 (defun dispatch (req)

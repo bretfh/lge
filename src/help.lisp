@@ -12,6 +12,18 @@ Use LOOKUP for one structured result, or TASKS to choose an entry point.")
     ("Edit text" "ui:text-field" "ui:event-subject"
      "(ui:text-field \"1\" :id \"speed\" :on-commit :edit :subject \"speed\")"
      "Enter commits text. Escape cancels the edit.")
+    ("Scroll a collection" "ui:list-view" "ui:label"
+     "(ui:list-view \"rows\" 1000 28 (lambda (i) (ui:label (princ-to-string i))))"
+     "Build only the visible rows. Indexes start at zero.")
+    ("Draw flat artwork" "ui:picture" "ui:column"
+     "(ui:picture 80 60 '((0 0 80 60 #x223344) (12 18 24 24 #xff9966)))"
+     "Rectangles use artboard coordinates and retain their aspect ratio.")
+    ("Print numbered lines" "editor:execute" "editor:replace-range"
+     "(editor:execute (editor:make-buffer \"Hello\") \"1n\")"
+     "Run one line command on a buffer. Only w invokes its writer.")
+    ("Generate a view" "builder:view-source" "builder:edit-design"
+     "(builder:view-source (builder:new-design) \"demo\")"
+     "Return Common Lisp source for the view in a generated project.")
     ("Choose a backend" "app:run" "app:stop"
      "(app:run #'make-courtyard :backend :browser :port 8391)"
      "Use :sdl for a local window. Keep the returned browser host to stop it.")
@@ -66,7 +78,7 @@ Use LOOKUP for one structured result, or TASKS to choose an entry point.")
   (let* ((root "lisp-graphics/")
          (short (if (uiop:string-prefix-p root prefix) (subseq prefix (length root)) prefix)))
     (when (member short '("ui" "window" "render" "game" "world" "draft" "studio" "core" "help"
-                          "scene" "browser-scene" "app" "audio")
+                          "scene" "browser-scene" "app" "audio" "editor" "builder")
                   :test #'equal)
       (concatenate 'string root short))))
 

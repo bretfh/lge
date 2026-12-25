@@ -5,8 +5,11 @@
                     (#:rig #:lisp-graphics/scene/rig) (#:math #:lisp-graphics/shared/math)
                     (#:glb #:lisp-graphics/gl/gltf) (#:tr #:lisp-graphics/studio/transport)
                     (#:pose #:lisp-graphics/studio/pose) (#:r #:lisp-graphics/studio/replay)
-                    (#:json #:com.inuoe.jzon) (#:sys #:sb-sys) (#:host #:sb-alien))
-  (:export #:start #:with-project #:editor #:register-production))
+                    (#:json #:com.inuoe.jzon) (#:sys #:sb-sys) (#:host #:sb-alien)
+                    (#:b #:lisp-graphics/builder) (#:objects #:lisp-graphics/studio/objects)
+                    (#:ed #:lisp-graphics/editor) (#:w #:lisp-graphics/ui/widget)
+                    (#:css #:lisp-graphics/ui/style) (#:layout #:lisp-graphics/ui/layout))
+  (:export #:start #:with-project #:editor #:active-buffer #:register-production))
 (in-package #:lisp-graphics/studio/native)
 
 (defun flag (condition) (if condition 1 0))
@@ -46,9 +49,10 @@
      (install (s:live-world *game*))
      ,@body))
 (defstruct desk
+  designer code
   (page :scene) problem rotation orbit (walk (vector 0.0 2.0 6.0 0.0 -.18)) held
   (sprite 0) (stage 0) (layer 0) (frame 0) (swatch 0) stroke stroke-origin (brush :pencil) solo (seed 1)
-  (panel :projects) (project-name "Untitled") (export-name "my-game") (search "") (script 0) (track 0) (pitch 72)
+  (panel :projects) (project-name "Untitled") (export-name "my-game") (script 0) (track 0) (pitch 72)
   picture pinned (zoom 1) (pan-x 0) (pan-y 0) drag-origin sheet (art-time 0)
   walker preview blocks faces meshes last-data (accumulator 0.0))
 (defun command (op &rest args)
