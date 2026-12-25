@@ -71,7 +71,7 @@
              (when (and (typep host 'ui:application) (ui:app-quit host)) (return)))))
 
 (defmethod rt:start ((backend (eql :sdl)) host options)
-  (sb-int:with-float-traps-masked (:invalid :divide-by-zero :overflow :underflow :inexact)
+  (lisp-graphics/implementation:with-float-traps-masked (:invalid :divide-by-zero :overflow :underflow :inexact)
     (let* ((d (setf (rt:driver host) (make-driver :capture (getf options :capture))))
            (title (getf options :title "Lisp Graphics")))
       (unwind-protect

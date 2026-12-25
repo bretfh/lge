@@ -15,6 +15,11 @@
                              (:file "play" :depends-on ("document"))))
                (:file "world" :depends-on ("scene"))))
 
+(asdf:defsystem #:lisp-graphics/implementation
+  :description "Common Lisp runtime services"
+  :depends-on (#+miser #:miser-thread)
+  :components ((:file "src/implementation")))
+
 (asdf:defsystem #:lisp-graphics/core
   :description "Compose scenes and drive their lifecycle"
   :pathname "src/"
@@ -27,7 +32,7 @@
 
 (asdf:defsystem #:lisp-graphics/app
   :description "Launch and drive one application on a selected host"
-  :depends-on (#:lisp-graphics/app-context)
+  :depends-on (#:lisp-graphics/app-context #:lisp-graphics/implementation)
   :components ((:file "src/app")))
 
 (asdf:defsystem #:lisp-graphics/game
@@ -56,7 +61,7 @@
 
 (asdf:defsystem #:lisp-graphics/data
   :description "Persistent tables, faults and declaration notifications"
-  :depends-on (#:fset #:atomics)
+  :depends-on (#:fset #:lisp-graphics/implementation)
   :pathname "src/" :serial t
   :components ((:file "data") (:file "run/fault") (:file "gl/registry")))
 
@@ -99,9 +104,13 @@
   :components ((:file "native/application/fixture")))
 
 (asdf:defsystem #:lisp-graphics/media
+  #+miser :around-compile #+miser (lambda (compile)
+    (let ((*readtable* (copy-readtable)))
+      (load (asdf:system-relative-pathname :lisp-graphics "native/reader.lisp"))
+      (funcall compile)))
   :description "Shared math, binary formats and media declarations"
   :depends-on (#:lisp-graphics/data #:lisp-graphics/app #:alexandria
-               #:com.inuoe.jzon #:bordeaux-threads #:flexi-streams)
+               #:com.inuoe.jzon #:babel #:flexi-streams)
   :pathname "src/" :serial t
   :components ((:module "shared"
                 :serial t
@@ -167,7 +176,7 @@
 
 (asdf:defsystem #:lisp-graphics/ecs
   :description "Component storage, systems and worker scheduling"
-  :depends-on (#:lisp-graphics/app #:lisp-graphics/data #:bordeaux-threads #:alexandria)
+  :depends-on (#:lisp-graphics/app #:lisp-graphics/data #:alexandria)
   :pathname "src/" :serial t
   :components ((:file "run/pool")
                (:module "ecs"
@@ -183,9 +192,17 @@
   :pathname "src/game/" :serial t
   :components ((:file "knob") (:file "keymap")))
 
+(asdf:defsystem #:lisp-graphics/network-protocol
+  :description "Wire declarations shared by browser servers and loopback SDL clients"
+  :depends-on (#:lisp-graphics/media)
+  :pathname "src/wire/"
+  :components ((:file "handshake") (:file "probe") (:file "scene")
+               (:file "pointer") (:file "carry") (:file "mouse")
+               (:file "repl") (:file "trace") (:file "page") (:file "touch")))
+
 (asdf:defsystem #:lisp-graphics/browser
   :description "Browser rendering, game hosting and the optional client compiler"
-  :depends-on (#:lisp-graphics/ui-render #:lisp-graphics/audio #:lisp-graphics/ecs #:lisp-graphics/bindings
+  :depends-on (#:lisp-graphics/network-protocol #:lisp-graphics/ui-render #:lisp-graphics/audio #:lisp-graphics/ecs #:lisp-graphics/bindings
                #:lisp-graphics/game #:lisp-graphics/digest #:lisp-graphics/trace
                #:alexandria
                #:bordeaux-threads
@@ -205,10 +222,7 @@
                #:websocket-driver)
   :serial t
   :pathname "src/"
-  :components ((:module "wire"
-                :components ((:file "handshake") (:file "probe") (:file "scene")
-                             (:file "pointer") (:file "carry") (:file "mouse")
-                             (:file "repl") (:file "trace") (:file "page") (:file "touch")))
+  :components (
                (:file "run/phase") (:file "run/actors")
                (:module "build"
                 :serial t
@@ -284,14 +298,6 @@
   :pathname "src/studio/"
   :components ((:file "pipeline")))
 
-(asdf:defsystem #:lisp-graphics/miser
-  :description "Build and launch the optional native Miser player from SBCL"
-  :depends-on (#:lisp-graphics/browser #:lisp-graphics/build-paths)
-  :serial t
-  :components ((:file "src/build/export")
-               (:file "native/offline/scene-export")
-               (:file "src/build/miser")))
-
 (asdf:defsystem #:lisp-graphics/studio
   :description "Studio on the main-thread SDL application runtime"
   :depends-on (#:lisp-graphics/window #:lisp-graphics/studio-pipeline #:lisp-graphics/build-paths #:cl-ppcre)
@@ -299,7 +305,7 @@
   :components ((:file "workspace")
                (:file "pose") (:file "sidecar") (:file "canvas-data")
                (:file "board") (:file "take")
-               (:file "canvas-api") (:file "canvas-source")
+               (:file "canvas-api") (:file "canvas-source") (:file "canvas-view")
                (:file "projects") (:file "production")
                (:file "tools") (:file "audio") (:file "cue")
                (:file "walk") (:file "material") (:file "scene") (:file "display") (:file "preview")
@@ -325,3 +331,9 @@
   :description "Read-only task and signature lookup in the current image"
   :depends-on (#:sb-introspect)
   :components ((:file "src/help")))
+
+(asdf:defsystem #:lisp-graphics/network
+  :description "Optional loopback game protocol adapter for the SDL application host"
+  :depends-on (#:lisp-graphics/network-protocol #:lisp-graphics/app-sdl)
+  :pathname "native/network/" :serial t
+  :components ((:file "connection") (:file "frames") (:file "application")))

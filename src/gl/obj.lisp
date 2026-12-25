@@ -203,16 +203,14 @@ two NIL where the file left it out."
           (t nil))))
 
 (defun %read (path)
-  (unless (probe-file path)
-    (error "there is no OBJ file at ~a" path))
-  (let ((data (%obj))
-        (name (file-namestring path)))
-    (with-open-file (in path :external-format :latin-1)
-      (loop :for line := (read-line in nil nil)
-            :for number :from 1
-            :while line
-            :do (%line data (%tokens line)
-                       (format nil "line ~d of ~a" number name))))
+  (let ((data (%obj)))
+    (flet ((parse (in name)
+             (loop for line = (read-line in nil) for number from 1 while line do
+               (%line data (%tokens line) (format nil "line ~D of ~A" number name)))))
+      (cond ((streamp path) (parse path "OBJ stream"))
+            ((probe-file path)
+             (with-open-file (in path :external-format :latin-1) (parse in (file-namestring path))))
+            (t (error "there is no OBJ file at ~a" path))))
     (setf (obj-faces data) (nreverse (obj-faces data)))
     data))
 
@@ -336,7 +334,7 @@ its later fields wherever the earlier ones happened to end."
             (floor (length indices) 3))))
 
 (defun obj-blobs (path &key layout)
-  "The OBJ at PATH as a vertex blob, an index blob, a bounding box and a
+  "The OBJ from PATH or an open character stream as a vertex blob, an index blob, a bounding box and a
 triangle count, packed under the declared layout called LAYOUT.
 
 Four values, in the order GEOMETRY:MESH wants them, so that a game that would
@@ -356,13 +354,13 @@ rather build the mesh itself has everything and nothing has to be recomputed."
 
 (defun obj-mesh (path &key layout name)
   "Declare the OBJ at PATH as a mesh under the declared layout called LAYOUT,
-called NAME or else called after the file.
+called NAME or else called after the file. Supply NAME for a character stream.
 
 Answers the name, as every registering function in this engine does. The three
 checks GEOMETRY:MESH makes are made here too, because it is the one that makes
 them: a foreign file is exactly the case where a vertex count and an index
 count were worked out by something nobody in this image wrote."
   (multiple-value-bind (verts indices bounds) (obj-blobs path :layout layout)
-    (geometry:mesh (or name (pathname-name path))
+    (geometry:mesh (or name (and (not (streamp path)) (pathname-name path)) (error "An OBJ stream needs a mesh name"))
                    :layout layout :verts verts :indices indices
                    :bounds bounds)))

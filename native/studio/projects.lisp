@@ -109,11 +109,11 @@
     name))
 
 (defun export-ready-p ()
-  (and *engine-root* (probe-file (merge-pathnames "native/offline/package" *engine-root*))))
+  (and *engine-root* (probe-file (merge-pathnames "native/package" *engine-root*))))
 
 (defun configure-engine (directory)
   (let ((root (truename (uiop:ensure-directory-pathname (uiop:parse-native-namestring directory)))))
-    (unless (and (uiop:file-exists-p (merge-pathnames "native/offline/package" root))
+    (unless (and (uiop:file-exists-p (merge-pathnames "native/package" root))
                  (uiop:file-exists-p (merge-pathnames "Makefile" root)))
       (error "Choose the root directory of a trusted LGE checkout"))
     (setf *engine-root* root)
@@ -139,7 +139,7 @@
                            "project" (label-of (document *work*))
                            "game" game "revision" (revision *work*))
           *job* (uiop:launch-program
-                 (append (list "flock" "output/studio-native/export.lock" "make" "miser-package" "LGE_SDL_GPU=0"
+                 (append (list "flock" "output/studio-native/export.lock" "make" "miser-package"
                                (concatenate 'string "GAME=" game)
                                (concatenate 'string "PROJECT:=" dir "project.json")
                                (concatenate 'string "LGE_DIST:=" dir))

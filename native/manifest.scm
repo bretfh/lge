@@ -1,4 +1,4 @@
-;; Native editor and application development. Client builds run in their own environment.
+;; Shared SDL application and editor dependencies. The Lisp launcher selects the implementation.
 (add-to-load-path (string-append (dirname (current-filename)) "/../guix"))
 (use-modules (gnu packages) (guix profiles) (lge2 profiles))
 

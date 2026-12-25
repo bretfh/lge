@@ -4,12 +4,12 @@
 (defun check-native-dependencies ()
   (let ((loaded (asdf:already-loaded-systems)))
     (dolist (system '("lisp-graphics/browser" "lisp-graphics/browser-scene"
-                      "lisp-graphics/browser-studio" "lisp-graphics/miser"
+                      "lisp-graphics/browser-studio" "lisp-graphics/network" "lisp-graphics/network-protocol"
                       "clack" "hunchentoot" "lack" "spinneret" "lass" "websocket-driver" "jscl"))
       (assert (not (member system loaded :test #'equal)) () "Native Studio loaded ~A" system)))
   (dolist (package '(:lisp-graphics/studio/server :lisp-graphics/studio/page
                      :lisp-graphics/studio/overlays :lisp-graphics/serve/socket
-                     :lisp-graphics/build/jscl :lisp-graphics/build/miser))
+                     :lisp-graphics/build/jscl :lisp-graphics/network))
     (assert (not (find-package package)) () "Unexpected native dependency ~A" package)))
 
 (check-native-dependencies)
@@ -291,4 +291,4 @@ void main(){color=lamp;}")
   (with-project (file) (assert (equal (label-of (node "player")) "Scout"))))
 
 (cl-user::check-native-dependencies)
-(format t "~&PASS native Studio without browser hosting, HTML, JSCL or Miser~%")
+(format t "~&PASS native Studio without browser hosting, HTML, JSCL or the network adapter~%")

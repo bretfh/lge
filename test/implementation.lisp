@@ -1,0 +1,23 @@
+(require :asdf)
+(asdf:load-system :lisp-graphics/ecs)
+(in-package #:lisp-graphics/implementation)
+
+(let ((lock (make-mutex :name "nested")))
+  (assert (eq :held (with-recursive-lock (lock)
+                      (with-recursive-lock (lock) :held)))))
+(flet ((series (seed)
+         (let ((state (seeded-state seed)))
+           (loop repeat 8 collect (random 1000000 state)))))
+  (dolist (seed (list 0 1 42 (ash 1 96) (ash 1 130)))
+    (assert (equal (series seed) (series seed))))
+  (assert (= 3 (length (remove-duplicates (mapcar #'series (list 0 (ash 1 96) (ash 1 130)))
+                                            :test #'equal)))))
+(let ((pool (lisp-graphics/run/pool:make-pool 2)) (jobs (make-array 96 :initial-element 0)))
+  (unwind-protect
+       (dotimes (iteration 5)
+         (lisp-graphics/run/pool:run-jobs
+          (loop for i below (length jobs) collect (let ((index i)) (lambda () (incf (aref jobs index)))))
+          pool)
+         (assert (every (lambda (n) (= (1+ iteration) n)) jobs)))
+    (lisp-graphics/run/pool:stop-pool pool)))
+(format t "~&PASS ~A seeds, nested locking and worker pool~%" (lisp-implementation-type))

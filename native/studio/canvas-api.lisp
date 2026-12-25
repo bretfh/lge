@@ -1,4 +1,4 @@
-;;; The same command stream is used in the editor and the stripped Miser image.
+;;; Command stream shared by Studio preview and exported applications.
 (defpackage #:lisp-graphics/canvas (:use #:cl))
 (in-package #:lisp-graphics/canvas)
 (defvar *sheet* nil)

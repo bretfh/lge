@@ -6,6 +6,6 @@
 
 (asdf:defsystem #:stage/application
   :description "Portable Stage application"
-  :depends-on (#:lisp-graphics/render #:lisp-graphics/game #:lisp-graphics/bindings #:lisp-graphics/ui-render)
+  :depends-on (#:alexandria #:lisp-graphics/render #:lisp-graphics/game #:lisp-graphics/bindings #:lisp-graphics/ui-render)
   :serial t
   :components ((:file "camera") (:file "game")))

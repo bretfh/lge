@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+case "$GAME" in ''|*[!A-Za-z0-9_-]*) echo "Invalid export name: $GAME" >&2; exit 1;; esac
+mkdir -p "$LGE_DIST"
+stem="$LGE_DIST/$GAME"
+world="${LGE_TEST_DIR:-$LGE_MISER_BUILD}/$GAME.mir"
+LGE_ACTION=save LGE_EXECUTABLE="$world" sh native/lisp --script native/launch.lisp
+CL_SOURCE_REGISTRY="$PWD/" sbcl --no-userinit --no-sysinit --script native/miser/distribute.lisp "$world" "$stem"

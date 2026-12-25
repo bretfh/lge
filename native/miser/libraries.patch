@@ -1,0 +1,166 @@
+--- a/cffi/cffi.asd
++++ b/cffi/cffi.asd
+@@ -30,3 +30,3 @@
+
+-#-(or openmcl mcl sbcl cmucl scl clisp lispworks ecl allegro cormanlisp abcl mkcl clasp)
++#-(or miser openmcl mcl sbcl cmucl scl clisp lispworks ecl allegro cormanlisp abcl mkcl clasp)
+ (error "Sorry, this Lisp is not yet supported.  Patches welcome!")
+@@ -60,2 +60,3 @@
+      (:file "cffi-clasp" :if-feature :clasp)
++     (:file "cffi-miser" :if-feature :miser)
+      (:file "utils")
+--- a/trivial-features/trivial-features.asd
++++ b/trivial-features/trivial-features.asd
+@@ -27,3 +27,3 @@
+
+-#-(or sbcl clisp allegro openmcl mcl mkcl lispworks ecl cmu scl cormanlisp abcl xcl mocl clasp mezzano genera)
++#-(or miser sbcl clisp allegro openmcl mcl mkcl lispworks ecl cmu scl cormanlisp abcl xcl mocl clasp mezzano genera)
+ (error "Sorry, your Lisp is not supported.  Patches welcome.")
+--- a/trivial-gray-streams/package.lisp
++++ b/trivial-gray-streams/package.lisp
+@@ -53,3 +53,4 @@
+                #+mezzano :mezzano.gray
+-               #-(or sbcl allegro cmu clisp openmcl lispworks ecl clasp abcl mocl genera mezzano) ...
++               #+miser :miser-gray
++               #-(or sbcl allegro cmu clisp openmcl lispworks ecl clasp abcl mocl genera mezzano miser) ...
+                ,@gray-class-symbols
+--- a/trivial-gray-streams/streams.lisp
++++ b/trivial-gray-streams/streams.lisp
+@@ -308 +308,16 @@
+
++#+miser
++(progn
++  (defmethod miser-gray:stream-read-sequence
++      ((s fundamental-input-stream) seq &optional start end)
++    (or-fallback (stream-read-sequence s seq (or start 0) (or end (length seq)))))
++  (defmethod miser-gray:stream-write-sequence
++      ((s fundamental-output-stream) seq &optional start end)
++    (or-fallback (stream-write-sequence s seq (or start 0) (or end (length seq)))))
++  (defmethod miser-gray:stream-file-position
++      ((stream fundamental-stream) &optional position)
++    (if position
++        (setf (stream-file-position stream) position)
++        (stream-file-position stream)))
++  (defmethod miser-gray:stream-line-length ((stream fundamental-stream))
++    80))
+--- a/float-features/float-features.lisp
++++ b/float-features/float-features.lisp
+@@ -18,3 +18,4 @@
+   #+sbcl (sb-ext:float-infinity-p float)
+-  #-(or abcl allegro ccl clasp cmucl ecl mezzano sbcl)
++  #+miser (miser-ext:float-infinity-p float)
++  #-(or abcl allegro ccl clasp cmucl ecl mezzano sbcl miser)
+   (etypecase float
+@@ -40,3 +41,4 @@
+   #+lispworks (sys::nan-p float)
+-  #-(or abcl allegro ccl clasp cmucl ecl mezzano sbcl lispworks)
++  #+miser (miser-ext:float-nan-p float)
++  #-(or abcl allegro ccl clasp cmucl ecl mezzano sbcl lispworks miser)
+   (/= float float))
+@@ -124,5 +126,8 @@
+        ,@body)
+-    #-(or abcl ccl clasp clisp cmucl ecl mezzano sbcl)
++    #+miser
++    `(miser-ext:with-float-traps-masked ,traps
++       ,@body)
++    #-(or abcl ccl clasp clisp cmucl ecl mezzano sbcl miser)
+     (declare (ignore traps))
+-    #-(or abcl ccl clasp clisp cmucl ecl mezzano sbcl)
++    #-(or abcl ccl clasp clisp cmucl ecl mezzano sbcl miser)
+     `(progn ,@body)))
+@@ -210,3 +215,5 @@
+   (ldb (byte 32 0) (sb-kernel:single-float-bits float))
+-  #-(or abcl allegro ccl clasp cmucl ecl-float-bit-translations lispworks mezzano sbcl)
++  #+miser
++  (ldb (byte 32 0) (miser-ext:single-float-bits float))
++  #-(or abcl allegro ccl clasp cmucl ecl-float-bit-translations lispworks mezzano sbcl miser)
+   (progn float (error "Implementation not supported.")))
+@@ -218,3 +225,3 @@
+   (mezzano.extensions:short-float-to-ieee-binary16 float)
+-  #+(or ecl sbcl cmucl allegro ccl
++  #+(or ecl sbcl cmucl allegro ccl miser
+         (and 64-bit lispworks))
+@@ -254,3 +261,3 @@
+   ;; not sure about others?
+-  #- (or mezzano ecl sbcl cmucl allegro ccl (and 64-bit lispworks))
++  #- (or mezzano ecl sbcl cmucl allegro ccl miser (and 64-bit lispworks))
+   (progn float (error "Implementation not supported.")))
+@@ -292,3 +299,5 @@
+                (ash (sb-kernel:double-float-high-bits float) 32)))
+-  #-(or abcl allegro ccl clasp cmucl ecl-float-bit-translations lispworks mezzano sbcl)
++  #+miser
++  (ldb (byte 64 0) (miser-ext:double-float-bits float))
++  #-(or abcl allegro ccl clasp cmucl ecl-float-bit-translations lispworks mezzano sbcl miser)
+   (progn float (error "Implementation not supported.")))
+@@ -330,3 +339,5 @@
+    (sb-c::mask-signed-field 32 (the (unsigned-byte 32) bits)))
+-  #-(or abcl allegro ccl clasp cmucl ecl-float-bit-translations lispworks mezzano sbcl)
++  #+miser
++  (miser-ext:make-single-float (if (logbitp 31 bits) (- bits #x100000000) bits))
++  #-(or abcl allegro ccl clasp cmucl ecl-float-bit-translations lispworks mezzano sbcl miser)
+   (progn bits (error "Implementation not supported.")))
+@@ -338,3 +349,3 @@
+   (mezzano.extensions:ieee-binary16-to-short-float bits)
+-  #+(or ecl sbcl cmucl allegro ccl (and 64-bit lispworks))
++  #+(or ecl sbcl cmucl allegro ccl miser (and 64-bit lispworks))
+   (let ((sign (ldb (byte 1 15) bits))
+@@ -375,3 +386,3 @@
+                     (ash sig #.(- 23 10))))))))
+-  #-(or allegro ccl cmucl ecl mezzano sbcl (and 64-bit lispworks))
++  #-(or allegro ccl cmucl ecl mezzano sbcl miser (and 64-bit lispworks))
+   (progn bits (error "Implementation not supported.")))
+@@ -412,3 +423,7 @@
+    (ldb (byte 32 0) bits))
+-  #-(or abcl allegro ccl clasp cmucl ecl-float-bit-translations lispworks mezzano sbcl)
++  #+miser
++  (let ((high (ldb (byte 32 32) bits)))
++    (miser-ext:make-double-float (if (logbitp 31 high) (- high #x100000000) high)
++                                 (ldb (byte 32 0) bits)))
++  #-(or abcl allegro ccl clasp cmucl ecl-float-bit-translations lispworks mezzano sbcl miser)
+   (progn bits (error "Implementation not supported.")))
+--- a/fset/Code/port.lisp
++++ b/fset/Code/port.lisp
+@@ -542 +542,10 @@
+     (values x y)))
++
++#+miser
++(progn
++  (defun make-lock (&optional name) (miser-thread:make-mutex :name (string name)))
++  (defmacro with-lock ((lock &key (wait? t)) &body body)
++    `(miser-thread:with-mutex (,lock :wait-p ,wait?) ,@body))
++  (defvar *barrier* (make-lock "FSet memory barrier"))
++  (defmacro read-memory-barrier () '(with-lock (*barrier*)))
++  (defmacro write-memory-barrier () '(with-lock (*barrier*))))
+--- a/opticl/png.lisp
++++ b/opticl/png.lisp
+@@ -88,3 +88,3 @@
+
+-#+(or clisp abcl clasp)
++#+(or clisp abcl clasp miser)
+ (defun read-png-stream (stream)
+@@ -246,3 +246,3 @@
+
+-#+(or clisp abcl clasp)
++#+(or clisp abcl clasp miser)
+ (defun read-png-file (pathname)
+--- a/opticl/pngload.lisp
++++ b/opticl/pngload.lisp
+@@ -5,3 +5,3 @@
+
+-#-(or clisp abcl clasp)
++#-(or clisp abcl clasp miser)
+ (defun read-png-stream (stream)
+@@ -9,3 +9,3 @@
+
+-#-(or clisp abcl clasp)
++#-(or clisp abcl clasp miser)
+ (defun read-png-file (pathname)
+--- a/opticl/opticl.asd
++++ b/opticl/opticl.asd
+@@ -11,4 +11,4 @@
+                zpng
+-               #-(or clisp abcl clasp) pngload
+-               #+(or clisp abcl clasp) png-read
++               #-(or clisp abcl clasp miser) pngload
++               #+(or clisp abcl clasp miser) png-read
+                cl-jpeg

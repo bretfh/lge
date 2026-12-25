@@ -1,8 +1,0 @@
-#!/bin/sh
-set -eu
-exec guix shell -CF --no-cwd --expose="$PWD/$LGE_DIST/$GAME-linux-x86_64=/opt/player" mesa bash-minimal coreutils -- sh -ec '
-    pwd
-    ls -A
-    cat /proc/net/dev
-    ls -l /lib64/ld-linux-x86-64.so.2
-    exec env -i SDL_VIDEO_DRIVER=offscreen EGL_PLATFORM=surfaceless LP_NUM_THREADS=3 MESA_SHADER_CACHE_DISABLE=true /opt/player --self-test'

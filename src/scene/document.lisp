@@ -1,7 +1,7 @@
 (defpackage #:lisp-graphics/scene/document
   (:use #:cl)
-  #-miser (:local-nicknames (#:json #:com.inuoe.jzon))
-  (:export #-miser #:load-project #-miser #:parse-project #:validate #:instantiate #:register-kind
+  (:local-nicknames (#:json #:com.inuoe.jzon))
+  (:export #:load-project #:parse-project #:validate #:instantiate #:register-kind
            #:catalogue #:kind-help #:object #:field #:find-scene #:world #:world-actors
            #:actor #:actor-path #:actor-kind #:actor-properties #:actor-state
            #:actor-target #:property #:locate #:world-clock #:actor-parent #:actor-asset
@@ -255,12 +255,10 @@ cycles, unregistered kinds, bad property values or expansion limits."
       (instantiate project id)))
   project)
 
-#-miser
 (defun parse-project (text)
   "Decode a JSON string and validate every scene. Register custom kinds
 and any required GLB revision before parsing. No Lisp forms are evaluated."
   (validate (json:parse text)))
-#-miser
 (defun load-project (path)
   "Read the JSON project at PATH and return a validated document.
 Call INSTANTIATE to create a playable world. Loading does not start a server."

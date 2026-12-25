@@ -44,7 +44,7 @@
         (push (char key 0) keys))
       (check-rows layers 120 68 keys))
     (loop for script across (canvas-list doc "scripts") for text = (field script "source")
-          do (assert (and (stringp text) (< (length (sb-ext:string-to-octets text :external-format :utf-8)) 131072))))
+          do (assert (and (stringp text) (< (length (babel:string-to-octets text :encoding :utf-8)) 131072))))
     (loop for fx across (canvas-list doc "effects") do
       (assert (and (typep (field fx "voice") '(integer 0 5))
                    (typep (field fx "midi") '(integer 24 96))

@@ -1,0 +1,21 @@
+;;; Build the compiler image before opening any SDL device. Only a trusted
+;;; export loads user scripts, in a separate invocation of this image.
+(require :asdf)
+(asdf:load-system :lisp-graphics/app-sdl)
+(defpackage #:lisp-graphics/studio/native
+  (:use #:cl #:lisp-graphics/scene)
+  (:local-nicknames (#:json #:com.inuoe.jzon) (#:p #:lisp-graphics/paint)
+                    (#:a #:lisp-graphics/ui/runtime) (#:app #:lisp-graphics/app)
+                    (#:core #:lisp-graphics/core)))
+(in-package #:lisp-graphics/studio/native)
+(defun label-of (entry) (field entry "name"))
+(defun title (fmt &rest args) (apply #'format nil fmt args))
+(defun note (message) (warn "~A" message))
+(defvar *workshop-path* nil)
+(defun cue-audio (track path) (declare (ignore path)) (field track "pcm"))
+(dolist (file '("canvas-data" "canvas-api" "canvas-source" "canvas-view" "audio"))
+  (load (format nil "native/studio/~A.lisp" file)))
+(load "native/canvas/application.lisp")
+(setf *licenses* (uiop:read-file-string (merge-pathnames "LICENSE" (uiop:ensure-directory-pathname (uiop:getenv "LGE_MISER_BUILD")))))
+(lisp-graphics/gpu:cache-overlay-shaders)
+(miser-exe:save-the-world "output/lisp-distribution/kit/canvas.mir" :exit t)

@@ -31,7 +31,7 @@ Workers belong to the pool and do not require an actor system.")
   (threads '() :type list)
   (jobs #() :type simple-vector)
   (invoke #'funcall)
-  (cursor 0 :type sb-ext:word)
+  (cursor 0 :type #+sbcl sb-ext:word #+miser fixnum)
   (size 0 :type fixnum)
   (start nil)
   (done nil)
@@ -46,7 +46,7 @@ the caller is waiting on a count of finished workers, and one exception must not
 strand it."
   (let ((jobs (pool-jobs pool)))
     (loop
-      (let ((i (sb-ext:atomic-incf (pool-cursor pool))))
+      (let ((i (lisp-graphics/implementation:atomic-incf (pool-cursor pool))))
         (when (>= i (length jobs)) (return))
         (let ((job (svref jobs i)))
           (when job
@@ -55,26 +55,26 @@ strand it."
 (defun %worker (pool)
   (lambda ()
     (loop
-      (sb-thread:wait-on-semaphore (pool-start pool))
+      (lisp-graphics/implementation:wait-on-semaphore (pool-start pool))
       (when (pool-stopping pool) (return))
       (%drain pool)
-      (sb-thread:signal-semaphore (pool-done pool)))))
+      (lisp-graphics/implementation:signal-semaphore (pool-done pool)))))
 
 (defun make-pool (&optional (workers *workers*))
   (let ((pool (%pool :size workers
-                     :start (sb-thread:make-semaphore)
-                     :done (sb-thread:make-semaphore))))
+                     :start (lisp-graphics/implementation:make-semaphore)
+                     :done (lisp-graphics/implementation:make-semaphore))))
     (setf (pool-threads pool)
           (loop :for i :below workers
-                :collect (bordeaux-threads:make-thread (%worker pool) :name (format nil "graphics pool ~a" i))))
+                :collect (lisp-graphics/implementation:make-thread (%worker pool) :name (format nil "graphics pool ~a" i))))
     pool))
 
 (defun stop-pool (pool)
   (when pool
     (setf (pool-stopping pool) t)
-    (sb-thread:signal-semaphore (pool-start pool) (pool-size pool))
+    (lisp-graphics/implementation:signal-semaphore (pool-start pool) (pool-size pool))
     (dolist (thread (pool-threads pool))
-      (handler-case (sb-thread:join-thread thread :timeout 2)
+      (handler-case (lisp-graphics/implementation:join-thread thread :timeout 2)
         (error () nil)))
     (setf (pool-threads pool) '()))
   t)
@@ -90,10 +90,10 @@ strand it."
           (setf (pool-invoke pool) (lisp-graphics/app/runtime:capture-bindings #'funcall)
                 (pool-jobs pool) jobs
                 (pool-cursor pool) 0)
-          (sb-thread:signal-semaphore (pool-start pool) (pool-size pool))
+          (lisp-graphics/implementation:signal-semaphore (pool-start pool) (pool-size pool))
           (%drain pool)
           (dotimes (i (pool-size pool))
-            (sb-thread:wait-on-semaphore (pool-done pool)))
+            (lisp-graphics/implementation:wait-on-semaphore (pool-done pool)))
           (setf (pool-jobs pool) #() (pool-invoke pool) #'funcall)))
     (length jobs)))
 

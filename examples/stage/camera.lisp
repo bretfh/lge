@@ -1,6 +1,5 @@
 (defpackage #:stage
   (:use #:cl)
-  #-miser
   (:local-nicknames (#:blob #:lisp-graphics/wire/blob)
                     (#:knob #:lisp-graphics/game/knob)
                     (#:game #:lisp-graphics/game/protocol)
@@ -109,9 +108,6 @@ Turn it while it runs:
   (stage:fly-by \"esdf\")          the same actions, one row to the left
   (keymap:defkeymap \"wasd\"       or bind them wherever you like
     (\"KeyI\" :closer))")
-  #+miser
-  (:export #:fly #:look #:view-matrices #:frame-matrices #:button-at #:input #:*clock*)
-  #-miser
   (:export #:stage #:reshade
            #:cube-bytes #:rows-bytes #:view-frame #:draws-frame
            #:arm-bytes #:arm-draws-frame #:pose-frame #:rig-frame

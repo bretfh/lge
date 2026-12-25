@@ -1,20 +1,27 @@
 #!/bin/sh
 # Use a clean image. No native Studio host or browser needs to be built.
 set -eu
-# Studio uses SDL GPU directly. Its export child uses the C game player.
-export LGE_SDL_GPU=0
+extra=
+if [ "${1:-}" = --network ]; then shift; extra=libsoup; fi
+if [ "${LGE_LISP:-sbcl}" = miser ]; then
+    if [ "${LGE_LOCAL:-}" = 1 ]; then exec sh native/miser/launch "$@"; fi
+    exec guix shell --no-grafts -m native/manifest.scm $extra -- sh -ec '
+        export LD_LIBRARY_PATH="$GUIX_ENVIRONMENT/lib"
+        export CL_SOURCE_REGISTRY="$GUIX_ENVIRONMENT/share/common-lisp/sbcl//${CL_SOURCE_REGISTRY:+:$CL_SOURCE_REGISTRY}"
+        exec sh native/miser/launch "$@"
+    ' miser "$@"
+fi
 if [ "$(uname)" = Darwin ] || [ "${LGE_LOCAL:-}" = 1 ]; then
-    export CL_SOURCE_REGISTRY="$PWD/:${CL_SOURCE_REGISTRY:-:}"
+    export CL_SOURCE_REGISTRY="$PWD/:$PWD/examples//:${CL_SOURCE_REGISTRY:-:}"
     exec sbcl --noinform --no-userinit --eval '(require :asdf)' "$@"
 fi
-extra=
 if [ "${1:-}" = --collider ]; then
     shift
     extra='-L guix -m native/studio/collider/manifest.scm'
 fi
 exec guix shell --no-grafts -m native/manifest.scm $extra -- sh -ec '
     export LD_LIBRARY_PATH="$GUIX_ENVIRONMENT/lib"
-    export CL_SOURCE_REGISTRY="$PWD/:$PWD/examples/bounce/:$PWD/examples/stage/:$PWD/examples/orrery/:$PWD/examples/arcade/:$PWD/examples/flock/:$GUIX_ENVIRONMENT/share/common-lisp//"
+    export CL_SOURCE_REGISTRY="$PWD/:$PWD/examples//:$GUIX_ENVIRONMENT/share/common-lisp//${CL_SOURCE_REGISTRY:+:$CL_SOURCE_REGISTRY}"
     export ASDF_OUTPUT_TRANSLATIONS="/:${LGE_FASL_DIR:-$PWD/output/lisp-native/fasl}/"
     exec sbcl --noinform --no-userinit --no-sysinit --eval "(require :asdf)" "$@"
 ' sbcl "$@"

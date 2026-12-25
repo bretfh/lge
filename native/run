@@ -1,12 +1,7 @@
 #!/bin/sh
+# Optional live connection. The renderer is the normal Lisp SDL backend.
 set -eu
-unset LD_LIBRARY_PATH
-exec native/env sh -ec '
-    if [ "${LGE_SDL_GPU:-}" = 1 ]; then
-        export LGE_GPU_COMPILER="${LGE_GPU_COMPILER:-$PWD/native/gpu/shaders.py}"
-        exec ./output/miser/client-gpu "$@"
-    fi
-    export SDL_EGL_LIBRARY="$GUIX_ENVIRONMENT/lib/libEGL.so.1"
-    export SDL_OPENGL_LIBRARY="$GUIX_ENVIRONMENT/lib/libGLESv2.so.2"
-    exec ./output/miser/client "$@"
-' native "$@"
+if [ "${3:-}" = --test ] && [ -z "${LGE_TEST_DEVICE:-}" ]; then
+    export SDL_AUDIO_DRIVER=dummy
+fi
+exec sh native/lisp --network --script native/network/run.lisp "$@"

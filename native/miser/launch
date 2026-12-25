@@ -1,0 +1,24 @@
+#!/bin/sh
+# Use the same ASDF source registry and native libraries on each implementation.
+set -eu
+export LGE_MISER_BUILD=${LGE_MISER_BUILD:-"$PWD/output/miser-cl"}
+if [ -n "${MISER:-}" ]; then
+    vm=$MISER
+else
+    sh native/miser/bootstrap
+    vm=$LGE_MISER_BUILD/build/miser
+fi
+export CL_SOURCE_REGISTRY="$PWD/:$PWD/examples//:$LGE_MISER_BUILD/libs//${CL_SOURCE_REGISTRY:+:$CL_SOURCE_REGISTRY}"
+export ASDF_OUTPUT_TRANSLATIONS="/:$LGE_MISER_BUILD/fasl/"
+# Translate only launcher options. Preserve every argument after a script path.
+case "${1:-}" in
+    --script) shift ;;
+    --non-interactive)
+        shift
+        for option in "$@"; do
+            shift
+            case "$option" in --eval) option=-e ;; --load) option=-l ;; esac
+            set -- "$@" "$option"
+        done ;;
+esac
+exec "$vm" -e '(require "miser-thread")' -e '(require "miser-gray")' -e '(require "miser-ffi")' -e '(require "asdf")' "$@"

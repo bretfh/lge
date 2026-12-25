@@ -63,7 +63,7 @@
     (wait-for app (lambda () (equal (getf (app-value app) :name) "Valley")))
     (resize-test app window 890 610)
     (pointer window 82 191 t)
-    (wait-for app (lambda () (plusp (scroll-at app (target app "scenes")))))
+    (wait-for app (lambda () (plusp (lisp-graphics/ui/runtime::scroll-at app (target app "scenes")))))
     (save-frame app "")
     (format t "PASS ~A ~A swapchain, OS pointer, keyboard, text, wheel and resize~%"
             (sdl:driver) (gpu:driver (app-device app)))))

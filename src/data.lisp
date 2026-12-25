@@ -55,7 +55,7 @@
 (defun held (box) (car box))
 
 (defun cas (box old new)
-  (atomics:cas (car box) old new))
+  (eq old (lisp-graphics/implementation:compare-and-swap (car box) old new)))
 
 (defun swap! (box function &rest arguments)
   "Replace what BOX holds with FUNCTION of it, and answer that. FUNCTION runs

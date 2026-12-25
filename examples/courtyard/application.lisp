@@ -8,10 +8,13 @@
 (defclass courtyard (core:scene)
   ((level :reader level :initarg :level)))
 
+(defparameter *project-source*
+  (uiop:read-file-string (asdf:system-relative-pathname "lisp-graphics" "examples/courtyard/project.json"))
+  "Save the level with the application. Each scene parses its own copy.")
+
 (defun make-courtyard ()
   "Create an independent courtyard. Press Space to toggle the west gate."
-  (let ((file (asdf:system-relative-pathname "lisp-graphics" "examples/courtyard/project.json")))
-    (make-instance 'courtyard :level (world:make-world (world:load-project file)))))
+  (make-instance 'courtyard :level (world:make-world (world:parse-project *project-source*))))
 
 (defmethod core:enter ((self courtyard) (host app:context))
   (app:bind-action host :open :key :space))

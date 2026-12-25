@@ -23,7 +23,7 @@
    (dirty :initform t :accessor dirty)
    (observer :initarg :observer :initform nil :reader observer)
    (fixed-palette :initform nil :accessor fixed-palette)
-   (lock :initform (bordeaux-threads:make-lock "scene") :reader scene-lock))
+   (lock :initform (lisp-graphics/implementation:make-mutex :name "scene") :reader scene-lock))
   (:documentation "A simulation and its camera. Supply an instantiated WORLD via :WORLD."))
 
 (defun advance-world (scene seconds)

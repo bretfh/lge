@@ -1,4 +1,0 @@
-#!/bin/sh
-set -eu
-vm=output/miser/toolchain/build
-exec "$vm/miser-vm" --control-stack-size 16 "$vm/subsets/lge.mir" "$@"

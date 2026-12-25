@@ -1,0 +1,65 @@
+;;; Relocate Studio's development tools and non-system dylibs before signing.
+(require :asdf)
+(require :sb-posix)
+(defpackage #:lisp-graphics/macos (:use #:cl))
+(in-package #:lisp-graphics/macos)
+(defvar *root* (uiop:ensure-directory-pathname (first (uiop:command-line-arguments))))
+(defvar *libraries* (merge-pathnames "Frameworks/" *root*))
+(defvar *copies* (make-hash-table :test 'equal))
+(defun run (&rest command)
+  (uiop:run-program command :output :interactive :error-output :interactive))
+(defun lines (&rest command)
+  (uiop:run-program command :output :lines))
+(defun before (text suffix) (subseq text 0 (search suffix text)))
+(defun trim (line) (string-trim '(#\Space #\Tab) line))
+(defun loader-path (path source)
+  (if (uiop:string-prefix-p "@loader_path/" path)
+      (merge-pathnames (subseq path 13) (uiop:pathname-directory-pathname source)) path))
+(defun dependency (name src)
+  (if (uiop:string-prefix-p "@rpath/" name)
+      (let ((search (loop for (cmd size path) on (lines "otool" "-l" src)
+                          when (equal (trim cmd) "cmd LC_RPATH")
+                            collect (before (subseq (trim path) 5) " (offset"))))
+        (loop for dir in (append search '("/opt/homebrew/lib" "/usr/local/lib"))
+              for file = (merge-pathnames (subseq name 7)
+                                          (uiop:ensure-directory-pathname (loader-path dir src)))
+              when (probe-file file) return file
+              finally (error "Unresolved ~A in ~A" name src)))
+      (loader-path name src)))
+(defun include-library (source destination &optional executable)
+  (let* ((src (namestring (truename source))) (dst (namestring destination))
+         (previous (gethash dst *copies*)))
+    (when previous
+      (unless (equal src previous) (error "Conflicting sources for ~A" dst))
+      (return-from include-library))
+    (setf (gethash dst *copies*) src)
+    (uiop:copy-file src dst)
+    (sb-posix:chmod dst #o755)
+    (let ((ids (unless executable (rest (lines "otool" "-D" src)))))
+      (when ids (run "install_name_tool" "-id" (concatenate 'string "@rpath/" (file-namestring dst)) dst))
+      (loop for line in (rest (lines "otool" "-L" src))
+            for name = (before (trim line) " (compatibility version")
+            unless (or (member name ids :test #'equal) (uiop:string-prefix-p "/usr/lib/" name)
+                       (uiop:string-prefix-p "/System/Library/" name))
+              do (let ((file (file-namestring name)))
+                   (include-library (dependency name src) (merge-pathnames file *libraries*))
+                   (run "install_name_tool" "-change" name
+                        (concatenate 'string (if executable "@loader_path/../Frameworks/" "@loader_path/") file)
+                        dst))))
+    (run "codesign" "--force" "--sign" "-" dst)))
+(defun bundle ()
+  (dolist (name '("sbcl" "glslang" "spirv-cross"))
+    (include-library (first (lines "which" name)) (merge-pathnames (format nil "MacOS/~A" name) *root*) t))
+  (dolist (lib (rest (uiop:command-line-arguments)))
+    (include-library lib (merge-pathnames (file-namestring lib) *libraries*)))
+  (with-open-file (out (merge-pathnames "Info.plist" *root*) :direction :output :if-exists :supersede)
+    (write-line "<?xml version=\"1.0\" encoding=\"UTF-8\"?>
+<plist version=\"1.0\"><dict>
+<key>CFBundleExecutable</key><string>Studio</string>
+<key>CFBundleName</key><string>LGE Studio</string>
+<key>CFBundleIdentifier</key><string>org.lge.studio</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>NSHighResolutionCapable</key><true/>
+</dict></plist>" out)))
+#+darwin (bundle)

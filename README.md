@@ -20,6 +20,30 @@ Native controls need an SDL GPU driver. Set `LGE_PROJECT` to a JSON file
 outside `output/` to keep your work. A missing file opens Courtyard.
 Ctrl+S saves the scene. Use one writer per project.
 
+## Choose a Lisp and a display
+
+The two rendering backends are SDL3 and the browser. SBCL and Miser are
+Common Lisp implementations. Both run the same SDL application system.
+Headless mode drives the same scene without opening a display.
+
+~~~sh
+make native-play GAME=stage                    # SBCL
+make native-play GAME=stage LGE_LISP=miser     # Miser
+make miser-package GAME=stage                 # save the application for Linux
+~~~
+
+The first Miser build needs the pinned revision in a local Miser checkout
+at `../miser` or `MISER_SRC`. The bootstrap builds Miser with libffi under
+`output/miser-cl/` and applies dependency ports there. A normal SBCL launch
+needs no Miser checkout. The browser server and Studio editor run in SBCL.
+
+The launcher loads `GAME/application` and calls the exported `GAME:MAKE-GAME`
+function or instantiates the exported class
+`GAME:GAME`. For your own system, set `SYSTEM`, `PACKAGE` and `FACTORY` to an
+ASDF system, a package and an exported zero-argument function. Supply the
+source directory through `CL_SOURCE_REGISTRY`. Use `PROJECT=path/to/project.json`
+for a saved Studio scene. See [native builds](native/miser/README.md).
+
 ## Run a scene
 
 Start `sh native/lisp` and run these forms on the main thread. Press Space

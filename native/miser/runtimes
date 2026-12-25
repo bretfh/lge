@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+dir=output/lisp-distribution/kit
+mkdir -p "$dir"
+vm="$LGE_MISER_BUILD/build/miser-vm"
+cp "$vm" "$dir/vm-guix"
+cp "$vm" "$dir/vm-linux-x86_64"
+patchelf --set-rpath "$GUIX_ENVIRONMENT/lib:$(patchelf --print-rpath "$vm")" "$dir/vm-guix"
+patchelf --remove-rpath --set-interpreter /lib64/ld-linux-x86-64.so.2 "$dir/vm-linux-x86_64"

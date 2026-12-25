@@ -78,7 +78,7 @@ an owner, or the empty string for whoever sees only the shared screens.")
 (defun %viewer (owner) (or owner ""))
 (defclass screen-scene (ui:ui-scene)
   ((screen :initarg :screen :reader screen-source)
-   (lock :initform (bordeaux-threads:make-recursive-lock "screen viewer") :reader viewer-lock)))
+   (lock :initform (lisp-graphics/implementation:make-mutex :name "screen viewer") :reader viewer-lock)))
 (defmethod ui:view ((scene screen-scene) host) (tree-of (screen-source scene)))
 (defmethod ui:present ((out draw:atlas-backend) (host ui:application))
   "Share immutable layout while keeping focus, capture and scroll local to each viewer."
@@ -108,7 +108,7 @@ an owner, or the empty string for whoever sees only the shared screens.")
           (d:claim (viewers screen) key host)))))
 
 (defun submit (host batch &optional events)
-  (bordeaux-threads:with-recursive-lock-held ((viewer-lock (ui:app-scene host)))
+  (lisp-graphics/implementation:with-recursive-lock ((viewer-lock (ui:app-scene host)))
     (let ((out (ui:app-backend host)))
       (setf (draw:atlas-backend-batch out) batch)
       (unwind-protect

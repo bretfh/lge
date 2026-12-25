@@ -1,6 +1,7 @@
 (defpackage #:lisp-graphics/gl/shader
   (:use #:cl)
-  (:local-nicknames (#:d #:lisp-graphics/data)
+  (:local-nicknames (#:mop #+sbcl #:sb-mop #+miser #:miser-mop)
+                    (#:d #:lisp-graphics/data)
                     (#:fault #:lisp-graphics/run/fault)
                     (#:program #:lisp-graphics/gl/program)
                     (#:uniform #:lisp-graphics/gl/uniform))
@@ -107,10 +108,10 @@ walked, as a plist of type to an ordered list of text. UNIFORMS is every uniform
 its slots declare, its own and its mixins', worked out at the same moment and
 held for the same reason."))
 
-(defmethod sb-mop:validate-superclass ((class shader-class) (super standard-class))
+(defmethod mop:validate-superclass ((class shader-class) (super standard-class))
   t)
 
-(defclass uniform-slot (sb-mop:standard-direct-slot-definition)
+(defclass uniform-slot (mop:standard-direct-slot-definition)
   ((uniform :initarg :uniform :initform nil :reader slot-uniform-type)
    (uniform-name :initarg :uniform-name :initform nil
                  :reader slot-uniform-name)
@@ -127,7 +128,7 @@ typed out again in the GLSL. :UNIFORM-NAME overrides the derived name and
 shape, holding how far the value moves per second: the page integrates it on
 its own clock between frames -- see UNIFORM:VALUES-FRAME."))
 
-(defmethod sb-mop:direct-slot-definition-class ((class shader-class)
+(defmethod mop:direct-slot-definition-class ((class shader-class)
                                                 &rest initargs)
   "Give a slot that declares a uniform a slot definition that can hold one, and
 refuse a type outside the table here, where the DEFCLASS form is.
@@ -156,7 +157,7 @@ Least specific first because a fragment declares things a more specific one
 uses. Reversing that would put a function after its caller, which GLSL will not
 have."
   (reverse (remove-if-not (lambda (c) (typep c 'shader-class))
-                          (sb-mop:compute-class-precedence-list class))))
+                          (mop:compute-class-precedence-list class))))
 
 (defun compute-effective-shaders (class)
   "Every fragment along CLASS's precedence list, by shader type, in order.
@@ -183,9 +184,9 @@ insists on."
     out))
 
 (defun %direct-uniforms (class)
-  (loop :for slot :in (sb-mop:class-direct-slots class)
+  (loop :for slot :in (mop:class-direct-slots class)
         :when (typep slot 'uniform-slot)
-          :collect (uniform:uniform (sb-mop:slot-definition-name slot)
+          :collect (uniform:uniform (mop:slot-definition-name slot)
                                     (slot-uniform-type slot)
                                     :name (slot-uniform-name slot)
                                     :count (slot-uniform-count slot)
@@ -220,10 +221,10 @@ Finalising if it has not been: a class nobody has instantiated is not finalised,
 and the whole point of declaring one is that it is real from the moment it is
 declared rather than from the first time something asks."
   (let ((class (if (symbolp class) (find-class class) class)))
-    (if (sb-mop:class-finalized-p class)
+    (if (mop:class-finalized-p class)
         (progn (%derive class)
                (%changed (class-name class)))
-        (sb-mop:finalize-inheritance class))
+        (mop:finalize-inheritance class))
     (effective-shaders class)))
 
 (defun recompute-users (changed)
@@ -233,10 +234,10 @@ class that inherits from it, not only itself."
   (d:do-map (name class (d:all *entities*))
     (declare (ignore name))
     (when (and (not (eq class changed))
-               (member changed (sb-mop:compute-class-precedence-list class)))
+               (member changed (mop:compute-class-precedence-list class)))
       (recompute class))))
 
-(defmethod sb-mop:finalize-inheritance :after ((class shader-class))
+(defmethod mop:finalize-inheritance :after ((class shader-class))
   (%derive class)
   (%changed (class-name class)))
 
@@ -245,8 +246,8 @@ class that inherits from it, not only itself."
 
 (defun %finalised (name)
   (let ((class (if (symbolp name) (find-class name) name)))
-    (unless (sb-mop:class-finalized-p class)
-      (sb-mop:finalize-inheritance class))
+    (unless (mop:class-finalized-p class)
+      (mop:finalize-inheritance class))
     class))
 
 (defun effective-source (name type)
@@ -303,7 +304,7 @@ shader and none of the shaders that inherit it."
            '((:metaclass shader-class)))
        ,@options)
      (d:keep! *entities* ',name (find-class ',name))
-     (sb-mop:finalize-inheritance (find-class ',name))
+     (mop:finalize-inheritance (find-class ',name))
      (recompute-users (find-class ',name))
      ',name))
 

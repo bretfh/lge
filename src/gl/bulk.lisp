@@ -125,11 +125,11 @@ second field exists to disagree with the first."
                     'vector))))
 
 (defstruct (publication (:constructor make-publication (encode)))
-  encode (publisher :unpublished) value (lock (bordeaux-threads:make-lock "media publication")))
+  encode (publisher :unpublished) value (lock (lisp-graphics/implementation:make-mutex :name "media publication")))
 
 (defun resolve (publication)
   "Materialize a publication against the active transport, once per publisher."
-  (bordeaux-threads:with-lock-held ((publication-lock publication))
+  (lisp-graphics/implementation:with-mutex ((publication-lock publication))
     (unless (eq *ship* (publication-publisher publication))
       (setf (publication-value publication) (funcall (publication-encode publication))
             (publication-publisher publication) *ship*))
@@ -150,7 +150,7 @@ second field exists to disagree with the first."
 
 (dolist (name '(*ship* *drop*))
   (lisp-graphics/app/runtime:register-local
-   name (lambda (backend symbol) (and (eq backend :browser) (sb-ext:symbol-global-value symbol)))))
+   name (lambda (backend symbol) (and (eq backend :browser) (lisp-graphics/implementation:global-value symbol)))))
 (lisp-graphics/app/runtime:register-local
  'lisp-graphics/gl/registry::*listeners*
  (lambda (backend symbol)

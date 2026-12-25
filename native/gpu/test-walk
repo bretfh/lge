@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-out="${LGE_TEST_DIR:?run via make or python3 native/test-run}"
+out="${LGE_TEST_DIR:?run via make or sbcl --script native/test-run.lisp}"
 native/studio/session "$out/project.json" Sample <native/gpu/walk-check.lisp
 # The small centre reticle covers the exact centre. Sample beside it.
 assert_color(){

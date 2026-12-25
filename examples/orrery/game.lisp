@@ -280,17 +280,13 @@ touches a socket."
     :clear (list 0.0 0.0 0.0 1.0) :clear-mask (list :colour)
     :depth-test nil :depth-write nil :cull nil :blend nil))
 
-(defun declare-mesh ()
-  "The octahedron beside this file, read under the layout above.
+(defparameter *body-source*
+  (uiop:read-file-string (asdf:system-relative-pathname :orrery "body.obj") :external-format :latin-1))
 
-THE ONE MESH IN THIS TREE THAT WAS NOT GENERATED. OBJ:OBJ-MESH derives the
-vertex count, the index count and the bounding box from the file, and refuses a
-layout with a field a Wavefront file cannot fill -- which is the whole reason
-the layout is named here rather than assumed. Everything the picture shows is
-this one mesh: the sun is an instance of it and so is every body."
-  (obj:obj-mesh (merge-pathnames "body.obj"
-                                 (asdf:system-source-directory :orrery))
-                :layout "body" :name "body"))
+(defun declare-mesh ()
+  "Pack the embedded OBJ source against the current body layout."
+  (with-input-from-string (in *body-source*)
+    (obj:obj-mesh in :layout "body" :name "body")))
 
 ;;; The sound. Generated, because horror-lge generates everything it plays and
 ;;; an engine that can only play a file somebody exported is wrong for it.

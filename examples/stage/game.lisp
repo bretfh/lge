@@ -588,6 +588,9 @@ off two hundred and fifty five times as far as it should."
     :depth-test nil :depth-write nil :cull nil :blend nil))
 
 (defparameter +tile+ 64)
+(defparameter *tile-source*
+  (alexandria:read-file-into-byte-vector (asdf:system-relative-pathname :stage "tileset.png"))
+  "Retain the source image so a saved application can create textures away from the checkout.")
 
 (defun declare-texture ()
   "The tileset beside this file, cut into layers and given a mip chain.
@@ -602,8 +605,7 @@ The chain is built here rather than by the driver. GENERATEMIPMAP box-filters
 alpha along with everything else, so a cut surface averages its holes away and a
 railing turns solid at distance."
   (multiple-value-bind (sheet width height)
-      (picture:png-octets (merge-pathnames "tileset.png"
-                                           (asdf:system-source-directory :stage)))
+      (lisp-graphics/gl/png:png-octets-of *tile-source*)
     (let* ((across (floor width +tile+))
            (down (floor height +tile+))
            (layers (* across down))

@@ -53,7 +53,7 @@ The two readers use different index spaces for animation tracks.")
 
 (defun %f32 (b at)
   (let ((u (%u32 b at)))
-    (sb-kernel:make-single-float (if (>= u #x80000000) (- u #x100000000) u))))
+    (lisp-graphics/implementation:make-single-float (if (>= u #x80000000) (- u #x100000000) u))))
 
 (defun %slurp (path)
   (with-open-file (s path :element-type '(unsigned-byte 8))
@@ -65,7 +65,7 @@ The two readers use different index spaces for animation tracks.")
   (unless (and (> (length b) 20) (= (%u32 b 0) #x46546C67))
     (error "not a GLB file: no glTF magic"))
   (let* ((jlen (%u32 b 12))
-         (json (jzon:parse (sb-ext:octets-to-string b :start 20 :end (+ 20 jlen) :external-format :utf-8)))
+         (json (jzon:parse (babel:octets-to-string b :start 20 :end (+ 20 jlen) :encoding :utf-8)))
          (bin-at (+ 20 jlen)))
     (values json (if (< bin-at (length b)) (+ bin-at 8) nil))))
 

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Run in the engine checkout. Use a fresh project and keep all evidence together.
 set -eu
-dir="${LGE_TEST_DIR:?run via make or python3 native/test-run}"
+dir="${LGE_TEST_DIR:?run via make or sbcl --script native/test-run.lisp}"
 echo "Release check in $dir"
 dist=$PWD/output/lisp-distribution
 plugin=$PWD/native/studio/collider/release-check.lisp
@@ -18,7 +18,7 @@ cp -r "$dir/guix/project.json" "$dir/guix/project.workshop.json" "$dir/guix/audi
 # No engine, network, server, compiler or Lisp installation in this environment.
 guix shell --no-grafts -CF --no-cwd --share="$dir/linux=/work" \
     --expose="$dist/lge-studio-collider-linux-x86_64=/opt/studio" \
-    --expose="$plugin=/opt/check.lisp" mesa -e '(list (@ (gnu packages gcc) gcc) "lib")' zstd:lib pango cairo font-dejavu vulkan-loader bash-minimal coreutils \
+    --expose="$plugin=/opt/check.lisp" mesa sdl3 libffi -e '(list (@ (gnu packages gcc) gcc) "lib")' zstd:lib pango cairo font-dejavu vulkan-loader bash-minimal coreutils \
     -- env HOME=/tmp SDL_AUDIO_DRIVER=dummy SDL_VIDEO_DRIVER=offscreen \
        EGL_PLATFORM=surfaceless LP_NUM_THREADS=3 MESA_SHADER_CACHE_DISABLE=true /bin/sh -ec '
     export XDG_DATA_DIRS="$GUIX_ENVIRONMENT/share" LD_LIBRARY_PATH="$GUIX_ENVIRONMENT/lib"
@@ -29,13 +29,4 @@ guix shell --no-grafts -CF --no-cwd --share="$dir/linux=/work" \
     printf "0\n0\n0\n0\n0\n" | "$1" --test - --audio-stereo >music.f32
     printf "0\n0\n0\n0\n0\n" | "$1" --test - --audio >mono.f32'
 cmp "$dir/guix/music.f32" "$dir/linux/music.f32"
-python3 - "$dir/linux" <<'PY'
-import array, pathlib, sys
-root = pathlib.Path(sys.argv[1])
-stereo = array.array("f", (root / "music.f32").read_bytes())
-mono = array.array("f", (root / "mono.f32").read_bytes())
-assert len(stereo) == 2 * len(mono) == 6 * 3200
-assert stereo[0::2] != stereo[1::2] and max(map(abs, stereo)) > 0.001
-assert all(abs((a+b)/2 - m) < 1e-6 for a,b,m in zip(stereo[::2], stereo[1::2], mono))
-print("PASS identical stereo audio in both players, mono downmix and no-server export")
-PY
+sbcl --script native/studio/collider/audio-check.lisp "$dir/linux/"

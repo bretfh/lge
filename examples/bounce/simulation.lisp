@@ -1,6 +1,5 @@
 (defpackage #:bounce
   (:use #:cl)
-  #-miser
   (:local-nicknames (#:d #:lisp-graphics/data)
                     (#:frame #:lisp-graphics/wire/frame)
                     (#:program #:lisp-graphics/gl/program)
@@ -8,11 +7,9 @@
                     (#:core #:lisp-graphics/core)
                     (#:render #:lisp-graphics/render)
                     (#:game #:lisp-graphics/game))
-  (:documentation "Bounce simulation shared between SBCL and the offline
-Miser player. The SBCL game adapter owns shader declarations, socket queues
-and the game protocol. Miser uses a seeded random stream for input replay.")
+  (:documentation "Bounce simulation shared by the browser and SDL application hosts.")
   (:export #:gravity #:spill #:bodies #:*gravity* #:*bounce* #:*width* #:*height*)
-  #-miser (:export #:bounce #:reshade #:how-many #:*vertex* #:*fragment*))
+  (:export #:bounce #:reshade #:how-many #:*vertex* #:*fragment*))
 (in-package #:bounce)
 
 (defparameter *width* 960)
@@ -30,13 +27,10 @@ and the game protocol. Miser uses a seeded random stream for input replay.")
 (defstruct (body (:constructor make-body (x y dx dy size spin r g b)))
   x y dx dy size spin (angle 0.0) r g b)
 
-#+miser
-(defvar *rng* (lisp-graphics/shared/rnd:make-rng 1))
 
 (defun game-random (limit)
   "Give a local replay a seed while keeping the server's random state."
-  #+miser (* limit (lisp-graphics/shared/rnd:rnd *rng*))
-  #-miser (random limit))
+  (random limit))
 
 (defun spawn (&optional x y)
   (vector-push-extend

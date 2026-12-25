@@ -82,8 +82,8 @@ answers something that cannot be scaled back."
   (let ((x (float x 1.0)))
     (cond
       ((zerop x) (if (minusp (float-sign x)) #x80000000 0))
-      ((sb-ext:float-nan-p x) #x7fc00000)
-      ((sb-ext:float-infinity-p x) (if (plusp x) #x7f800000 #xff800000))
+      ((lisp-graphics/implementation:float-nan-p x) #x7fc00000)
+      ((lisp-graphics/implementation:float-infinity-p x) (if (plusp x) #x7f800000 #xff800000))
       (t
        (let ((sign (if (minusp x) 1 0))
              (a (abs x)))
@@ -145,7 +145,7 @@ octets of buffer those floats need are not in it."
     (declare (type fixnum want))
     (loop :for i :of-type fixnum :below +buffers+
           :for held := (svref *pool* i)
-          :do (when (and held (eq held (sb-ext:compare-and-swap (svref *pool* i)
+          :do (when (and held (eq held (lisp-graphics/implementation:compare-and-swap (svref *pool* i)
                                                                 held nil)))
                 (return (if (>= (length (the (simple-array (unsigned-byte 8) (*))
                                              held))
@@ -160,7 +160,7 @@ octets of buffer those floats need are not in it."
 Dropped rather than kept when every slot is full, which is what bounds the pool
 at +BUFFERS+ buffers however many threads went through it."
   (loop :for i :of-type fixnum :below +buffers+
-        :do (when (null (sb-ext:compare-and-swap (svref *pool* i) nil buffer))
+        :do (when (null (lisp-graphics/implementation:compare-and-swap (svref *pool* i) nil buffer))
               (return t))))
 
 (defun %room (n)

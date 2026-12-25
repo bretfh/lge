@@ -1,6 +1,5 @@
 (defpackage #:flock
   (:use #:cl)
-  #-miser
   (:local-nicknames (#:d #:lisp-graphics/data)
                     (#:knob #:lisp-graphics/game/knob)
                     (#:program #:lisp-graphics/gl/program)
@@ -201,9 +200,6 @@ turning together reads as one thing rather than as a thousand."
             (+ 0.50 (* 0.40 (lisp-graphics/shared/scalar:cos* (+ angle third)))))))
 
 (defmacro with-flock-columns (&body body)
-  #+miser
-  `(let ((px *x*) (py *y*) (vx *vx*) (vy *vy*)) ,@body)
-  #-miser
   `(lisp-graphics/ecs/iterate:with-columns ((px boids:position x) (py boids:position y)
                                    (vx boids:velocity dx) (vy boids:velocity dy))
      ,@body))

@@ -3,6 +3,7 @@
 (load "examples/courtyard/application.lisp")
 (assert (not (find-package :lisp-graphics/serve/socket)))
 (assert (not (find-package :lisp-graphics/build/jscl)))
+(assert (not (find-package :lisp-graphics/network)))
 (dolist (name '(:handshake :probe :scene :carry :mouse :repl :trace :page :touch))
   (assert (null (find-package (format nil "LISP-GRAPHICS/WIRE/~A" name)))))
 (dolist (name '("GRAB" "LOOK"))

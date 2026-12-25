@@ -33,7 +33,7 @@
 (defmacro with-app ((name expression) &body body)
   "Open and release a main-thread SDL application, including after a Lisp error."
   `(let ((,name ,expression))
-     (sb-int:with-float-traps-masked (:invalid :divide-by-zero :overflow :underflow :inexact)
+     (lisp-graphics/implementation:with-float-traps-masked (:invalid :divide-by-zero :overflow :underflow :inexact)
        (unwind-protect (progn (start ,name) ,@body) (stop ,name)))))
 (defun size-app (app)
   (multiple-value-bind (w h) (sdl:window-size (app-window app))

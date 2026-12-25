@@ -1,6 +1,5 @@
 (defpackage #:orrery
-  (:use #:cl #-miser #:lisp-graphics/ecs/component #-miser #:lisp-graphics/ecs/iterate)
-  #-miser
+  (:use #:cl #:lisp-graphics/ecs/component #:lisp-graphics/ecs/iterate)
   (:local-nicknames (#:blob #:lisp-graphics/wire/blob)
                     (#:knob #:lisp-graphics/game/knob)
                     (#:game #:lisp-graphics/game/protocol)
@@ -73,8 +72,6 @@ Turn it while it runs:
   (orrery:chime)                 hear it on purpose
   (orrery:fly-by \"esdf\")         the same actions, one row left
   (orrery:reshade)               after editing a shader mixin")
-  #+miser (:export #:body-count #:advance #:fly #:*chimes* #:*clock* #:input #:frame-matrices #:body-rows)
-  #-miser
   (:export #:orrery #:knob #:reshade #:chime #:fly #:fly-by
            #:populate #:advance #:rows-bytes #:body-count
            #:hud-text #:menu-tree #:declare-menu #:pressed-at #:*last-press*
@@ -190,10 +187,9 @@ the only reason these four and not four others."
          (knob :rate (if (plusp *rate*) 0.0 1.0)))
         ((string= arg "sound")
          (setf *sounding* (not *sounding*))
-         #+miser (unless *sounding* (lisp-graphics/offline:silence))
          (when *sounding* (chime :source "menu")))
         ((string= arg "more")
          (knob :bodies (min 512 (* 2 (max 4 *bodies*)))))
         ((string= arg "fewer")
          (knob :bodies (max 4 (floor *bodies* 2)))))
-  #-miser (declare-menu))
+  (declare-menu))

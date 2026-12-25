@@ -12,7 +12,7 @@
 
 (defstruct session
   root backend driver width height variables values observer clock
-  (generation 0) changes (lock (sb-thread:make-mutex :name "application edits")) edits
+  (generation 0) changes (lock (lisp-graphics/implementation:make-mutex :name "application edits")) edits
   (status :starting) (tick 0) (sample 0) (elapsed 0) (dropped 0)
   viewers (next-viewer 0) seed period (lag 0) (held (make-hash-table :test #'equal)) bindings
   (cache (make-hash-table :test 'equal))
@@ -248,17 +248,17 @@ Use this from the REPL to change declarations while a live host owns the session
 Headless applications process edits on their next DRIVE."
   (check-type function function)
   (let ((s (context-session host)))
-    (sb-thread:with-mutex ((session-lock s))
+    (lisp-graphics/implementation:with-mutex ((session-lock s))
       (unless (rt:running-p host) (error "Application is stopped"))
       (push function (session-edits s))))
   host)
 
 (defun rt:pending-p (host)
   (let ((s (context-session host)))
-    (sb-thread:with-mutex ((session-lock s)) (not (null (session-edits s))))))
+    (lisp-graphics/implementation:with-mutex ((session-lock s)) (not (null (session-edits s))))))
 
 (defun apply-edits (state)
-  (let ((edits (sb-thread:with-mutex ((session-lock state))
+  (let ((edits (lisp-graphics/implementation:with-mutex ((session-lock state))
                  (nreverse (shiftf (session-edits state) nil)))))
     (dolist (function edits)
       (handler-case (funcall function)
@@ -317,7 +317,7 @@ With :RATE at launch, accumulate fractional steps and run at most eight steps pe
     (rt:quiesce (rt:backend host) host)
     (with-session (host)
       (let ((s (context-session host)))
-        (sb-thread:with-mutex ((session-lock s))
+        (lisp-graphics/implementation:with-mutex ((session-lock s))
           (setf (session-status s) :stopped (session-edits s) nil)))
       (unwind-protect
            (dolist (viewer (viewers host))
@@ -345,11 +345,12 @@ Its :INPUT and :SECONDS can drive another single-viewer session with the same :S
   (when rate (check-type rate (real (0) *)))
   (ecase backend
     (:headless)
-    (:sdl (asdf:load-system "lisp-graphics/app-sdl"))
+    (:sdl (unless (compute-applicable-methods #'rt:start (list :sdl nil nil))
+            (asdf:load-system "lisp-graphics/app-sdl")))
     (:browser (asdf:load-system "lisp-graphics/app-browser")))
   (let ((s (make-session :seed seed :observer observe :clock clock :backend backend :width width :height height :period (and rate (/ rate))
                          :variables (cons '*random-state* (mapcar #'car *locals*))
-                         :values (cons (if seed (sb-ext:seed-random-state seed) (make-random-state))
+                         :values (cons (if seed (lisp-graphics/implementation:seeded-state seed) (make-random-state))
                                        (loop for (var . init) in *locals* collect (funcall init backend var))))))
     (let* ((root (call-in-session s factory))
            (host (rt:make-host root width height))

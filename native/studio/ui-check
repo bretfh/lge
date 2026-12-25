@@ -1,7 +1,7 @@
 #!/bin/sh
 # Use the public input driver. Reopen in a fresh process to check saved state.
 set -eu
-folder="${LGE_TEST_DIR:?run via make or python3 native/test-run}"
+folder="${LGE_TEST_DIR:?run via make or sbcl --script native/test-run.lisp}"
 project="$folder/project.json"
 native/studio/ui-test "$project" new <<'EOF'
 press save
@@ -49,13 +49,4 @@ press grid
 press undo
 shot reopened
 EOF
-python3 - "$folder/project.workshop.json" <<'PY'
-import json, sys
-with open(sys.argv[1]) as stream:
-    board = json.load(stream)
-assert board["scripts"][0]["source"] == "(defun update () nil)"
-assert board["scripts"][0]["name"] == "Sample"
-assert board["tracks"][0]["parts"][0]["notes"][1] == 72
-assert all(board[name] for name in ("groups", "sprites", "stages"))
-print("PASS SDL authoring, reopen and persisted board")
-PY
+sh native/lisp --script native/studio/persistence-check.lisp "$folder/project.workshop.json"
