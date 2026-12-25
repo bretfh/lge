@@ -3,7 +3,7 @@
             (:local-nicknames (#:d #:lisp-graphics/data))
             (:export #:fault #:attempt #:report #:faults #:forget-faults
                      #:condition-of #:label #:backtrace-of #:at-time
-                     #:*kept* #:*on-fault* #:*debugging* #:with-debugger))
+                     #:*backtrace-function* #:*kept* #:*on-fault* #:*debugging* #:with-debugger))
 (in-package #:lisp-graphics/run/fault)
 
 (defvar *kept* 50)
@@ -30,9 +30,14 @@ happen."))
 (defun forget-faults ()
   (d:put! *faults* nil))
 
+(defvar *backtrace-function*
+  #+sbcl (lambda () (with-output-to-string (s) (sb-debug:print-backtrace :stream s :count 25)))
+  #-sbcl nil
+  "Optional host function returning a stack trace as a string.")
+
 (defun %backtrace ()
   (handler-case
-      (with-output-to-string (s) (sb-debug:print-backtrace :stream s :count 25))
+      (if *backtrace-function* (funcall *backtrace-function*) "")
     (error () "")))
 
 (defun report (condition &optional label)

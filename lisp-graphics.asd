@@ -20,10 +20,15 @@
   :pathname "src/"
   :components ((:file "core")))
 
+(asdf:defsystem #:lisp-graphics/app-context
+  :description "Scene hosts and viewers for applications with their own event loop"
+  :depends-on (#:lisp-graphics/core)
+  :serial t :components ((:file "src/app/runtime") (:file "src/app/context")))
+
 (asdf:defsystem #:lisp-graphics/app
   :description "Launch and drive one application on a selected host"
-  :depends-on (#:lisp-graphics/core)
-  :serial t :components ((:file "src/app/runtime") (:file "src/app")))
+  :depends-on (#:lisp-graphics/app-context)
+  :components ((:file "src/app")))
 
 (asdf:defsystem #:lisp-graphics/game
   :description "Define a game without a server"
