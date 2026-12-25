@@ -141,7 +141,20 @@ Use =make studio-lisp-check= for native interaction and replay tests.
 The channel exports =sbcl-lisp-graphics= for the headless environment,
 =sbcl-lisp-graphics-sdl= for ASDF applications using =lisp-graphics/app-sdl=,
 and =lisp-graphics-embed= for applications that own their event loop.
-From a checkout, build them with
+To use the channel, add this entry alongside your other channels in
+=~/.config/guix/channels.scm= and run =guix pull=. For default Guix channels
+the whole file looks like this.
+
+#+begin_src scheme
+(cons (channel
+       (name 'lge)
+       (url "https://github.com/bretfh/lge.git")
+       (branch "main"))
+      %default-channels)
+#+end_src
+
+Then run =guix install lisp-graphics-embed= or choose an SBCL package.
+You can also build directly from a checkout.
 
 #+begin_src sh
 guix build -L guix sbcl-lisp-graphics sbcl-lisp-graphics-sdl lisp-graphics-embed
@@ -156,3 +169,6 @@ See [[file:native/embed/check.c][the two-window test]] for resize, pixel readbac
 Channel packages use the Git revision and recursive hash in
 [[file:guix/lge2/packages/embed.scm][the source definition]]. To publish new source, commit and push it first,
 then update the pin and verify the packages from the channel.
+
+The optional Chromium recipe under =contrib/guix= requires Nonguix.
+Use =guix build -L contrib/guix cef= separately if you need it.
