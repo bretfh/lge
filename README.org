@@ -135,3 +135,24 @@ Studio search accepts the same names. A scoped agent can use
 
 Run =make check scene-check= for headless examples and contracts.
 Use =make studio-lisp-check= for native interaction and replay tests.
+
+* Guix packages
+
+The channel exports =sbcl-lisp-graphics= for the headless environment,
+=sbcl-lisp-graphics-sdl= for ASDF applications using =lisp-graphics/app-sdl=,
+and =lisp-graphics-embed= for applications that own their event loop.
+From a checkout, build them with
+
+#+begin_src sh
+guix build -L guix sbcl-lisp-graphics sbcl-lisp-graphics-sdl lisp-graphics-embed
+#+end_src
+
+The embedded package installs the scene, viewer and widget sources in
+=share/lisp-graphics= and the [[file:native/embed/lge-sdl.h][SDL3 raster host]] in =include= and =lib=.
+Link with =-llge-sdl -lSDL3 -lcairo=. Drive SDL from the main thread.
+Draw in logical coordinates between =lge_begin= and =lge_present=.
+See [[file:native/embed/check.c][the two-window test]] for resize, pixel readback and teardown.
+
+Channel packages use the Git revision and recursive hash in
+[[file:guix/lge2/packages/embed.scm][the source definition]]. To publish new source, commit and push it first,
+then update the pin and verify the packages from the channel.
