@@ -5,7 +5,7 @@
   (:export #:score #:part #:note #:clip #:make-score #:read-score #:score-form #:score-bpm #:score-beats #:score-parts #:score-room #:score-echo #:score-loop #:score-cues
            #:part-name #:part-voice #:part-gain #:part-pan #:part-mute #:part-solo #:part-notes #:part-clips
            #:note-start #:note-length #:note-pitch #:note-gain #:clip-start #:clip-sound #:clip-from #:clip-length #:clip-gain #:clip-fade-in #:clip-fade-out
-           #:play-voice #:*voices* #:voice-wave #:render #:write-wav #:read-wav #:write-score #:passed #:peaks #:seconds #:+rate+))
+           #:play-voice #:*voices* #:voice-wave #:render #:freeze #:write-wav #:read-wav #:write-score #:passed #:peaks #:seconds #:+rate+))
 (in-package #:lisp-graphics/score)
 
 (defconstant +rate+ 48000)
@@ -160,9 +160,9 @@
     (when (plusp room) (loop for delay in '(1427 1789 2003 2411) do (comb samples delay (+ .62f0 (* .25f0 room)) wet (* .16f0 room))))
     (when (plusp echo) (comb samples (max 1 delay) (* .5f0 echo) wet (* .6f0 echo)))
     (map-into samples #'+ samples wet)))
-(defgeneric render (score &key from to parts)
-  (:documentation "SCORE as single floats, left and right in turn, between two beats. PARTS leaves out every other part.")
-  (:method ((score score) &key (from 0) (to (score-beats score)) (parts (or (remove-if-not #'part-solo (score-parts score)) (remove-if #'part-mute (score-parts score)))))
+(defgeneric render (score &key from to parts dry)
+  (:documentation "SCORE as single floats, left and right in turn, between two beats. PARTS leaves out every other part. DRY leaves out the room, the echo and the limiter.")
+  (:method ((score score) &key (from 0) (to (score-beats score)) (parts (or (remove-if-not #'part-solo (score-parts score)) (remove-if #'part-mute (score-parts score)))) dry)
     (let* ((beat (/ (* 60 +rate+) (score-bpm score))) (out (silence (round (* beat (- to from))))) (wrap (and (score-loop score) (zerop from) (= to (score-beats score)))) (made (make-hash-table :test 'equal)))
       (dolist (part parts)
         (let* ((pan (part-pan part)) (gain (part-gain part)) (left (float (* gain (min 1 (- 1 pan))) 1f0)) (right (float (* gain (min 1 (+ 1 pan))) 1f0)))
@@ -174,8 +174,16 @@
                            1 (* level left) (* level right) wrap))))
           (dolist (clip (part-clips part))
             (add-sound out (round (* beat (- (clip-start clip) from))) (clip-samples clip) 2 (* (clip-gain clip) left) (* (clip-gain clip) right) wrap))))
+      (when dry (return-from render out))
       (spread out (float (score-room score) 1f0) (float (score-echo score) 1f0) (round (* 3/4 beat)))
       (map-into out (lambda (sample) (/ sample (+ 1f0 (* .5f0 (abs sample))))) out))))
+(defgeneric freeze (score part file)
+  (:documentation "Write PART of SCORE alone into the WAV file FILE, as it is before its level, pan and the room. Returns the level at which a clip of FILE sounds the same.")
+  (:method ((score score) (part part) file)
+    (let* ((plain (make-instance 'part :voice (part-voice part) :gain 1 :notes (part-notes part) :clips (part-clips part)))
+           (samples (render score :parts (list plain) :dry t)) (peak (max 1f0 (loop for sample across samples maximize (abs sample)))))
+      (write-wav (map '(simple-array single-float (*)) (lambda (sample) (/ sample peak)) samples) file)
+      peak)))
 (defun write-score (from to)
   "Play the score in the file FROM into the WAV file TO."
   (write-wav (render (read-score from)) to))
