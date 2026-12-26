@@ -84,6 +84,10 @@ studio-metal-shaders:
 	sh native/lisp --script native/studio/start.lisp --metal-check
 studio-metal-package:
 	sh native/gpu/macos
+.PHONY: studio-metal-release
+studio-metal-release: studio-metal-package
+	mkdir -p $(STUDIO_DIST)/release
+	ditto -c -k --keepParent "$(STUDIO_DIST)/LGE Studio.app" "$(STUDIO_DIST)/release/lge-studio-$(VERSION)-darwin-$(ARCH).zip"
 
 .PHONY: studio-gpu-compare
 studio-gpu-compare: studio-native-package

@@ -1,4 +1,6 @@
 output/
+/ocicl/
+/sbcl/
 static/client.js
 static/jscl.js
 *.fasl

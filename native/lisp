@@ -12,7 +12,7 @@ if [ "${LGE_LISP:-sbcl}" = miser ]; then
     ' miser "$@"
 fi
 if [ "$(uname)" = Darwin ] || [ "${LGE_LOCAL:-}" = 1 ]; then
-    export CL_SOURCE_REGISTRY="$PWD/:$PWD/examples//:${CL_SOURCE_REGISTRY:-:}"
+    export CL_SOURCE_REGISTRY="$PWD/:$PWD/examples//:$PWD/ocicl//:${CL_SOURCE_REGISTRY:-:}"
     exec sbcl --noinform --no-userinit --eval '(require :asdf)' "$@"
 fi
 if [ "${1:-}" = --collider ]; then

@@ -5,7 +5,7 @@
 
 (defparameter *folder* (uiop:ensure-directory-pathname (merge-pathnames (format nil "lge-process-~36R/boat/" (random (expt 36 8) (make-random-state t))) (uiop:temporary-directory))))
 (defun put (name text) (with-open-file (out (ensure-directories-exist (merge-pathnames name *folder*)) :direction :output :if-exists :supersede) (write-string text out)))
-(defun until (test what) (loop repeat 6000 until (funcall test) do (sleep .01) finally (unless (funcall test) (error "Gave up waiting for ~A" what))))
+(defun until (test what) (loop repeat 6000 do (when (funcall test) (return)) (sleep .01) finally (error "Gave up waiting for ~A" what)))
 (put "boat.asd" "(asdf:defsystem \"boat\" :entry-point \"boat:start\" :components ((:file \"boat\")))
 (asdf:defsystem \"boat/window\" :depends-on (\"lisp-graphics/ui\") :entry-point \"harbor:start\" :components ((:file \"window\")))")
 (put "boat.lisp" "(defpackage :boat (:use :cl) (:export :start))
@@ -51,7 +51,7 @@
          (assert (eq :stopped (studio:wait run)))
          (until (lambda () (not (studio:image-running-p (studio:run-image run)))) "the process to end")
          (setf run (studio:start-program (make-instance (studio:process-class 'studio:entry-run) :project project :system "boat/window" :debug t)))
-         (until (lambda () (not (equal '("0") (mapcar #'studio:value-text (studio:evaluation-values (evaluate "(if (find-package :harbor) (symbol-value (find-symbol \"*SEEN*\" :harbor)) 0)")))))) "the window")
+         (until (lambda () (set-difference (mapcar #'studio:value-text (studio:evaluation-values (evaluate "(if (find-package :harbor) (symbol-value (find-symbol \"*SEEN*\" :harbor)) 0)"))) '("0" "NIL") :test #'equal)) "the window")
          (uiop:run-program (list "kill" "-9" (princ-to-string (uiop:process-info-pid (lisp-graphics/studio::image-process (studio:run-image run))))))
          (assert (eq :failed (studio:wait run)))
          (assert (search "ended by itself" (studio:program-problem run)))))

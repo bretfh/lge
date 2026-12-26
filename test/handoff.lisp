@@ -63,7 +63,7 @@
          (assert (null (git:merge-branch repository "wider"))) (assert (search ":width 140" (uiop:read-file-string (at "ferry/main.lisp")))))
        (let ((handoff (make-instance 'handoff :name "Slow" :request "Wait" :folder (at "slow/"))) (mark (uiop:native-namestring (at "mark"))))
          (prepare handoff) (start-handoff handoff (format nil "(sleep 1; echo late >~A) & sleep 60" mark))
-         (loop repeat 200 until (uiop:file-exists-p (at "slow/pid")) do (sleep .01)) (stop-handoff handoff) (sleep 1.3)
+         (sleep .3) (stop-handoff handoff) (sleep 1.3)
          (assert (eq :stopped (handoff-state handoff))) (assert (not (uiop:file-exists-p mark))))
        (let* ((store (s:create-store (at "store/") *document*))
               (moment (make-instance 'moment:moment :name "beside" :project *document* :scene "s" :steps (vector (vector 0.0166 (json:parse "{\"keys\":[],\"trigger\":\"\"}"))) :tick 1 :camera #(0 2 12 0.4 0.5) :subject "box"))

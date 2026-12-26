@@ -139,6 +139,10 @@ See the [ASDF systems](lisp-graphics.asd) and [runnable examples](test/examples)
 Run `make check scene-check` for headless tests, `make app-parity` for backend
 comparisons and `make studio-lisp-check` for native Studio tests.
 
+GitHub runs the same targets on each push: Linux with guix at the commit in
+`channels.scm`, macOS with the SBCL that `make FOREIGN=1 sbcl` fetches and the
+libraries in `ocicl.csv`. A `v*` tag builds Studio for each and publishes it.
+
 ## Guix channel
 
 Add LGE to `~/.config/guix/channels.scm`. With the default channels the file is

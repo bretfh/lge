@@ -1,0 +1,32 @@
+name: Mac
+description: The pinned SBCL, the pinned Lisp libraries and the graphics libraries
+runs:
+  using: composite
+  steps:
+    # Homebrew builds its dependencies from source on Intel Macs.
+    - if: runner.arch == 'X64'
+      id: intel
+      uses: mamba-org/setup-micromamba@add3a49764cedee8ee24e82dfde87f5bc2914462
+      with:
+        environment-name: graphics
+        create-args: -c conda-forge sdl3 cairo pango glslang spirv-cross pkg-config
+        init-shell: none
+    - if: runner.arch == 'X64'
+      shell: bash
+      env:
+        GRAPHICS: ${{ steps.intel.outputs.environment-path }}
+      run: |
+        echo "$GRAPHICS/bin" >> "$GITHUB_PATH"
+        echo "PKG_CONFIG_PATH=$GRAPHICS/lib/pkgconfig" >> "$GITHUB_ENV"
+        sudo mkdir -p /usr/local/lib
+        sudo cp -R "$GRAPHICS"/lib/*.dylib /usr/local/lib/
+    - if: runner.arch == 'ARM64'
+      shell: bash
+      env:
+        HOMEBREW_NO_AUTO_UPDATE: 1
+      run: brew install sdl3 cairo pango glslang spirv-cross pkgconf
+    - shell: bash
+      run: |
+        make FOREIGN=1 sbcl
+        make -s sbcl-bin >> "$GITHUB_PATH"
+        make FOREIGN=1 deps

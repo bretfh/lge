@@ -2,6 +2,36 @@
 
 SBCL := ./lisp-graphics-sbcl --eval "(require :asdf)"
 
+FOREIGN ?=
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo unknown)
+OS := $(shell uname -s | tr A-Z a-z)
+ARCH := $(shell uname -m)
+SBCL_VERSION := 2.6.8
+SBCL_PLATFORM := $(if $(filter arm64 aarch64,$(ARCH)),arm64,x86-64)-$(if $(filter darwin,$(OS)),darwin,linux-glibc2.19)
+SBCL_ROOT := $(CURDIR)/sbcl/$(SBCL_VERSION)
+PINNED_SBCL := $(SBCL_ROOT)/bin/sbcl
+ifneq ($(FOREIGN),)
+export LGE_LOCAL := 1
+export PATH := $(SBCL_ROOT)/bin:$(PATH)
+endif
+
+.PHONY: deps sbcl sbcl-bin
+deps:
+ifeq ($(FOREIGN),)
+	@echo "guix has them: manifest.scm"
+else
+	sbcl --no-userinit --non-interactive --load deps.lisp
+endif
+sbcl: $(PINNED_SBCL)
+$(PINNED_SBCL):
+	mkdir -p sbcl
+	curl -fsSL https://github.com/roswell/sbcl_bin/releases/download/$(SBCL_VERSION)/sbcl-$(SBCL_VERSION)-$(SBCL_PLATFORM)-binary.tar.bz2 | tar xj -C sbcl
+	cd sbcl/sbcl-$(SBCL_VERSION)-$(SBCL_PLATFORM) && INSTALL_ROOT="$(SBCL_ROOT)" sh install.sh >/dev/null
+	rm -rf sbcl/sbcl-$(SBCL_VERSION)-$(SBCL_PLATFORM)
+	$(PINNED_SBCL) --version
+sbcl-bin:
+	@echo "$(SBCL_ROOT)/bin"
+
 CLIENT_SRC := $(wildcard src/client/*.lisp src/wire/*.lisp src/shared/*.lisp)
 
 .PHONY: protocol-check
@@ -9,7 +39,7 @@ protocol-check:
 	$(SBCL) --non-interactive --load test/protocol.lisp
 
 check: protocol-check
-	$(SBCL) --non-interactive --load test/api.lisp
+	$(RUN_TEST) sh native/lisp --script test/api.lisp
 	$(SBCL) --non-interactive --load test/app.lisp
 	$(SBCL) --non-interactive --load test/check.lisp
 
@@ -146,6 +176,8 @@ widget-live: static/client.js
 
 lifecycle:
 	$(SBCL) --non-interactive --load test/lifecycle.lisp
+	for test in resource shared-batch socket-pressure asset-retirement asset-delivered-retirement session-release; do \
+	  $(SBCL) --non-interactive --load test/$$test.lisp || exit 1; done
 
 bang:
 	$(SBCL) --non-interactive --load test/repl.lisp
@@ -193,7 +225,9 @@ arcade: static/client.js
 
 # Run "make bang" separately. It bootstraps the JSCL cross-compiler
 # to read printed forms with the browser's own reader.
-verify: check fixes math gl obj registry asset texture font keymap audio uniforms skin motion pose render widget lifecycle serve echo game showcase relay agrees live widget-live
+.PHONY: verify-engine
+verify-engine: fixes math gl obj registry asset texture font keymap audio uniforms skin motion pose render widget lifecycle serve echo
+verify: check verify-engine game showcase relay agrees live widget-live
 
 client: static/client.js
 

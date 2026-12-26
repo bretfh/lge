@@ -85,7 +85,7 @@ below was worked out by hand against those two.")
 
 (defparameter +consumers+
   '("src/ui/widget.lisp" "src/ui/style.lisp" "src/ui/layout.lisp" "src/ui/draw.lisp" "src/ui/screen.lisp"
-    "src/ui.lisp" "src/ui/components.lisp" "src/ui/runtime.lisp" "src/ui/input.lisp" "src/ui/presentation.lisp"
+    "src/ui.lisp" "src/ui/components.lisp" "src/ui/tables.lisp" "src/ui/runtime.lisp" "src/ui/input.lisp" "src/ui/presentation.lisp"
     "native/application/application.lisp")
   "The files that lay a tree out, draw it and hit-test it: everything a prop can
 be consumed by.")

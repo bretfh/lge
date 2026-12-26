@@ -6,9 +6,9 @@
   (assert (handler-case (progn (funcall fn) nil) (error () t))))
 
 (defun wait-for (test what)
-  (loop repeat 3000 until (funcall test) do (frame) (sleep .01)
-        finally (unless (funcall test) (let ((program (designer-program (designer (desk *editor*)))))
-                                             (error "Gave up waiting for ~A~%~A" what (and program (studio:program-output program)))))))
+  (loop repeat 3000 do (when (funcall test) (return)) (frame) (sleep .01)
+        finally (let ((program (designer-program (designer (desk *editor*)))))
+                                             (error "Gave up waiting for ~A~%~A" what (and program (studio:program-output program))))))
 
 (defun write-older-project (dir)
   (flet ((put (name text)

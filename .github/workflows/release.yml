@@ -1,0 +1,116 @@
+# A tag v* makes a release: Studio for each platform and one SHA256SUMS. The
+# tag is the version in the file names.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to rebuild as downloadable artifacts
+        required: true
+        type: string
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ inputs.tag || github.ref_name }}
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
+          fetch-depth: 0
+      - uses: ./.github/guix
+      - run: make studio-release VERSION="$VERSION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: output/lisp-distribution/release/*.tar.gz
+          if-no-files-found: error
+
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
+          fetch-depth: 0
+      - uses: ./.github/mac
+      - run: make FOREIGN=1 studio-metal-release VERSION="$VERSION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.os }}
+          path: output/lisp-distribution/release/*.zip
+          if-no-files-found: error
+
+  # The archive on distributions that never saw guix, with their own packages.
+  run-elsewhere:
+    needs: linux
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: ubuntu:24.04
+            install: apt-get update && apt-get install -y --no-install-recommends libffi8 libzstd1 libpangocairo-1.0-0 libvulkan1 mesa-vulkan-drivers fonts-dejavu-core
+          - image: debian:13
+            install: apt-get update && apt-get install -y --no-install-recommends libffi8 libzstd1 libpangocairo-1.0-0 libvulkan1 mesa-vulkan-drivers fonts-dejavu-core
+          - image: fedora:43
+            install: dnf install -y libffi libzstd pango cairo vulkan-loader mesa-vulkan-drivers dejavu-sans-fonts dejavu-sans-mono-fonts
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux
+          path: dist
+      - env:
+          INSTALL: ${{ matrix.install }}
+        run: |
+          mkdir studio
+          tar xzf dist/lge-studio-*.tar.gz -C studio --strip-components=1
+          docker run --rm -v "$PWD/studio:/opt/studio:ro" -e SDL_VIDEO_DRIVER=offscreen -e SDL_AUDIO_DRIVER=dummy \
+            ${{ matrix.image }} sh -ec "$INSTALL; /opt/studio/lge-studio --self-test"
+
+  publish:
+    if: github.event_name == 'push'
+    permissions:
+      contents: write
+    needs: [linux, mac, run-elsewhere]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use release notes from the tagged checkout when present
+        id: notes
+        run: |
+          file="docs/releases/$GITHUB_REF_NAME.md"
+          if test -f "$file"; then echo "path=$file" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: one SHA256SUMS for every platform
+        run: |
+          cd dist
+          test -s "lge-studio-$VERSION-linux-x86-64.tar.gz"
+          for arch in arm64 x86_64; do test -s "lge-studio-$VERSION-darwin-$arch.zip"; done
+          sha256sum lge-studio-* > SHA256SUMS
+          cat SHA256SUMS
+      - uses: softprops/action-gh-release@v2
+        with:
+          body_path: ${{ steps.notes.outputs.path }}
+          fail_on_unmatched_files: true
+          files: |
+            dist/lge-studio-*
+            dist/SHA256SUMS

@@ -88,10 +88,10 @@
 
 #+darwin
 (sb-ext:save-lisp-and-die (or (uiop:getenv "LGE_STUDIO_CORE") (error "Use make studio-metal-package"))
-                          :toplevel #'studio-main :compression t)
+                          :toplevel #'studio-main #+sb-core-compression :compression #+sb-core-compression t)
 #-darwin
 (sb-ext:save-lisp-and-die
  (ensure-directories-exist
   (format nil "output/lisp-distribution/lge-studio-~A~A"
           (if *cue-renderer* "collider-" "") (if *portable* "linux-x86_64" "guix")))
- :toplevel #'studio-main :executable t :compression t :save-runtime-options t)
+ :toplevel #'studio-main :executable t #+sb-core-compression :compression #+sb-core-compression t :save-runtime-options t)

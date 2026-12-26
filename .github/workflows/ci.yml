@@ -1,0 +1,61 @@
+# The make targets. Linux runs them from guix at the commit in channels.scm,
+# macOS with the SBCL and libraries that Makefile and ocicl.csv pin.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: engine
+            targets: check verify-engine agrees documentation-check studio-revision-check studio-mcp-check app-parity
+          - name: browser
+            targets: game showcase relay live widget-live client-live scene-check studio-check
+          - name: studio
+            targets: studio-gpu-check studio-metal-shaders
+    name: linux ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/guix
+      - run: make ${{ matrix.targets }}
+      - name: Build the release and check it without guix's own profile
+        if: matrix.name == 'studio'
+        run: make studio-release
+      - uses: actions/upload-artifact@v4
+        if: matrix.name == 'studio' && github.ref == 'refs/heads/main'
+        with:
+          name: lge-studio-linux
+          path: output/lisp-distribution/release/*.tar.gz
+          if-no-files-found: error
+
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      SDL_VIDEO_DRIVER: cocoa
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/mac
+      - run: make FOREIGN=1 studio-lisp-check
+      - run: make FOREIGN=1 studio-ui-check studio-gpu-walk
+      - run: make FOREIGN=1 studio-metal-release
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          name: lge-studio-mac
+          path: output/lisp-distribution/release/*.zip
+          if-no-files-found: error
