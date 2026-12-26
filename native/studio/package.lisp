@@ -25,7 +25,16 @@
       (write-sequence bytes out))
     (format t "~&Rendered ~A (~D bytes)~%" (label-of track) (length bytes))))
 
+(loop for (nil . template) in (studio:templates) do
+  (dolist (name (studio:template-uses template)) (unless (search "browser" (string-downcase name)) (asdf:load-system name))))
+(defun settle-systems ()
+  "Keep every loaded system as it is in the saved image, where its source is not."
+  (dolist (name (asdf:already-loaded-systems)) (asdf:register-immutable-system name)))
+(settle-systems)
+
 (defun studio-main ()
+  (asdf:clear-configuration)
+  (uiop:call-image-restore-hook)
   (handler-case
       (let* ((args (cdr sb-ext:*posix-argv*))
              (engine (uiop:getenv "LGE_ENGINE"))
