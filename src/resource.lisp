@@ -4,7 +4,7 @@
   (:documentation "Artwork, sound and data a program uses, each known by a name that stays when its file moves.")
   (:export #:register #:register-kind #:from #:forget #:resource #:resources #:named #:kinds
            #:name #:kind #:system #:path #:options #:notes #:source #:recipe #:state #:problem
-           #:file #:value #:revision #:uses #:rebuild #:poll #:subscribe #:unsubscribe #:versions #:*keep-versions* #:pack))
+           #:file #:read-data #:frames #:as #:makes #:needs #:value #:revision #:uses #:rebuild #:poll #:subscribe #:unsubscribe #:versions #:*keep-versions* #:pack))
 (in-package #:lisp-graphics/resource)
 
 (defvar *kinds* nil)
@@ -13,10 +13,14 @@
 (defvar *lock* (impl:make-mutex :name "resources"))
 (defvar *keep-versions* nil "Whether a file that changes leaves its earlier contents in the cache, for VERSIONS.")
 
-(defclass kind () ((name :initarg :name :reader name) (types :initarg :types :reader types) (read :initarg :read :reader reader)))
-(defun register-kind (name &key types (read 'namestring))
-  "Say what files of TYPES are. READ takes the file and returns what VALUE gives."
-  (setf *kinds* (append (remove name *kinds* :key #'name) (list (make-instance 'kind :name name :types types :read read))))
+(defclass kind () ((name :initarg :name :reader name) (types :initarg :types :reader types) (read :initarg :read :reader reader)
+                  (makes :initarg :makes :reader kind-makes) (needs :initarg :needs :reader kind-needs) (frames :initarg :frames :reader kind-frames)))
+(defun register-kind (name &key types (read 'namestring) makes needs frames)
+  "Say what files of TYPES are. READ takes the file and returns what VALUE gives.
+MAKES lists the kinds AS can turn it into, each with a function of two files and a file type.
+NEEDS takes the value and returns the names of the resources in it.
+FRAMES takes the value and returns how many frames its image has side by side and how many pass a second."
+  (setf *kinds* (append (remove name *kinds* :key #'name) (list (make-instance 'kind :name name :types types :read read :makes makes :needs needs :frames frames))))
   name)
 (defun kinds () "The names of the kinds of resource there are." (mapcar #'name *kinds*))
 (defun kind-named (name) (or (find name *kinds* :key #'name) (error "No kind of resource is called ~S" name)))
@@ -26,7 +30,9 @@
 (defun file-bytes (path)
   (with-open-file (in path :element-type '(unsigned-byte 8))
     (let ((bytes (make-array (file-length in) :element-type '(unsigned-byte 8)))) (read-sequence bytes in) bytes)))
-(defun read-form (path) (uiop:with-safe-io-syntax () (uiop:read-file-form path)))
+(defun read-data (file)
+  "The one Lisp datum in FILE. Nothing in it is run."
+  (with-standard-io-syntax (let ((*read-eval* nil)) (with-open-file (in file) (read in)))))
 
 (register-kind :file)
 (register-kind :image :types '("png"))
@@ -34,7 +40,7 @@
 (register-kind :mesh :types '("glb" "gltf" "obj"))
 (register-kind :font :types '("ttf" "otf"))
 (register-kind :text :types '("txt" "org" "md") :read 'uiop:read-file-string)
-(register-kind :data :types '("sexp") :read 'read-form)
+(register-kind :data :types '("sexp") :read 'read-data)
 
 (defclass resource ()
   ((name :initarg :name :reader name)
@@ -50,7 +56,8 @@
   ((path :initarg :path :reader path) (seen :initform nil :accessor seen))
   (:documentation "A resource kept in a file."))
 (defclass product (resource)
-  ((recipe :initarg :recipe :reader recipe) (made :initform nil :accessor made) (work :initform nil :accessor work) (attempt :initform nil :accessor attempt))
+  ((recipe :initarg :recipe :reader recipe) (made :initform nil :accessor made) (work :initform nil :accessor work) (attempt :initform nil :accessor attempt)
+   (lock :initform (impl:make-mutex :name "resource") :reader lock))
   (:documentation "A resource made from another one."))
 (defclass recipe ()
   ((source :initarg :source :reader source) (function :initarg :function :reader recipe-function) (options :initarg :options :reader options)))
@@ -66,6 +73,8 @@
   "Every resource, or those of SYSTEM, in the order of their names."
   (sort (loop for resource being the hash-values of *resources* when (or (null system) (equal system (system resource))) collect resource)
         #'string< :key (lambda (resource) (key (name resource)))))
+(defmethod name ((name symbol)) name)
+(defmethod name ((name string)) name)
 (defun forget (name) "Stop knowing NAME. Its file stays." (remhash (key name) *resources*) name)
 
 (defun from (source function &rest options)
@@ -116,11 +125,47 @@ NOTES is a list such as (:LICENSE \"CC0\" :AUTHOR \"Ana\"). With KEEP false it s
                   new)))))))
   (:method ((resource product))
     (let* ((recipe (recipe resource)) (before (revision (source recipe))))
-      (when before (hash (format nil "~A ~S ~S" before (recipe-function recipe) (options recipe)))))))
+      (when before (hash (with-standard-io-syntax
+                     (setf *print-readably* nil)
+                     (format nil "~A ~S ~S~{ ~A~}" before (recipe-function recipe) (options recipe) (needed-revisions (source recipe)))))))))
+(defgeneric needs (name)
+  (:documentation "The names of the resources that the contents of NAME mention.")
+  (:method (name)
+    (let ((needs (kind-needs (kind-named (kind (named name)))))) (when needs (ignore-errors (funcall needs (value name)))))))
+(defun needed-revisions (name &optional seen)
+  (loop for need in (needs name)
+        unless (or (member (key need) seen :test #'equal) (null (gethash (key need) *resources*)))
+          collect (revision need) and append (needed-revisions need (cons (key need) seen))))
 
+(defgeneric frames (name)
+  (:documentation "How many frames the image of NAME has side by side and how many pass a second.")
+  (:method (name) (declare (ignore name)) (values 1 0))
+  (:method ((name symbol))
+    (let* ((resource (named name)) (frames (kind-frames (kind-named (kind resource)))))
+      (if frames (funcall frames (value name)) (values (getf (notes resource) :frames 1) (getf (notes resource) :fps 8))))))
+
+(defvar *made* (make-hash-table :test 'equal))
+(defgeneric makes (name)
+  (:documentation "The kinds AS can give for NAME.")
+  (:method (name) (let ((resource (named name))) (cons (kind resource) (mapcar #'first (kind-makes (kind-named (kind resource))))))))
+(defgeneric as (name kind)
+  (:documentation "The file with NAME as something of KIND, such as the :IMAGE of a sprite or the :SOUND of a score.")
+  (:method (name kind)
+    (let ((resource (named name)))
+      (if (eq kind (kind resource)) (file resource)
+          (destructuring-bind (&optional function type) (rest (assoc kind (kind-makes (kind-named (kind resource)))))
+            (unless function (error "~A, a ~(~A~) resource, has no ~(~A~)" (name resource) (kind resource) kind))
+            (let* ((key (list (key (name resource)) kind)) (known (gethash key *made*)))
+              (unless (and known (eq resource (source (recipe known))))
+                (setf known (make-instance 'product :name (name resource) :kind kind :recipe (from resource function :type type) :system nil :notes nil :keep nil)
+                      (gethash key *made*) known))
+              (file known)))))))
+
+(defvar *building* nil)
 (defgeneric build (resource revision)
+  (:method :around ((resource product) revision) (declare (ignore revision)) (impl:with-recursive-lock ((lock resource)) (call-next-method)))
   (:method ((resource product) revision)
-    (let* ((recipe (recipe resource)) (source (file (source recipe))) (type (or (getf (options recipe) :type) (type-of-file source)))
+    (let* ((*building* t) (recipe (recipe resource)) (source (file (source recipe))) (type (or (getf (options recipe) :type) (type-of-file source)))
            (out (cache "made" (format nil "~A.~A" revision type))) (draft (cache "made" (format nil "~A-~36R.~A" revision (random (ash 1 40) (make-random-state t)) type))))
       (unless (probe-file out)
         (unwind-protect
@@ -133,15 +178,15 @@ NOTES is a list such as (:LICENSE \"CC0\" :AUTHOR \"Ana\"). With KEEP false it s
 (defun rebuild (name)
   "Make NAME again on another thread and return the job. The last one stays in use until it is done."
   (let* ((resource (named name)) (revision (revision resource)))
-    (setf (attempt resource) revision)
-    (setf (work resource)
-          (job:start-job (make-instance 'job:job :operation (format nil "Make ~A" (name resource))
-                                                 :then (lambda (job)
-                                                         (multiple-value-bind (state done message) (job:status job)
-                                                           (declare (ignore done))
-                                                           (when (eq state :failed) (setf (problem resource) message)))
-                                                         (setf (work resource) nil) (changed resource)))
-                         (lambda (job) (job:progress job 0 "Building") (build resource revision))))))
+    (setf (attempt resource) revision
+          (work resource) (make-instance 'job:job :operation (format nil "Make ~A" (name resource))
+                                                  :then (lambda (job)
+                                                          (multiple-value-bind (state done message) (job:status job)
+                                                            (declare (ignore done))
+                                                            (when (eq state :failed) (setf (problem resource) message)))
+                                                          (setf (work resource) nil)
+                                                          (changed resource))))
+    (job:start-job (work resource) (lambda (job) (job:progress job 0 "Building") (build resource revision)))))
 
 (defgeneric file (name)
   (:documentation "The file with the contents of NAME, made first if need be.")
@@ -161,6 +206,7 @@ NOTES is a list such as (:LICENSE \"CC0\" :AUTHOR \"Ana\"). With KEEP false it s
     (let ((wanted (revision resource)) (made (made resource)))
       (cond ((and made (equal wanted (first made)) (probe-file (rest made))) (rest made))
             ((and made (probe-file (rest made)))
+             (when *building* (return-from file (build resource wanted)))
              (unless (or (work resource) (equal wanted (attempt resource))) (rebuild resource))
              (rest made))
             (t (build resource wanted))))))
@@ -182,7 +228,8 @@ NOTES is a list such as (:LICENSE \"CC0\" :AUTHOR \"Ana\"). With KEEP false it s
   (:documentation "The names of the resources made from NAME, and of those made from them.")
   (:method (name)
     (loop for other in (resources)
-          when (and (typep other 'product) (string-equal (name (named (source (recipe other)))) (name (named name))))
+          when (or (member (name name) (needs other) :test #'string-equal)
+                   (and (typep other 'product) (string-equal (name (named (source (recipe other)))) (name (named name)))))
             append (cons (name other) (uses (name other))))))
 
 (defun versions (name)

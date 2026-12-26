@@ -62,7 +62,7 @@
       (dolist (going (steps old)) (setf (svref values (p:property-index (going-property going))) (shown app going))))
     values))
 
-(defun moving-p (app) (loop for motion being the hash-values of (rt::app-motions app) thereis (steps motion)))
+(defun moving-p (app) (or (<= (1- (rt:app-frame app)) (rt::app-playing app)) (loop for motion being the hash-values of (rt::app-motions app) thereis (steps motion))))
 (defun forget-still (app)
   (loop for key being the hash-keys of (rt::app-motions app) using (hash-value motion)
         when (< (seen motion) (rt:app-frame app)) do (remhash key (rt::app-motions app))))

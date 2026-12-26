@@ -130,7 +130,7 @@ not what declaring is, and the declaration takes bytes whether they were read or
 made. No decoding and no inspection -- what the browser is handed is what was on
 the disk, and whether the browser can decode it is a question only the browser
 can answer."
-  (with-open-file (in (if (symbolp path) (lisp-graphics/resource:file path) path) :element-type '(unsigned-byte 8))
+  (with-open-file (in (if (symbolp path) (lisp-graphics/resource:as path :sound) path) :element-type '(unsigned-byte 8))
     (let ((out (make-array (file-length in) :element-type '(unsigned-byte 8))))
       (read-sequence out in)
       out)))

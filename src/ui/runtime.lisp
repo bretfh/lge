@@ -41,7 +41,7 @@
   (scrolls (make-hash-table :test 'equal)) (mx 0) (my 0) drag
   edit-binding edit-owner edit-action (editing "") (caret 0) (anchor 0) (composition "") (offset 0)
   events recording (log nil) (last-time 0)
-  (clock 0) (motions (make-hash-table :test 'equal)) hovered pointed reduced-motion
+  (clock 0) (motions (make-hash-table :test 'equal)) hovered pointed reduced-motion (playing -1)
   (mods 0) (states (make-hash-table :test 'equal)))
 (defmethod print-object ((host application) stream)
   (print-unreadable-object (host stream :type t :identity t)

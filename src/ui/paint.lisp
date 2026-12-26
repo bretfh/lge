@@ -41,7 +41,7 @@ Coordinates are logical pixels. A color is #xRRGGBB or four numbers from 0 to 1.
   (:documentation "The PNG file that holds SOURCE.")
   (:method ((source string)) source)
   (:method ((source pathname)) (uiop:native-namestring source))
-  (:method ((source symbol)) (uiop:native-namestring (lisp-graphics/resource:file source))))
+  (:method ((source symbol)) (uiop:native-namestring (lisp-graphics/resource:as source :image))))
 (defun picture-size (source)
   "The width and height of an image in its own pixels."
   (with-open-file (in (picture-file source) :element-type '(unsigned-byte 8))

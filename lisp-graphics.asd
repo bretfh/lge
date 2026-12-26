@@ -110,8 +110,18 @@
 
 (asdf:defsystem #:lisp-graphics/canvas
   :description "Drawing calls for surfaces and games"
-  :depends-on (#:lisp-graphics/ui-base)
+  :depends-on (#:lisp-graphics/ui-base #:lisp-graphics/sprite)
   :pathname "src/" :components ((:file "canvas")))
+
+(asdf:defsystem #:lisp-graphics/sprite
+  :description "Pixel artwork and tile maps kept as data"
+  :depends-on (#:lisp-graphics/resource)
+  :pathname "src/" :components ((:file "sprite")))
+
+(asdf:defsystem #:lisp-graphics/score
+  :description "Notes, clips and instruments"
+  :depends-on (#:lisp-graphics/resource)
+  :pathname "src/" :components ((:file "score")))
 
 (asdf:defsystem #:lisp-graphics/window
   :description "SDL host for scenes"
@@ -149,7 +159,7 @@
 
 (asdf:defsystem #:lisp-graphics/audio
   :description "Clips, emitters, spatial audio and mixing without a renderer"
-  :depends-on (#:lisp-graphics/media #:lisp-graphics/resource)
+  :depends-on (#:lisp-graphics/media #:lisp-graphics/score)
   :pathname "src/" :serial t
   :components ((:module "audio"
                 :serial t
@@ -335,7 +345,7 @@
 
 (asdf:defsystem #:lisp-graphics/studio
   :description "Studio on the main-thread SDL application runtime"
-  :depends-on (#:lisp-graphics/app-sdl #:lisp-graphics/canvas #:lisp-graphics/project #:lisp-graphics/editor
+  :depends-on (#:lisp-graphics/app-sdl #:lisp-graphics/canvas #:lisp-graphics/score #:lisp-graphics/project #:lisp-graphics/editor
                #:lisp-graphics/workspace #:lisp-graphics/build-paths #:cl-ppcre #:sb-sprof)
   :pathname "native/studio/" :serial t
   :components ((:file "workspace")
@@ -348,7 +358,7 @@
                (:file "recording")
                (:file "art") (:file "references") (:file "editor") (:file "panels")
                (:file "designer") (:file "interface") (:file "illustration") (:file "code") (:file "running") (:file "dock")
-               (:file "drafts") (:file "operations") (:file "poses") (:file "resources") (:file "view") (:file "studio")
+               (:file "drafts") (:file "operations") (:file "poses") (:file "resources") (:file "resource-editor") (:file "score-editor") (:file "view") (:file "studio")
                (:file "launcher") (:file "api")))
 
 (asdf:defsystem #:lisp-graphics/studio-app-tools

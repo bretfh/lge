@@ -27,7 +27,7 @@
            #:indentation #:indent-lines #:completions #:operator-at #:call-text
            #:match #:match-path #:match-start #:match-end #:match-line #:match-text
            #:uses #:search-project #:find-definitions #:rename-definition
-           #:lisp-file #:text-change #:open-document #:attach-document #:read-document #:edit-operation
+           #:lisp-file #:text-change #:open-document #:current-text #:attach-document #:read-document #:edit-operation
            #:propose #:group #:preview #:cancel #:commit #:save #:select #:selection #:edit #:edit-group #:draft-change #:change-paths #:project-past #:project-future
            #:project-saving #:project-preview #:pending-save #:recover #:checkpoint #:restore-work #:unsaved-work
            #:project-resources #:resource-uses #:resource-name #:resource-file #:resource-from #:resource-form #:rename-resource #:import-resource #:load-resources

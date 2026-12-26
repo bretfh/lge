@@ -1,10 +1,10 @@
 (defpackage #:lisp-graphics/canvas
   (:use #:cl)
-  (:local-nicknames (#:p #:lisp-graphics/paint) (#:resource #:lisp-graphics/resource))
+  (:local-nicknames (#:p #:lisp-graphics/paint) (#:resource #:lisp-graphics/resource) (#:sprite #:lisp-graphics/sprite))
   (:documentation "Drawing calls for a UI:SURFACE or any other painter. They draw on the surface being painted, in its own units.
 A color is #xRRGGBB and an alpha is from 0 to 255.")
   (:export #:box #:line #:text #:sprite #:stage #:stage-rows #:cell #:setting #:music #:tone #:effect #:held #:pressed
-           #:path #:image #:scene #:with-clip #:with-transform #:with-part #:part-at #:find-sprite
+           #:path #:image #:scene #:with-clip #:with-transform #:with-part #:part-at #:find-sprite #:find-stage
            #:*sheet* #:*stages* #:*settings* #:*effects* #:*tick* #:*buttons* #:*pressed* #:*mx* #:*my* #:*music* #:*notes*))
 (in-package #:lisp-graphics/canvas)
 
@@ -64,7 +64,7 @@ A color is #xRRGGBB and an alpha is from 0 to 255.")
   (:method ((name integer)) (aref *sheet* name))
   (:method (name) (or (find name *sheet* :test #'equal :key #'first) (error "Unknown sprite ~S" name))))
 (defgeneric sprite (name x y &optional frame scale flip)
-  (:documentation "Draw a sprite from the sheet, or a resource. FLIP is 1 for left to right, 2 for top to bottom and 3 for both.")
+  (:documentation "Draw a sprite from the sheet, or a resource. A resource takes a clip's name as its FRAME. FLIP is 1 for left to right, 2 for top to bottom and 3 for both.")
   (:method (name x y &optional frame (scale 1) (flip 0))
     (destructuring-bind (name count fps frames palette) (find-sprite name)
       (declare (ignore name))
@@ -72,31 +72,45 @@ A color is #xRRGGBB and an alpha is from 0 to 255.")
             for row across rows for j from 0
             do (paint-row row palette x (+ y (* scale (if (logbitp 1 flip) (- high j 1) j))) scale (logbitp 0 flip)))))
   (:method ((name symbol) x y &optional frame (scale 1) (flip 0))
-    (let ((notes (resource:notes (resource:named name))))
-      (multiple-value-bind (w h) (p:picture-size name)
-        (let* ((count (getf notes :frames 1)) (wide (/ w count)) (frame (mod (or frame (floor (* *tick* (getf notes :fps 12)) 30)) count)))
-          (with-transform (:x (if (logbitp 0 flip) (+ x (* scale wide)) x) :y (if (logbitp 1 flip) (+ y (* scale h)) y)
+    (multiple-value-bind (frame wide high) (sprite-frame name frame)
+      (if (zerop flip) (image name x y :width (* scale wide) :height (* scale high) :region (list (* frame wide) 0 wide high) :nearest t)
+          (with-transform (:x (if (logbitp 0 flip) (+ x (* scale wide)) x) :y (if (logbitp 1 flip) (+ y (* scale high)) y)
                            :scale (list (if (logbitp 0 flip) (- scale) scale) (if (logbitp 1 flip) (- scale) scale)))
-            (image name 0 0 :region (list (* frame wide) 0 wide h) :nearest t)))))))
+            (image name 0 0 :region (list (* frame wide) 0 wide high) :nearest t))))))
+(defun sprite-frame (name frame)
+  (if (eq :sprite (resource:kind (resource:named name)))
+      (let ((sprite (resource:value name)))
+        (values (if (integerp frame) (mod frame (sprite:sprite-count sprite)) (sprite:frame-at sprite (* 2 *tick*) frame)) (sprite:sprite-width sprite) (sprite:sprite-height sprite)))
+      (let* ((notes (resource:notes (resource:named name))) (count (getf notes :frames 1)))
+        (multiple-value-bind (w h) (p:picture-size name)
+          (values (mod (or frame (floor (* *tick* (getf notes :fps 8)) 30)) count) (/ w count) h)))))
 (defun paint-row (row palette x y scale flipped)
   (loop with wide = (length row) with start = 0 while (< start wide)
         do (let* ((char (char row start)) (end (or (position char row :start start :test-not #'char=) wide)) (index (digit-char-p char 36)))
              (when index (box (+ x (* scale (if flipped (- wide end) start))) y (* scale (- end start)) scale (nth index palette)))
              (setf start end))))
 
-(defun stage-rows (stage &optional (layer 0)) (aref (fourth (aref *stages* stage)) layer))
+(defgeneric find-stage (name)
+  (:documentation "A tile map as a list of its name, the size of a tile, its brushes and its layers.")
+  (:method ((name integer)) (aref *stages* name))
+  (:method (name) (or (find name *stages* :test #'equal :key #'first) (error "Unknown stage ~S" name)))
+  (:method ((name symbol))
+    (let ((map (resource:value name)))
+      (list name (sprite:map-size map) (sprite:map-brushes map)
+            (map 'vector (lambda (layer) (if (sprite:layer-visible layer) (first (sprite:layer-frames layer)) #())) (sprite:map-layers map))))))
+(defun stage-rows (stage &optional (layer 0)) (aref (fourth (find-stage stage)) layer))
 (defun cell (stage column row &optional (layer 0))
   "The brush key at COLUMN and ROW of a tile map."
   (char (aref (stage-rows stage layer) row) column))
-(defun stage (index &optional (x 0) (y 0) (layer nil))
+(defun stage (name &optional (x 0) (y 0) (layer nil))
   "Draw a tile map, or one LAYER of it."
-  (destructuring-bind (name size brushes layers) (aref *stages* index)
+  (destructuring-bind (name size brushes layers) (find-stage name)
     (declare (ignore name))
     (loop for rows across layers for i from 0
           when (or (null layer) (= i layer))
             do (loop for row across rows for r from 0
                      do (loop for key across row for c from 0 for brush = (assoc key brushes)
-                              when brush do (sprite (second brush) (+ x (* size c)) (+ y (* size r))))))))
+                              when (and brush (second brush)) do (sprite (second brush) (+ x (* size c)) (+ y (* size r))))))))
 
 (defun setting (name &optional fallback)
   "The value of a setting, or FALLBACK."
