@@ -121,6 +121,12 @@
                                                      document (lambda (name) (gethash name inputs)))))
                             :target kind :reads reads :effect "source" :replace t))
 
+(defun all-controls (control input)
+  (cons control (loop for key across (coerce (or (funcall input "others") #()) 'vector) collect (or (b:find-control (b:control-design control) key) (error "No control ~A" key)))))
+(defun reads-each (reads)
+  (lambda (document subject inputs)
+    (loop for key in (cons (d:reference-id subject) (coerce (gethash "others" inputs #()) 'list))
+          append (funcall reads document (d:reference (d:reference-document subject) :control key :within (d:reference-within subject)) inputs))))
 (defun property-key (name) (intern (string-upcase (string-left-trim ":" name)) :keyword))
 (defun reads-named (document subject inputs)
   (declare (ignore document)) (list (cons subject (property-key (gethash "property" inputs)))))
@@ -128,24 +134,25 @@
   (declare (ignore document inputs))
   (list (cons (d:reference nil :definition (format nil "defmethod (view (~(~A~)))" (d:reference-within subject))) :text)))
 
-(edit-operation "control/set-property" :control '(("property" :string) ("value" :string) ("scope" :string :optional) ("selector" :string :optional))
-                "Set a property of a control, or a style of the rule that SELECTOR names, its own by default. An empty value removes it."
+(edit-operation "control/set-property" :control '(("property" :string) ("value" :string) ("scope" :string :optional) ("selector" :string :optional) ("state" :string :optional) ("others" :list :optional))
+                "Set a property of a control and of OTHERS, or a style of the rule that SELECTOR names, each one's own by default. An empty value removes it."
                 (lambda (control document input)
                   (declare (ignore document))
-                  (let ((property (property-key (funcall input "property"))) (value (funcall input "value")) (scope (funcall input "scope")))
-                    (cond ((member property (b:properties control)) (b:set-property control property value))
-                          ((equal scope "instance") (b:set-inline control property value))
-                          (t (b:set-rule (b:control-design control)
-                                         (or (funcall input "selector") (id-selector control)) property value)))))
-                :reads #'reads-named)
+                  (let ((property (property-key (funcall input "property"))) (value (funcall input "value")) (instance (equal "instance" (funcall input "scope"))) (selector (funcall input "selector")))
+                    (flet ((change (control)
+                             (cond ((member property (b:properties control)) (b:set-property control property value))
+                                   ((or instance (not (or selector (b:property-text control :id)))) (b:set-inline control property value))
+                                   (t (b:set-rule (b:control-design control) (or selector (format nil "~A~@[:~A~]" (id-selector control) (funcall input "state"))) property value)))))
+                      (if selector (change control) (b:edit-controls (all-controls control input) #'change)))))
+                :reads (reads-each #'reads-named))
 (edit-operation "rule/set-property" :rule '(("property" :string) ("value" :string))
                 "Set one property of a stylesheet rule. An empty value removes it."
                 (lambda (rule document input)
                   (declare (ignore document))
                   (b:set-rule (b:rule-design rule) (b:rule-selector rule) (property-key (funcall input "property")) (funcall input "value")))
                 :reads #'reads-named)
-(edit-operation "control/remove" :control nil "Remove a control from its row or column."
-                (lambda (control document input) (declare (ignore document input)) (b:remove-control control)) :reads #'reads-view)
+(edit-operation "control/remove" :control '(("others" :list :optional)) "Remove a control, and OTHERS, from their rows and columns."
+                (lambda (control document input) (declare (ignore document)) (b:edit-controls (all-controls control input) #'b:remove-control)) :reads #'reads-view)
 (edit-operation "control/insert" :control '(("text" :string) ("before" :string :optional))
                 "Add a control, written as Lisp, to a row or column. Name a control to go before it."
                 (lambda (control document input)
@@ -161,16 +168,16 @@
                   (flet ((named (key) (or (b:find-control (b:control-design control) key) (error "No control ~A" key))))
                     (b:move-control control (named (funcall input "to")) (and (funcall input "before") (named (funcall input "before"))))))
                 :reads #'reads-view)
-(edit-operation "control/group" :control '(("operator" :string)) "Put a control inside a new row or column."
-                (lambda (control document input) (declare (ignore document)) (b:group-control control (funcall input "operator"))) :reads #'reads-view)
-(edit-operation "control/resize" :control '(("width" :value) ("height" :value)) "Set a control's width and height together."
+(edit-operation "control/group" :control '(("operator" :string) ("others" :list :optional)) "Put a control, and OTHERS beside it, inside a new row or column."
+                (lambda (control document input) (declare (ignore document)) (b:group-controls (all-controls control input) (funcall input "operator"))) :reads #'reads-view)
+(edit-operation "control/resize" :control '(("width" :value :optional) ("height" :value :optional)) "Set a control's width, its height, or both together."
                 (lambda (control document input)
                   (declare (ignore document))
-                  (let* ((class (b:design-class (b:control-design control)))
-                         (text (b:set-property control :width (princ-to-string (funcall input "width")))))
-                    (b:set-property (b:find-control (b:read-design text class) (b:control-key control))
-                                    :height (princ-to-string (funcall input "height")))))
-                :reads (lambda (document subject inputs) (declare (ignore document inputs)) (list (cons subject :width) (cons subject :height))))
+                  (let ((class (b:design-class (b:control-design control))) (key (b:control-key control)))
+                    (loop for (property name) in '((:width "width") (:height "height")) for value = (funcall input name)
+                          when value do (setf control (b:find-control (b:read-design (b:set-property control property (princ-to-string value)) class) key)))
+                    (b:design-text (b:control-design control))))
+                :reads (lambda (document subject inputs) (declare (ignore document)) (loop for (property name) in '((:width "width") (:height "height")) when (gethash name inputs) collect (cons subject property))))
 (edit-operation "definition/replace" :definition '(("text" :string)) "Replace one definition with this text."
                 (lambda (definition document input)
                   (let ((text (funcall input "text")))

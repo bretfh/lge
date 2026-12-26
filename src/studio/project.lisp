@@ -3,7 +3,7 @@
   (:shadow #:rename-file)
   (:local-nicknames (#:source #:lisp-graphics/source) (#:files #:lisp-graphics/files)
                     (#:app #:lisp-graphics/app) (#:rt #:lisp-graphics/app/runtime)
-                    (#:b #:lisp-graphics/builder) (#:ed #:lisp-graphics/editor) (#:impl #:lisp-graphics/implementation)
+                    (#:b #:lisp-graphics/builder) (#:ui #:lisp-graphics/ui) (#:ed #:lisp-graphics/editor) (#:impl #:lisp-graphics/implementation)
                     (#:gray #:trivial-gray-streams)
                     (#:d #:lisp-graphics/studio/documents) (#:draft #:lisp-graphics/studio/core))
   (:export #:project #:open-project #:new-project #:project-name #:project-directory #:project-file
@@ -27,7 +27,7 @@
            #:indentation #:indent-lines #:completions #:operator-at #:call-text
            #:match #:match-path #:match-start #:match-end #:match-line #:match-text
            #:uses #:search-project #:find-definitions #:rename-definition
-           #:lisp-file #:text-change #:open-document #:current-text #:attach-document #:read-document #:edit-operation
+           #:properties #:check-value #:lisp-file #:text-change #:open-document #:current-text #:attach-document #:read-document #:edit-operation
            #:propose #:group #:preview #:cancel #:commit #:save #:select #:selection #:edit #:edit-group #:draft-change #:change-paths #:project-past #:project-future
            #:project-saving #:project-preview #:pending-save #:recover #:checkpoint #:restore-work #:unsaved-work
            #:project-resources #:resource-uses #:resource-name #:resource-file #:resource-from #:resource-form #:rename-resource #:import-resource #:load-resources

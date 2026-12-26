@@ -362,7 +362,7 @@
   :depends-on (#:lisp-graphics/source #:lisp-graphics/builder #:lisp-graphics/app #:lisp-graphics/files #:lisp-graphics/draft
                #:lisp-graphics/editor #:trivial-gray-streams #:sb-introspect)
   :pathname "src/studio/" :serial t
-  :components ((:file "project") (:file "templates") (:file "changes") (:file "windows") (:file "values") (:file "program") (:file "process") (:file "code") (:file "edits") (:file "history") (:file "resources")))
+  :components ((:file "project") (:file "templates") (:file "changes") (:file "windows") (:file "values") (:file "program") (:file "process") (:file "code") (:file "edits") (:file "history") (:file "properties") (:file "resources")))
 
 (asdf:defsystem #:lisp-graphics/builder
   :description "Edit windows and artwork in their Lisp source"

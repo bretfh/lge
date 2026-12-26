@@ -306,6 +306,16 @@
     (loop for i from 1 for new = (format nil "~A~:[-~;~]~D" base (uiop:string-suffix-p base "-") i)
           unless (member new used :test #'equal) return new)))
 
-(defun group-control (control operator)
-  (source:replace-form (source-of control) (control-form control)
-                       (format nil "(~A (list ~A) :gap 6)" operator (copy-control control))))
+(defun written-order (controls) (sort (copy-list controls) #'< :key (lambda (control) (source:form-start (control-form control)))))
+(defun edit-controls (controls function)
+  "The text after FUNCTION edits each of CONTROLS, last one first."
+  (let* ((controls (reverse (written-order controls))) (design (control-design (first controls))))
+    (loop for (key . more) on (mapcar #'control-key controls)
+          for text = (funcall function (find-control design key))
+          do (if more (setf design (read-design text (design-class design))) (return text)))))
+(defun group-controls (controls operator)
+  "Put CONTROLS, which share a row or column, inside a new one where the first of them is."
+  (let* ((controls (written-order controls)) (first (first controls)) (texts (mapcar #'copy-control controls)) (design (control-design first)))
+    (unless (every (lambda (control) (eq (control-parent control) (control-parent first))) controls) (error "Choose controls that share a row or column"))
+    (let ((text (if (rest controls) (edit-controls (rest controls) #'remove-control) (design-text design))))
+      (source:replace-form text (source:form-at text (source:form-start (control-form first))) (format nil "(~A (list ~{~A~^ ~}) :gap 6)" operator texts)))))

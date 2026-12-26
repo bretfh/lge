@@ -75,7 +75,7 @@
   (setf text (b:remove-control (find-in text "button-2")) text (b:remove-control (find-in text "button-1")))
   (rejected (lambda () (b:move-control (find-in text "view.2") (find-in text "view.2"))))
   (rejected (lambda () (b:remove-control (find-in text "view"))))
-  (setf text (b:group-control (find-in text "go") "ui:column"))
+  (setf text (b:group-controls (list (find-in text "go")) "ui:column"))
   (assert (equal "view.2.0" (b:control-key (b:control-parent (find-in text "go")))))
   (setf text (b:insert-control (find-in text "view") (b:copy-control (find-in text "view.2"))))
   (rejected (lambda () (b:insert-control (find-in *text* "view.1") "(ui:label \"x\")")))

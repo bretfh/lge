@@ -287,6 +287,7 @@
           ((and down (= code 41))
            (cond ((running) (handle-action app :command "stop"))
                  ((eq page :scene) (handle-action app :command "cancel"))
+                 ((and (eq page :design) (page-key (designer-page (designer desk)) code ctrl)))
                  (t (handle-action app :page :scene))))
           ((and down (= code 44) (eq page :scene) (pose:active-p))
            (handle-action app :clip nil))

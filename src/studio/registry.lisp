@@ -58,7 +58,7 @@
 (defun register-operation (id inputs help function &key (version 1) (effect "scene") replace sample target reads title)
   "Register a trusted edit before opening drafts. ID is a namespaced string.
 INPUTS lists (name type) pairs, optionally followed by :OPTIONAL. Supported
-types are string, number, integer, object, value and property. FUNCTION
+types are string, number, integer, object, list, value and property. FUNCTION
 receives a project, scene ID, node ID and input object. Return the resulting
 project and a JSON object describing the change. The project's scenes, nodes and
 properties are yours to change. Replace arrays and assets, never alter them in place.
@@ -76,7 +76,7 @@ to reload a definition. Increase VERSION if its contract changes."
   (let ((ports
           (loop for (key type optional) in inputs
                 do (unless (and (stringp key) (member optional '(nil :optional))
-                                (member type '(:string :number :integer :object :value :property)))
+                                (member type '(:string :number :integer :object :list :value :property)))
                      (error "Invalid input ~S for ~A" key id))
                 collect (object "name" key "type" (string-downcase type)
                                 "required" (if optional 0 1)))))
@@ -172,6 +172,7 @@ the same catalogue as scene validation. Includes extension-provided help."
                      ((equal type "number") (setf (gethash key input) (number-input v key)))
                      ((not (cond ((equal type "integer") (integerp v))
                                  ((equal type "object") (hash-table-p v))
+                                 ((equal type "list") (and (vectorp v) (not (stringp v))))
                                  ((member type '("string" "property") :test #'equal) (stringp v))
                                  (t t)))
                       (reject "invalid-type" key (format nil "Expected ~A." type) :actual v)))))
