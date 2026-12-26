@@ -111,7 +111,7 @@ Supply a UI-SCENE with a VIEW method or a :VIEW callback. RUN opens the window."
   (let ((host (viewer-context scene)))
     (unless (and (core:parent scene) (typep host 'application))
       (error "Attach and mount ~S before including its view" scene))
-    (region :owner scene :children (list (view scene host)) :align :stretch :w w :h h)))
+    (region :owner scene :children (list (core:observed (scene :view) (view scene host))) :align :stretch :w w :h h)))
 (defun row (children &rest args)
   "Lay out CHILDREN horizontally. NIL omits a child. Use :GAP for spacing and :PAD for insets."
   (apply #'w:box :dir :row :align :stretch :children (remove nil children) args))

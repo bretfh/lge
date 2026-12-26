@@ -195,7 +195,7 @@
             (app-controls app) nil)
       (compose-tree app (funcall view app) x y w h))))
 (defmethod present (backend (app application))
-  (compose-tree app (view (app-scene app) app))
+  (compose-tree app (core:observed ((app-scene app) :view) (view (app-scene app) app)))
   (when (app-overlay app) (compose-overlay app)))
 
 (defun hovering (app)

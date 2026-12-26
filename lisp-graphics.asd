@@ -384,7 +384,7 @@
                (:file "walk") (:file "material") (:file "scene") (:file "display") (:file "preview")
                (:file "recording")
                (:file "art") (:file "references") (:file "editor") (:file "panels")
-               (:file "designer") (:file "interface") (:file "illustration") (:file "code") (:file "running") (:file "dock")
+               (:file "designer") (:file "interface") (:file "illustration") (:file "code") (:file "running") (:file "dock") (:file "measure")
                (:file "drafts") (:file "operations") (:file "poses") (:file "mesh") (:file "resources") (:file "resource-editor") (:file "score-editor") (:file "compare") (:file "git") (:file "notes") (:file "checks") (:file "handoffs") (:file "view") (:file "studio")
                (:file "launcher") (:file "api")))
 

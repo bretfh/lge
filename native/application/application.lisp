@@ -112,7 +112,7 @@
   (when (size-app app)
     (let ((s (app-surface app)))
       (p:rect s 0 0 (app-width app) (app-height app) (ink app :base))
-      (compose-tree app (view (app-scene app) app))
+      (compose-tree app (core:observed ((app-scene app) :view) (view (app-scene app) app)))
       (unless (app-window app)
         (return-from present (paint-embedded-overlay app)))
       (gpu:present (app-device app) (app-pw app) (app-ph app) (p:pixels s)

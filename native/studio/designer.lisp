@@ -206,7 +206,7 @@
     (dolist (class '(interface-page art-page lisp-page running-page))
       (core:attach designer (make-instance class)))
     (show-page designer 'interface-page)
-    (setf (designer-tabs designer) (mapcar #'make-instance '(console-tab inspector-tab watch-tab thread-tab profile-tab package-tab history-tab help-tab))
+    (setf (designer-tabs designer) (mapcar #'make-instance '(console-tab inspector-tab watch-tab thread-tab profile-tab measure-tab package-tab history-tab help-tab))
           (designer-tab designer) (first (designer-tabs designer)))
     (when project
       (setf (studio:project-listener project)

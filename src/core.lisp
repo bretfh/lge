@@ -4,8 +4,15 @@
   (:export #:node #:scene #:parent #:children #:attach #:detach #:context
            #:mount #:unmount #:enter #:leave #:invalidate #:dirty-p
            #:advance #:handle-event #:dispatch #:render #:drive #:next-wakeup
-           #:wait-time #:describe-node #:inspect-tree #:headless))
+           #:wait-time #:describe-node #:inspect-tree #:headless #:*observer* #:observed))
 (in-package #:lisp-graphics/core)
+
+(defvar *observer* nil
+  "A function of a node, :DRAW for a whole frame, :ADVANCE, :VIEW or :RENDER, and a thunk to call once. It measures work without changing it.")
+(defmacro observed ((node stage) &body body)
+  "Do BODY, the STAGE of NODE, under the observer when there is one."
+  (let ((work (gensym)))
+    `(flet ((,work () ,@body)) (if *observer* (funcall *observer* ,node ,stage #',work) (,work)))))
 
 (defclass node ()
   ((parent :initform nil :reader parent)
@@ -114,7 +121,7 @@
             (when other (setf delay (if delay (min delay other) other))))))))
 
 (defun update-tree (node elapsed)
-  (advance node elapsed)
+  (observed (node :advance) (advance node elapsed))
   (dolist (child (children node))
     (when (eq node (parent child)) (update-tree child elapsed))))
 
@@ -126,7 +133,7 @@
            (progn
              (dolist (child (children node))
                (when (eq node (parent child)) (draw-tree child host)))
-             (render node host)
+             (observed (node :render) (render node host))
              (setf drawn t))
         (unless drawn (invalidate node))))))
 
@@ -134,5 +141,5 @@
   "A single turn. Hosts supply input and elapsed time. Omit SECONDS for an input-only turn."
   (dolist (event events) (dispatch root event))
   (when seconds (update-tree root seconds))
-  (draw-tree root host)
+  (when (dirty-p root) (observed (root :draw) (draw-tree root host)))
   (wait-time root))
