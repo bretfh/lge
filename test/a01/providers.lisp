@@ -9,7 +9,7 @@
 (in-package #:lisp-graphics/test/baseline/providers)
 
 (defun start ()
-  (pipe:start (path "3dpipeline/") (path "fin-provider/fin-provider.asd"))
+  (recipes:connect (pipe:start (path "3dpipeline/") (path "fin-provider/fin-provider.asd")))
   (let ((fin (find "example/fin" (recipes:operations) :key #'m:identity-of :test #'equal)))
     (assert fin)
     (assert (string-equal (field fin "implementation") (digest (path "fin-provider/fin.lisp"))))
@@ -101,7 +101,7 @@
          (m:*game* (make-instance 'scene-game :world (instantiate project) :playing nil))
          (m:*work* (m:start-work project "baseline")))
     (unwind-protect (progn (measure :provider-start #'start) (funcall fn))
-      (pipe:stop))))
+      (recipes:disconnect))))
 
 (defun gate-amount (speed)
   (let* ((doc (load-project (path "project.json")))

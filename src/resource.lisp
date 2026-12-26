@@ -75,15 +75,14 @@
 (defun current-system ()
   (let ((name (string-downcase (package-name *package*))))
     (or (and (asdf:registered-system name) name) (and (asdf:registered-system (asdf:primary-system-name name)) (asdf:primary-system-name name)))))
-(defgeneric make (from name &rest options)
-  (:method ((path string) name &rest options) (apply #'make (uiop:parse-unix-namestring path) name options))
-  (:method ((path pathname) name &key kind &allow-other-keys) (make-instance 'original :name name :path path :kind (or kind (kind-of path))))
-  (:method ((recipe recipe) name &key kind &allow-other-keys)
-    (make-instance 'product :name name :recipe recipe :kind (or kind (kind (named (source recipe)))))))
-(defun register (name from &rest options &key kind (system nil given) notes (keep t))
+(defgeneric make (from name kind)
+  (:method ((path string) name kind) (make (uiop:parse-unix-namestring path) name kind))
+  (:method ((path pathname) name kind) (make-instance 'original :name name :path path :kind (or kind (kind-of path))))
+  (:method ((recipe recipe) name kind) (make-instance 'product :name name :recipe recipe :kind (or kind (kind (named (source recipe)))))))
+(defun register (name from &key kind (system nil given) notes (keep t))
   "Call FROM by NAME. FROM is a path inside SYSTEM or what the function FROM returns.
 NOTES is a list such as (:LICENSE \"CC0\" :AUTHOR \"Ana\"). With KEEP false it stays out of a finished program."
-  (let ((resource (apply #'make from name :kind kind options)))
+  (let ((resource (make from name kind)))
     (kind-named (kind resource))
     (setf (slot-value resource 'system) (if given (and system (string-downcase system)) (current-system))
           (slot-value resource 'notes) notes (slot-value resource 'keep) keep

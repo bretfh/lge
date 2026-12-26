@@ -158,6 +158,10 @@
     (assert (= -2 (m:value (m:node) "x")))))
 (format t "~&Lisp editor commands, validation rollback, labels and gesture history passed.~%")
 
+(defclass face-provider (lisp-graphics/provider:provider) ((operations :initarg :operations :reader lisp-graphics/provider:operations) (function :initarg :function)))
+(defmethod lisp-graphics/provider:perform ((provider face-provider) operation inputs job)
+  (assert (equal "test/face" operation)) (lisp-graphics/provider:progress job 1/2)
+  (funcall (slot-value provider 'function) inputs))
 (let* ((project (sample))
        (m:*game* (make-instance 'scene-game :world (instantiate project) :playing nil))
        (m:*work* (m:start-work project "loaded"))
@@ -166,7 +170,7 @@
        (request (object "op" "generate" "key" "test/face"))
        (indices (vector 0 1 3)) (change-selection t) (calls 0))
   (recipes:connect
-   (vector op)
+   (make-instance 'face-provider :operations (list op) :function
    (lambda (recipe)
      (incf calls)
      (case change-selection
@@ -177,7 +181,7 @@
      (object "recipe" recipe "revision" "v1" "implementation" "local"
              "output" "triangle-mesh/1" "frame" "Y-up" "artifactHash" "test"
              "artifact" (object "positions" #(0 0 0 1 0 0 0 1 0) "indices" indices
-                                "colliders" #(#(0 0 0 1 1 1))))))
+                                "colliders" #(#(0 0 0 1 1 1)))))))
   (unwind-protect
        (progn
          (setf (aref indices 2) 2)

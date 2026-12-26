@@ -336,7 +336,7 @@
 (asdf:defsystem #:lisp-graphics/studio
   :description "Studio on the main-thread SDL application runtime"
   :depends-on (#:lisp-graphics/app-sdl #:lisp-graphics/canvas #:lisp-graphics/project #:lisp-graphics/editor
-               #:lisp-graphics/studio-pipeline #:lisp-graphics/build-paths #:cl-ppcre #:sb-sprof)
+               #:lisp-graphics/workspace #:lisp-graphics/build-paths #:cl-ppcre #:sb-sprof)
   :pathname "native/studio/" :serial t
   :components ((:file "workspace")
                (:file "pose") (:file "sidecar") (:file "canvas-data")

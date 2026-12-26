@@ -70,6 +70,10 @@ CHECK runs with the same window and project lifetime as interactive use."
       (press "Scene")
       (format t "~&PASS Studio scene, console, API search, playback, Walk and audio~%"))))
 
+(defun connect-provider (name)
+  (when (and (eq name :3dpipeline) (not (member name (provider:providers)))) (asdf:load-system :lisp-graphics/studio-pipeline))
+  (recipes:connect (provider:connect name)))
+
 (defun run-studio (args)
   (when (equal (first args) "--ed")
     (unless (= 2 (length args)) (error "Usage: Studio --ed FILE"))
@@ -78,14 +82,14 @@ CHECK runs with the same window and project lifetime as interactive use."
   (let ((pipeline (uiop:getenv "LGE_PIPELINE")) (plugin (uiop:getenv "LGE_STUDIO_PLUGIN")))
     (unwind-protect
          (sb-int:with-float-traps-masked (:invalid :divide-by-zero :overflow :underflow :inexact)
-           (when pipeline (lisp-graphics/studio/pipeline:start-configured))
+           (when pipeline (connect-provider :3dpipeline))
            (when (and plugin (plusp (length plugin))) (load (truename plugin)))
            (cond ((or (equal args '("--check")) (equal args '("--self-test")))
                   (start :path "unused-test-project.json" :check #'smoke-test))
                  ((null args) (start))
                  ((equal args '("--browser")) (start :backend :browser :port (parse-integer (or (uiop:getenv "LGE_PORT") "8390"))))
                  (t (error "Usage: Studio [--browser | --self-test | --ed FILE]"))))
-      (when pipeline (lisp-graphics/studio/pipeline:stop)))))
+      (recipes:disconnect))))
 
 (defun dispatch (req)
   "Handle trusted session commands through the same editor model as the panels."
@@ -119,7 +123,7 @@ CHECK runs with the same window and project lifetime as interactive use."
       ((equal op "play-export") (play-export))
       ((equal op "evaluate") (evaluate-form (field req "value")))
       ((equal op "help") (search-help (field req "value")))
-      ((lisp-graphics/studio/recipes:recipe-command-p op) (lisp-graphics/studio/recipes:evaluate req))
+      ((recipes:recipe-command-p op) (recipes:evaluate req))
       ((equal op "quit") (setf (a:app-quit *editor*) t))
       ((equal op "use") (tr:step-run *work* *game* 0 ""))
       (t

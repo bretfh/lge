@@ -51,6 +51,7 @@
 (defun *start* () (lisp-graphics/app:run *scene* :backend :sdl :title ~S))
 (defparameter *start* #'*start*)~%" name))
             (t (error "Unknown export type")))
+      (write-line "(lisp-graphics/resource:pack)" s)
       (write-line "(defun run-briefly (factory options)
   (let ((lisp-graphics/app/runtime:*embed* nil))
     (apply #'lisp-graphics/app:run factory :frames 2 options)))

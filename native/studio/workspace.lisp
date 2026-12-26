@@ -10,7 +10,7 @@
                     (#:ed #:lisp-graphics/editor) (#:w #:lisp-graphics/ui/widget)
                     (#:css #:lisp-graphics/ui/style) (#:layout #:lisp-graphics/ui/layout)
                     (#:studio #:lisp-graphics/studio) (#:d #:lisp-graphics/studio/documents) (#:draft #:lisp-graphics/studio/core) (#:embed #:lisp-graphics/app-sdl/embed)
-                    (#:app #:lisp-graphics/app) (#:show #:lisp-graphics/ui/presentation) (#:drafts #:lisp-graphics/studio/drafts) (#:takes #:lisp-graphics/studio/takes) (#:resource #:lisp-graphics/resource) (#:provider #:lisp-graphics/provider) (#:canvas #:lisp-graphics/canvas) (#:rt #:lisp-graphics/app/runtime) (#:core #:lisp-graphics/core))
+                    (#:app #:lisp-graphics/app) (#:show #:lisp-graphics/ui/presentation) (#:drafts #:lisp-graphics/studio/drafts) (#:takes #:lisp-graphics/studio/takes) (#:resource #:lisp-graphics/resource) (#:provider #:lisp-graphics/provider) (#:canvas #:lisp-graphics/canvas) (#:recipes #:lisp-graphics/studio/recipes) (#:rt #:lisp-graphics/app/runtime) (#:core #:lisp-graphics/core))
   (:export #:start #:with-project #:editor #:active-buffer #:register-production))
 (in-package #:lisp-graphics/studio/native)
 

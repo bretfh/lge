@@ -1,43 +1,39 @@
 (defpackage #:lisp-graphics/studio/recipes
   (:use #:cl #:lisp-graphics/scene #:lisp-graphics/studio/model)
   (:import-from #:lisp-graphics/studio/commands #:submit-edit)
-  (:local-nicknames (#:json #:com.inuoe.jzon) (#:s #:lisp-graphics/scene/display))
-  (:export #:connect #:disconnect #:operations #:recipe-command-p #:evaluate
+  (:local-nicknames (#:json #:com.inuoe.jzon) (#:s #:lisp-graphics/scene/display) (#:provider #:lisp-graphics/provider))
+  (:export #:connect #:disconnect #:connected #:operations #:recipe-command-p #:evaluate #:submit #:finish
            #:reach-enabled-p #:solve #:reach-label))
 (in-package #:lisp-graphics/studio/recipes)
 
-(defvar *operations* #())
-(defvar *evaluate* nil)
-(defvar *reach* nil)
+(defvar *connected* nil)
+(defun connected () "The providers in use, in the order they were connected." *connected*)
+(defun connect (provider)
+  "Use what PROVIDER can do in the editor."
+  (setf *connected* (append (remove provider *connected*) (list provider)))
+  provider)
+(defun disconnect (&optional (provider nil given))
+  "Stop PROVIDER, or all of them. What they made stays."
+  (dolist (each (if given (list provider) *connected*))
+    (setf *connected* (remove each *connected*))
+    (provider:disconnect each)))
+
+(defun reach-p (d)
+  (and (equal (identity-of d) "control/reach") (eql (field d "version") 1) (equal (field d "output") "wrist-rotations/1")
+       (equal (field d "frame") "Y-up") (equal (field d "inputMode") "embedded")))
+(defun mesh-p (d)
+  (and (equal (field d "frame") "Y-up") (equal (field d "output") "triangle-mesh/1")
+       (equal (field d "effects") "none") (zerop (length (field d "inputs")))
+       (every (lambda (p) (member-of (field p "type") '("integer" "number"))) (field d "fields"))))
+(defun provided (test) (loop for provider in *connected* append (remove-if-not test (coerce (provider:operations provider) 'list))))
 (defun reach-enabled-p ()
-  "Return the compatible wrist solver descriptor, or NIL when disconnected."
-  *reach*)
-
+  "The description of a wrist solver, or NIL when no provider has one."
+  (first (provided #'reach-p)))
 (defun operations ()
-  "Return descriptors of compatible mesh generators available in Files."
-  *operations*)
-
-(defun connect (descriptors function)
-  "Separate the generator menu from the optional rig operation."
-  (setf *reach* (find-if (lambda (d)
-                           (and (equal (identity-of d) "control/reach") (eql (field d "version") 1)
-                                (equal (field d "output") "wrist-rotations/1")
-                                (equal (field d "frame") "Y-up")
-                                (equal (field d "inputMode") "embedded")))
-                         descriptors))
-  (setf *operations*
-        (remove-if-not
-         (lambda (d)
-           (and (equal (field d "frame") "Y-up") (equal (field d "output") "triangle-mesh/1")
-                (equal (field d "effects") "none") (zerop (length (field d "inputs")))
-                (every (lambda (p) (member-of (field p "type") '("integer" "number")))
-                       (field d "fields"))))
-         descriptors)
-        *evaluate* function))
-
-(defun disconnect ()
-  "Clear the editor's provider callbacks without changing baked resources."
-  (setf *operations* #() *evaluate* nil *reach* nil))
+  "Descriptions of the mesh generators the connected providers have."
+  (coerce (provided #'mesh-p) 'vector))
+(defun provider-of (op)
+  (or (find-if (lambda (provider) (find op (provider:operations provider))) *connected*) (error "The provider of ~A is gone" (identity-of op))))
 
 (defun lookup (op) (find op (operations) :key #'identity-of :test #'equal))
 (defun recipe-command-p (op)
@@ -54,8 +50,7 @@
 (defun prepare (req)
   (when (or (run-id *work*) (gesture *work*)) (error "Finish the current action before building"))
   (when (equal (field req "op") "reach")
-    (unless *reach* (error "Reach provider unavailable"))
-    (return-from prepare (values *reach* (lisp-graphics/studio/reach:recipe req) (snapshot-id))))
+    (return-from prepare (values (or (reach-enabled-p) (error "Reach provider unavailable")) (lisp-graphics/studio/reach:recipe req) (snapshot-id))))
   (let* ((action (field req "op")) (create (equal action "generate"))
          (asset (unless create (field (source) "asset")))
          (id (if create (field req "key") (field (field asset "recipe") "operation")))
@@ -78,8 +73,8 @@
 
 (defun solve (recipe)
   "Evaluate a sampled wrist recipe and check its provider identity and schema."
-  (let ((op (or *reach* (error "Reach provider unavailable"))))
-    (verify-result op (funcall *evaluate* recipe))))
+  (let ((op (or (reach-enabled-p) (error "Reach provider unavailable"))))
+    (verify-result op (provider:perform (provider-of op) (identity-of op) recipe nil))))
 
 (defun reach-label (result)
   "Describe a committed wrist target and flag any reach clamp for the user."
@@ -96,13 +91,23 @@
            (submit-edit (object "op" "mesh" "label" label "name" (field op "label") "asset" result)))
           (t (submit-edit (object "op" "asset" "label" label "asset" result))))))
 
-(defun evaluate (req)
-  "Take a snapshot and publish under the scene lock. Never hold it across a worker call."
+(defclass build (provider:job)
+  ((request :initarg :request :reader build-request) (op :initarg :op :reader build-op) (expected :initarg :expected :reader build-expected)))
+(defun submit (req)
+  "Start a build and return its job. Call FINISH with it when it ends."
   (multiple-value-bind (op recipe expected)
       (bordeaux-threads:with-lock-held ((s:scene-lock *game*)) (prepare req))
-    (let ((result (funcall *evaluate* recipe)))
-      (bordeaux-threads:with-lock-held ((s:scene-lock *game*))
-        (publish op req result expected)))))
+    (let ((provider (provider-of op)))
+      (provider:start-job (make-instance 'build :provider provider :operation (field op "label") :inputs recipe :request req :op op :expected expected)
+                          (lambda (job) (provider:perform provider (identity-of op) recipe job))))))
+(defun finish (job)
+  "Put what JOB made into the scene, unless the scene has moved on."
+  (let ((result (provider:result job)))
+    (bordeaux-threads:with-lock-held ((s:scene-lock *game*))
+      (publish (build-op job) (build-request job) result (build-expected job)))))
+(defun evaluate (req)
+  "Build and put the result into the scene before returning."
+  (finish (provider:wait (submit req))))
 
 (defun uses (id)
   (loop for scene across (field (document *work*) "scenes")

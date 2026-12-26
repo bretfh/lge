@@ -1,5 +1,6 @@
 (in-package #:lisp-graphics/studio/native)
 
+(asdf:load-system :lisp-graphics/studio-pipeline)
 (cache-shaders #+darwin t #-darwin nil)
 (setf *engine-root* nil)
 (defvar *profile* (unless (uiop:getenv "LGE_STUDIO_LINUX") (uiop:getenv "GUIX_ENVIRONMENT")))

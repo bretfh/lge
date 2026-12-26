@@ -312,6 +312,7 @@
 (defun advance-desk (app dt)
   (poll-cue)
   (poll-build)
+  (poll-generator)
   (pump-audio)
   (when *refresh*
     (setf (desk-problem (desk app)) *problem* *problem* nil *refresh* nil)
