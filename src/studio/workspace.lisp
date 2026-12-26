@@ -157,6 +157,7 @@ The second value tells the caller whether to focus the playing scene."
       ((equal op "snap") (setf (snapping w) (not (snapping w))))
       ((member-of op '("press" "drag" "release" "cancel" "zoom" "home" "top" "frame"))
        (view:handle op req))
+      ((equal op "beside") (setf (m::beside w) (and (stringp v) (string/= v "") v)) (install (edit-world)))
       ((member-of op '("joint" "part" "weights" "compare" "isolate")) (rig-command op v))
       ((equal op "cancel-property")
        (install (edit-world)))

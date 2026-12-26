@@ -6,7 +6,7 @@
                     (#:rt #:lisp-graphics/app/runtime) (#:resource #:lisp-graphics/resource) (#:view #:lisp-graphics/wire/view))
   (:export #:rig #:rigs #:load-rig #:rig-info #:rig-of #:find-rig #:rig-kind #:rig-model #:rig-clips #:rig-skeleton
            #:rig-parts #:part #:part-name #:part-index #:part-prim #:part-mesh #:part-material #:find-part
-           #:figure-palette #:figure-pose #:figures #:figures-palette #:split-palette #:rigs-in #:rig-stream #:declare-figures))
+           #:figure-palette #:figure-pose #:shown-pose #:contacts #:beside #:figures #:figures-palette #:split-palette #:rigs-in #:rig-stream #:declare-figures))
 (in-package #:lisp-graphics/scene/rig)
 
 (defclass part ()
@@ -244,32 +244,70 @@ void main(){
     (values (if original (motion:sample-pose clip time (motion:pose-buffer skeleton))
                 (corrected-pose actor clip time)) skeleton)))
 
+(defun shown-pose (actor world &optional original)
+  "ACTOR's pose at the current time of WORLD, with walking blended in, and its skeleton. ORIGINAL leaves out correction keys."
+  (let* ((clip (clip-of actor (property actor "clip"))) (weight (state actor "moveWeight"))
+         (idle (lambda () (corrected-pose actor clip (anim:clip-time actor world (skin:duration clip)) (property actor "clip") original))))
+    (values
+     (if (plusp weight)
+         (let* ((index (property actor "moveClip")) (move (clip-of actor index))
+                (moving (corrected-pose actor move (anim:move-time actor (skin:duration move)) index original)))
+           (if (= weight 1) moving
+               (let ((pose (funcall idle)))
+                 (loop for offset below (length pose) by motion:+joint-floats+ do (anim:blend-joint pose offset moving offset weight))
+                 pose)))
+         (funcall idle))
+     (skin:clip-skeleton clip))))
 (defun figure-palette (actor world &optional original)
-  "Sample ACTOR's skin matrices at the current world time. Phase supplies
-the normalized starting point and rate scales elapsed seconds. Pass a true
-ORIGINAL to skip correction keys, or a function of ACTOR that answers its matrices. Copy the result before retaining it
-across subsequent samples of the same clip."
-  (when (functionp original) (return-from figure-palette (funcall original actor)))
-  (let* ((clip (clip-of actor (property actor "clip")))
-         (duration (skin:duration clip))
-         (time (anim:clip-time actor world duration))
-         (weight (state actor "moveWeight")))
-    (cond
-      ((plusp weight)
-       (let* ((index (property actor "moveClip"))
-              (move (clip-of actor index))
-              (at (anim:move-time actor (skin:duration move)))
-              (moving (corrected-pose actor move at index original))
-              (pose (if (= weight 1) moving
-                        (corrected-pose actor clip time (property actor "clip") original))))
-         (unless (= weight 1)
-           (loop for offset below (length pose) by motion:+joint-floats+
-                 do (anim:blend-joint pose offset moving offset weight)))
-         (motion:pose-palette (skin:clip-skeleton clip) pose (skin:palette-buffer clip))))
-      ((or original (zerop (length (property actor "keys"))))
-       (skin:palette clip (float time 1.0)))
-      (t (motion:pose-palette (skin:clip-skeleton clip) (corrected-pose actor clip time)
-                              (skin:palette-buffer clip))))))
+  "ACTOR's skin matrices at the current time of WORLD. Pass a true ORIGINAL to skip correction keys, or a
+function of ACTOR that answers its matrices. Copy the result before sampling the same clip again."
+  (if (functionp original) (funcall original actor)
+      (let ((clip (clip-of actor (property actor "clip"))))
+        (if (and (zerop (state actor "moveWeight")) (or original (zerop (length (property actor "keys")))))
+            (skin:palette clip (float (anim:clip-time actor world (skin:duration clip)) 1.0))
+            (multiple-value-bind (pose skeleton) (shown-pose actor world original) (motion:pose-palette skeleton pose (skin:palette-buffer clip)))))))
+
+(defun joint-named (figure name) (position name (field (rig-data (rig-of figure)) "joints") :test #'equal))
+(defun hold (actor &optional seconds)
+  "Keep where the joint a Socket follows is, in its figure's own space."
+  (declare (ignore seconds))
+  (let* ((figure (actor-parent actor)) (joint (and figure (rig-of figure) (joint-named figure (property actor "joint")))))
+    (when joint
+      (multiple-value-bind (x y z qx qy qz qw) (multiple-value-bind (pose skeleton) (if *world* (shown-pose figure *world*) (figure-pose figure)) (motion:world-joint skeleton pose joint))
+        (loop with scale = (property figure "scale") for key in '("heldX" "heldY" "heldZ") for v in (list x y z) do (setf (state actor key) (* scale v)))
+        (setf (state actor "heldYaw") (atan (* 2 (+ (* qx qz) (* qw qy))) (- 1 (* 2 (+ (* qx qx) (* qy qy))))) (state actor "held") 1)))))
+(defun socket-place (actor)
+  (when (zerop (state actor "held")) (hold actor))
+  (let ((yaw (state actor "heldYaw")))
+    (multiple-value-bind (x z) (lisp-graphics/scene/play::turn (property actor "x") (property actor "z") yaw)
+      (values (+ x (state actor "heldX")) (+ (property actor "y") (state actor "heldY")) (+ z (state actor "heldZ")) (+ yaw (* pi (/ (property actor "yaw") 180)))))))
+(register-kind "Socket" '(("joint" "" nil nil "text")) :step 'hold :place 'socket-place
+  :documentation "Follows a joint of the figure it is under. Put a prop under it to have the figure carry the prop."
+  :field-help '(("joint" . "The name of the joint to follow, as the figure's Joint list shows it.")))
+
+(defvar *contacts* (make-hash-table :test 'equal))
+(defun contacts (rig clip joint)
+  "When the JOINT of RIG rests on the ground in the clip numbered CLIP, as pairs of seconds. Resting is being about as low as the lowest joint and hardly moving."
+  (let ((key (list (rig-kind rig) clip joint)))
+    (multiple-value-bind (known found) (gethash key *contacts*) (if found known (setf (gethash key *contacts*) (find-contacts rig clip joint))))))
+(defun find-contacts (rig clip joint &aux (step 1/30))
+  (let* ((source (aref (rig-clips rig) clip)) (skeleton (rig-skeleton rig)) (length (skin:duration source)) (buffer (motion:pose-buffer skeleton)) (from nil) (out nil))
+    (labels ((at (time joint) (multiple-value-bind (x y z) (motion:world-joint skeleton (motion:sample-pose source (float time 1f0) buffer) joint) (list x y z)))
+             (heights () (loop for each below (skin:joint-count skeleton) collect (second (at 0 each)))))
+      (let* ((heights (heights)) (floor (reduce #'min heights)) (size (max 1e-6 (- (reduce #'max heights) floor)))
+             (points (loop for time from 0 to length by step collect (cons time (at time joint)))))
+        (loop for (here next) on points for (time . point) = here
+              for resting = (and next (< (- (second point) floor) (* .1 size)) (< (sqrt (reduce #'+ (mapcar (lambda (a b) (expt (- a b) 2)) (rest next) point))) (* .3 step size)))
+              do (cond ((and resting (null from)) (setf from time)) ((and from (not resting)) (push (list from time) out) (setf from nil))))))
+    (nreverse out)))
+(defun beside (actor kind &optional (gap 5/4))
+  "A copy of the figure ACTOR that shows the model KIND, GAP units to its right, in the clip of the same name and at the same moment."
+  (let* ((new (find-rig kind)) (old (rig-of actor)) (table (alexandria:copy-hash-table (actor-properties actor))) (names (field (rig-data new) "clips")))
+    (flet ((carry (key fallback) (let ((index (property actor key))) (setf (gethash key table) (or (and (>= index 0) (position (aref (field (rig-data old) "clips") index) names :test #'equal)) fallback)))))
+      (carry "clip" 0) (carry "moveClip" -1))
+    (unless (equalp (field (rig-data old) "joints") (field (rig-data new) "joints")) (setf (gethash "keys" table) #()))
+    (incf (gethash "x" table) gap)
+    (lisp-graphics/scene/document::make-actor :path (concatenate 'string (actor-path actor) "/beside") :kind kind :parent (actor-parent actor) :properties table :state (actor-state actor))))
 
 (defun figures-palette (rig world &optional original)
   "The skin matrices of every figure of RIG in WORLD, one after another in FIGURES order."

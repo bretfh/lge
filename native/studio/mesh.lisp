@@ -1,0 +1,40 @@
+(in-package #:lisp-graphics/studio/native)
+
+(defclass mesh-panel (ui:component) ((amount :initform 1/4 :accessor panel-amount) (colour :initform "#e8a13c" :accessor panel-colour)))
+(defun selected-asset () (field (source) "asset"))
+(defun edit-line (row) (let ((edit (assoc (field row "edit") (shape:edit-names) :test #'equal))) (title "~A~@[ ~A~]" (second edit) (or (field row "colour") (let ((amount (field row "amount"))) (and amount (title "~,2F" amount)))))))
+(defun mesh-panel-height () (+ 240 (* 32 (length (shape:edits (selected-asset))))))
+
+(defmethod ui:view ((panel mesh-panel))
+  (let* ((asset (selected-asset)) (face (face *work*)) (lost (shape:lost-edits asset)) (names (shape:edit-names)))
+    (flet ((buttons (whole)
+             (loop for (name label nil all) in names when (eq (and all t) whole)
+                   collect (ui:button label :id (title "mesh-~A" name) :on-activate :shape :value name :disabled (and (not whole) (null face)) :height 28 :width :grow))))
+      (ui:column
+       (append (list (ui:label "MESH" :style :section :height 20)
+                     (ui:label (if face "Edits go to the outlined face" "Click a face in the scene to edit it") :style :small :height 22)
+                     (ui:row (list (ui:label "Amount" :style :small :width 60 :height 30) (ui:number-field (panel-amount panel) :id "mesh-amount" :on-change :amount :step 1/20 :low -100 :high 100 :height 30)) :gap 6 :height 32)
+                     (ui:property-row "mesh-colour" '(:name "colour" :label "Colour" :type (:color)) (panel-colour panel) :on-change :colour :label-width 60))
+               (loop for (a b c) on (append (buttons nil) (buttons t)) by #'cdddr collect (ui:row (remove nil (list a b c)) :gap 4 :height 30))
+               (loop for row in (shape:edits asset) for i from 0
+                     collect (ui:row (list (ui:label (title "~A~:[~;   no face for it now~]" (edit-line row) (member row lost)) :style :small :width :grow :height 28)
+                                           (ui:button "Take back" :id (title "mesh-drop-~D" i) :on-activate :drop-edit :value i :width 92 :height 28)) :gap 4 :height 28)))
+       :width :grow :gap 4))))
+(defmethod ui:handle-action ((panel mesh-panel) (verb (eql :amount)) event) (setf (panel-amount panel) (num (ui:event-value event))))
+(defmethod ui:handle-action ((panel mesh-panel) (verb (eql :colour)) event) (setf (panel-colour panel) (string-downcase (ui:event-value event))))
+(defmethod ui:handle-action ((panel mesh-panel) (verb (eql :shape)) event)
+  (let* ((name (ui:event-value event)) (label (second (assoc name (shape:edit-names) :test #'equal))) (face (face *work*)))
+    (command "edit-mesh" "edit" name "at" (or face #()) "amount" (panel-amount panel) "colour" (panel-colour panel) "label" (title "~A ~A" label (label-of (node))))
+    (when (and face (shape:face-at (shape:shape-of (field (selected-asset) "artifact")) face)) (setf (face *work*) face))))
+(defmethod ui:handle-action ((panel mesh-panel) (verb (eql :drop-edit)) event)
+  (command "drop-edit" "index" (ui:event-value event) "label" (title "Take back an edit of ~A" (label-of (node)))))
+
+(defun face-lines (matrix)
+  "The outline of the chosen face in the scene, as pairs of points from -1 to 1 through MATRIX, a view and a projection."
+  (let* ((path (selected *work*)) (actor (and (face *work*) (find-if (lambda (actor) (and (doc:actor-asset actor) (equal path (lisp-graphics/studio/viewport::node-path (doc:actor-path actor))))) (doc:world-actors (s:live-world *game*))))))
+    (when actor
+      (let* ((shape (shape:shape-of (field (doc:actor-asset actor) "artifact"))) (face (shape:face-at shape (face *work*))) (place (consumer:placement-matrix actor)) (scale (property actor "scale"))
+             (whole (math:m4mul (coerce (subseq matrix 16) 'simple-vector) (math:m4mul (coerce (subseq matrix 0 16) 'simple-vector) place))))
+        (flet ((seen (i) (let* ((p (aref (shape:shape-points shape) i)) (row (lambda (k) (+ (aref whole (+ 12 k)) (loop for axis below 3 sum (* scale (aref p axis) (aref whole (+ k (* 4 axis)))))))) (w (funcall row 3)))
+                           (cons (/ (funcall row 0) w) (/ (funcall row 1) w)))))
+          (loop for (a b) in (and face (shape:face-outline shape face)) collect (cons (seen a) (seen b))))))))

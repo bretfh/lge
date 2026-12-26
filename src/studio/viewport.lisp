@@ -1,7 +1,7 @@
 (defpackage #:lisp-graphics/studio/viewport
   (:use #:cl #:lisp-graphics/scene #:lisp-graphics/studio/model)
   (:import-from #:lisp-graphics/studio/commands #:submit-edit)
-  (:local-nicknames (#:s #:lisp-graphics/scene/display) (#:pick #:lisp-graphics/studio/picking) (#:frame #:lisp-graphics/scene/frame)
+  (:local-nicknames (#:s #:lisp-graphics/scene/display) (#:pick #:lisp-graphics/studio/picking) (#:frame #:lisp-graphics/scene/frame) (#:shape #:lisp-graphics/studio/shape)
                     (#:r #:lisp-graphics/studio/replay) (#:c #:lisp-graphics/studio/core))
   (:export #:handle #:map-axes #:drop-location #:present-frame #:shown-frame #:hits-at))
 (in-package #:lisp-graphics/studio/viewport)
@@ -76,7 +76,11 @@ projected direction and colour. Both editors use the same handles."
       (when part
         (setf (review *work*) (vector part -1 (if (equal id (selected *work*)) (aref (review *work*) 2) 0)))
         (note (frame:hit-name hit)))
-      (select-node id))))
+      (select-node id)
+      (when (frame:hit-triangle hit)
+        (let ((asset (field (source) "asset")))
+          (when asset
+            (let ((shape (shape:shape-of (field asset "artifact")))) (setf (face *work*) (shape:anchor-of shape (shape:face-of shape (nth (frame:hit-triangle hit) (shape:shape-triangles shape))))))))))))
 
 (defun press (req x y)
   (let* ((axis (field req "axis"))

@@ -4,7 +4,7 @@
   (:local-nicknames (#:geo #:lisp-graphics/scene/geometry) (#:rig #:lisp-graphics/scene/rig) (#:glb #:lisp-graphics/gl/gltf) (#:math #:lisp-graphics/shared/math))
   (:documentation "What one presented frame showed. A click is answered from the frame it was made on, however far the world has moved since.")
   (:export #:frame #:frame-id #:frame-clock #:frame-tick #:frame-things #:frame-view #:frame-projection #:take-frame #:camera-frame
-           #:thing #:thing-path #:show-actor #:cast #:hit #:hit-path #:hit-part #:hit-name #:hit-depth #:hit-point #:hits #:ray))
+           #:thing #:thing-path #:show-actor #:cast #:hit #:hit-path #:hit-part #:hit-name #:hit-depth #:hit-point #:hit-triangle #:hits #:ray))
 (in-package #:lisp-graphics/scene/frame)
 
 (deftype floats () '(simple-array single-float (*)))
@@ -21,7 +21,7 @@
    (scale :initarg :scale :reader thing-scale) (only :initarg :only :reader thing-only) (posed :initform nil :accessor thing-posed)))
 (defclass hit ()
   ((path :initarg :path :reader hit-path) (part :initarg :part :initform nil :reader hit-part) (name :initarg :name :initform nil :reader hit-name)
-   (depth :initarg :depth :reader hit-depth) (point :initarg :point :reader hit-point))
+   (depth :initarg :depth :reader hit-depth) (point :initarg :point :reader hit-point) (triangle :initarg :triangle :initform nil :reader hit-triangle))
   (:documentation "Where a click met one part of a frame. DEPTH is the distance from the eye."))
 (defmethod print-object ((hit hit) stream)
   (print-unreadable-object (hit stream :type t) (format stream "~A~@[ ~A~] at ~,2F" (hit-path hit) (hit-name hit) (hit-depth hit))))
@@ -29,7 +29,7 @@
                           (frame-things "What could be clicked in it.") (frame-view "Its view matrix.") (frame-projection "Its projection matrix.")
                           (thing-path "The path of the actor this belongs to, or NIL for the ground.")
                           (hit-path "The path of the actor that was hit.") (hit-part "The index of the part of a model that was hit, or NIL.") (hit-name "The name of that part, or NIL.")
-                          (hit-depth "The distance from the eye.") (hit-point "The point that was hit, as XYZ in the world."))
+                          (hit-triangle "The number of the triangle of a mesh that was hit, or NIL.") (hit-depth "The distance from the eye.") (hit-point "The point that was hit, as XYZ in the world."))
       do (setf (documentation name 'function) text))
 
 (defun packed (points) (map 'floats (lambda (v) (float v 1f0)) points))
@@ -63,10 +63,10 @@
             (packed (math:v3norm (math:m4transform-dir back (if flat (math:v3 0 0 -1) (math:v3 u v -1))))))))
 
 (defun triangle-depth (points indices origin direction)
-  "How far along the ray the nearest triangle is, or NIL."
+  "How far along the ray the nearest triangle is and its number, or NIL."
   (declare (type floats points origin direction) (type vector indices) (optimize speed (safety 0)) #+sbcl (sb-ext:muffle-conditions sb-ext:compiler-note))
-  (let ((best nil) (limit 1f9) (ox (aref origin 0)) (oy (aref origin 1)) (oz (aref origin 2)) (dx (aref direction 0)) (dy (aref direction 1)) (dz (aref direction 2)))
-    (declare (type single-float limit))
+  (let ((best 0) (found nil) (limit 1f9) (ox (aref origin 0)) (oy (aref origin 1)) (oz (aref origin 2)) (dx (aref direction 0)) (dy (aref direction 1)) (dz (aref direction 2)))
+    (declare (type single-float limit) (type fixnum best))
     (loop for i of-type fixnum below (length indices) by 3
           do (let* ((a (* 3 (the (unsigned-byte 30) (aref indices i)))) (b (* 3 (the (unsigned-byte 30) (aref indices (+ i 1))))) (c (* 3 (the (unsigned-byte 30) (aref indices (+ i 2)))))
                     (ax (aref points a)) (ay (aref points (+ a 1))) (az (aref points (+ a 2)))
@@ -80,8 +80,8 @@
                      (let* ((qx (- (* ty uz) (* tz uy))) (qy (- (* tz ux) (* tx uz))) (qz (- (* tx uy) (* ty ux))) (v (/ (+ (* dx qx) (* dy qy) (* dz qz)) det)))
                        (when (and (>= v 0f0) (<= (+ u v) 1f0))
                          (let ((depth (/ (+ (* vx qx) (* vy qy) (* vz qz)) det)))
-                           (when (< .05f0 depth limit) (setf limit depth best t))))))))))
-    (when best limit)))
+                           (when (< .05f0 depth limit) (setf limit depth best i found t))))))))))
+    (when found (values limit (floor best 3)))))
 (defun posed-points (prim palette place scale)
   (declare (type floats palette))
   (let* ((points (glb:prim-positions prim)) (joints (glb:prim-joints prim)) (weights (glb:prim-weights prim)) (out (make-array (length points) :element-type 'single-float)))
@@ -99,11 +99,11 @@
                    (setf (aref out i) (+ x (* c u) (* s w)) (aref out (+ i 1)) (+ y (* scale v)) (aref out (+ i 2)) (+ z (- (* c w) (* s u))))))))
     out))
 (defgeneric cast (thing origin direction)
-  (:documentation "Where the ray from ORIGIN along DIRECTION meets THING, a list of a distance, a part index and a part name for each part it meets.")
+  (:documentation "Where the ray from ORIGIN along DIRECTION meets THING, a list of a distance, a part index, a part name and a triangle's number for each part it meets.")
   (:method ((thing box-thing) origin direction)
     (let ((depth (box-depth (thing-box thing) origin direction))) (when depth (list (list depth nil nil)))))
   (:method ((thing mesh-thing) origin direction)
-    (let ((depth (triangle-depth (thing-points thing) (thing-indices thing) origin direction))) (when depth (list (list depth nil nil)))))
+    (multiple-value-bind (depth triangle) (triangle-depth (thing-points thing) (thing-indices thing) origin direction) (when depth (list (list depth nil nil triangle)))))
   (:method ((thing figure-thing) origin direction)
     (let ((parts (rig:rig-parts (thing-rig thing))))
       (unless (thing-posed thing)
@@ -116,8 +116,8 @@
   "Everything under X and Y in FRAME, nearest first and as far as the ground. Both go from -1 to 1, right and up."
   (multiple-value-bind (origin direction) (ray frame x y)
     (let ((all (sort (loop for thing in (frame-things frame)
-                           append (loop for (depth part name) in (cast thing origin direction)
-                                        collect (make-instance 'hit :path (thing-path thing) :part part :name name :depth depth
+                           append (loop for (depth part name triangle) in (cast thing origin direction)
+                                        collect (make-instance 'hit :path (thing-path thing) :part part :name name :depth depth :triangle triangle
                                                                     :point (map 'vector (lambda (from along) (+ from (* depth along))) origin direction))))
                      #'< :key #'hit-depth)))
       (subseq all 0 (position nil all :key #'hit-path)))))

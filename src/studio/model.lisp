@@ -1,9 +1,9 @@
 (defpackage #:lisp-graphics/studio/model
   (:use #:cl #:lisp-graphics/scene/document)
-  (:local-nicknames (#:json #:com.inuoe.jzon) (#:core #:lisp-graphics/studio/core))
+  (:local-nicknames (#:json #:com.inuoe.jzon) (#:core #:lisp-graphics/studio/core) (#:shape #:lisp-graphics/studio/shape))
   (:export #:workspace #:writer #:document #:scene-id #:selected #:camera #:review
            #:original #:joint #:elbows #:tool #:snapping #:folded #:tabs #:past #:future
-           #:run-id #:frames #:presented #:subject #:paused #:panel #:topic #:messages #:revision #:saved #:gesture
+           #:run-id #:face #:frames #:presented #:subject #:paused #:panel #:topic #:messages #:revision #:saved #:gesture
            #:start-work #:open-scene #:select-node #:nodes #:node #:root #:source #:active
            #:identity-of #:figure-info #:figure-infos #:label-of #:kind #:kind-name #:props #:value #:branch #:actor-at
            #:note #:refresh-view #:undo #:redo #:edit #:dirty-p #:num #:edit-world #:install
@@ -19,7 +19,7 @@
 
 (defstruct (workspace (:conc-name nil))
   "One editor session. Only its document is written to the project file."
-  writer candidate store private-name comparison decisions pending-operation replay frames (presented 0) motion
+  writer candidate store private-name comparison decisions pending-operation replay frames (presented 0) face beside motion
   scene-id selected (camera (initial)) (review (vector -1 -1 0))
   original (joint 0) (elbows (make-hash-table)) (tool "move") snapping folded tabs
   run-id subject paused panel messages revision saved gesture (topic "here"))
@@ -45,6 +45,7 @@
       (documentation 'future 'function) "Undone changes available for redo until the next committed edit."
       (documentation 'run-id 'function) "ID of the scene being played, or NIL in edit mode."
       (documentation 'frames 'function) "The last frames the viewport showed, newest first."
+      (documentation 'face 'function) "The face of the selected mesh that edits go to, as an anchor, or NIL."
       (documentation 'presented 'function) "The number of the newest frame."
       (documentation 'subject 'function) "Path selected in the running world for live inspection."
       (documentation 'paused 'function) "True while preview simulation waits for a step or resume command."
@@ -125,7 +126,7 @@
 
 (defun select-node (key)
   "Select KEY and unfold its ancestors so the tree can reveal it."
-  (setf (selected *work*) (identity-of (node key)))
+  (setf (selected *work*) (identity-of (node key)) (face *work*) nil)
   (loop for parent = (field (node key) "parent") then (field (node parent) "parent")
         while parent do (setf (folded *work*) (remove parent (folded *work*) :test #'equal))))
 
@@ -324,4 +325,7 @@ and REQUEST supplies its JSON fields. Play and navigation use separate commands.
          (when (nth-value 1 (gethash key request)) (setf (gethash key (props n)) (num (field request key))))))
       ((equal op "mesh") (add-mesh name (field request "asset")))
       ((equal op "asset") (setf (gethash "asset" (source)) (field request "asset")))
+      ((equal op "edit-mesh")
+       (setf (gethash "asset" (source)) (shape:edit-mesh (field (source) "asset") (field request "edit") :at (field request "at") :amount (num (field request "amount" 0)) :colour (field request "colour" ""))))
+      ((equal op "drop-edit") (setf (gethash "asset" (source)) (shape:drop-edit (field (source) "asset") (field request "index"))))
       (t (error "Unknown edit ~A" op)))))

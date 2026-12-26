@@ -103,7 +103,11 @@
           (property-control "key XYZ" (format nil "~{~A~^ ~}" (mapcar #'json:stringify (current-rotation)))
                             :key-joint)
           (tool-button "unkey" "Remove key" :grow)
-          (tool-button "compare" "Compare source" :grow))))
+          (tool-button "compare" "Compare source" :grow)
+          (ui:property-row "beside" (list :name "beside" :label "Beside it" :choices (cons '("" "Nothing") (loop for info in (figure-infos) collect (list (field info "kind") (field info "name")))))
+                           (or (lisp-graphics/studio/model::beside *work*) "") :on-change :beside :label-width 94)
+          (a:caption (let ((rests (rig:contacts (rig:rig-of (kind (node))) (value (node) "clip") (joint *work*))))
+                       (if rests (title "On the ground ~{~{~,2F to ~,2F~}~^, ~} s" rests) "Never on the ground in this clip")) :style :small :h 24))))
 (defun consumer-rows ()
   (let ((actor (find (selected *work*) (doc:world-actors (s:live-world *game*)) :key #'doc:actor-path :test #'equal)))
     (when actor
@@ -112,12 +116,12 @@
                                                        (a:caption (if (equal "Engine" (consumer:consumer-owner consumer)) what (title "~A, kept by ~A" what (consumer:consumer-owner consumer))) :w :grow :style :small :fg :subtle))
                                                  :w :grow :h 24))))
         (when rows (cons (section "MOVES WITH IT") rows))))))
-(defun inspector ()
+(defun inspector (app)
   (let ((n (node)))
     (a:column
      (list (section "INSPECTOR")
            (a:caption (kind-name (kind n)) :style :heading :h 32)
-           (a:scroll "properties"
+           (ui:box
                      (append (list (property-control "name" (label-of n) :name))
                              (pose-fields)
                              (loop for schema across (field (catalogue) (kind n))
@@ -126,8 +130,9 @@
                                    collect (scene-row key))
                              (when (field n "source")
                                (list (a:button "source" "Open source" :open :w :grow :arg (field n "source"))))
+                             (when (field (source) "asset") (list (a:embed (scene-mesh (a:app-scene app)) :w :grow :h (mesh-panel-height))))
                              (consumer-rows))
-                     38)
+                     :id "properties" :style '(:overflow "scroll" :gap "4px" :padding "0 10px 0 0" :flex-direction "column") :width :grow :height :grow)
            (a:row (list (tool-button "copy" "Duplicate" :grow :button (not (field n "parent")))
                         (tool-button "remove" "Delete" 85 :quiet (not (field n "parent")))) :gap 6 :h 34)
            (tool-button "save" "Save project" :grow))
@@ -185,7 +190,7 @@
                             (viewport (eq page :walk) (desk-walker desk))
                             (motion-panel (desk-walker desk))
                             (when (and scene (pose-player)) (a:embed (scene-poses (a:app-scene app)) :w 280 :h :grow))
-                            (when (and edit (>= width 760)) (inspector))) :gap 2 :h :grow)
+                            (when (and edit (>= width 760)) (inspector app))) :gap 2 :h :grow)
                (case page
                  (:studio (production-view app))
                  (:design (design-workspace app))

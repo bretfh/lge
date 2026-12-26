@@ -1,12 +1,12 @@
 (defpackage #:lisp-graphics/studio/recipes
   (:use #:cl #:lisp-graphics/scene #:lisp-graphics/studio/model)
   (:import-from #:lisp-graphics/studio/commands #:submit-edit)
-  (:local-nicknames (#:json #:com.inuoe.jzon) (#:s #:lisp-graphics/scene/display) (#:provider #:lisp-graphics/provider))
+  (:local-nicknames (#:json #:com.inuoe.jzon) (#:s #:lisp-graphics/scene/display) (#:shape #:lisp-graphics/studio/shape) (#:provider #:lisp-graphics/provider))
   (:export #:connect #:disconnect #:connected #:operations #:recipe-command-p #:evaluate #:submit #:finish
            #:reach-enabled-p #:solve #:reach-label))
 (in-package #:lisp-graphics/studio/recipes)
 
-(defvar *connected* nil)
+(defvar *connected* (list (provider:connect :shapes) (provider:connect :arms)))
 (defun connected () "The providers in use, in the order they were connected." *connected*)
 (defun connect (provider)
   "Use what PROVIDER can do in the editor."
@@ -27,8 +27,8 @@
        (every (lambda (p) (member-of (field p "type") '("integer" "number"))) (field d "fields"))))
 (defun provided (test) (loop for provider in *connected* append (remove-if-not test (coerce (provider:operations provider) 'list))))
 (defun reach-enabled-p ()
-  "The description of a wrist solver, or NIL when no provider has one."
-  (first (provided #'reach-p)))
+  "The description of the wrist solver in use, the one connected last."
+  (first (last (provided #'reach-p))))
 (defun operations ()
   "Descriptions of the mesh generators the connected providers have."
   (coerce (provided #'mesh-p) 'vector))
@@ -89,7 +89,9 @@
     (cond ((equal (field req "op") "reach") (lisp-graphics/studio/reach:apply-result (reach-label result) req result))
           ((equal (field req "op") "generate")
            (submit-edit (object "op" "mesh" "label" label "name" (field op "label") "asset" result)))
-          (t (submit-edit (object "op" "asset" "label" label "asset" result))))))
+          (t (let* ((asset (shape:carry (field (source) "asset") result)) (lost (length (shape:lost-edits asset))))
+               (submit-edit (object "op" "asset" "label" label "asset" asset))
+               (when (plusp lost) (note (format nil "~D of your edits ~:*~[~;has~:;have~] no matching face on this shape. ~:*~[~;It comes~:;They come~] back with it." lost))))))))
 
 (defclass build (provider:job)
   ((request :initarg :request :reader build-request) (op :initarg :op :reader build-op) (expected :initarg :expected :reader build-expected)))

@@ -53,9 +53,18 @@
   :depends-on (#:sb-posix #:cffi)
   :components ((:file "src/files")))
 
+(asdf:defsystem #:lisp-graphics/math
+  #+miser :around-compile #+miser (lambda (compile)
+    (let ((*readtable* (copy-readtable)))
+      (load (asdf:system-relative-pathname :lisp-graphics "native/reader.lisp"))
+      (funcall compile)))
+  :description "Vectors, matrices and seeded numbers"
+  :pathname "src/shared/" :serial t
+  :components ((:file "scalar") (:file "rnd") (:file "math")))
+
 (asdf:defsystem #:lisp-graphics/draft
   :description "Propose, validate and undo changes to a private project"
-  :depends-on (#:lisp-graphics/world #:lisp-graphics/digest #:bordeaux-threads
+  :depends-on (#:lisp-graphics/math #:lisp-graphics/resource #:lisp-graphics/world #:lisp-graphics/digest #:bordeaux-threads
                #:ironclad #:lisp-graphics/files)
   :pathname "src/"
   :components ((:module "studio"
@@ -63,7 +72,8 @@
                              (:file "objects")
                              (:file "documents" :depends-on ("registry" "objects"))
                              (:file "core" :depends-on ("documents"))
-                             (:file "model" :depends-on ("core"))
+                             (:file "shape" :depends-on ("objects"))
+                             (:file "model" :depends-on ("core" "shape"))
                              (:file "commands" :depends-on ("model"))))
                (:file "draft" :depends-on ("studio"))))
 
@@ -141,14 +151,13 @@
     (let ((*readtable* (copy-readtable)))
       (load (asdf:system-relative-pathname :lisp-graphics "native/reader.lisp"))
       (funcall compile)))
-  :description "Shared math, binary formats and media declarations"
-  :depends-on (#:lisp-graphics/data #:lisp-graphics/app #:alexandria
+  :description "Binary formats and media declarations"
+  :depends-on (#:lisp-graphics/math #:lisp-graphics/data #:lisp-graphics/app #:alexandria
                #:com.inuoe.jzon #:babel #:flexi-streams)
   :pathname "src/" :serial t
   :components ((:module "shared"
                 :serial t
-                :components ((:file "scalar") (:file "rnd") (:file "math")
-                             (:file "look") (:file "mix")))
+                :components ((:file "look") (:file "mix")))
                (:module "wire"
                 :serial t
                 :components ((:file "blob") (:file "frame")
@@ -312,7 +321,7 @@
   :depends-on (#:lisp-graphics/studio-core #:lisp-graphics/help #:lisp-graphics/ui)
   :pathname "src/studio/"
   :serial t
-  :components ((:file "reach") (:file "recipes") (:file "transport") (:file "picking")
+  :components ((:file "reach") (:file "arm") (:file "recipes") (:file "transport") (:file "picking")
                (:file "pose") (:file "viewport") (:file "reference") (:file "takes") (:file "live") (:file "drafts")
                (:file "workspace")))
 
@@ -360,7 +369,7 @@
                (:file "recording")
                (:file "art") (:file "references") (:file "editor") (:file "panels")
                (:file "designer") (:file "interface") (:file "illustration") (:file "code") (:file "running") (:file "dock")
-               (:file "drafts") (:file "operations") (:file "poses") (:file "resources") (:file "resource-editor") (:file "score-editor") (:file "view") (:file "studio")
+               (:file "drafts") (:file "operations") (:file "poses") (:file "mesh") (:file "resources") (:file "resource-editor") (:file "score-editor") (:file "view") (:file "studio")
                (:file "launcher") (:file "api")))
 
 (asdf:defsystem #:lisp-graphics/studio-app-tools

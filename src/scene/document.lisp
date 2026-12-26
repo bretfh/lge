@@ -5,7 +5,7 @@
            #:catalogue #:kind-help #:object #:field #:find-scene #:world #:world-actors
            #:actor #:actor-path #:actor-kind #:actor-properties #:actor-state
            #:actor-target #:property #:locate #:world-clock #:world-placements #:actor-parent #:actor-asset
-           #:kind-receive #:kind-of #:kind-step #:kind-draw #:*kinds* #:*find-kind*))
+           #:kind-receive #:kind-of #:kind-step #:kind-draw #:kind-place #:*kinds* #:*find-kind*))
 (in-package #:lisp-graphics/scene/document)
 
 (defun object (&rest fields)
@@ -20,15 +20,16 @@ For example, (object \"width\" 3 \"solid\" 1) builds a Box property map."
 presence flag. FALLBACK applies only when the field is absent."
   (gethash name table fallback))
 
-(defstruct kind spatial fields draw step receive limit documentation field-help field-units)
+(defstruct kind spatial fields draw step receive place limit documentation field-help field-units)
 (setf (documentation 'kind-draw 'function) "Return the callback that builds this kind's boxes from one actor."
       (documentation 'kind-step 'function) "Return the per-step callback accepting an actor and elapsed seconds."
+      (documentation 'kind-place 'function) "Return the callback that says where an actor of this kind stands under its parent, or NIL."
       (documentation 'kind-receive 'function) "Return the receiver for an event targeting an actor of this kind.")
 (defvar *kinds* (object) "Kind names mapped to registered schemas. Extend this table via REGISTER-KIND.")
 (defparameter *transform* '(("x" 0 -1000 1000) ("y" 0 -1000 1000)
                             ("z" 0 -1000 1000) ("yaw" 0 -360 360)))
 
-(defun register-kind (name fields &key (spatial t) draw step receive limit documentation field-help field-units)
+(defun register-kind (name fields &key (spatial t) draw step receive place limit documentation field-help field-units)
   "Register or replace a node kind before loading a project. NAME is a
 case-sensitive string. FIELDS is a list of (name default minimum maximum)
 or (name hex-colour) rows. A row (name default nil nil format) with the
@@ -36,6 +37,8 @@ format image, sound or text holds a resource's name or plain text. Spatial kinds
 
 DRAW takes an actor and returns a list of BLOCK-SHAPE vectors. STEP takes
 the actor and elapsed seconds. RECEIVE takes an event's target actor.
+PLACE takes the actor and returns its X, Y, Z and yaw in radians under its
+parent, for a kind that does not stand where its properties say.
 LIMIT caps instances per expanded scene. Supply DOCUMENTATION for the
 guide, FIELD-HELP pairs of (field-name . tip) and FIELD-UNITS pairs of
 (field-name . unit) for the Inspector and authoring operations.
@@ -49,7 +52,7 @@ Register trusted callbacks in both Studio and standalone play images."
                         (append field-help field-units)))
       (error "Invalid help for node kind ~A" name))
     (setf (gethash name *kinds*)
-          (make-kind :spatial spatial :fields all :draw draw :step step :receive receive :limit limit
+          (make-kind :spatial spatial :fields all :draw draw :step step :receive receive :place place :limit limit
                      :documentation documentation :field-help field-help :field-units field-units))))
 
 (defun catalogue ()
@@ -147,7 +150,7 @@ An undocumented field returns NIL. Unknown kinds signal an error."
   "Check baked data before it reaches the renderer, without invoking an authoring tool."
   (let* ((asset (field node "asset")) (artifact (field asset "artifact"))
          (positions (items artifact "positions" 24576)) (indices (items artifact "indices" 24576))
-         (boxes (field artifact "colliders" #())) (recipe (field asset "recipe")))
+         (boxes (field artifact "colliders" #())) (colours (field artifact "colours")) (recipe (field asset "recipe")))
     (required recipe "operation")
     (required asset "implementation")
     (required asset "revision")
@@ -160,6 +163,9 @@ An undocumented field returns NIL. Unknown kinds signal an error."
                  (plusp (length indices)) (zerop (mod (length indices) 3))
                  (every (lambda (x) (and (realp x) (< (abs x) 100000))) positions)
                  (every (lambda (x) (and (integerp x) (<= 0 x) (< (* 3 x) (length positions)))) indices)
+                 (or (null colours)
+                     (and (vectorp colours) (not (stringp colours)) (= (* 3 (length colours)) (length indices))
+                          (every (lambda (v) (and (stringp v) (or (equal v "") (and (= 7 (length v)) (char= #\# (char v 0)) (every (lambda (c) (digit-char-p c 16)) (subseq v 1)))))) colours)))
                  (vectorp boxes) (not (stringp boxes)) (<= (length boxes) 128)
                  (every (lambda (v)
                           (and (vectorp v) (= 6 (length v))

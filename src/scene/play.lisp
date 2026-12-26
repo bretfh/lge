@@ -8,17 +8,19 @@
   (let ((s (sin yaw)) (c (cos yaw)))
     (values (+ (* c x) (* s z)) (- (* c z) (* s x)))))
 
+(defun place-under (actor)
+  (let ((place (kind-place (kind-of (actor-kind actor)))))
+    (if place (funcall place actor)
+        (values (or (property actor "x") 0) (or (property actor "y") 0) (or (property actor "z") 0) (* pi (/ (or (property actor "yaw") 0) 180))))))
 (defun position-of (actor)
   "Return four values in world space, X, Y, Z and yaw in radians.
 Node properties store yaw in degrees. Parent rotations and translations
 are composed here. Local mesh scale is applied separately."
-  (let ((x (or (property actor "x") 0)) (y (or (property actor "y") 0))
-        (z (or (property actor "z") 0)) (yaw (* pi (/ (or (property actor "yaw") 0) 180))))
+  (multiple-value-bind (x y z yaw) (place-under actor)
     (loop for up = (actor-parent actor) then (actor-parent up) while up
-          for angle = (* pi (/ (or (property up "yaw") 0) 180)) do
-            (multiple-value-setq (x z) (turn x z angle))
-            (incf x (or (property up "x") 0)) (incf y (or (property up "y") 0))
-            (incf z (or (property up "z") 0)) (incf yaw angle))
+          do (multiple-value-bind (ux uy uz angle) (place-under up)
+               (multiple-value-setq (x z) (turn x z angle))
+               (incf x ux) (incf y uy) (incf z uz) (incf yaw angle)))
     (values x y z yaw)))
 
 (defun block-shape (actor x y z width height depth colour &optional solid)

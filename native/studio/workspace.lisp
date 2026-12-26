@@ -10,7 +10,7 @@
                     (#:ed #:lisp-graphics/editor) (#:w #:lisp-graphics/ui/widget)
                     (#:css #:lisp-graphics/ui/style) (#:layout #:lisp-graphics/ui/layout)
                     (#:studio #:lisp-graphics/studio) (#:d #:lisp-graphics/studio/documents) (#:draft #:lisp-graphics/studio/core) (#:embed #:lisp-graphics/app-sdl/embed)
-                    (#:app #:lisp-graphics/app) (#:show #:lisp-graphics/ui/presentation) (#:drafts #:lisp-graphics/studio/drafts) (#:takes #:lisp-graphics/studio/takes) (#:resource #:lisp-graphics/resource) (#:provider #:lisp-graphics/provider) (#:canvas #:lisp-graphics/canvas) (#:recipes #:lisp-graphics/studio/recipes) (#:pic #:lisp-graphics/scene/picture) (#:sprite #:lisp-graphics/sprite) (#:score #:lisp-graphics/score) (#:rt #:lisp-graphics/app/runtime) (#:frame #:lisp-graphics/scene/frame) (#:consumer #:lisp-graphics/scene/consumer) (#:doc #:lisp-graphics/scene/document) (#:core #:lisp-graphics/core))
+                    (#:app #:lisp-graphics/app) (#:show #:lisp-graphics/ui/presentation) (#:drafts #:lisp-graphics/studio/drafts) (#:takes #:lisp-graphics/studio/takes) (#:resource #:lisp-graphics/resource) (#:provider #:lisp-graphics/provider) (#:canvas #:lisp-graphics/canvas) (#:recipes #:lisp-graphics/studio/recipes) (#:pic #:lisp-graphics/scene/picture) (#:sprite #:lisp-graphics/sprite) (#:score #:lisp-graphics/score) (#:rt #:lisp-graphics/app/runtime) (#:frame #:lisp-graphics/scene/frame) (#:shape #:lisp-graphics/studio/shape) (#:consumer #:lisp-graphics/scene/consumer) (#:doc #:lisp-graphics/scene/document) (#:core #:lisp-graphics/core))
   (:export #:start #:with-project #:editor #:active-buffer #:register-production))
 (in-package #:lisp-graphics/studio/native)
 
@@ -66,7 +66,7 @@
    (desk :initform (make-desk) :accessor scene-desk)
    (drafts :initform (make-instance 'draft-panel) :reader scene-drafts)
    (operations :initform (make-instance 'operation-panel) :reader scene-operations)
-   (poses :initform (make-instance 'pose-panel) :reader scene-poses)
+   (poses :initform (make-instance 'pose-panel) :reader scene-poses) (mesh :initform (make-instance 'mesh-panel) :reader scene-mesh)
    (polled :initform 0 :accessor scene-polled) (listener :initform nil :accessor scene-listener)
    (resources :initform (make-instance 'resource-panel) :reader scene-resources)))
 (defun desk (app) (scene-desk (a:app-scene app)))

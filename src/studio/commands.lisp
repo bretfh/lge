@@ -135,6 +135,9 @@
 (bind-command "joints" "key-joints" "Key several joint rotations in degrees at one clip and phase. Each row is joint, x, y, z."
               '(("clip" :integer) ("phase" :number) ("rows" :value) ("label" :string :optional)) :reads #'reads-timing)
 (bind-command "asset" "set-asset" "Replace the mesh of a node, or of the scene it places." '(("asset" :object) ("label" :string :optional)))
+(bind-command "edit-mesh" "edit-mesh" "Change a mesh by hand. AT is a face's place within the bounds, 0 to 1 on each axis, and its direction."
+              '(("edit" :string) ("at" :value :optional) ("amount" :number :optional) ("colour" :string :optional) ("label" :string :optional)))
+(bind-command "drop-edit" "drop-mesh-edit" "Take back one edit made to a mesh by hand." '(("index" :integer) ("label" :string :optional)))
 (bind-command "mesh" "add-mesh" "Add a mesh as a reusable scene and place it here." '(("name" :string) ("asset" :object) ("label" :string :optional)))
 
 (defun operation-request (req)

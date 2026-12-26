@@ -21,7 +21,7 @@
 (defun hint ()
   "Explain the next available pose action for the current rig and provider state."
   (cond ((original *work*) "Original pose    /    Switch to Corrected to edit")
-        ((not (recipes:reach-enabled-p)) "Select a joint    /    Connect 3dpipeline for wrist handles")
+        ((not (recipes:reach-enabled-p)) "Select a joint")
         ((bend) "Drag ring to reach    /    Diamond bends elbow    /    Arrows lock an axis    /    Esc cancels")
         (t "Click the wrist    /    Ctrl-click its elbow or choose it in the Inspector")))
 
