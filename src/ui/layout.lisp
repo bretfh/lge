@@ -16,7 +16,7 @@ same rectangles in the same order.")
            #:placed-h #:placed-children #:placed-lines #:placed-extent #:placed-scroll #:content-box
            #:arrange #:hit #:walk #:insidep #:measure-content #:arrange-children #:arrange-content #:takes-input-p
            #:place-child #:walk-visible #:rectangle #:intersection-of #:contains-point-p
-           #:paint #:deliver #:typeface #:text-width #:*font* #:*clip*
+           #:paint #:deliver #:typeface #:text-width #:caret-x #:*font* #:*clip*
            #:grouped #:groupedp #:*matrix* #:map-point #:invert #:map-rectangle
            #:+directions+ #:+aligns+ #:+justifies+ #:+pointers+))
 (in-package #:lisp-graphics/ui/layout)
@@ -75,6 +75,8 @@ same rectangles in the same order.")
 (defun text-width (font text values)
   (+ (font:measure font text :size (s:value values :font-size) :face (typeface values))
      (* (length text) (s:value values :letter-spacing))))
+(defun caret-x (font text index values)
+  (+ (font:caret-x font text index :size (s:value values :font-size) :face (typeface values)) (* index (s:value values :letter-spacing))))
 (defun line-size (font values)
   (let ((height (s:value values :line-height)))
     (or (s:used height (s:value values :font-size))

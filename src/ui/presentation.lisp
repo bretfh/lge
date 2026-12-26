@@ -102,7 +102,7 @@
     (let* ((v (l:placed-values placed)) (size (s:value v :font-size)) (face (l:typeface v)) (text (app-editing app))
            (base (+ (l:placed-y placed) (floor (- (l:placed-h placed) (nth-value 1 (p:extent surface "Mg" size face))) 2))) (low (l:placed-y placed)))
       (p:with-clip (surface (- x 3) low (+ w 6) (l:placed-h placed))
-        (flet ((at (i) (l:text-width surface (subseq text 0 i) v)))
+        (flet ((at (i) (l:caret-x surface text i v)))
           (let* ((a (at (app-anchor app))) (b (at (app-caret app))) (offset (max 0 (min b (max (app-offset app) (- b (- w 3)))))) (start (- x offset)))
             (setf (app-offset app) offset)
             (p:rect surface (+ start (min a b)) (+ low 5) (abs (- b a)) (- (l:placed-h placed) 10) (ink app :press))
