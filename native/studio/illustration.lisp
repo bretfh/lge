@@ -39,7 +39,7 @@
         do (p:rect s (+ x a) (+ y b) (- (round (* (+ u w) scale)) a) (- (round (* (+ v h) scale)) b) color)))
 
 (defun paint-illustration (app x y width height)
-  (let* ((page (designer-page (designer (a:app-value app)))) (surface (a:app-surface app))
+  (let* ((page (designer-page (designer (desk app)))) (surface (a:app-surface app))
          (data (or (art-scratch page) (art-data page))) (layer (art-layer page data)))
     (multiple-value-bind (left top scale) (art-bounds page data x y width height)
       (p:rect surface left top (* scale (getf data :width)) (* scale (getf data :height)) #x2a3241)

@@ -26,7 +26,8 @@
         #(0 0 14 .55 .63))))
 
 (defmethod lisp-graphics/render:draw-world ((host lisp-graphics/app:context) (world world)
-                                          &key (camera :fit) selection (review #(-1 -1 0)) original)
+                                          &key (camera :fit) selection (review #(-1 -1 0)) original
+                                            (aspect (/ (lisp-graphics/app:width host) (lisp-graphics/app:height host))))
   (lisp-graphics/app/runtime:local host :world-geometry
     (lambda () (declare-world) t))
   (when (eq camera :fit)
@@ -34,10 +35,10 @@
                     host :fit-cameras (lambda () (make-hash-table :weakness :key)))))
       (setf camera (or (gethash world cameras)
                        (setf (gethash world cameras) (fitted-camera world))))))
-  (multiple-value-bind (view projection eye) (geo:view-matrices camera)
-    (setf (aref projection 5) (* (aref projection 0)
-                                 (/ (lisp-graphics/app:width host) (lisp-graphics/app:height host))))
-    (lisp-graphics/render:camera host :projection projection :view view :eye eye))
+  (when camera
+    (multiple-value-bind (view projection eye) (geo:view-matrices camera)
+      (setf (aref projection 5) (* (aref projection 0) aspect))
+      (lisp-graphics/render:camera host :projection projection :view view :eye eye)))
   (flet ((batch (name mesh layout source)
            (let* ((bytes (octets))
                   (count (funcall source (lambda (&rest row) (apply #'floats bytes row)))))

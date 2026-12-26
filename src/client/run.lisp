@@ -117,6 +117,7 @@ has. What the canvas is a whole multiple of, and what a press is reported in.")
   "The last render frame accepted, kept so a window that changes size can have
 its canvas-sized targets remade against the new canvas.")
 
+(defvar *viewport* nil "The part of the view this page draws its scene in, or NIL for the whole page.")
 (defun %resize (size)
   "Size the canvas for what the graph declared, if it declared one.
 
@@ -125,6 +126,7 @@ whole multiple of it -- FIT-FRAME -- and the CSS size is the largest box of that
 shape the window will take -- FIT-BOX -- and the two are not the same number. A
 press is reported in the declared pixels whichever they are, which is what
 LISP-GRAPHICS/CLIENT/INPUT:REPORT-IN is told here."
+  (when (lisp-graphics/client/dom:open-p) (setf size nil))
   (unless size (%fill))
   (when size
     (setf *declared* size)
@@ -141,9 +143,18 @@ LISP-GRAPHICS/CLIENT/INPUT:REPORT-IN is told here."
       (report-in (car size) (cdr size))
       (viewport (car fit) (cdr fit)))))
 
+(defun %room ()
+  (if *viewport* (cons (oget *viewport* "clientWidth") (oget *viewport* "clientHeight"))
+      (cons (oget #j:window "innerWidth") (oget #j:window "innerHeight"))))
+(defvar *room* nil)
+(defun %place ()
+  (setf *viewport* (lisp-graphics/client/dom:place-canvas *canvas*))
+  (let ((room (cons (lisp-graphics/client/dom:open-p) (%room))))
+    (unless (equal room *room*) (setf *room* room) (%refit))))
+
 (defun %fill ()
-  (let* ((wide (max 1 (oget #j:window "innerWidth")))
-         (high (max 1 (oget #j:window "innerHeight")))
+  (let* ((wide (max 1 (car (%room))))
+         (high (max 1 (cdr (%room))))
          (dpr (min 2 (max 1 (oget #j:window "devicePixelRatio"))))
          (style (oget *canvas* "style")))
     (setf *declared* :fill
@@ -161,7 +172,7 @@ LISP-GRAPHICS/CLIENT/INPUT:REPORT-IN is told here."
   "The window changed size: fit the canvas again and remake the targets that
 follow it. Nothing to do before a graph has arrived."
   (when (and *declared* *graph* (context))
-    (%resize (if (eq *declared* :fill) nil *declared*))
+    (%resize (screen-size (render-targets *graph*)))
     (accept-graph *graph* (oget *canvas* "width") (oget *canvas* "height"))))
 
 (defun %flush ()
@@ -320,7 +331,7 @@ early would restore exactly the thing this removes."
 
 (defun %tick (stamp)
   (when *context-lost* (return-from %tick nil))
-  (handler-case (progn (note-start) (%flush) (lisp-graphics/client/trace:span ("frame") (draw (%seconds stamp)))
+  (handler-case (progn (note-start) (%place) (%flush) (lisp-graphics/client/trace:span ("frame") (draw (%seconds stamp)))
                        (lisp-graphics/client/skin::present-streams)
                        (note-frame stamp)
                        (send-look) (send-hover) (%say-ready) (%say-progress))

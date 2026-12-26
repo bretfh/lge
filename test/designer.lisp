@@ -6,7 +6,7 @@
 
 (defun wait-for (test what)
   (loop repeat 3000 until (funcall test) do (frame) (sleep .01)
-        finally (unless (funcall test) (let ((program (designer-program (designer (a:app-value *editor*)))))
+        finally (unless (funcall test) (let ((program (designer-program (designer (desk *editor*)))))
                                              (error "Gave up waiting for ~A~%~A" what (and program (studio:program-output program)))))))
 
 (defun write-older-project (dir)
@@ -32,7 +32,7 @@
   (merge-pathnames "old/lantern.json" dir))
 
 (defun exercise-code (app)
-  (let* ((desk (a:app-value app)) (designer (designer desk)) (project (designer-project designer)) (buffer nil))
+  (let* ((desk (desk app)) (designer (designer desk)) (project (designer-project designer)) (buffer nil))
     (labels ((press (id) (win:click app id) (frame) (when (desk-problem desk) (error "~A: ~A" id (desk-problem desk))))
              (key (code &optional (mods 0)) (win:inject app (list :key code mods)) (frame))
              (type-in (id text) (press id) (key 4 64) (win:inject app (list :text text)) (key 40))
@@ -104,7 +104,7 @@
 
 (defun exercise-designer ()
   (let ((app *editor*))
-    (labels ((desk () (a:app-value app))
+    (labels ((desk () (scene-desk (a:app-scene app)))
              (session () (designer (desk)))
              (interface () (page-of (session) 'interface-page))
              (art () (page-of (session) 'art-page))

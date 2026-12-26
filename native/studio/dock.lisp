@@ -21,7 +21,7 @@
             (list (a:scroll (title "design-dock-~A" (tab-key tab)) (tab-rows tab designer) 26)))))
 
 (defun show-end (designer tab)
-  (setf (gethash (title "design-dock-~(~A~)" (tab-title tab)) (a::app-scrolls (core:context designer))) 1000000))
+  (setf (gethash (title "design-dock-~(~A~)" (tab-title tab)) (a::app-scrolls (a:viewer-context designer))) 1000000))
 
 (defmethod perform ((designer designer) (verb (eql :tab)) key)
   (setf (designer-tab designer) (find key (designer-tabs designer) :key #'tab-key :test #'equal)))

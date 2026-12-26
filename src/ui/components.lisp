@@ -72,6 +72,25 @@
   (split :id id :direction :column :sized :second :start size :minimum minimum :on-change on-size :w :grow :h :grow
          :sides (list main (tabs :id (part id "tabs") :pages pages :selected selected :on-select on-select :after after :w :grow :h :grow))))
 
+;;; Scenes
+
+(defwidget (viewport rt:control)
+  (draw :help "Called with the host, a width and a height to submit a camera and draws, as in APP:RENDER-VIEW."))
+(defmethod rt:widget-role ((node viewport)) :viewport)
+(defmethod rt:accessible ((node viewport)) (list* :role :img (call-next-method)))
+(defun viewports (host) (remove-if-not (lambda (entry) (and (typep (rt:entry-node entry) 'viewport) (viewport-draw (rt:entry-node entry)))) (rt::app-controls host)))
+(defmethod lisp-graphics/app:render-view ((scene rt:ui-scene) host viewer)
+  (let ((controls (lisp-graphics/app/runtime:controls viewer)))
+    (when controls
+      (dolist (entry (viewports controls))
+        (destructuring-bind (x y w h) (rt::entry-rect entry)
+          (declare (ignore x y))
+          (when (and (plusp w) (plusp h)) (funcall (viewport-draw (rt:entry-node entry)) host w h)))))))
+(defmethod presentation:paint-content :before ((node viewport) app surface placed visible)
+  (declare (ignore surface visible))
+  (let ((id (part (widget:widget-id node) "shown")) (size (list (l:placed-w placed) (l:placed-h placed))))
+    (unless (equal size (rt:control-state app id)) (setf (rt:control-state app id) size) (rt:invalidate app))))
+
 ;;; Menus
 
 (defun open-menu (host item choices)

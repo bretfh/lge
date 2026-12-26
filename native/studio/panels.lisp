@@ -145,7 +145,7 @@
        :pad pad :gap (if compact 6 12) :h :grow :w :grow :bg :base))))
 
 (defun project-switch (app op path &optional discard)
-  (let ((desk (a:app-value app)))
+  (let ((desk (desk app)))
     (when (and (equal op "load-project") (not (equal "json" (pathname-type path))))
       (setf op "open-system" path (namestring (studio:project-file (studio:open-project path)))))
     (when (unsaved-names desk) (error "Save or revert ~{~A~^, ~}" (unsaved-names desk)))
@@ -163,10 +163,10 @@
     (reset-workshop) (reset-take) (stop-audio)
     (a:dialog app nil nil 0 0)
     (release-scene app)
-    (setf (a:app-value app) (make-desk))
+    (setf (desk app) (make-desk))
     (when (and (member op '("load-project" "open-system") :test #'equal) (project-definition *path*))
-      (designer (a:app-value app))
-      (setf (desk-page (a:app-value app)) :design))))
+      (designer (desk app))
+      (setf (desk-page (desk app)) :design))))
 (defun build-controls (desk)
   (let ((busy (or *player* *job*)))
     (list (info "Builds use a saved snapshot. Only run or export projects whose code you trust.")
@@ -298,7 +298,7 @@
                  (loop for hit across *help* append
                    (lines-of (title "~A ~A~%~A" (field hit "name") (field hit "signature") (field hit "doc"))))))))
 (defun production-view (app)
-  (let* ((desk (a:app-value app)) (panel (desk-panel desk))
+  (let* ((desk (desk app)) (panel (desk-panel desk))
          (content (handler-case (panel-contents desk)
                     (error (e) (lines-of (princ-to-string e))))))
     (a:row
@@ -327,7 +327,7 @@
                                   (action "confirm" "Continue" op arg)))
                 :w :grow :h :grow :pad 18 :gap 12 :bg :bar)) 530 136))
 (defun panel-action (app action arg)
-  (let* ((desk (a:app-value app)) (op (second action)) (key (third action)) (index (desk-track desk)))
+  (let* ((desk (desk app)) (op (second action)) (key (third action)) (index (desk-track desk)))
     (flet ((cue (k &rest args) (apply #'board-edit k "index" index args)))
       (case op
         (:select (when (eq (desk-panel desk) :sound) (stop-audio)) (setf (desk-panel desk) arg))

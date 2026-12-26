@@ -28,7 +28,7 @@ The caller advances the simulation to SECONDS before requesting the frame."
            (gpu:present (a:app-device app) width height (p:pixels surface)
                         :display nil
                         :render (lambda (d cmd)
-                                  (render-viewport (a:app-value app) d cmd (list 0 0 width height)))
+                                  (render-viewport (desk app) d cmd (list 0 0 width height)))
                         :capture (lambda (pixels w h) (copy-scene-pixels pixels w h rgba))))
       (p:dispose surface)))
   rgba)

@@ -3,7 +3,7 @@
 ;; Evaluation is only reached after local, explicit confirmation. The MCP
 ;; application system has no dependency on this editor or the script loader.
 (defun draw-preview (app x y w h)
-  (let* ((s (a:app-surface app)) (desk (a:app-value app)) (preview (desk-preview desk)))
+  (let* ((s (a:app-surface app)) (desk (desk app)) (preview (desk-preview desk)))
     (multiple-value-bind (left top scale) (preview-area x y w h)
       (p:with-clip (s left top (* 480 scale) (* 270 scale))
         (p:rect s left top (* 480 scale) (* 270 scale) 0)
@@ -47,10 +47,10 @@
           (preview-step preview)
           (a:invalidate app))
       (error (e)
-        (setf (preview-paused preview) t (desk-problem (a:app-value app)) (princ-to-string e))
+        (setf (preview-paused preview) t (desk-problem (desk app)) (princ-to-string e))
         (a:invalidate app)))))
 (defun preview-action (app action arg)
-  (let* ((desk (a:app-value app)) (preview (desk-preview desk)))
+  (let* ((desk (desk app)) (preview (desk-preview desk)))
     (ecase action
       (:confirm
        (a:dialog app "confirm"

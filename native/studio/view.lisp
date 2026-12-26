@@ -32,7 +32,7 @@
               :w 62 :style :quiet :disabled (not available))))
 
 (defun pages (app)
-  (let* ((desk (a:app-value app)) (page (desk-page desk))
+  (let* ((desk (desk app)) (page (desk-page desk))
          (compact (< (a:app-width app) 980)))
     (a:row
      (append
@@ -79,7 +79,7 @@
          :h 36 :w :grow))
 (defun scene-property (key)
   (let* ((schema (lisp-graphics/studio/core:property-schema (kind (node)) key)) (type (field schema "type")) (low (field schema "min")) (high (field schema "max")))
-    (append (list :name key :label (string-capitalize key) :unit (first (uiop:split-string (field schema "unit" ""))))
+    (append (list :name key :label (string-capitalize key) :unit (rest (assoc (field schema "unit") '(("degrees" . "°") ("seconds" . "s")) :test #'equal)))
             (cond ((equal key "solid") '(:choices ((1 "Yes") (0 "No"))))
                   ((equal type "colour") '(:type (:color)))
                   ((numberp (field schema "default")) (list :type (list (if (equal type "integer") 'integer 'real) (or low '*) (or high '*))))
@@ -152,17 +152,17 @@
                                   (tool-button "frame" "Frame" 70)
                                   (tool-button "home" "Reset" 68 :quiet)))
                     :pad 8 :gap 5 :h 50)))
-    (a:control :id "viewport" :role :viewport :h :grow :bg :base :drag :view)
+    (ui:viewport :id "viewport" :draw (quote draw-scene) :h :grow :bg :base :drag :view)
     (cond ((or (running) (pose:available-p)) (timeline))
           ((not walk) (a:caption "Drag to edit   ·   Wheel to zoom   ·   F to frame selection"
                                  :style :small :h 36))))
    :w :grow :h :grow :bg :panel))
 (defun workspace-view (app)
-  (let* ((desk (a:app-value app)) (page (desk-page desk)) (scene (eq :scene page))
+  (let* ((desk (desk app)) (page (desk-page desk)) (scene (eq :scene page))
          (edit (and scene (not (running)))) (width (a:app-width app)))
     (when (presenting-p (desk-walker desk))
       (return-from workspace-view
-        (a:control :id "viewport" :role :viewport :h :grow :w :grow :bg (walk-sky (desk-walker desk)) :drag :view)))
+        (ui:viewport :id "viewport" :draw 'draw-scene :h :grow :w :grow :bg (walk-sky (desk-walker desk)) :drag :view)))
     (a:column
      (list (pages app)
            (if (or scene (eq page :walk))

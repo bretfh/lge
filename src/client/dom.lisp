@@ -5,7 +5,7 @@
   (:import-from #:lisp-graphics/client/audio #:unlock-audio)
   (:import-from #:lisp-graphics/client/pen #:draw #:text-size)
   (:import-from #:lisp-graphics/wire/scene #:act)
-  (:export #:watch-dom #:node-count))
+  (:export #:watch-dom #:node-count #:place-canvas #:open-p))
 (in-package #:lisp-graphics/client/dom)
 
 (defparameter +look+ "
@@ -50,6 +50,17 @@
       ((oget found "remove"))
       (setf (oget node (concatenate 'string "lge" tag)) #j:undefined (oget node "lgeparts") (- (parts node) 1)))))
 
+(defun open-p () (not (null *top*)))
+(defvar *home* nil)
+(defun place-canvas (canvas)
+  "Keep CANVAS inside the view's viewport, or behind the view when it has none. Answers the viewport."
+  (let* ((found (if *top* ((oget *top* "querySelector") "[data-viewport]") nil)) (node (if (missing-p found) nil found)))
+    (unless (and (eq node *home*) (eq (oget canvas "parentElement") (or node (oget #j:document "body"))))
+      (when *home* (setf (oget *home* "lgeparts") (- (parts *home*) 1)))
+      (setf *home* node)
+      (cond (node (setf (oget node "lgeparts") (+ 1 (parts node))) ((oget node "insertBefore") canvas (oget node "firstChild")))
+            (t ((oget (oget #j:document "body") "appendChild") canvas))))
+    node))
 (defun set-attributes (node pairs)
   (let ((old (oget node "lgenames")))
     (unless (eq old #j:undefined) (dolist (name old) ((oget node "removeAttribute") name))))

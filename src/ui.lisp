@@ -12,7 +12,7 @@ Use WITH-VIEW to exercise the same input routing without a window.")
   (:import-from #:lisp-graphics/ui/property #:properties #:register-style-property)
   (:export #:defwidget #:properties #:register-style-property #:box #:surface #:image)
   (:export #:split #:tabs #:dock #:menu #:tree #:table #:finder #:property-grid #:property-row #:thumbnails #:timeline
-           #:check #:slider #:choice #:number-field #:progress #:property-editor #:control-state)
+           #:check #:slider #:choice #:number-field #:progress #:viewport #:property-editor #:control-state)
   (:import-from #:lisp-graphics/ui/events #:event #:event-id #:event-value #:event-subject #:make-event)
   (:import-from #:lisp-graphics/core #:attach #:detach #:invalidate)
   (:import-from #:lisp-graphics/ui/runtime #:embed #:control-state)

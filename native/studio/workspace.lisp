@@ -10,7 +10,7 @@
                     (#:ed #:lisp-graphics/editor) (#:w #:lisp-graphics/ui/widget)
                     (#:css #:lisp-graphics/ui/style) (#:layout #:lisp-graphics/ui/layout)
                     (#:studio #:lisp-graphics/studio) (#:d #:lisp-graphics/studio/documents) (#:draft #:lisp-graphics/studio/core) (#:embed #:lisp-graphics/app-sdl/embed)
-                    (#:app #:lisp-graphics/app) (#:rt #:lisp-graphics/app/runtime) (#:core #:lisp-graphics/core))
+                    (#:app #:lisp-graphics/app) (#:show #:lisp-graphics/ui/presentation) (#:rt #:lisp-graphics/app/runtime) (#:core #:lisp-graphics/core))
   (:export #:start #:with-project #:editor #:active-buffer #:register-production))
 (in-package #:lisp-graphics/studio/native)
 
@@ -36,6 +36,10 @@
 (defvar *take-error*)
 (defclass preview-scene (s:world-scene) ()
   (:documentation "Local project world advanced through Studio's recorded timeline."))
+(defmethod core:render ((scene preview-scene) host) (declare (ignore host)))
+(defparameter *project-variables*
+  '(*path* *work* *mixer* *cue-task* *problem* *refresh* *game* *take-session* *take-view* *take-error* *preview-clip* *preview-rate*
+    *workshop* *workshop-path* *workshop-revision* *bound-loops* *recovery*))
 (defmacro with-project ((path) &body body)
   "Isolate project, history and simulation state for this editor lifetime."
   `(let* ((*path* (merge-pathnames ,path))
@@ -55,6 +59,11 @@
   (panel :projects) (project-name "") project-folder (find-system "") (export-name "my-game") (script 0) (track 0) (pitch 72)
   picture pinned (zoom 1) (pan-x 0) (pan-y 0) drag-origin sheet (art-time 0)
   walker preview blocks faces meshes last-data (accumulator 0.0))
+(defclass editor-scene (a:ui-scene)
+  ((presentation :initform nil :accessor start-presentation)
+   (desk :initform (make-desk) :accessor scene-desk)))
+(defun desk (app) (scene-desk (a:app-scene app)))
+(defun (setf desk) (desk app) (setf (scene-desk (a:app-scene app)) desk))
 (defun command (op &rest args)
   (lisp-graphics/studio/workspace:command (apply #'object "op" op args)))
 (defun title (fmt &rest args) (apply #'format nil fmt args))

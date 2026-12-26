@@ -74,18 +74,18 @@
           (p:image s ptr (- left (* (mod index cols) fw scale)) (- top (* (floor index cols) fh scale))
                    iw ih scale))))))
 (defun draw-references (app x y w h)
-  (let* ((desk (a:app-value app)) (pinned (desk-pinned desk)) (s (a:app-surface app))
+  (let* ((desk (desk app)) (pinned (desk-pinned desk)) (s (a:app-surface app))
          (width (if pinned (floor (- w 6) 2) w)))
     (when pinned (paint-reference s pinned desk x y width h))
     (paint-reference s (desk-picture desk) desk (+ x (- w width)) y width h)))
-(defun reference-action (desk op arg)
+(defun reference-action (desk op arg &optional (app *editor*))
   (case op
     (:choose (setf (desk-picture desk) (open-reference arg) (desk-art-time desk) 0)
              (reference-action desk :fit nil))
     (:pin (setf (desk-pinned desk) (unless (desk-pinned desk) (desk-picture desk))))
     (:sheet (setf (desk-sheet desk) (not (desk-sheet desk))))
     (:fit (setf (desk-zoom desk) 1 (desk-pan-x desk) 0 (desk-pan-y desk) 0))
-    (:copy (setf (lisp-graphics/sdl:clipboard) arg) (note (title "Copied ~A" arg)))
+    (:copy (setf (a:clipboard (a:app-backend app)) arg) (note (title "Copied ~A" arg)))
     (:drag (destructuring-bind (kind x y &optional delta) arg
              (case kind
                (:wheel (setf (desk-zoom desk) (max .1 (min 30 (* (desk-zoom desk) (expt 1.15 delta))))))

@@ -102,7 +102,7 @@
     (unwind-protect
          (unless (zerop (write-png image (namestring path))) (error "Cannot save ~A" path))
       (free-image image))))
-(defun png-bytes (pixels width height)
+(defmethod png-bytes (pixels width height)
   (uiop:with-temporary-file (:stream out :pathname file :type "png")
     (close out)
     (png pixels width height file)
@@ -265,7 +265,7 @@
         (translate cr (d x) (d y)) (zoom cr (/ (d w) iw) (/ (d h) ih))
         (source cr img (d (- u)) (d (- v))) (sampling (current-pattern cr) (if nearest 3 1))
         (paint-faded cr (d alpha)) (restore cr)))))
-(defun image (s pixels x y width height factor)
+(defmethod image ((s cairo-surface) pixels x y width height factor)
   (let ((img (from-data pixels 0 width height (* 4 width))) (cr (surface-ctx s)))
     (save cr)
     (unwind-protect

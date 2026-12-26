@@ -8,7 +8,7 @@
     (assert (if replace found (null found)) () "Check sprite name before pasting ~S" name)
     (author "sprite" (object "name" name "fps" fps "palette" (coerce palette 'vector)
                              "frames" (map 'vector (lambda (f) (coerce f 'vector)) frames)) index)
-    (setf (desk-sprite (a:app-value *editor*)) index)
+    (setf (desk-sprite (desk *editor*)) index)
     (frame)
     (aref (field (production-data) "sprites") index)))
 

@@ -8,7 +8,7 @@
 (defvar *editor* nil)
 (declaim (ftype function dispose-material))
 (defun current-walk ()
-  (or *walker* (and *editor* (desk-walker (a:app-value *editor*))) (error "Open Walk first")))
+  (or *walker* (and *editor* (desk-walker (desk *editor*))) (error "Open Walk first")))
 
 (defun walk-atlas (rgba size layers)
   (check-type rgba (simple-array (unsigned-byte 8) (*)))
@@ -42,7 +42,7 @@
 (defun walk-motion-line (start end &optional (side 0))
   (push (list start end side) (walker-lines *walker*)))
 (defun paint-motion (app x y w h)
-  (let* ((walk (desk-walker (a:app-value app))) (s (a:app-surface app)) (scale (* h .43)))
+  (let* ((walk (desk-walker (desk app))) (s (a:app-surface app)) (scale (* h .43)))
     (loop for (start end side) in (walker-lines walk) do
       (flet ((u (point) (+ x (/ w 2) (* scale (elt point 0))))
              (v (point) (- (+ y h -4) (* scale (elt point 1)))))
@@ -86,7 +86,7 @@
 (declaim (ftype function walk-key))
 (defun presentation-key (app walk code down)
   (cond ((and down (= code 41)) (presentation-pause app walk (not (walker-paused walk))))
-        ((and down (= code 20) (walker-paused walk)) (setf (a:app-quit app) t))
+        ((and down (= code 20) (walker-paused walk)) (setf (a:app-quit *editor*) t))
         ((and down (= code 60)) (setf (walker-readout walk) (not (walker-readout walk))))
         ((and down (= code 16)) (stop-audio) (setf (mixer-muted *mixer*) (not (mixer-muted *mixer*))))
         ((and down (= code 9)) (setf (walker-buttons walk) (logior 64 (walker-buttons walk))))

@@ -47,7 +47,7 @@
 
 (defmethod perform ((designer designer) (verb (eql :start)) kind)
   (if (trusted-p (designer-project designer)) (perform designer :run kind)
-      (ask (core:context designer) "Running this project gives its code your permissions. Continue?" :run kind)))
+      (ask (a:viewer-context designer) "Running this project gives its code your permissions. Continue?" :run kind)))
 
 (defmethod perform ((designer designer) (verb (eql :run)) kind)
   (trust-project (designer-project designer))
@@ -128,14 +128,14 @@
 (defmethod a:widget-role ((node running-view)) :application)
 (defmethod a:accepts-text-p ((node running-view)) t)
 
-(defmethod layout:paint ((node running-view) (app a:application) placed bounds)
+(defmethod show:paint-content ((node running-view) app surface placed bounds)
   (declare (ignore bounds))
   (destructuring-bind (x y w h) (layout:rectangle placed)
     (let* ((page (w:widget-arg node)) (pane (find-pane page (page-shown page))))
       (p:rect (a:app-surface app) x y w h (a:ink app :base))
       (when (and pane (plusp (min w h)))
         (setf (pane-size pane) (list (floor w) (floor h) (a:app-scale app)))
-        (embed:draw-screen (pane-screen pane) (a:app-surface app) x y)))))
+        (embed:draw-screen (pane-screen pane) surface x y)))))
 
 (defgeneric local-event (kind event placed)
   (:method (kind event placed) (declare (ignore kind placed)) event)

@@ -62,7 +62,7 @@
              :drop (list :design :drop key) :style style :w w :h h))
 
 (defun paint-shown (app x y width height)
-  (let* ((page (designer-page (designer (a:app-value app)))) (design (page-design page)) (surface (a:app-surface app))
+  (let* ((page (designer-page (designer (desk app)))) (design (page-design page)) (surface (a:app-surface app))
          (selection (selected-key page)) (state (style-state page)) (controls (a:app-controls app)) (focus (a:app-focus app))
          (tree (shown-view page)) (placed nil)
          (css:*preview* (lambda (name)
@@ -97,7 +97,7 @@
                 (a:app-controls app)))))))
 
 (defun paint-safely (app x y width height)
-  (let ((designer (designer (a:app-value app))))
+  (let ((designer (designer (desk app))))
     (handler-case (paint-shown app x y width height)
       (error (e)
         (setf (designer-trouble designer) (princ-to-string e))

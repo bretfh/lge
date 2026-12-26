@@ -36,7 +36,7 @@
 
 (defun page-designer (page) (core:parent page))
 (defun page-design (page) (designer-design (page-designer page)))
-(defun page-app (page) (core:context page))
+(defun page-app (page) (a:viewer-context page))
 (defun page-name (page) (string-downcase (page-title page)))
 (defun design-pages (designer) (core:children designer))
 (defun page-of (designer class) (find-if (lambda (page) (typep page class)) (design-pages designer)))
@@ -49,7 +49,7 @@
 (defun design-action (app action arg subject)
   (destructuring-bind (verb &optional (key subject)) (rest action)
     (when (a:app-overlay app) (a:dialog app nil nil 0 0))
-    (perform (designer-page (designer (a:app-value app))) verb (if key (list key arg) arg))))
+    (perform (designer-page (designer (desk app))) verb (if key (list key arg) arg))))
 
 (defmethod perform ((page design-page) verb arg) (perform (page-designer page) verb arg))
 
@@ -150,7 +150,7 @@
         (studio:attach-document project *path* draft))
       (attach-workshop))))
 (defun attach-workshop ()
-  (let* ((designer (and *editor* (desk-designer (a:app-value *editor*)))) (project (and designer (designer-project designer))))
+  (let* ((designer (and *editor* (desk-designer (desk *editor*)))) (project (and designer (designer-project designer))))
     (when (and project *workshop* (equal *path* (designer-path designer)))
       (studio:attach-document project *workshop-path* *workshop*))))
 
@@ -251,7 +251,7 @@
       (progn (take-changes designer)
              (look-for-changes designer seconds)
              (when (advance-tab (designer-tab designer) designer seconds) (core:invalidate designer)))
-    (error (e) (setf (desk-problem (a:app-value (core:context designer))) (princ-to-string e)) (core:invalidate designer)))
+    (error (e) (setf (desk-problem (desk (a:viewer-context designer))) (princ-to-string e)) (core:invalidate designer)))
   (let ((loader (designer-loader designer)))
     (when (and loader (not (eq :running (studio:program-status loader))))
       (setf (designer-loader designer) nil
@@ -260,13 +260,13 @@
       (core:invalidate designer))))
 
 (defun create-application (app template)
-  (let* ((desk (a:app-value app)) (folder (project-folder desk)))
+  (let* ((desk (desk app)) (folder (project-folder desk)))
     (when (and (dirty-p) (or (past *work*) (saved *work*))) (error "Save the current scene first"))
     (let ((project (studio:new-project (desk-project-name desk) :template template :in folder)))
       (trust-project project)
       (project-switch app "open-system" (namestring (studio:project-file project)))
-      (setf (desk-project-folder (a:app-value app)) folder)
-      (let ((designer (designer (a:app-value app))))
+      (setf (desk-project-folder (desk app)) folder)
+      (let ((designer (designer (desk app))))
         (when (and (designer-design designer) (b:artworks (window-text designer))) (show-page designer 'art-page))))))
 
 ;;; Controls shared by the pages
@@ -358,7 +358,7 @@
                     (tab-view tab designer))
             :h :grow :w :grow :gap 2 :bg :panel :pad 6))
 
-(defun design-workspace (app) (a:embed (designer (a:app-value app))))
+(defun design-workspace (app) (a:embed (designer (desk app))))
 
 ;;; Verbs every page understands
 
@@ -380,7 +380,7 @@
   (take-changes designer))
 (defmethod perform ((designer designer) (verb (eql :reload)) arg)
   (declare (ignore arg))
-  (if (designer-project designer) (reread designer) (setf (desk-designer (a:app-value *editor*)) nil)))
+  (if (designer-project designer) (reread designer) (setf (desk-designer (desk *editor*)) nil)))
 (defmethod perform ((designer designer) (verb (eql :apply)) change)
   (apply-edit designer change)
   (let ((new (find-if (lambda (file) (and (null (second file)) (third file))) (studio:change-files change))))
@@ -390,7 +390,7 @@
         (when window (open-window designer window))))))
 (defmethod perform ((designer designer) (verb (eql :export)) arg)
   (declare (ignore arg))
-  (ask (core:context designer) "Build a program from this system? Building runs its code." :build nil))
+  (ask (a:viewer-context designer) "Build a program from this system? Building runs its code." :build nil))
 (defmethod perform ((designer designer) (verb (eql :build)) arg)
   (declare (ignore arg))
   (build-system (designer-project designer) (designer-system designer)))

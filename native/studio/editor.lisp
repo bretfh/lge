@@ -125,10 +125,10 @@ Walk from the start of the line so horizontal scrolling keeps token colors."
                                     ((digit-char-p c) :warn)
                                     (head :accent) (t :text))))))))))
 
-(defmethod layout:paint ((node source-editor) (app a:application) placed bounds)
+(defmethod show:paint-content ((node source-editor) app s placed bounds)
   (declare (ignore placed))
   (let* ((page (w:widget-arg node)) (b (code-page-buffer page))
-         (s (a:app-surface app)) (cell (code-cell app))
+         (cell (code-cell app))
          (focus (equal (a:app-focus app) (w:widget-id node)))
          (point (ed:caret b)) (line (ed:line-index b point)))
     (destructuring-bind (x y width height) bounds
@@ -179,7 +179,7 @@ Walk from the start of the line so horizontal scrolling keeps token colors."
                (ed:select-range b (if shift (ed:anchor b) to) to))))
       (multiple-value-bind (lo hi) (ed:selection b)
         (cond
-          ((and cmd (= code 22)) (save-code (a:app-value app)))
+          ((and cmd (= code 22)) (save-code (desk app)))
           ((and cmd (= code 9)) (a:focus app (a:target app "code-find")))
           ((and cmd (= code 4)) (ed:select-range b 0 len))
           ((and cmd (member code '(6 27)))
@@ -209,7 +209,7 @@ Walk from the start of the line so horizontal scrolling keeps token colors."
           ((= code 41) (a:focus app nil)))))))
 
 (defmethod layout:deliver ((node source-editor) scene placed event)
-  (let* ((page (w:widget-arg node)) (app (lisp-graphics/core:context scene))
+  (let* ((page (w:widget-arg node)) (app (a:viewer-context scene))
          (b (code-page-buffer page)) (kind (first event)))
     (handler-case
         (case kind
@@ -236,7 +236,7 @@ Walk from the start of the line so horizontal scrolling keeps token colors."
                   (editor-key app page (second event) (third event))))
           (:text (change-code page (second event)))
           (:composition (setf (code-page-composition page) (second event))))
-      (error (e) (setf (desk-problem (a:app-value app)) (princ-to-string e))))
+      (error (e) (setf (desk-problem (desk app)) (princ-to-string e))))
     (reveal-caret page)
     (a:invalidate app)
     t))

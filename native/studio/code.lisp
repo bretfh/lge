@@ -39,7 +39,7 @@
         (let ((size (length (ed:text buffer)))) (ed:select-range buffer (min size start) (min size end)))
         (setf (code-page-top code) (max 0 (- (ed:line-index buffer (ed:anchor buffer)) 4))
               (code-page-left code) 0)))
-    (setf (desk-code (a:app-value (page-app page))) code)))
+    (setf (desk-code (desk (page-app page))) code)))
 
 (defun code-tabs (page current)
   (a:row (append
@@ -71,7 +71,7 @@
           (designer-file (page-designer page)) (page-path (first (open-pages page))))))
 (defmethod perform ((page lisp-page) (verb (eql :save)) arg)
   (declare (ignore arg))
-  (save-code (a:app-value (page-app page))))
+  (save-code (desk (page-app page))))
 
 (defmethod code-focused ((page lisp-page) code)
   (unless (eq code (current-code page))
@@ -217,7 +217,7 @@
 
 (defmethod perform ((designer designer) (verb (eql :compare)) path)
   (let ((mine (file-text designer path)) (theirs (disk-text path)))
-    (a:dialog (core:context designer) "compare"
+    (a:dialog (a:viewer-context designer) "compare"
               (lambda (a)
                 (declare (ignore a))
                 (a:column (list (a:caption (title "~A   - on disk   + yours" (file-namestring path)) :style :heading :h 34)
@@ -318,11 +318,11 @@
 
 (defmethod perform ((designer designer) (verb (eql :project)) edit)
   (destructuring-bind (kind text) edit
-    (unless (equal "" text) (change-panel (core:context designer) (propose kind designer text)))))
+    (unless (equal "" text) (change-panel (a:viewer-context designer) (propose kind designer text)))))
 (defmethod perform ((designer designer) (verb (eql :remove)) name)
-  (change-panel (core:context designer) (propose 'studio:remove-file designer name)))
+  (change-panel (a:viewer-context designer) (propose 'studio:remove-file designer name)))
 (defmethod perform ((designer designer) (verb (eql :unuse)) name)
-  (change-panel (core:context designer) (propose 'studio:remove-dependency designer name)))
+  (change-panel (a:viewer-context designer) (propose 'studio:remove-dependency designer name)))
 (defmethod perform ((designer designer) (verb (eql :system)) name) (setf (designer-system designer) name))
 
 (defun change-lines (before after)

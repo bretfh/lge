@@ -127,7 +127,7 @@ void main(){
               do (skin prim palette actor faces indices i))))
     (list blocks faces indices)))
 (defun release-scene (app)
-  (let ((desk (a:app-value app)) (d (a:app-device app)))
+  (let ((desk (desk app)) (d (a:app-device app)))
     (release-walk desk d)
     (dolist (mesh (desk-meshes desk)) (gpu:release-mesh d mesh))
     (dolist (pipeline (list (desk-blocks desk) (desk-faces desk)))
@@ -163,5 +163,5 @@ void main(){
 (defun render-scene (app d cmd)
   (let ((view (a:target app "viewport")))
     (when view
-      (render-viewport (a:app-value app) d cmd
+      (render-viewport (desk app) d cmd
                        (mapcar (lambda (v) (floor (* v (a:app-scale app)))) (a:bounds view))))))

@@ -4,7 +4,7 @@
   (let ((step 0) (problems 0) (seen nil))
     (labels ((paint (&optional (file ""))
                (frame file)
-               (let ((problem (desk-problem (a:app-value *editor*))))
+               (let ((problem (desk-problem (desk *editor*))))
                  (when (and problem (not (equal seen problem)))
                    (incf problems) (format t "~&Problem ~D ~A~%" step problem))
                  (setf seen problem)))
