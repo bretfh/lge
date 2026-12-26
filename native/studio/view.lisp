@@ -37,7 +37,7 @@
     (a:row
      (append
       (list (a:button "studio" (if compact "Studio" "LGE Studio") :page :arg :studio :w (if compact 70 116)
-                      :style (if (eq page :studio) :primary :button) :disabled (or (running) (desk-preview desk))))
+                      :style (if (eq page :studio) :primary :button) :disabled (or (and (running) (not (paused *work*))) (desk-preview desk))))
       (loop for key in '(:design :scene :workshop :pixels :canvas :walk)
             for label = (string-capitalize key)
             collect (a:button label label :page :arg key :h 36

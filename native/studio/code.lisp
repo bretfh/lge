@@ -331,8 +331,17 @@
          (head (or (mismatch old new :test #'equal) (length old)))
          (tail (min (- (length old) head) (- (length new) head)
                     (- (length old) (or (mismatch old new :test #'equal :from-end t) 0)))))
-    (append (loop for line in (subseq old head (- (length old) tail)) collect (cons "-" line))
-            (loop for line in (subseq new head (- (length new) tail)) collect (cons "+" line)))))
+    (append-changes (subseq old head (- (length old) tail)) (subseq new head (- (length new) tail)))))
+(defun append-changes (old new)
+  (let* ((a (coerce old 'vector)) (b (coerce new 'vector)) (n (length a)) (m (length b)))
+    (if (> (* n m) 4000000) (append (map 'list (lambda (line) (cons "-" line)) a) (map 'list (lambda (line) (cons "+" line)) b))
+        (let ((same (make-array (list (1+ n) (1+ m)) :element-type 'fixnum :initial-element 0)))
+          (loop for i downfrom (1- n) to 0 do (loop for j downfrom (1- m) to 0
+                do (setf (aref same i j) (if (string= (aref a i) (aref b j)) (1+ (aref same (1+ i) (1+ j))) (max (aref same (1+ i) j) (aref same i (1+ j)))))))
+          (loop with i = 0 with j = 0 while (or (< i n) (< j m))
+                if (and (< i n) (< j m) (string= (aref a i) (aref b j))) do (incf i) (incf j)
+                else if (and (< i n) (or (= j m) (>= (aref same (1+ i) j) (aref same i (1+ j))))) collect (cons "-" (aref a i)) and do (incf i)
+                else collect (cons "+" (aref b j)) and do (incf j))))))
 
 (defun change-captions (before after)
   (loop for (sign . line) in (change-lines before after)
@@ -356,43 +365,3 @@
                             :h 36 :gap 8))
                :w :grow :h :grow :pad 18 :gap 10 :bg :bar))
             640 330))
-
-;;; Review
-
-(defclass review-page (design-page)
-  ((proposal :initform nil :accessor page-proposal)
-   (base :initform nil :accessor proposal-base)))
-
-(defmethod page-title ((page review-page)) "Review")
-(defmethod hint ((page review-page)) "Accepting is one change, so Undo takes it back.")
-
-(defun proposal-path (designer) (merge-pathnames "proposal.lisp" (studio:window-path (designer-window designer))))
-
-(defmethod rail ((page review-page))
-  (list* (db-heading "REVIEW") (db-button "stage" "Inspect proposal" :stage)
-         (db-button "accept" "Accept" :accept nil :primary :grow (null (page-proposal page)))
-         (db-button "dismiss" "Dismiss" :dismiss)
-         (window-list (page-designer page))))
-
-(defmethod middle ((page review-page))
-  (let ((designer (page-designer page)))
-    (cond ((null (page-design page)) (window-prompt designer))
-          ((page-proposal page)
-           (a:column (list (db-heading "PROPOSED CHANGES")
-                           (a:scroll "review-lines" (or (change-captions (proposal-base page) (page-proposal page))
-                                                        (list (a:caption "No difference."))) 24))
-                     :w :grow :h :grow :bg :panel :pad 10 :gap 4))
-          (t (message-pane (db-heading "COMPARE A TEAMMATE'S WINDOW")
-                           (a:caption (title "Place their ~A at ~A." (file-namestring (studio:window-path (designer-window designer)))
-                                             (proposal-path designer)) :w :grow))))))
-
-(defmethod perform ((page review-page) (verb (eql :stage)) arg)
-  (declare (ignore arg))
-  (let* ((designer (page-designer page)) (text (or (disk-text (proposal-path designer)) (error "There is no proposal.lisp beside this window"))))
-    (b:read-design text (studio:window-class (designer-window designer)))
-    (setf (page-proposal page) text (proposal-base page) (window-text designer))))
-(defmethod perform ((page review-page) (verb (eql :dismiss)) arg) (declare (ignore arg)) (setf (page-proposal page) nil))
-(defmethod perform ((page review-page) (verb (eql :accept)) arg)
-  (declare (ignore arg))
-  (unless (equal (proposal-base page) (window-text (page-designer page))) (error "This window changed. Inspect the proposal again."))
-  (edit-window (page-designer page) (shiftf (page-proposal page) nil)))

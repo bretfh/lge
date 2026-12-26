@@ -199,7 +199,7 @@
 (defun open-design (path)
   (let* ((file (project-definition path)) (project (when file (studio:open-project file)))
          (designer (make-instance 'designer :path path :project project)))
-    (dolist (class '(interface-page art-page lisp-page review-page running-page))
+    (dolist (class '(interface-page art-page lisp-page running-page))
       (core:attach designer (make-instance class)))
     (show-page designer 'interface-page)
     (setf (designer-tabs designer) (mapcar #'make-instance '(console-tab inspector-tab watch-tab thread-tab profile-tab package-tab history-tab help-tab))

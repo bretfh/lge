@@ -1,5 +1,5 @@
 (require :asdf)
-(unless (find-package :lisp-graphics/studio/git) (asdf:load-system :lisp-graphics/project))
+(unless (find-package :lisp-graphics/studio/git) (asdf:load-system :lisp-graphics/team))
 (defpackage #:lisp-graphics/test/git (:use #:cl #:lisp-graphics/studio/git #:lisp-graphics/scene/document) (:local-nicknames (#:json #:com.inuoe.jzon)))
 (in-package #:lisp-graphics/test/git)
 

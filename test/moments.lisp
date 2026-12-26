@@ -1,5 +1,5 @@
 (require :asdf)
-(unless (find-package :lisp-graphics/studio/moment) (asdf:load-system :lisp-graphics/workspace) (asdf:load-system :lisp-graphics/project))
+(unless (find-package :lisp-graphics/studio/moment) (asdf:load-system :lisp-graphics/team))
 (defpackage #:lisp-graphics/test/moments
   (:use #:cl #:lisp-graphics/scene #:lisp-graphics/studio/moment #:lisp-graphics/studio/model)
   (:local-nicknames (#:json #:com.inuoe.jzon) (#:s #:lisp-graphics/scene/display) (#:w #:lisp-graphics/studio/workspace) (#:notes #:lisp-graphics/studio/notes) (#:d #:lisp-graphics/studio/documents)

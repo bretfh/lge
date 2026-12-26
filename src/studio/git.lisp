@@ -50,7 +50,7 @@
 (defgeneric name-in (repository path)
   (:method (repository (path string)) path)
   (:method (repository (change file-change)) (change-path change))
-  (:method (repository (path pathname)) (uiop:native-namestring (uiop:enough-pathname path (repository-directory repository)))))
+  (:method (repository (path pathname)) (let ((name (uiop:native-namestring (uiop:enough-pathname path (repository-directory repository))))) (if (equal name "") "." name))))
 
 (defgeneric changed-files (repository &optional under)
   (:documentation "The files that differ from the last commit, in the folder UNDER when it is given.")

@@ -435,7 +435,7 @@
   (unwind-protect (progn (close-audio) (lisp-graphics/sdl/audio:dispose (desk-sounds (scene-desk scene))))
     (release-scene app)))
 (defun editor-root ()
-  (let ((scene (make-instance 'editor-scene))) (core:attach scene *game*) (core:attach scene (scene-drafts scene)) (core:attach scene (scene-operations scene)) (core:attach scene (scene-poses scene)) (core:attach scene (scene-mesh scene)) (core:attach scene (scene-resources scene)) scene))
+  (let ((scene (make-instance 'editor-scene))) (core:attach scene *game*) (core:attach scene (scene-drafts scene)) (core:attach scene (scene-git scene)) (core:attach scene (scene-notes scene)) (core:attach scene (scene-operations scene)) (core:attach scene (scene-poses scene)) (core:attach scene (scene-mesh scene)) (core:attach scene (scene-resources scene)) scene))
 (defun editor (&key (width 1180) (height 740))
   "Build the Studio application inside WITH-PROJECT. Use LISP-GRAPHICS/UI/RUNTIME:RUN or LISP-GRAPHICS/UI/RUNTIME:WITH-APP on the main thread."
   (a:make-app :scene (editor-root) :title "LGE Studio" :width width :height height :minimum '(800 480)))

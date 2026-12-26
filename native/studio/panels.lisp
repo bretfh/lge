@@ -2,7 +2,7 @@
 
 (defparameter *panels*
   '((:projects "Projects") (:build "Play & export") (:scripts "Game code")
-    (:sound "Sound") (:assets "Assets") (:art "Art library") (:actions "Actions") (:drafts "Drafts") (:recovery "Recovery")
+    (:sound "Sound") (:assets "Assets") (:art "Art library") (:actions "Actions") (:changes "Changes") (:notes "Notes") (:drafts "Drafts") (:recovery "Recovery")
     (:takes "Takes") (:mesh "Generators") (:lisp "Lisp console") (:help "API search")))
 (defun action (id label op &optional arg disabled)
   (a:button id label (list :panel op) :arg arg :disabled disabled :w :grow))
@@ -302,7 +302,7 @@
   (case (desk-panel desk)
     (:projects nil)
     (:build (build-controls desk))
-    ((:scripts :drafts :actions :assets) nil)
+    ((:scripts :changes :notes :drafts :actions :assets) nil)
     (:sound (sound-controls desk))
     (:takes (take-controls))
     (:mesh (generator-controls))
@@ -334,6 +334,8 @@
                       (case panel
                         (:art (reference-view desk))
                         (:scripts (script-editor desk))
+                        (:changes (a:embed (scene-git (a:app-scene app))))
+                        (:notes (a:embed (scene-notes (a:app-scene app))))
                         (:drafts (a:embed (scene-drafts (a:app-scene app))))
                         (:assets (a:embed (scene-resources (a:app-scene app))))
                         (:actions (a:embed (scene-operations (a:app-scene app))))

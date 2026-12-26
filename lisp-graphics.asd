@@ -284,7 +284,7 @@
   :depends-on (#:lisp-graphics/world #:lisp-graphics/render #:lisp-graphics/game #:lisp-graphics/digest #:lisp-graphics/audio #:lisp-graphics/sprite)
   :serial t :pathname "src/"
   :components ((:module "scene-implementation" :pathname "scene/" :serial t
-                :components ((:file "geometry") (:file "picture") (:file "animation") (:file "display") (:file "rig") (:file "frame")))
+                :components ((:file "geometry") (:file "picture") (:file "animation") (:file "display") (:file "rig") (:file "frame") (:file "still")))
                (:file "scene") (:file "scene/presentation")))
 
 (asdf:defsystem #:lisp-graphics/browser-scene
@@ -323,7 +323,13 @@
   :serial t
   :components ((:file "reach") (:file "arm") (:file "recipes") (:file "transport") (:file "picking")
                (:file "pose") (:file "viewport") (:file "reference") (:file "takes") (:file "live") (:file "drafts")
-               (:file "workspace") (:file "moment")))
+               (:file "workspace")))
+
+(asdf:defsystem #:lisp-graphics/team
+  :description "Git, notes, shared moments and checks for a project"
+  :depends-on (#:lisp-graphics/project #:lisp-graphics/workspace)
+  :pathname "src/studio/" :serial t
+  :components ((:file "notes") (:file "git") (:file "moment")))
 
 (asdf:defsystem #:lisp-graphics/studio-pipeline
   :description "Optional local provider client for Studio"
@@ -346,7 +352,7 @@
   :depends-on (#:lisp-graphics/source #:lisp-graphics/builder #:lisp-graphics/app #:lisp-graphics/files #:lisp-graphics/draft
                #:lisp-graphics/editor #:trivial-gray-streams #:sb-introspect)
   :pathname "src/studio/" :serial t
-  :components ((:file "project") (:file "templates") (:file "changes") (:file "windows") (:file "program") (:file "code") (:file "edits") (:file "resources") (:file "notes") (:file "git")))
+  :components ((:file "project") (:file "templates") (:file "changes") (:file "windows") (:file "program") (:file "code") (:file "edits") (:file "resources")))
 
 (asdf:defsystem #:lisp-graphics/builder
   :description "Edit windows and artwork in their Lisp source"
@@ -357,7 +363,7 @@
 (asdf:defsystem #:lisp-graphics/studio
   :description "Studio on the main-thread SDL application runtime"
   :depends-on (#:lisp-graphics/app-sdl #:lisp-graphics/canvas #:lisp-graphics/score #:lisp-graphics/project #:lisp-graphics/editor
-               #:lisp-graphics/workspace #:lisp-graphics/build-paths #:cl-ppcre #:sb-sprof)
+               #:lisp-graphics/workspace #:lisp-graphics/team #:lisp-graphics/build-paths #:cl-ppcre #:sb-sprof)
   :pathname "native/studio/" :serial t
   :components ((:file "workspace")
                (:file "pose") (:file "sidecar") (:file "canvas-data")
@@ -369,7 +375,7 @@
                (:file "recording")
                (:file "art") (:file "references") (:file "editor") (:file "panels")
                (:file "designer") (:file "interface") (:file "illustration") (:file "code") (:file "running") (:file "dock")
-               (:file "drafts") (:file "operations") (:file "poses") (:file "mesh") (:file "resources") (:file "resource-editor") (:file "score-editor") (:file "view") (:file "studio")
+               (:file "drafts") (:file "operations") (:file "poses") (:file "mesh") (:file "resources") (:file "resource-editor") (:file "score-editor") (:file "compare") (:file "git") (:file "notes") (:file "view") (:file "studio")
                (:file "launcher") (:file "api")))
 
 (asdf:defsystem #:lisp-graphics/studio-app-tools
