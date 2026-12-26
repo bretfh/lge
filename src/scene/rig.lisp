@@ -222,6 +222,9 @@ void main(){
  frag=vec4(rgb*(.56+.54*max(0.,dot(n,normalize(vec3(-.5,.8,.4))))),1.);
 }"))
 
+(defmethod lisp-graphics/game/protocol:setup :after ((scene scene-game))
+  (let ((world (live-world scene))) (dolist (rig (rigs-in world)) (declare-figures rig (length (figures world rig))))))
+
 (defun clip-of (actor index) (aref (rig-clips (rig-of actor)) index))
 (defun corrected-pose (actor clip time &optional (index (property actor "clip")) original)
   (let* ((skeleton (skin:clip-skeleton clip))

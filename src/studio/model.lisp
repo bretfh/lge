@@ -3,7 +3,7 @@
   (:local-nicknames (#:json #:com.inuoe.jzon) (#:core #:lisp-graphics/studio/core))
   (:export #:workspace #:writer #:document #:scene-id #:selected #:camera #:review
            #:original #:joint #:elbows #:tool #:snapping #:folded #:tabs #:past #:future
-           #:run-id #:subject #:paused #:panel #:topic #:messages #:revision #:saved #:gesture
+           #:run-id #:frames #:presented #:subject #:paused #:panel #:topic #:messages #:revision #:saved #:gesture
            #:start-work #:open-scene #:select-node #:nodes #:node #:root #:source #:active
            #:identity-of #:figure-info #:figure-infos #:label-of #:kind #:kind-name #:props #:value #:branch #:actor-at
            #:note #:refresh-view #:undo #:redo #:edit #:dirty-p #:num #:edit-world #:install
@@ -19,7 +19,7 @@
 
 (defstruct (workspace (:conc-name nil))
   "One editor session. Only its document is written to the project file."
-  writer candidate store private-name comparison decisions pending-operation replay samples motion
+  writer candidate store private-name comparison decisions pending-operation replay frames (presented 0) motion
   scene-id selected (camera (initial)) (review (vector -1 -1 0))
   original (joint 0) (elbows (make-hash-table)) (tool "move") snapping folded tabs
   run-id subject paused panel messages revision saved gesture (topic "here"))
@@ -44,6 +44,8 @@
       (documentation 'past 'function) "Changes that lead back, newest first. The most recent hundred are kept."
       (documentation 'future 'function) "Undone changes available for redo until the next committed edit."
       (documentation 'run-id 'function) "ID of the scene being played, or NIL in edit mode."
+      (documentation 'frames 'function) "The last frames the viewport showed, newest first."
+      (documentation 'presented 'function) "The number of the newest frame."
       (documentation 'subject 'function) "Path selected in the running world for live inspection."
       (documentation 'paused 'function) "True while preview simulation waits for a step or resume command."
       (documentation 'panel 'function) "Active bottom panel name, or NIL when the panel is collapsed."

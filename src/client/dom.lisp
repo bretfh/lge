@@ -30,7 +30,7 @@
 (defun make (tag) ((oget #j:document "createElement") tag))
 (defun missing-p (x) (or (eq x nil) (eq x #j:undefined) (eq x #j:null) (eq x #j:false)))
 (defun js-true (x) (clbool x))
-(defun tell (name action x y &key down) (send (act :name name :action action :down down :x x :y y)))
+(defun tell (name action x y &key down) (send (act :name name :action action :down down :x x :y y :seq (lisp-graphics/client/skin:frame-shown))))
 (defun node-count () (alen (#j:Object:keys *nodes*)))
 
 (defun part (node tag)

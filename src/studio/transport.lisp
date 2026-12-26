@@ -3,8 +3,8 @@
   (:local-nicknames (#:m #:lisp-graphics/studio/model) (#:s #:lisp-graphics/scene/display)
                     (#:doc #:lisp-graphics/scene/document) (#:rig #:lisp-graphics/scene/rig)
                     (#:r #:lisp-graphics/studio/replay) (#:c #:lisp-graphics/studio/core))
-  (:documentation "Studio's scene adapter and bounded receipts for same-origin viewport picks.")
-  (:export #:begin #:observe #:step-run #:go-to #:resolve #:*palettes* #:scene-adapter))
+  (:documentation "Play a draft of a scene, record it and go back to any moment of it.")
+  (:export #:begin #:step-run #:go-to #:scene-adapter))
 (in-package #:lisp-graphics/studio/transport)
 
 (defun snapshot (value)
@@ -62,7 +62,7 @@ The editor borrows its world while keeping selection and camera on the presenter
 (defun begin (id)
   "Start a new isolated preview for scene ID at the active draft revision."
   (let ((run (r:start (scene-adapter (document *work*) id) (c:head (writer *work*)))))
-    (setf (m::replay *work*) run (m::samples *work*) nil)
+    (setf (m::replay *work*) run (frames *work*) nil)
     (install (r:state run) t)
     (setf (s:review *game*) (vector -1 -1 0))))
 
@@ -86,65 +86,3 @@ The editor borrows its world while keeping selection and camera on the presenter
           (when (>= (r:duration run) (r::run-limit run))
             (setf (s:playing game) nil (paused work) t (s:dirty game) t))))))
 
-(defstruct receipt id world run tick head camera original selection review rigs palettes)
-(defvar *palettes* nil "Displayed skin matrices by actor path during a validated pick.")
-
-(defun capture (work game)
-  (let* ((run (m::replay work))
-         (row (make-receipt :id (c::token) :world (sb-ext:make-weak-pointer (s:live-world game))
-                            :run (and run (r::run-id run)) :tick (and run (r:cursor run))
-                            :head (c:head (writer work)) :camera (copy-seq (s:camera game))
-                            :original (s:original game) :selection (s:selection game)
-                            :review (copy-seq (s:review game)) :rigs s:*rigs*)))
-    (push row (m::samples work))
-    (let ((last (nthcdr 31 (m::samples work)))) (when last (setf (cdr last) nil)))
-    (receipt-id row)))
-
-(defun observe (work game action value)
-  "Scene-lock callback. Record input and the exact skin buffers used by the wire encoder."
-  (ecase action
-    (:advance (step-run work game value))
-    (:trigger (step-run work game 0 ""))
-    (:sample (capture work game))
-    (:palette (push (cons (car value) (copy-seq (cdr value)))
-                    (receipt-palettes (first (m::samples work)))))))
-
-(defun expired ()
-  (c::reject "expired-frame" "frame" "The viewport changed. Wait for the image to settle and pick again."))
-
-(defun recover (work id)
-  (or (find id (m::samples work) :key #'receipt-id :test #'equal) (expired)))
-
-(defun resolve (work game frame)
-  "Validate camera, placements, revision and simulation tick before resolving
-the exact Float32 palette pair displayed by each actor. Never guess on expiry."
-  (unless (hash-table-p frame) (expired))
-  (let* ((id (field frame "objects")) (row (recover work id)) (run (m::replay work))
-         (world (s:live-world game)))
-    (unless (and (equal id (field frame "camera")) (equal id (field frame "surfaces"))
-                 (eq world (sb-ext:weak-pointer-value (receipt-world row)))
-                 (equal (receipt-tick row) (and run (r:cursor run)))
-                 (equal (receipt-run row) (and run (r::run-id run)))
-                 (equal (receipt-head row) (c:head (writer work)))
-                 (equalp (receipt-camera row) (s:camera game))
-                 (equalp (receipt-review row) (s:review game))
-                 (equal (receipt-selection row) (s:selection game))
-                 (eql (receipt-original row) (s:original game)) (equal s:*rigs* (receipt-rigs row)))
-      (expired))
-    (loop for rig in (rig:rigs-in world) for kind = (rig:rig-kind rig)
-          for pair = (field frame (concatenate 'string "pose/" kind))
-          for mix = (and (hash-table-p pair) (field pair "mix"))
-          for new = (cdr (assoc kind (receipt-palettes row) :test #'equal))
-          do (unless (and new (equal id (field frame kind)) (realp mix) (<= 0 mix 1)
-                          (equal id (field pair "to"))) (expired))
-          append
-          (rig:split-palette rig world
-                (if (= mix 1) new
-                    (let* ((prior (recover work (field pair "from")))
-                           (old (cdr (assoc kind (receipt-palettes prior) :test #'equal))))
-                      (unless (and old (equal (receipt-rigs prior) s:*rigs*) (= (length old) (length new))) (expired))
-                      (let ((out (copy-seq old)))
-                        (loop for i below (length out) do
-                          (setf (aref out i)
-                                (float (+ (* (aref old i) (- 1d0 mix)) (* (aref new i) (float mix 1d0))) 1f0)))
-                        out)))))))

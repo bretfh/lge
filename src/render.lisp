@@ -39,7 +39,7 @@ a static scene. Use SAMPLE-POSE for an engine clip on a registered skeleton.")
       (documentation 'draw-layout 'function) "Instance row layout name, or NIL for a single mesh."
       (documentation 'draw-instances 'function) "Row count, including zero for an empty batch, or NIL for a single mesh."
       (documentation 'draw-data 'function) "Snapshot of the packed instance bytes. Treat as read-only.")
-(defstruct camera projection view eye)
+(defstruct camera projection view eye frame)
 (defstruct (pose (:conc-name joint-)) skeleton palette packed)
 
 (defun image (name &key width height levels (kind :2d) (layers 1) (texel :rgba8)
@@ -105,12 +105,13 @@ Names are local to the rendering node. DATA can be reused after this call."
   (rt:submit host name (make-draw :name name :pass pass :mesh mesh :layout layout
                                   :instances instances :data (copy-seq data))))
 
-(defun camera (host &key projection view eye)
-  "Set the scene's column-major projection and view matrices and eye XYZ."
+(defun camera (host &key projection view eye frame)
+  "Set the scene's column-major projection and view matrices and eye XYZ. FRAME is a positive
+integer of your own. A click made while a page shows it has that number in RT:*FRAME*."
   (unless (and (= 16 (length projection) (length view)) (= 3 (length eye)))
     (error "Expected two 4x4 matrices and an XYZ eye"))
   (rt:submit host :camera (make-camera :projection (copy-seq projection)
-                                       :view (copy-seq view) :eye (copy-seq eye))))
+                                       :view (copy-seq view) :eye (copy-seq eye) :frame frame)))
 
 (defun joint-count (item)
   (/ (length (joint-palette item)) (if (joint-packed item) 12 16)))

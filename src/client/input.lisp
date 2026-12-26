@@ -317,7 +317,7 @@ stated. It states it."
    (lambda (event)
      (unlock-audio)
      (multiple-value-bind (x y) (%press-at event)
-       (send (act :name "pointer" :action (%button event) :down t :x x :y y)))))
+       (send (act :name "pointer" :action (%button event) :down t :x x :y y :seq (lisp-graphics/client/skin:frame-shown))))))
   ((oget *canvas* "addEventListener") "pointerup"
    (lambda (event)
      (unless (and *locked* (not *free-cursor*))

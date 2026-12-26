@@ -1,6 +1,6 @@
 (defpackage #:lisp-graphics/studio/picking
   (:use #:cl #:lisp-graphics/scene)
-  (:export #:pick-figure #:mesh-depth #:figure-bounds)
+  (:export #:figure-bounds)
   (:local-nicknames (#:s #:lisp-graphics/scene/display) (#:rig #:lisp-graphics/scene/rig)))
 (in-package #:lisp-graphics/studio/picking)
 
@@ -52,54 +52,3 @@ Fit only the isolated primitive when mesh isolation is active."
     (unless (<= left right) (error "No visible figure to frame"))
     (values (/ (+ right left) 2) (/ (+ top bottom) 2) (- right left) (- top bottom))))
 
-(defun triangle-depth (indices points limit)
-  (declare (type (simple-array double-float (*)) points))
-  (flet ((det (a b) (- (* (aref points a) (aref points (1+ b)))
-                        (* (aref points b) (aref points (1+ a))))))
-    (loop for i from 0 below (length indices) by 3
-          for a = (* 3 (aref indices i)) for b = (* 3 (aref indices (1+ i)))
-          for c = (* 3 (aref indices (+ 2 i)))
-          for wa = (det b c) for wb = (det c a) for wc = (det a b)
-          for area = (+ wa wb wc)
-          when (and (> (abs area) 1d-15)
-                    (or (and (>= wa 0) (>= wb 0) (>= wc 0))
-                        (and (<= wa 0) (<= wb 0) (<= wc 0))))
-            do (let ((depth (/ (+ (* wa (aref points (+ a 2))) (* wb (aref points (+ b 2)))
-                                   (* wc (aref points (+ c 2)))) area)))
-                 (when (< .05 depth limit) (setf limit depth))))
-    limit))
-
-(defun mesh-depth (a camera u v limit)
-  "Intersect a screen ray with a generated mesh. Return the closest depth
-below LIMIT, or LIMIT if no triangle is closer."
-  (destructuring-bind (cx cz width yaw tilt) (coerce camera 'list)
-    (declare (ignore width))
-    (let ((p (mesh-points a)) (s (sin yaw)) (c (cos yaw)) (h (cos tilt)) (k (sin tilt)))
-      (loop for i below (length p) by 3
-            for x = (- (aref p i) cx) for y = (- (aref p (+ i 1)) 1) for z = (- (aref p (+ i 2)) cz)
-            for depth = (+ (* s x) (* c z)) do
-        (setf (aref p i) (- (* c x) (* s z) u)
-              (aref p (+ i 1)) (- (* h y) (* k depth) v)
-              (aref p (+ i 2)) (- 60 (* k y) (* h depth))))
-      (triangle-depth (mesh-indices a) p limit))))
-
-(defun pick-figure (g request)
-  "Skin and test visible rig triangles against the current camera. REQUEST
-supplies projected u, v and the closest existing depth limit. Return a
-path, part index and name and depth, or an empty object when occluded."
-  (let* ((world (s::live-world g)) (review (s::review g)) (answer (object))
-         (u (field request "u")) (v (field request "v")) (best (field request "limit")))
-    (unless (and (<= -250 u 250) (<= -250 v 250) (<= 0 best 400))
-      (error "Invalid pick coordinates"))
-    (dolist (a (rig:figures world))
-      (let ((palette (or (cdr (assoc (actor-path a) lisp-graphics/studio/transport:*palettes* :test #'equal))
-                         (figure-palette a world (s::original g))))
-            (only (and (plusp (aref review 2)) (equal (actor-path a) (s::selection g))
-                       (aref review 0))))
-        (loop for piece across (rig:rig-parts (rig:rig-of a)) for part = (rig:part-index piece) for prim = (rig:part-prim piece)
-              when (or (null only) (= part only)) do
-          (let ((hit (triangle-depth (lisp-graphics/gl/gltf:prim-indices prim)
-                                     (project-primitive prim palette a (s::camera g) u v) best)))
-            (when (< hit best)
-              (setf best hit answer (object "path" (actor-path a) "part" part "name" (rig:part-name piece) "depth" hit)))))))
-    answer))

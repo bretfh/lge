@@ -83,7 +83,7 @@ Pass the rig REVISION from RIG-INFO. SCALE and HEIGHT frame the isolated pose."
     (let ((player (make-player :take take :joint (take-joint take) :tick (length (take-poses take)))))
       (setf (s:playing *game*) nil (s:held-keys *game*) nil (s:review *game*) (vector -1 -1 0)
             (s:selection *game*) id (s:camera *game*) (vector 0 0 5.4 -1.2 .16)
-            (m::motion *work*) player (m::samples *work*) nil
+            (m::motion *work*) player (frames *work*) nil
             (run-id *work*) "pose" (paused *work*) t (subject *work*) id)
       (refresh player))))
 

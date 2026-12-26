@@ -189,7 +189,7 @@
 
 (defun dispatch-input (host event)
   (when (rt::input-p event)
-    (let ((rt:*viewer* (rt::input-viewer event))
+    (let ((rt:*viewer* (rt::input-viewer event)) (rt:*frame* (rt::input-frame event))
           (value (rt::input-event event))
           (state (context-session host)))
       (return-from dispatch-input

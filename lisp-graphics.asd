@@ -274,7 +274,7 @@
   :depends-on (#:lisp-graphics/world #:lisp-graphics/render #:lisp-graphics/game #:lisp-graphics/digest #:lisp-graphics/audio #:lisp-graphics/sprite)
   :serial t :pathname "src/"
   :components ((:module "scene-implementation" :pathname "scene/" :serial t
-                :components ((:file "geometry") (:file "picture") (:file "animation") (:file "display") (:file "rig")))
+                :components ((:file "geometry") (:file "picture") (:file "animation") (:file "display") (:file "rig") (:file "frame")))
                (:file "scene") (:file "scene/presentation")))
 
 (asdf:defsystem #:lisp-graphics/browser-scene

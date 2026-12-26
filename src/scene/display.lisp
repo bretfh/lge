@@ -21,15 +21,12 @@
    (review :initform #(-1 -1 0) :accessor review)
    (original :initform nil :accessor original)
    (dirty :initform t :accessor dirty)
-   (observer :initarg :observer :initform nil :reader observer)
    (lock :initform (lisp-graphics/implementation:make-mutex :name "scene") :reader scene-lock))
   (:documentation "A simulation and its camera. Supply an instantiated WORLD via :WORLD."))
 
 (defun advance-world (scene seconds)
   (when (playing scene)
-    (if (observer scene)
-        (funcall (observer scene) scene :advance (min .1 seconds))
-        (advance (live-world scene) (min .1 seconds) (held-keys scene)))
+    (advance (live-world scene) (min .1 seconds) (held-keys scene))
     (lisp-graphics/core:invalidate scene)))
 
 (defmethod lisp-graphics/core:advance ((scene world-scene) seconds)
@@ -125,25 +122,17 @@ void main(){
       (setf (surface-state g) state)
       t)))
 
-(defvar *sample-id* nil)
-
-(defun observed (frame stream)
-  (when *sample-id*
-    (setf (gethash "sample" frame) *sample-id* (gethash "stream" frame) stream))
-  frame)
-
 (defun surface-frame (g)
   (let* ((out (octets))
          (n (geo:emit-surfaces (live-world g) (selection g)
                                (lambda (&rest row) (apply #'floats out row)))))
-    (observed (view:draws :pass "surfaces" :mesh "facet" :layout "surface-data" :instances n :data (packed out))
-              "surfaces")))
+    (view:draws :pass "surfaces" :mesh "facet" :layout "surface-data" :instances n :data (packed out))))
 
 (defun picture-frame (g)
   (let ((out (octets)) (world (live-world g)))
     (pic:send-image (pic:atlas-for world))
     (let ((n (pic:emit-pictures world (selection g) (lambda (&rest row) (apply #'floats out row)))))
-      (observed (view:draws :pass "pictures" :mesh "facet" :layout "picture-data" :instances n :data (packed out)) "pictures"))))
+      (view:draws :pass "pictures" :mesh "facet" :layout "picture-data" :instances n :data (packed out)))))
 
 (defun declare-world ()
   (lisp-graphics/gl/layout:deflayout "corner" (point 3 :f32))
@@ -200,25 +189,20 @@ void main(){
 
 (defun view-frame (g)
   (multiple-value-bind (view projection eye) (geo:view-matrices (camera g))
-    (observed (view:view :projection projection :camera view :eye eye) "camera")))
+    (view:view :projection projection :camera view :eye eye)))
 
 (defun draw-frame (g)
   (let* ((out (octets))
          (n (geo:emit-blocks (pic:plain-shapes (live-world g)) (selection g)
                              (lambda (&rest row) (apply #'floats out row)))))
-    (observed (view:draws :pass "objects" :mesh "unit" :instances n :layout "units" :data (packed out))
-              "objects")))
-
-(defun begin-sample (g)
-  (when (observer g) (funcall (observer g) g :sample nil)))
+    (view:draws :pass "objects" :mesh "unit" :instances n :layout "units" :data (packed out))))
 
 (defun key-change (g code down)
   (if down
       (unless (member code (held-keys g) :test #'equal)
         (push code (held-keys g))
         (when (equal code "KeyE")
-          (if (observer g) (funcall (observer g) g :trigger nil)
-              (trigger (live-world g)))))
+          (trigger (live-world g))))
       (setf (held-keys g) (remove code (held-keys g) :test #'equal))))
 
 (defmethod lisp-graphics/core:handle-event ((scene world-scene) event)

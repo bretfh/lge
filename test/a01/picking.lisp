@@ -9,7 +9,7 @@
                     (#:s #:lisp-graphics/scene/display) (#:rig #:lisp-graphics/scene/rig)
                     (#:serve #:lisp-graphics/game/serve) (#:program #:lisp-graphics/gl/program)
                     (#:glb #:lisp-graphics/gl/gltf) (#:mesh #:lisp-graphics/gl/mesh)
-                    (#:pick #:lisp-graphics/studio/picking) (#:pose #:lisp-graphics/wire/pose)))
+                    (#:frame #:lisp-graphics/scene/frame) (#:pose #:lisp-graphics/wire/pose)))
 (in-package #:lisp-graphics/test/baseline/picking)
 
 (defclass id-game (lisp-graphics/browser-scene:browser-game) ((palettes :initarg :palettes :reader palettes)))
@@ -82,15 +82,11 @@
       (record :packed :name (file-namestring file) :parts part :materials materials
               :vertices base :indices cursor :remapped-slots remapped))))
 
-(defun displayed-hit (g u v)
-  "Test the existing triangle routines against the retained frame instead of the live world."
-  (let ((model (rig:rig-model (first (rig:rigs)))) (best 400d0) (hit nil))
-    (loop for a in (rig:figures (s:live-world g)) for frame in (palettes g) do
-      (loop for prim in (glb:model-prims model) for i from 0
-            for p = (pick::project-primitive prim frame a (s:camera g) u v)
-            for d = (pick::triangle-depth (glb:prim-indices prim) p best)
-            when (< d best) do (setf best d hit (list (actor-path a) i))))
-    hit))
+(defun hit-in (frame x y)
+  (let ((hit (first (frame:hits frame (- (/ (+ x .5) 640) 1) (/ (- 399.5 y) 400))))) (list (and hit (frame:hit-path hit)) (and hit (frame:hit-part hit)))))
+(defun shown-frame (g &optional palettes)
+  (let ((actors (rig:figures (s:live-world g))))
+    (frame:camera-frame (s:live-world g) (s:camera g) 8/5 :original (when palettes (lambda (a) (nth (position a actors) palettes))))))
 
 (defun pixels (image w h)
   "Pick one interior pixel per visible actor/part. Avoid antialiasing and silhouettes."
@@ -110,20 +106,17 @@
           collect (cons key xy))))
 
 (defun test-pixels (g samples file)
-  (let ((retained 0) (live 0) (report nil) (remaining (copy-list samples)))
+  (let ((retained 0) (live 0) (report nil) (remaining (copy-list samples)) (now (shown-frame g)) (then (shown-frame g (palettes g))))
     (measure :live-pick
       (lambda ()
         (destructuring-bind (expected x y) (pop remaining)
-          (let* ((u (* 2.6 (- (/ (+ x .5) 1280) .5)))
-                 (v (* 2.6 (/ (- 399.5 y) 1280)))
-                 (result (pick:pick-figure g (object "u" u "v" v "limit" 400)))
-                 (actual (list (field result "path") (field result "part"))))
+          (let ((actual (hit-in now x y)))
             (when (equal expected actual) (incf live))
-            (push (list expected x y u v actual) report))))
+            (push (list expected x y actual) report))))
       (length samples))
     (with-open-file (s (path (format nil "~A-picks.sexp" (pathname-name file)))
                        :direction :output :if-exists :error)
-      (loop for (expected x y u v actual) in (reverse report) for from-frame = (displayed-hit g u v) do
+      (loop for (expected x y actual) in (reverse report) for from-frame = (hit-in then x y) do
         (when (equal expected from-frame) (incf retained))
         (format s "~S~%" (list x y :gpu expected :latest actual :displayed from-frame))))
     (record :picking :rig (file-namestring file) :samples (length samples)

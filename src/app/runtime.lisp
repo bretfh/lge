@@ -2,7 +2,7 @@
   (:use #:cl)
   (:export #:pending-p #:now #:initial-bindings #:capture-bindings #:make-host #:start #:activate #:present #:close-host #:quiesce #:register-local #:submit
            #:contributions #:emit #:events #:backend #:local #:resize
-           #:*viewer* #:from-viewer #:viewer-change #:new-viewer #:controls #:private-output #:audience
+           #:*viewer* #:*frame* #:from-viewer #:viewer-change #:new-viewer #:controls #:private-output #:audience
            #:viewer-events #:require-viewer #:resource-changed #:driver #:running-p #:node-key #:*embed*))
 (in-package #:lisp-graphics/app/runtime)
 
@@ -21,6 +21,7 @@
   (:method (event) (declare (ignore event)) nil))
 (defvar *embed* nil)
 (defvar *viewer* nil)
-(defstruct (input (:constructor from-viewer (viewer event))
+(defvar *frame* nil "The number of the frame the viewer saw when making the current event, or NIL when it is the last one drawn.")
+(defstruct (input (:constructor from-viewer (viewer event &optional frame))
                   (:constructor viewer-change (viewer event &aux (lifecycle-p t))))
-  viewer event lifecycle-p)
+  viewer event frame lifecycle-p)

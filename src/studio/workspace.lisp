@@ -57,7 +57,7 @@ the LGE checkout. Set an explicit project path for long-lived work."
        (setf (subject w) key))
       ((equal op "stop")
        (setf (m::motion w) nil (s:original g) nil)
-       (setf (run-id w) nil (paused w) nil (subject w) nil (m::replay w) nil (m::samples w) nil)
+       (setf (run-id w) nil (paused w) nil (subject w) nil (m::replay w) nil (frames w) nil)
        (install (edit-world))
        (note "Stopped. Play state discarded."))
       ((and (m::motion w) (not (member-of op '("press" "drag" "release" "cancel"))))
@@ -68,10 +68,10 @@ the LGE checkout. Set an explicit project path for long-lived work."
        (setf (paused w) (not (paused w)) (s:playing g) (not (paused w)) (s:held-keys g) nil
              (s:dirty g) t (s:original g) nil))
       ((and (paused w) (equal op "press"))
-       (multiple-value-bind (hit part) (view::displayed-hit req (num (field req "x")) (num (field req "y")))
+       (let ((hit (first (view:hits-at req))))
          (when hit
-           (setf (subject w) hit)
-           (when part (note part)))))
+           (setf (subject w) (lisp-graphics/scene/frame:hit-path hit))
+           (when (lisp-graphics/scene/frame:hit-name hit) (note (lisp-graphics/scene/frame:hit-name hit))))))
       ((and (paused w) (member-of op '("release" "drag" "cancel"))) nil)
       ((and (paused w) (equal op "seek")) (tr:go-to (num (or (field req "value") key))))
       ((and (paused w) (equal op "previous")) (tr:go-to (max 0 (1- (r:cursor run)))))

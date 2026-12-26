@@ -4,9 +4,8 @@
   (:local-nicknames (#:game #:lisp-graphics/game/protocol) (#:serve #:lisp-graphics/game/serve)
                     (#:sock #:lisp-graphics/serve/socket) (#:view #:lisp-graphics/wire/view)
                     (#:pose #:lisp-graphics/wire/pose) (#:skin #:lisp-graphics/gl/skin))
-  (:import-from #:lisp-graphics/scene/display #:begin-sample #:*sample-id* #:advance-world
-                #:view-frame #:draw-frame #:surface-frame #:picture-frame #:surface-changed-p #:key-change
-                #:observer #:observed)
+  (:import-from #:lisp-graphics/scene/display #:advance-world
+                #:view-frame #:draw-frame #:surface-frame #:picture-frame #:surface-changed-p #:key-change)
   (:import-from #:lisp-graphics/scene/rig #:rigs #:figure-frame #:figures #:figures-palette #:declare-figures #:rig-stream #:rig-kind #:rig-skeleton)
   (:export #:browser-game #:ensure-client #:run-project))
 (in-package #:lisp-graphics/browser-scene)
@@ -27,15 +26,14 @@ client ID to initialize that viewer, or NIL to broadcast a frame."
             (when (or id changed)
               (send (pose:skeleton :name stream :joints joints :names #()) (concatenate 'string "skeleton/" stream)))
             (let ((palette (figures-palette rig world (original g))))
-              (when (observer g) (funcall (observer g) g :palette (cons kind palette)))
-              (send (observed (pose:pose :skeleton stream :clip "source" :joints joints :palette (pose:pack-palette palette joints)) kind)
+              (send (pose:pose :skeleton stream :clip "source" :joints joints :palette (pose:pack-palette palette joints))
                     (concatenate 'string "pose/" stream))))
-          (send (observed (figure-frame g rig) kind) (view:draws-key kind kind)))))))
+          (send (figure-frame g rig) (view:draws-key kind kind)))))))
 
 (defmethod game:greet ((g browser-game) id)
   (call-next-method)
   (bordeaux-threads:with-lock-held ((scene-lock g))
-    (let ((*sample-id* (begin-sample g)))
+    (progn
       (sock:send-to id (view:grab :lock nil))
       (sock:send-to id (view-frame g) :key view:+view-key+)
       (sock:send-to id (surface-frame g) :key (view:draws-key "surfaces" "facet"))
@@ -47,8 +45,8 @@ client ID to initialize that viewer, or NIL to broadcast a frame."
   (bordeaux-threads:with-lock-held ((scene-lock g))
     (advance-world g seconds)
     (when (or (dirty g) (playing g))
-      (let ((*sample-id* (begin-sample g)))
-        (unless (and (eq (dirty g) :pose) (null *sample-id*))
+      (progn
+        (unless (eq (dirty g) :pose)
           (when (dirty g) (sock:broadcast (view-frame g) :key view:+view-key+))
           (when (or (surface-changed-p g) (dirty g))
             (sock:broadcast (surface-frame g) :key (view:draws-key "surfaces" "facet")))

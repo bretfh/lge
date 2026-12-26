@@ -66,9 +66,9 @@
   (lock (bt:make-lock "browser input")) queue viewers joins thread stopping mix
   (root build:*root*) (join sock:*on-join*) (leave sock:*on-leave*)
   (act (lisp-graphics/data:at (sock:handlers) "act")) (changed t) failure)
-(defun enqueue (driver id event)
+(defun enqueue (driver id event &optional frame)
   (bt:with-lock-held ((driver-lock driver))
-    (push (cons id event) (driver-queue driver))))
+    (push (list* id frame event) (driver-queue driver))))
 (defun letters (text)
   "What a browser says about the width of text."
   (let ((answer (ignore-errors (com.inuoe.jzon:parse text))))
@@ -118,7 +118,7 @@
 (defun drain (host d)
   (let ((queue (bt:with-lock-held ((driver-lock d)) (nreverse (shiftf (driver-queue d) nil))))
         (events nil))
-    (loop for (id . event) in queue
+    (loop for (id frame . event) in queue
           for viewer = (find id (driver-viewers d) :key #'viewer-id :test #'equal) do
       (cond ((eq event :join)
              (unless viewer
@@ -130,7 +130,7 @@
              (let ((leave (eq event :leave)))
                (let ((event (if leave :leave (own-event viewer event))))
                  (when event
-                   (push (if leave (rt:viewer-change (viewer-local viewer) :leave) (rt:from-viewer (viewer-local viewer) event)) events)))
+                   (push (if leave (rt:viewer-change (viewer-local viewer) :leave) (rt:from-viewer (viewer-local viewer) event frame)) events)))
                (when leave
                  (setf (driver-viewers d) (delete viewer (driver-viewers d))
                        (driver-joins d) (remove id (driver-joins d) :test #'equal)))))))
@@ -147,8 +147,9 @@
                            :gain (audio:cue-gain item) :ref (audio::emitter-ref item)
                            :rolloff (audio::emitter-rolloff item))))))
     (r::camera
-     (cons view:+view-key+ (view:view :projection (r::camera-projection item)
-                                     :camera (r::camera-view item) :eye (r::camera-eye item))))
+     (let ((frame (view:view :projection (r::camera-projection item) :camera (r::camera-view item) :eye (r::camera-eye item))))
+       (when (r::camera-frame item) (setf (gethash "sample" frame) (r::camera-frame item) (gethash "stream" frame) "camera"))
+       (cons view:+view-key+ frame)))
     (r::pose
      (let* ((name (r::joint-skeleton item)) (count (r::joint-count item)))
        (cons (concatenate 'string "pose/" name)
@@ -294,7 +295,8 @@
     (setf sock:*on-join* (lambda (id) (enqueue d id :join))
           sock:*on-leave* (lambda (id) (enqueue d id :leave)))
     (sock:on "act" (lambda (id frame)
-                     (let ((event (input frame))) (when event (enqueue d id event)))))
+                     (let ((event (input frame)) (seen (wire:act-seq frame)))
+                       (when event (enqueue d id event (when (and (equal "pointer" (wire:act-name frame)) (typep seen '(integer 1))) seen))))))
     (asset:serve)
     (sock:route "/picture" #'serve-picture)
     (sock:start :port (getf options :port 8391) :address "127.0.0.1")))

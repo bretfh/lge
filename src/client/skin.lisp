@@ -51,7 +51,7 @@ question can be asked without a browser. Refusing means the rig stays in
 whatever pose it was last given, which is a limb that stopped moving; uploading
 against a guess means a palette read at the wrong height, which is a rig folded
 to a point.")
-  (:export #:accept-skeleton #:accept-pose #:skeleton-held #:forget-skeletons #:advance-poses))
+  (:export #:accept-skeleton #:accept-pose #:skeleton-held #:forget-skeletons #:advance-poses #:frame-shown))
 (in-package #:lisp-graphics/client/skin)
 
 (defvar *skeletons* '())
@@ -188,10 +188,14 @@ written over."
     (unless *streams* (setf *streams* (new #j:Object)))
     (setf (oget *streams* (clstring (oget parsed "stream"))) (oget parsed "sample"))))
 
+(defvar *frame-shown* 0)
+(defun frame-shown ()
+  "The number of the frame on the page now, or 0 when the scene gives none."
+  *frame-shown*)
 (defun present-streams ()
-  "Publish a detached frame receipt for the same-origin Studio viewport."
+  "Note which frame the draw that just finished was."
   (when *streams*
-    (setf (oget #j:window "lgePresented") (#j:JSON:stringify *streams*))))
+    (let ((frame (oget *streams* "camera"))) (unless (absent-p frame) (setf *frame-shown* frame)))))
 
 (defun accept-pose (parsed)
   "One rig's bone palette, on the card under the name its skeleton derives.
@@ -207,9 +211,6 @@ the inverse bind. The shader reads three RGBA texels per joint."
         (%refused name fault)
         (let* ((texture (palette-texture name))
                (handle (%refillable texture joints)))
-          (unless (absent-p (oget parsed "sample"))
-            (setf (oget palette "sample") (oget parsed "sample")
-                  (oget palette "stream") (oget parsed "stream")))
           (if handle
               (%note-pose texture palette)
               (progn (%fresh texture joints palette)
@@ -279,12 +280,6 @@ use the last arrival interval, including streams without a view."
             (let* ((joints (/ (alen palette) +palette-floats+))
                    (handle (%refillable name joints)))
               (when handle
-                (when (and *streams* (not (absent-p (oget palette "sample"))))
-                  (let ((row (new #j:Object)))
-                    (setf (oget row "from") (oget was "sample")
-                          (oget row "to") (oget palette "sample")
-                          (oget row "mix") amount
-                          (oget *streams* (concatenate 'string "pose/" (clstring (oget palette "stream")))) row)))
                 (when (and (>= amount 1.0) (eq palette (oget state "now")))
                   (setf (oget state "done") +true+))
                 (%refill name handle joints
