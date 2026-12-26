@@ -336,6 +336,11 @@
   :pathname "src/studio/" :serial t
   :components ((:file "notes") (:file "git") (:file "moment") (:file "check") (:file "crash")))
 
+(asdf:defsystem #:lisp-graphics/handoff
+  :description "Give a person or a program one thing to change, for review"
+  :depends-on (#:lisp-graphics/team #:lisp-graphics/studio-mcp #:alexandria)
+  :pathname "src/studio/" :components ((:file "handoff")))
+
 (asdf:defsystem #:lisp-graphics/studio-pipeline
   :description "Optional local provider client for Studio"
   :depends-on (#:lisp-graphics/workspace)

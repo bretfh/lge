@@ -20,6 +20,7 @@
   (let ((name (if (stringp name) (list name) name)))
     (cond ((null name) nil)
           ((consp (first name)) nil)
+          ((equal "at" (first name)) name)
           ((find "in" name :test #'equal) (let ((inner (second (member "in" name :test #'equal)))) (definition-name (if (listp inner) inner (list inner)))))
           ((search "method" (first name)) (rest name))
           ((and (cdr name) (equal "setf" (first name))) (list name))

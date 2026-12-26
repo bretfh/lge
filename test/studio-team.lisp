@@ -49,7 +49,7 @@
                    (assert (= 1 (length (passed)))) (show) (picture "checks.png") (press "each-save")
                    (press "failed-moment-0") (assert (eq :notes (desk-panel (desk app)))) (assert (equal "Your edits change this moment." (panel-outcome notes))) (press "moment-leave")
                    (let ((file (merge-pathnames "crash.json" *team-folder*)) (revision (written-revision)))
-                     (report:write-report (make-instance 'report:report :application "Lantern" :revision revision :problem "It went out" :kind "ERROR" :frames '("LANTERN::HELPER" "(LAMBDA (X) :IN LANTERN::HELPER)")) file)
+                     (report:write-report (make-instance 'report:report :application "Lantern" :revision revision :problem "It went out" :kind "ERROR" :frames '("(:AT \"main.lisp\" 100000)" "LANTERN::HELPER" "(LAMBDA (X) :IN LANTERN::HELPER)")) file)
                      (put-text window (cl-ppcre:regex-replace "\\(defun helper \\(\\) 1\\)" (uiop:read-file-string window) "(defun helper () 2)"))
                      (go-to :checks) (write-in "open-outcome" (uiop:native-namestring file)) (picture "crash.png")
                      (assert (crash:place-changed-p (first (panel-places checks)))) (press "crash-source") (assert (eq :design (desk-page (desk app)))) (picture "crash-source.png")))))))))
