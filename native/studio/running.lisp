@@ -15,8 +15,6 @@
    (size :initform nil :accessor pane-size)
    (focused :initform nil :accessor pane-focused)))
 
-(defclass window-run (studio:entry-run) ())
-(defmethod studio:program-label ((program window-run)) "Show")
 
 (defmethod page-title ((page running-page)) "Running")
 (defmethod page-shown-p ((page running-page)) (page-program page))
@@ -29,21 +27,21 @@
 
 (defgeneric start-kind (kind designer)
   (:method (kind designer)
-    (make-instance kind :project (designer-project designer) :system (designer-system designer) :debug t))
+    (make-instance (run-class designer kind) :project (designer-project designer) :system (designer-system designer) :debug t))
   (:method ((kind (eql 'studio:entry-run)) designer)
     (let ((system (studio:system (designer-project designer) (designer-system designer))))
       (cond ((studio:system-entry-point system) (call-next-method))
             ((and (designer-window designer) (uiop:string-prefix-p "lge-project-" (studio:window-package (designer-window designer))))
-             (start-kind 'window-run designer))
+             (start-kind 'studio:window-run designer))
             (t (show-page designer 'lisp-page)
                (error "~A has no entry point. Enter the function that starts it, such as ~:*~A:start." (studio:system-name system))))))
-  (:method ((kind (eql 'window-run)) designer)
-    (let* ((window (or (designer-window designer) (error "Choose a window first"))) (package (studio:window-package window)))
-      (make-instance kind :project (designer-project designer) :system (designer-system designer) :debug t
-                          :function (lambda ()
-                                      (let ((class (uiop:find-symbol* (string-upcase (studio:window-class window)) (string-upcase package))))
-                                        (app:run (lambda () (make-instance class)) :backend :sdl :title package
-                                                                                   :width 960 :height 640)))))))
+  (:method ((kind (eql 'studio:window-run)) designer)
+    (let ((window (or (designer-window designer) (error "Choose a window first"))))
+      (make-instance (run-class designer kind) :project (designer-project designer) :system (designer-system designer) :debug t
+                                               :window (studio:window-class window) :package (studio:window-package window)))))
+(defun run-class (designer kind) (if (designer-apart designer) (studio:process-class kind) kind))
+(defun run-kind (program)
+  (typecase program (studio:window-run 'studio:window-run) (studio:test-run 'studio:test-run) (t 'studio:entry-run)))
 
 (defmethod perform ((designer designer) (verb (eql :start)) kind)
   (if (trusted-p (designer-project designer)) (perform designer :run kind)
@@ -199,14 +197,14 @@
                :h 36))
       (if panes (running-view :id "running" :arg page :w :grow :h :grow)
           (message-pane (db-heading (string-upcase (studio:program-status program)))
-                        (a:caption "Its output is in the console." :w :grow))))
+                        (a:caption (if (and (typep program 'studio:process-run) (running-p (page-designer page))) "It has its own process and window. Its output is in the console." "Its output is in the console.") :w :grow))))
      :w :grow :h :grow)))
 
 ;;; Problems
 
 (defun restart-row (program restart i)
-  (let ((label (title "~A" restart)))
-    (if (member (restart-name restart) '(use-value store-value))
+  (let ((label (studio:restart-title restart)))
+    (if (member (studio:restart-kind restart) '("USE-VALUE" "STORE-VALUE") :test #'equal)
         (list (a:caption label :w :grow :style :small)
               (a:field (title "design-restart-~D" i) "" (list :design :restart (list program restart)) :w :grow))
         (list (db-button (title "restart-~D" i) label :restart (list (list program restart) "") :item)))))
@@ -218,8 +216,8 @@
        (list (db-heading "PAUSED"))
        (lines-of (princ-to-string (studio:program-problem program)))
        (list (db-heading "RESTARTS"))
-       (loop for restart in (remove-duplicates (remove 'abort (studio:program-restarts program) :key #'restart-name)
-                                               :key #'restart-name :from-end t)
+       (loop for restart in (remove-duplicates (remove "ABORT" (studio:program-restarts program) :key #'studio:restart-kind :test #'equal)
+                                               :key #'studio:restart-kind :test #'equal :from-end t)
              for i from 0
              append (restart-row program restart i))
        (loop for frame in (studio:program-frames program) for f from 0
@@ -228,7 +226,7 @@
                            (loop for (name . value) in (studio:frame-variables frame) for v from 0
                                  collect (db-row (a:caption (string-downcase name) :w 72 :style :small)
                                                  (db-button (title "variable-~D-~D" f v)
-                                                            (short-text value) :inspect value :item)))))))))
+                                                            (studio:value-text value) :inspect value :item)))))))))
 
 (defmethod fields ((page running-page))
   (append (when (page-program page) (debugger-rows (page-program page)))

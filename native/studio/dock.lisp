@@ -27,12 +27,9 @@
   (setf (designer-tab designer) (find key (designer-tabs designer) :key #'tab-key :test #'equal)))
 (defmethod perform ((designer designer) (verb (eql :enter)) text) (enter (designer-tab designer) designer text))
 
-(defun short-text (value)
-  (let ((*print-length* 6) (*print-level* 2) (*print-circle* t))
-    (substitute #\Space #\Newline (handler-case (prin1-to-string value) (error () "Cannot be printed")))))
 (defun dock-button (id label op &optional arg (style :button) (width :grow) disabled)
   (db-button id label op arg style width disabled 26))
-(defun value-button (id value) (dock-button id (short-text value) :inspect value :item))
+(defun value-button (id value) (dock-button id (studio:value-text value) :inspect value :item))
 (defun text-rows (text) (loop for line in (uiop:split-string (string-right-trim '(#\Newline) text) :separator '(#\Newline))
                               collect (a:caption line :style :code :w :grow)))
 
@@ -75,10 +72,11 @@
 
 (defun evaluate (designer text &key object)
   (let* ((tab (tab-of designer 'console-tab)) (package (current-package tab designer)) (project (designer-project designer))
-         (run (make-instance 'studio:evaluation :project project :system (designer-system designer) :debug t
-                                                :text text :package package :object object)))
+         (program (designer-program designer)) (image (when (and (typep program 'studio:process-run) (studio:image-running-p (studio:run-image program))) (studio:run-image program)))
+         (run (apply #'make-instance (if image (studio:process-class 'studio:evaluation) 'studio:evaluation) :project project :system (designer-system designer) :debug t
+                                                :text text :package package :object object (when image (list :image image)))))
     (setf (console-entries tab) (append (last (console-entries tab) 40) (list (list package run))))
-    (if (or (null project) (equal package (studio-package)))
+    (if (and (null image) (or (null project) (equal package (studio-package))))
         (evaluate-here run)
         (studio:start-program run))
     run))
@@ -147,27 +145,6 @@
   (evaluate designer text :object (first (inspector-trail tab)))
   (refresh-running designer))
 
-(defun slots-of (value)
-  (loop for slot in (sb-mop:class-slots (class-of value)) for name = (sb-mop:slot-definition-name slot)
-        when (slot-boundp value name) collect (cons (string-downcase name) (slot-value value name))))
-
-(defgeneric parts (value)
-  (:method (value) (declare (ignore value)) nil)
-  (:method ((value cons))
-    (append (loop for rest = value then (cdr rest) for i below 100 while (consp rest) collect (cons (princ-to-string i) (car rest)))
-            (let ((end (last value))) (when (cdr end) (list (cons "rest" (cdr end)))))))
-  (:method ((value vector)) (loop for item across value for i below 100 collect (cons (princ-to-string i) item)))
-  (:method ((value string)) nil)
-  (:method ((value hash-table)) (loop for key being the hash-keys of value using (hash-value item) repeat 100
-                                      collect (cons (short-text key) item)))
-  (:method ((value symbol))
-    (append (when (boundp value) (list (cons "value" (symbol-value value))))
-            (when (fboundp value) (list (cons "function" (fdefinition value))))
-            (when (find-class value nil) (list (cons "class" (find-class value))))
-            (list (cons "package" (symbol-package value)))))
-  (:method ((value structure-object)) (slots-of value))
-  (:method ((value standard-object)) (slots-of value)))
-
 (defmethod tab-rows ((tab inspector-tab) designer)
   (declare (ignore designer))
   (list (a:caption "Choose a value in the console, a paused frame or a picked control." :style :small :w :grow)))
@@ -176,14 +153,14 @@
       (let ((value (first (inspector-trail tab))))
         (append (tab-prompt-row tab designer)
                 (list (a:row (list (dock-button "inspect-back" "Back" :inspect-back nil :quiet 60 (null (cdr (inspector-trail tab))))
-                                   (a:caption (short-text (type-of value)) :fg :accent :w 260)
-                                   (a:caption (short-text value) :style :code :w :grow)) :h 26 :gap 8 :w :grow)
-                      (ui:table :id "design-parts" :items (loop for (name . part) in (parts value) for i from 0 collect (list i name part)) :key-of #'first
-                                :columns `((:name "Name" :width 180 :value ,#'second) (:type "Type" :width 160 :value ,(lambda (row) (short-text (type-of (third row)))))
-                                           (:value "Value" :value ,(lambda (row) (short-text (third row)))))
+                                   (a:caption (studio:value-type value) :fg :accent :w 260)
+                                   (a:caption (studio:value-text value) :style :code :w :grow)) :h 26 :gap 8 :w :grow)
+                      (ui:table :id "design-parts" :items (loop for (name . part) in (studio:parts value) for i from 0 collect (list i name part)) :key-of #'first
+                                :columns `((:name "Name" :width 180 :value ,#'second) (:type "Type" :width 160 :value ,(lambda (row) (studio:value-type (third row))))
+                                           (:value "Value" :value ,(lambda (row) (studio:value-text (third row)))))
                                 :on-select '(:design :inspect-part) :width :grow :height :grow))))))
 (defmethod perform ((designer designer) (verb (eql :inspect-part)) n)
-  (perform designer :inspect (cdr (nth n (parts (first (inspector-trail (tab-of designer 'inspector-tab))))))))
+  (perform designer :inspect (cdr (nth n (studio:parts (first (inspector-trail (tab-of designer 'inspector-tab))))))))
 
 ;;; Watches
 

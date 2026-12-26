@@ -18,7 +18,7 @@
            #:set-entry-point #:add-system #:save-file #:add-handler
            #:template #:templates #:register-template #:template-title #:template-uses #:starting-files #:file-text
            #:run #:test #:load-project #:open-view #:close-view #:stop #:wait
-           #:program #:entry-run #:test-run #:load-run #:install-changes #:consequence #:consequence-name #:needs-restart #:needs-recompile #:settle #:execute #:start-program
+           #:program #:entry-run #:window-run #:test-run #:load-run #:install-changes #:consequence #:consequence-name #:needs-restart #:needs-recompile #:settle #:execute #:start-program
            #:program-status #:program-output #:program-problem #:program-hosts
            #:program-label #:program-places #:program-system #:program-backtrace #:program-frames #:program-restarts #:choose-restart
            #:frame-label #:frame-places #:frame-variables #:with-program #:host-title #:drive-host
@@ -31,7 +31,8 @@
            #:propose #:group #:preview #:cancel #:commit #:save #:select #:selection #:edit #:edit-group #:draft-change #:change-paths #:project-past #:project-future
            #:project-saving #:project-preview #:pending-save #:recover #:checkpoint #:restore-work #:unsaved-work
            #:project-resources #:resource-uses #:resource-name #:resource-file #:resource-from #:resource-form #:rename-resource #:import-resource #:load-resources
-           #:evaluation #:evaluation-values #:evaluation-package #:evaluation-text))
+           #:evaluation #:evaluation-values #:evaluation-package #:evaluation-text
+           #:value-text #:value-type #:parts #:remote-value #:process-run #:process-class #:run-image #:image-running-p #:install-in #:restart-title #:restart-kind))
 (in-package #:lisp-graphics/studio)
 
 (defclass project ()

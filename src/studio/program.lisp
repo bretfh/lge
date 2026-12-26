@@ -50,6 +50,8 @@
    (variables :initarg :variables :reader frame-variables)))
 
 (defclass entry-run (program) ((function :initarg :function :initform nil)))
+(defclass window-run (entry-run)
+  ((window :initarg :window :reader run-window) (package :initarg :package :reader run-package)))
 (defclass test-run (program) ())
 (defclass load-run (program) ())
 (defclass evaluation (program)
@@ -60,6 +62,7 @@
 
 (defgeneric program-label (program)
   (:method ((program entry-run)) "Run")
+  (:method ((program window-run)) "Show")
   (:method ((program test-run)) "Test")
   (:method ((program load-run)) "Load")
   (:method ((program evaluation)) "Evaluate"))
@@ -81,12 +84,13 @@
          (*program* program) (*package* (find-package :cl-user)) (*readtable* *readtable*)
          (*standard-output* out) (*error-output* out) (*trace-output* out)
          (*standard-input* (make-string-input-stream ""))
-         (rt:*embed* (lambda (factory options) (host-window program factory options))))
+         (rt:*embed* (lambda (factory options) (open-host program factory options))))
     (funcall thunk)))
 
 (defun host-title (program host) (cdr (assoc host (program-titles program))))
 
-(defun host-window (program factory options)
+(defgeneric open-host (program factory options)
+  (:method ((program program) factory options)
   (let ((host (apply #'app:run factory :backend :headless
                      (loop for (key value) on options by #'cddr
                            unless (member key '(:backend :title :port :frames :capture)) append (list key value)))))
@@ -96,7 +100,7 @@
           do (impl:wait-on-semaphore (program-requested program))
              (let ((request (shiftf (program-request program) nil)))
                (when request (funcall request))))
-    host))
+    host)))
 
 (defgeneric close-view (owner host)
   (:method (owner host) (declare (ignore owner)) (app:stop host) nil)
@@ -134,12 +138,15 @@
         (let ((*query-io* (make-two-way-stream (make-string-input-stream (format nil "~A~%" text)) (program-console program))))
           (invoke-restart-interactively restart))))))
 
-(defun choose-restart (program restart &optional (text ""))
+(defun check-restart (program restart)
   (unless (and (eq :paused (program-status program)) (member restart (program-restarts program)))
-    (error "That restart is no longer available"))
-  (setf (program-choice program) (cons restart text))
-  (impl:signal-semaphore (program-chosen program))
-  program)
+    (error "That restart is no longer available")))
+(defgeneric choose-restart (program restart &optional text)
+  (:method ((program program) restart &optional (text ""))
+    (check-restart program restart)
+    (setf (program-choice program) (cons restart text))
+    (impl:signal-semaphore (program-chosen program))
+    program))
 
 (defun drive-window (program host events seconds)
   (block drive
@@ -164,20 +171,22 @@
       (impl:wait-on-semaphore (program-answered program) :timeout patience)
       result)))
 
-(defun close-program (program status)
+(defgeneric close-program (program status)
+  (:method ((program program) status)
   (when (member (program-status program) '(:running :paused))
     (setf (program-status program) status)
     (dolist (host (program-hosts program)) (close-view program host))
     #+sbcl (ignore-errors
             (sb-thread:interrupt-thread (program-thread program) (lambda () (when *stoppable* (throw 'program-end status))))))
-  program)
+  program))
 
-(defun start-program (program)
+(defgeneric start-program (program)
+  (:method ((program program))
   (contain-exit)
   (setf (program-thread program)
         (impl:make-thread (lambda () (run-to-end program))
                           :name (format nil "~A ~A" (program-label program) (program-system program))))
-  program)
+  program))
 
 (defun run-to-end (program)
   (let ((status :failed))
@@ -221,13 +230,18 @@
 
 (defmethod initialize-instance :after ((program entry-run) &key)
   (with-slots (project system function) program
-    (unless function
+    (unless (or function (typep program 'window-run))
       (setf function (or (system-entry-point (system project system))
                          (error "~A has no :entry-point. Choose a function to run." system))))))
 
 (defmethod execute ((program entry-run))
   (load-project (program-project program) :system (program-system program))
   (funcall (uiop:ensure-function (slot-value program 'function) :package :cl-user)))
+
+(defmethod execute ((program window-run))
+  (load-project (program-project program) :system (program-system program))
+  (let ((class (uiop:find-symbol* (string-upcase (run-window program)) (string-upcase (run-package program)))))
+    (app:run (lambda () (make-instance class)) :backend :sdl :title (run-package program) :width 960 :height 640)))
 
 (defmethod execute ((program load-run))
   (load-project (program-project program) :system (program-system program)))
@@ -280,6 +294,10 @@
                                        (source:definition-name definition) old new)
                     into found
           finally (return (remove nil found)))))
+
+(defgeneric install-in (program old new)
+  (:documentation "Give PROGRAM the definitions that differ between the texts OLD and NEW. Return what they still need.")
+  (:method (program old new) (declare (ignore program)) (install-changes old new)))
 
 (defun run (project &key system function debug)
   (start-program (make-instance 'entry-run :debug debug :project project :system (system-name (system project system))

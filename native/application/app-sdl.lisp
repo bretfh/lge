@@ -65,8 +65,9 @@
                  (push (list :resize w h) events)))
              (unless (or events wait) (audio:update (driver-mixer d) host t))
              (when (or events wait limit (rt:pending-p host))
-               (app:drive host :events events
-                               :seconds (and wait (- now last))))
+               (with-simple-restart (keep-running "Keep the window open")
+                 (app:drive host :events events
+                                 :seconds (and wait (- now last)))))
              (setf last now)
              (when (and (typep host 'ui:application) (ui:app-quit host)) (return)))))
 

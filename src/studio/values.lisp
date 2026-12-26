@@ -1,0 +1,33 @@
+(in-package #:lisp-graphics/studio)
+
+(defgeneric value-text (value)
+  (:documentation "VALUE on one short line.")
+  (:method (value)
+    (let ((*print-length* 6) (*print-level* 2) (*print-circle* t))
+      (substitute #\Space #\Newline (handler-case (prin1-to-string value) (error () "Cannot be printed"))))))
+(defgeneric value-type (value)
+  (:documentation "The type of VALUE on one short line.")
+  (:method (value) (value-text (type-of value))))
+
+(defun slots-of (value)
+  #+sbcl
+  (loop for slot in (sb-mop:class-slots (class-of value)) for name = (sb-mop:slot-definition-name slot)
+        when (slot-boundp value name) collect (cons (string-downcase name) (slot-value value name))))
+
+(defgeneric parts (value)
+  (:documentation "What VALUE is made of, as names and values.")
+  (:method (value) (declare (ignore value)) nil)
+  (:method ((value cons))
+    (append (loop for rest = value then (cdr rest) for i below 100 while (consp rest) collect (cons (princ-to-string i) (car rest)))
+            (let ((end (last value))) (when (cdr end) (list (cons "rest" (cdr end)))))))
+  (:method ((value vector)) (loop for item across value for i below 100 collect (cons (princ-to-string i) item)))
+  (:method ((value string)) nil)
+  (:method ((value hash-table)) (loop for key being the hash-keys of value using (hash-value item) repeat 100
+                                      collect (cons (value-text key) item)))
+  (:method ((value symbol))
+    (append (when (boundp value) (list (cons "value" (symbol-value value))))
+            (when (fboundp value) (list (cons "function" (fdefinition value))))
+            (when (find-class value nil) (list (cons "class" (find-class value))))
+            (list (cons "package" (symbol-package value)))))
+  (:method ((value structure-object)) (slots-of value))
+  (:method ((value standard-object)) (slots-of value)))

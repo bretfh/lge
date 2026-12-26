@@ -244,7 +244,7 @@
   (:method ((consequence studio:needs-recompile)) "Recompile them"))
 (defgeneric resolve (consequence designer)
   (:method ((consequence studio:needs-restart) designer)
-    (perform designer :start (if (designer-program designer) (type-of (designer-program designer)) 'studio:entry-run)))
+    (perform designer :start (run-kind (designer-program designer))))
   (:method ((consequence studio:needs-recompile) designer)
     (studio:settle consequence (designer-project designer))
     (refresh-running designer)))
