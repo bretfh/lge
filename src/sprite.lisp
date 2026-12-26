@@ -3,23 +3,25 @@
   (:local-nicknames (#:resource #:lisp-graphics/resource))
   (:documentation "Pixel artwork in layers and frames, and maps made of it. Both are Lisp data in a file.
 A row is a string with one letter a pixel: 0 to 9 and A to Z name a color of the palette and a dot is empty.")
-  (:export #:sprite #:layer #:make-sprite #:read-sprite #:write-form #:sprite-form #:sprite-width #:sprite-height #:sprite-fps #:sprite-palette #:sprite-count
-           #:sprite-layers #:sprite-clips #:layer-name #:layer-visible #:layer-frames #:flat-frame #:frame-at #:write-sheet
+  (:export #:sprite #:layer #:make-sprite #:read-sprite #:sprite-form #:sprite-width #:sprite-height #:sprite-fps #:sprite-palette #:sprite-count
+           #:sprite-layers #:sprite-clips #:sprite-frame-ids #:layer-name #:layer-visible #:layer-frames #:flat-frame #:frame-at #:write-sheet
            #:tile-map #:make-tile-map #:read-map #:map-form #:map-size #:map-brushes #:map-layers #:map-columns #:map-rows #:brush-sprite #:write-png #:blank #:+keys+))
 (in-package #:lisp-graphics/sprite)
 
 (defparameter +keys+ "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ")
 
-(defclass layer ()
+(defclass layer (resource:item)
   ((name :initarg :name :initform "Layer" :accessor layer-name)
    (visible :initarg :visible :initform t :accessor layer-visible)
    (frames :initarg :frames :accessor layer-frames)))
+(defmethod resource:duplicate ((layer layer))
+  (make-instance 'layer :name (layer-name layer) :visible (layer-visible layer) :frames (mapcar (lambda (rows) (map 'vector #'copy-seq rows)) (layer-frames layer))))
 (defclass sprite ()
   ((width :initarg :width :accessor sprite-width) (height :initarg :height :accessor sprite-height)
    (fps :initarg :fps :initform 8 :accessor sprite-fps)
    (palette :initarg :palette :initform '(#x81deca #xfeae70 #xfff4ce #xc38aed #x2e354f) :accessor sprite-palette)
    (clips :initarg :clips :initform nil :accessor sprite-clips)
-   (layers :initarg :layers :accessor sprite-layers))
+   (layers :initarg :layers :accessor sprite-layers) (frame-ids :initarg :frame-ids :initform nil :accessor sprite-frame-ids))
   (:documentation "Frames of pixels in layers, the lowest first. A clip is a name with its first and last frame."))
 (defclass tile-map ()
   ((size :initarg :size :initform 16 :accessor map-size)
@@ -35,6 +37,11 @@ A row is a string with one letter a pixel: 0 to 9 and A to Z name a color of the
   "An empty map. BRUSHES are lists of a letter and a sprite's name."
   (make-instance 'tile-map :size size :brushes brushes :layers (list (make-instance 'layer :name "Ground" :frames (list (blank columns rows))))))
 (defun sprite-count (sprite) "How many frames SPRITE has." (length (layer-frames (first (sprite-layers sprite)))))
+(setf (documentation 'sprite-frame-ids 'function) "The IDs of its frames, in order.")
+(defmethod sprite-frame-ids :around ((sprite sprite))
+  (let ((ids (call-next-method)) (count (sprite-count sprite)))
+    (if (= count (length ids)) ids
+        (setf (sprite-frame-ids sprite) (loop for i below count collect (or (nth i ids) (resource:new-id)))))))
 (defun map-rows (map) (length (first (layer-frames (first (map-layers map))))))
 (defun map-columns (map) (length (aref (first (layer-frames (first (map-layers map)))) 0)))
 (defun brush-sprite (map key) "The name of the sprite KEY paints, or NIL." (second (assoc key (map-brushes map) :test #'char=)))
@@ -47,56 +54,36 @@ A row is a string with one letter a pixel: 0 to 9 and A to Z name a color of the
   (if (integerp color) color
       (progn (unless (and (stringp color) (= 7 (length color)) (char= #\# (char color 0))) (error "~S is not a color" color)) (parse-integer color :start 1 :radix 16))))
 (defun read-layers (layers width height test)
-  (or (loop for (name . plist) in layers
-            collect (make-instance 'layer :name name :visible (getf plist :visible t)
+  (or (loop with taken = (make-hash-table :test 'equal) for (name . plist) in layers for i from 1
+            collect (make-instance 'layer :id (resource:known-id (getf plist :id) (format nil "layer-~D" i) taken) :name name :visible (getf plist :visible t)
                                           :frames (mapcar (lambda (rows) (check-rows rows width height test)) (getf plist :frames))))
       (error "There is no layer")))
 (defun read-sprite (file)
   "The sprite in FILE."
-  (destructuring-bind (&key width height (fps 8) palette clips layers) (resource:read-data file)
+  (destructuring-bind (&key width height (fps 8) palette clips frame-ids layers) (resource:read-data file)
     (unless (and (typep width '(integer 1 1024)) (typep height '(integer 1 1024)) (typep fps '(rational 1 60)) (<= 1 (length palette) 36)) (error "~A is not a sprite" file))
     (let ((layers (read-layers layers width height (lambda (key) (let ((index (position key +keys+))) (and index (< index (length palette))))))))
       (unless (and (layer-frames (first layers)) (apply #'= (mapcar (lambda (layer) (length (layer-frames layer))) layers))) (error "The layers of ~A have different frames" file))
-      (make-instance 'sprite :width width :height height :fps fps :palette (mapcar #'read-color palette) :clips clips :layers layers))))
+      (make-instance 'sprite :width width :height height :fps fps :palette (mapcar #'read-color palette) :clips clips :layers layers
+                             :frame-ids (loop with taken = (make-hash-table :test 'equal) for i from 1 to (length (layer-frames (first layers)))
+                                              collect (resource:known-id (nth (1- i) frame-ids) (format nil "frame-~D" i) taken))))))
 (defun read-map (file)
   "The tile map in FILE."
   (destructuring-bind (&key (size 16) columns rows brushes layers) (resource:read-data file)
     (let ((brushes (loop for (key name) in brushes collect (list (char key 0) name))))
       (make-instance 'tile-map :size size :brushes brushes
-                               :layers (read-layers (loop for (name . plist) in layers collect (list name :visible (getf plist :visible t) :frames (list (getf plist :rows))))
+                               :layers (read-layers (loop for (name . plist) in layers collect (list name :id (getf plist :id) :visible (getf plist :visible t) :frames (list (getf plist :rows))))
                                                     columns rows (lambda (key) (assoc key brushes)))))))
 
 (defun color-text (color) (format nil "#~(~6,'0X~)" color))
 (defgeneric sprite-form (sprite)
   (:documentation "The data a file holds for a sprite or a map.")
   (:method ((sprite sprite))
-    (list :width (sprite-width sprite) :height (sprite-height sprite) :fps (sprite-fps sprite) :palette (mapcar #'color-text (sprite-palette sprite)) :clips (sprite-clips sprite)
-          :layers (loop for layer in (sprite-layers sprite) collect (list (layer-name layer) :visible (layer-visible layer) :frames (mapcar (lambda (rows) (coerce rows 'list)) (layer-frames layer))))))
+    (list :width (sprite-width sprite) :height (sprite-height sprite) :fps (sprite-fps sprite) :palette (mapcar #'color-text (sprite-palette sprite)) :clips (sprite-clips sprite) :frame-ids (sprite-frame-ids sprite)
+          :layers (loop for layer in (sprite-layers sprite) collect (list (layer-name layer) :id (resource:item-id layer) :visible (layer-visible layer) :frames (mapcar (lambda (rows) (coerce rows 'list)) (layer-frames layer))))))
   (:method ((map tile-map))
     (list :size (map-size map) :columns (map-columns map) :rows (map-rows map) :brushes (loop for (key name) in (map-brushes map) collect (list (string key) name))
-          :layers (loop for layer in (map-layers map) collect (list (layer-name layer) :visible (layer-visible layer) :rows (coerce (first (layer-frames layer)) 'list))))))
-(defun write-form (form)
-  "FORM as text with every property and row on a line of its own."
-  (with-standard-io-syntax
-    (let ((*print-case* :downcase) (*print-readably* nil))
-      (with-output-to-string (out)
-        (labels ((flat-p (value) (or (atom value) (and (notany #'consp value) (or (null (rest value)) (notevery #'stringp value) (not (= (length (first value)) (length (car (last value))))) (< (length (first value)) 8)))))
-                 (rows-p (value) (and (consp value) (every #'stringp value)))
-                 (put (value indent)
-                   (cond ((or (flat-p value) (every #'atom value) (and (not (keywordp (first value))) (every (lambda (item) (and (listp item) (flat-p item) (not (rows-p item)))) value)))
-                          (if (rows-p value) (lines value indent) (prin1 value out)))
-                         (t (lines value indent))))
-                 (lines (value indent)
-                   (write-char #\( out)
-                   (loop with keyed = (or (keywordp (first value)) (keywordp (second value))) for rest = value then (rest rest) while rest
-                         for first = t then nil for key = (and keyed (keywordp (first rest)))
-                         do (unless first (format out "~%~VT" (1+ indent)))
-                            (cond (key (prin1 (first rest) out) (write-char #\Space out)
-                                       (put (second rest) (+ indent 2 (length (prin1-to-string (first rest))))) (setf rest (rest rest)))
-                                  (t (put (first rest) (1+ indent)))))
-                   (write-char #\) out)))
-          (put form 0) (terpri out))))))
-
+          :layers (loop for layer in (map-layers map) collect (list (layer-name layer) :id (resource:item-id layer) :visible (layer-visible layer) :rows (coerce (first (layer-frames layer)) 'list))))))
 (defun frame-at (sprite tick &optional clip)
   "The number of the frame that shows TICK sixtieths of a second into CLIP, or into all of it."
   (destructuring-bind (&optional (from 0) (to (1- (sprite-count sprite)))) (when clip (or (rest (assoc clip (sprite-clips sprite) :test #'equal)) (error "The sprite has no clip ~S" clip)))

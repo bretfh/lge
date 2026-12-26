@@ -4,7 +4,7 @@
   (:local-nicknames (#:source #:lisp-graphics/source) (#:files #:lisp-graphics/files)
                     (#:app #:lisp-graphics/app) (#:rt #:lisp-graphics/app/runtime)
                     (#:b #:lisp-graphics/builder) (#:ui #:lisp-graphics/ui) (#:ed #:lisp-graphics/editor) (#:impl #:lisp-graphics/implementation)
-                    (#:gray #:trivial-gray-streams) (#:provider #:lisp-graphics/provider) (#:shape #:lisp-graphics/studio/shape)
+                    (#:gray #:trivial-gray-streams) (#:resource #:lisp-graphics/resource) (#:provider #:lisp-graphics/provider) (#:shape #:lisp-graphics/studio/shape)
                     (#:a #:lisp-graphics/ui/runtime) (#:shown #:lisp-graphics/ui/presentation)
                     (#:d #:lisp-graphics/studio/documents) (#:draft #:lisp-graphics/studio/core))
   (:export #:project #:open-project #:new-project #:project-name #:project-directory #:project-file
@@ -12,6 +12,7 @@
            #:system-entry-point #:dependency-directories
            #:component #:read-component #:component-type
            #:source-file #:source-file-name #:source-file-path #:project-files #:project-package
+           #:patched #:data-changes #:changes-label #:item #:item-kind #:item-id #:item-data #:item-value #:item-title #:item-properties #:project-path
            #:change #:change-label #:change-files #:changes #:apply-change #:write-change
            #:system-change #:definition-after #:other-files
            #:can-undo-p #:can-redo-p #:undo #:redo

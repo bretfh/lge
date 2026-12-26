@@ -2,7 +2,7 @@
 (unless (find-package :lisp-graphics/studio/native) (asdf:load-system :lisp-graphics/studio))
 (in-package #:lisp-graphics/studio/native)
 
-(defun write-data (file form) (with-open-file (out (ensure-directories-exist file) :direction :output :if-exists :supersede) (write-string (sprite:write-form form) out)))
+(defun write-data (file form) (with-open-file (out (ensure-directories-exist file) :direction :output :if-exists :supersede) (write-string (resource:data-text form) out)))
 (defun node-of (id type &rest props) (object "id" id "name" id "type" type "props" (apply #'object props)))
 (defun colors-near (bytes color) (loop for i below (length bytes) by 4 count (loop for channel in (list (ldb (byte 8 16) color) (ldb (byte 8 8) color) (ldb (byte 8 0) color)) for j from 0 for seen = (aref bytes (+ i j)) always (< (abs (- seen channel)) 40))))
 

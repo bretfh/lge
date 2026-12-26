@@ -4,7 +4,8 @@
   (:documentation "Artwork, sound and data a program uses, each known by a name that stays when its file moves.")
   (:export #:register #:register-kind #:from #:forget #:resource #:resources #:named #:kinds
            #:name #:kind #:system #:path #:options #:notes #:source #:recipe #:state #:problem
-           #:file #:read-data #:frames #:cache #:as #:makes #:needs #:value #:revision #:uses #:rebuild #:poll #:subscribe #:unsubscribe #:versions #:*keep-versions* #:pack))
+           #:file #:read-data #:frames #:cache #:as #:makes #:needs #:value #:revision #:uses #:rebuild #:poll #:subscribe #:unsubscribe #:versions #:*keep-versions* #:pack
+           #:data-text #:item #:item-id #:new-id #:known-id #:duplicate))
 (in-package #:lisp-graphics/resource)
 
 (defvar *kinds* nil)
@@ -33,6 +34,43 @@ FRAMES takes the value and returns how many frames its image has side by side an
 (defun read-data (file)
   "The one Lisp datum in FILE. Nothing in it is run."
   (with-standard-io-syntax (let ((*read-eval* nil)) (with-open-file (in file) (read in)))))
+
+(defun new-id ()
+  "A short text that no other part of an asset has."
+  (let ((state (make-random-state t))) (map-into (make-string 8) (lambda () (char "abcdefghijklmnopqrstuvwxyz" (random 26 state))))))
+(defgeneric item-id (item) (:documentation "The ID of a part of an asset."))
+(defclass item () ((id :initarg :id :initform nil :accessor item-id))
+  (:documentation "A part of an asset, such as a note or a layer. Its ID stays the same when it moves or gets another name."))
+(defmethod initialize-instance :after ((item item) &key) (unless (item-id item) (setf (item-id item) (new-id))))
+(defun known-id (wanted place taken)
+  "WANTED, the ID in a file, or one made from PLACE when there is none or another part has it. TAKEN is a table of those in use."
+  (let ((id (if (and (stringp wanted) (not (gethash wanted taken))) wanted
+                (loop for i from 1 for id = (format nil "~A~[~;~:;-~:*~D~]" place i) unless (gethash id taken) return id))))
+    (setf (gethash id taken) t) id))
+(defgeneric duplicate (item)
+  (:documentation "A copy of ITEM and of the parts in it, each with an ID of its own."))
+
+(defun data-text (form)
+  "FORM as text with every property and row on a line of its own."
+  (with-standard-io-syntax
+    (let ((*print-case* :downcase) (*print-readably* nil))
+      (with-output-to-string (out)
+        (labels ((flat-p (value) (or (atom value) (and (notany #'consp value) (or (null (rest value)) (notevery #'stringp value) (not (= (length (first value)) (length (car (last value))))) (< (length (first value)) 8)))))
+                 (rows-p (value) (and (consp value) (every #'stringp value)))
+                 (put (value indent)
+                   (cond ((or (flat-p value) (every #'atom value) (and (not (keywordp (first value))) (every (lambda (item) (and (listp item) (flat-p item) (not (rows-p item)))) value) (< (length (prin1-to-string value)) 90)))
+                          (if (rows-p value) (lines value indent) (prin1 value out)))
+                         (t (lines value indent))))
+                 (lines (value indent)
+                   (write-char #\( out)
+                   (loop with keyed = (or (keywordp (first value)) (keywordp (second value))) for rest = value then (rest rest) while rest
+                         for first = t then nil for key = (and keyed (keywordp (first rest)))
+                         do (unless first (format out "~%~VT" (1+ indent)))
+                            (cond (key (prin1 (first rest) out) (write-char #\Space out)
+                                       (put (second rest) (+ indent 2 (length (prin1-to-string (first rest))))) (setf rest (rest rest)))
+                                  (t (put (first rest) (1+ indent)))))
+                   (write-char #\) out)))
+          (put form 0) (terpri out))))))
 
 (register-kind :file)
 (register-kind :image :types '("png"))
@@ -161,18 +199,21 @@ NOTES is a list such as (:LICENSE \"CC0\" :AUTHOR \"Ana\"). With KEEP false it s
                       (gethash key *made*) known))
               (file known)))))))
 
+(defun kept-file (folder revision type write)
+  (let ((path (cache folder (format nil "~A.~A" revision type))) (draft (cache folder (format nil "~A-~36R.~A" revision (random (ash 1 40) (make-random-state t)) type))))
+    (unless (probe-file path)
+      (unwind-protect (progn (funcall write draft) (uiop:rename-file-overwriting-target draft path))
+        (when (probe-file draft) (delete-file draft))))
+    path))
 (defvar *building* nil)
 (defgeneric build (resource revision)
   (:method :around ((resource product) revision) (declare (ignore revision)) (impl:with-recursive-lock ((lock resource)) (call-next-method)))
   (:method ((resource product) revision)
     (let* ((*building* t) (recipe (recipe resource)) (source (file (source recipe))) (type (or (getf (options recipe) :type) (type-of-file source)))
-           (out (cache "made" (format nil "~A.~A" revision type))) (draft (cache "made" (format nil "~A-~36R.~A" revision (random (ash 1 40) (make-random-state t)) type))))
-      (unless (probe-file out)
-        (unwind-protect
-             (progn (apply (recipe-function recipe) source draft (uiop:remove-plist-key :type (options recipe)))
-                    (unless (probe-file draft) (error "~A wrote no file" (recipe-function recipe)))
-                    (uiop:rename-file-overwriting-target draft out))
-          (when (probe-file draft) (delete-file draft))))
+           (out (kept-file "made" revision type
+                           (lambda (draft)
+                             (apply (recipe-function recipe) source draft (uiop:remove-plist-key :type (options recipe)))
+                             (unless (probe-file draft) (error "~A wrote no file" (recipe-function recipe)))))))
       (setf (problem resource) nil (made resource) (cons revision out))
       out)))
 (defun rebuild (name)
@@ -194,10 +235,8 @@ NOTES is a list such as (:LICENSE \"CC0\" :AUTHOR \"Ana\"). With KEEP false it s
   (:method :around ((resource resource))
     (if (packed resource)
         (destructuring-bind (revision type bytes) (packed resource)
-          (let ((path (cache "packed" (format nil "~A.~A" revision type))))
-            (unless (probe-file path)
-              (with-open-file (out path :direction :output :element-type '(unsigned-byte 8) :if-exists :supersede) (write-sequence bytes out)))
-            path))
+          (kept-file "packed" revision type
+                     (lambda (draft) (with-open-file (out draft :direction :output :element-type '(unsigned-byte 8)) (write-sequence bytes out)))))
         (call-next-method)))
   (:method ((resource original))
     (let ((path (full-path resource)))

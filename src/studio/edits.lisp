@@ -184,13 +184,12 @@
                   (let ((text (funcall input "text")))
                     (unless (= 1 (length (source:read-tree text))) (error "Give exactly one form"))
                     (source:splice (file-text-of document) (source:definition-start definition) (source:definition-end definition) text))))
-(edit-operation "file/replace" :file '(("text" :string)) "Replace the text of a file."
+(edit-operation "file/replace" :file '(("text" :string) ("label" :string :optional)) "Replace the text of a file."
                 (lambda (file document input) (declare (ignore file document)) (funcall input "text")))
 (edit-operation "artwork/replace" :artwork '(("data" :string)) "Replace every layer of a drawing."
                 (lambda (artwork document input) (b:write-artwork (file-text-of document) artwork (b:read-data (funcall input "data")))))
-(draft:register-operation "layer/set-property" '(("property" :string) ("value" :value))
-                          "Set one property of a drawing layer. Text values are read as Lisp data."
-                          (lambda (document reference inputs)
+(defgeneric layer-changes (document reference inputs)
+  (:method ((document lisp-file) reference inputs)
                             (let* ((artwork (or (subject-in :artwork document (d:reference nil :artwork (d:reference-within reference)))
                                                 (error "The drawing is gone")))
                                    (key (property-key (gethash "property" inputs))) (value (gethash "value" inputs))
@@ -199,8 +198,11 @@
                                    (layer (find (d:reference-id reference) (getf data :layers) :key (lambda (layer) (getf layer :id)) :test #'equal)))
                               (unless (and layer (not (eq :absent (getf layer key :absent)))) (error "The layer has no ~(~A~)" key))
                               (setf (getf layer key) value)
-                              (text-changes (file-text-of document) (b:write-artwork (file-text-of document) artwork data))))
-                          :target :layer :reads #'reads-named :effect "source" :replace t)
+                              (text-changes (file-text-of document) (b:write-artwork (file-text-of document) artwork data)))))
+(defgeneric reads-layer (document subject inputs) (:method (document subject inputs) (reads-named document subject inputs)))
+(draft:register-operation "layer/set-property" '(("property" :string) ("value" :value) ("others" :list :optional))
+                          "Set one property of a layer." (lambda (document reference inputs) (layer-changes document reference inputs))
+                          :target :layer :reads (lambda (document subject inputs) (reads-layer document subject inputs)) :effect "source" :replace t)
 
 (defgeneric read-document (type path text)
   (:method (type path text) (make-instance 'lisp-file :name path :text text)))

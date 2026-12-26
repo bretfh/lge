@@ -235,6 +235,11 @@ for retries. Pass CONTEXT from an earlier view to reject an edit whose inputs ch
   (:method ((document d:document)) document)
   (:method ((document d:scene-project)) (d:document-data document)))
 
+(defgeneric edit-title (document description reference inputs)
+  (:documentation "What to call an edit in the history.")
+  (:method (document description reference inputs)
+    (declare (ignore document))
+    (format nil "~:[~A~;Set ~:*~A of~*~] ~@[~A~]" (field inputs "property") (field description "title") (d:reference-id reference))))
 (defun operation-changes (op document reference inputs)
   (if (operation-target op)
       (let ((changes (progn
@@ -242,8 +247,7 @@ for retries. Pass CONTEXT from an earlier view to reject an edit whose inputs ch
                          (reject "wrong-kind" "subject" "This operation edits something else."
                                  :expected (string-downcase (operation-target op)) :actual (string-downcase (d:reference-kind reference))))
                        (funcall (operation-apply op) document reference inputs))))
-        (values changes (object "label" (format nil "~:[~A~;Set ~:*~A of~*~] ~@[~A~]" (field inputs "property")
-                                                    (field (operation-description op) "title") (d:reference-id reference)))))
+        (values changes (object "label" (or (field inputs "label") (edit-title document (operation-description op) reference inputs)))))
       (multiple-value-bind (data change)
           (funcall (operation-apply op) (d:document-data (d:working-copy document))
                    (d:reference-within reference) (d:reference-id reference) inputs)

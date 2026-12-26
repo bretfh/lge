@@ -370,10 +370,10 @@
 
 (asdf:defsystem #:lisp-graphics/project
   :description "Open, create, change, run and test ordinary ASDF systems"
-  :depends-on (#:lisp-graphics/source #:lisp-graphics/builder #:lisp-graphics/app #:lisp-graphics/files #:lisp-graphics/draft
+  :depends-on (#:lisp-graphics/source #:lisp-graphics/resource #:lisp-graphics/builder #:lisp-graphics/app #:lisp-graphics/files #:lisp-graphics/draft
                #:lisp-graphics/editor #:trivial-gray-streams #:sb-introspect)
   :pathname "src/studio/" :serial t
-  :components ((:file "project") (:file "templates") (:file "merge") (:file "changes") (:file "windows") (:file "values") (:file "selection") (:file "program") (:file "process") (:file "code") (:file "edits") (:file "history") (:file "properties") (:file "resources") (:file "jobs") (:file "panel") (:file "documentation") (:file "guide")))
+  :components ((:file "project") (:file "templates") (:file "merge") (:file "changes") (:file "windows") (:file "values") (:file "selection") (:file "program") (:file "process") (:file "code") (:file "edits") (:file "history") (:file "properties") (:file "resources") (:file "assets") (:file "jobs") (:file "panel") (:file "documentation") (:file "guide")))
 
 (asdf:defsystem #:lisp-graphics/builder
   :description "Edit windows and artwork in their Lisp source"

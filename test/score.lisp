@@ -5,7 +5,7 @@
   (:use #:cl) (:local-nicknames (#:resource #:lisp-graphics/resource) (#:score #:lisp-graphics/score) (#:sprite #:lisp-graphics/sprite) (#:canvas #:lisp-graphics/canvas) (#:p #:lisp-graphics/paint)))
 (in-package #:lisp-graphics/test/score)
 
-(defun put (file form) (with-open-file (out (ensure-directories-exist file) :direction :output :if-exists :supersede) (write-string (sprite:write-form form) out)))
+(defun put (file form) (with-open-file (out (ensure-directories-exist file) :direction :output :if-exists :supersede) (write-string (resource:data-text form) out)))
 (defun loudest (samples from to) (loop for i from (* 2 (round (* from score:+rate+))) below (min (length samples) (* 2 (round (* to score:+rate+)))) maximize (abs (aref samples i))))
 (defun shade (surface x y) (let ((at (* 4 (+ x (* 64 y)))) (data (p:pixels surface))) (+ (ash (cffi:mem-aref data :uint8 (+ at 2)) 16) (ash (cffi:mem-aref data :uint8 (+ at 1)) 8) (cffi:mem-aref data :uint8 at))))
 (defun settle () (sleep .05) (loop repeat 200 while (some (lambda (r) (eq :building (resource:state r))) (alexandria:hash-table-values resource::*made*)) do (sleep .02)))

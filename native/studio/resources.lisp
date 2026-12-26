@@ -325,7 +325,7 @@
 (defun make-resource (panel kind start name)
   "Write a new file that starts from START and name it in the project."
   (let ((path (merge-pathnames (title "assets/~A.~(~A~)" name kind) (studio:project-directory (panel-project panel)))))
-    (objects:replace-file (ensure-directories-exist path) (objects:octets (sprite:write-form (start-form kind start))))
+    (objects:replace-file (ensure-directories-exist path) (objects:octets (resource:data-text (start-form kind start))))
     (register-file panel path name)
     (setf (panel-picked panel) name)
     (refresh-resources panel)))

@@ -84,7 +84,7 @@
                      (act app :navigate :score) (settle) (pick "tide") (settle) (press "resource-edit") (setf (editor-time (panel-editor panel)) 3)
                      (let ((editor (panel-editor panel)))
                        (press "part-1") (act app :navigate :interface) (settle) (press "go-back") (settle)
-                       (assert (eq editor (panel-editor panel))) (assert (= 1 (editor-part editor))) (assert (= 3 (editor-time editor)))
+                       (assert (eq editor (panel-editor panel))) (assert (= 1 (part-place editor))) (assert (= 3 (editor-time editor)))
                        (act app :navigate :sprite) (settle) (assert (null (panel-editor panel))) (act app :navigate :score) (settle)
                        (assert (eq editor (panel-editor panel))) (shot "kept.png")
                        (studio:undo project) (settle) (settle)

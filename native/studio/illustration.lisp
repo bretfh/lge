@@ -29,6 +29,8 @@
       (list (d:reference (enough-namestring (studio:window-path (designer-window (page-designer page))) (designer-directory (page-designer page)))
                          :layer (getf layer :id) :within (b:artwork-name artwork))))))
 (defmethod show-choice ((kind (eql :layer)) designer references)
+  (if (asset-reference-p designer (first references)) (show-items designer references) (show-art-layer designer references)))
+(defun show-art-layer (designer references)
   (let ((page (page-of designer 'art-page)) (first (first references)))
     (when (and (designer-window designer) (same-file-p designer first (studio:window-path (designer-window designer))))
       (show-page designer 'art-page)

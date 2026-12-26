@@ -211,7 +211,7 @@ property and value. Keep one Studio implementation across both hosts.
 :CUSTOM_ID: editors
 :END:
 
-** ACTIVE 1.1 · Share selection and navigation
+** DONE 1.1 · Share selection and navigation
 :PROPERTIES:
 :CUSTOM_ID: selection
 :END:
@@ -249,16 +249,16 @@ navigation produces no project edits or recurring selection events.
 *Verify* in [[file:../test/documents.lisp][documents]] and [[file:../test/revisions.lisp][revisions]] with two edits to one value, two edits to
 different values, and a file changed between a crash and its recovery.
 
-** TODO 1.3 · Give every part a permanent name
+** DONE 1.3 · Give every part a permanent name
 
 A note, clip, score part, sprite layer, frame and map object has to be the same
 one after it moves, is renamed or has its neighbors removed.
 
-- [ ] Keep an ID with each part in the file. Show the person its name and place.
+- [X] Keep an ID with each part in the file. Show the person its name and place.
   A part without one gets it in memory when read. The file changes only when
   the person next saves an edit to it.
-- [ ] Give a pasted or duplicated part a new ID. Moving one keeps its ID.
-- [ ] Refer to parts by ID in selection, undo, comparison and comments.
+- [X] Give a pasted or duplicated part a new ID. Moving one keeps its ID.
+- [X] Refer to parts by ID in selection, undo, comparison and comments.
 
 *Verify* in [[file:../test/score.lisp][score]] and [[file:../test/studio-editors.lisp][editor tests]]. Select a note, sort and remove others,
 undo, save and reopen. The same note is selected throughout.
