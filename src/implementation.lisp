@@ -33,14 +33,18 @@ Its four-word generator needs a nonzero state. Fold the full seed into that rang
     (dotimes (i 16 state) (random 65536 state))))
 
 (defun running-functions (count)
-  "The names of the COUNT innermost functions on the stack."
+  "The names of the COUNT innermost functions on the stack. One without a name is (:AT file position) when that is known."
   #+sbcl
   (let ((names nil))
     (sb-debug:map-backtrace (lambda (frame) (push (sb-di:debug-fun-name (sb-di:frame-debug-fun frame)) names)) :count count)
     (nreverse names))
   #+miser
   (miser-debug:call-with-debugging-environment
-   (lambda () (mapcar #'miser-debug:frame-name (miser-debug:compute-backtrace 0 count)))))
+   (lambda ()
+     (loop for frame in (miser-debug:compute-backtrace 0 count)
+           collect (or (miser-debug:frame-name frame)
+                       (multiple-value-bind (file position) (ignore-errors (miser-debug:frame-source-location frame))
+                         (when file (list :at (file-namestring file) position))))))))
 
 (defun global-value (symbol)
   "Read a publisher installed outside the current application."

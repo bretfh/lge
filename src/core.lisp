@@ -95,8 +95,9 @@
   (setf (slot-value child 'parent) owner
         (slot-value owner 'children) (append (children owner) (list child)))
   (when (context owner)
-    (handler-case (mount child (context owner))
-      (error (c) (detach child) (error c))))
+    (let ((mounted nil))
+      (unwind-protect (progn (mount child (context owner)) (setf mounted t))
+        (unless mounted (detach child)))))
   (invalidate owner)
   child)
 
@@ -120,12 +121,14 @@
 (defun draw-tree (node host)
   (when (dirty-p node)
     (setf (dirty-p node) nil)
-    (handler-case
-        (progn
-          (dolist (child (children node))
-            (when (eq node (parent child)) (draw-tree child host)))
-          (render node host))
-      (error (c) (invalidate node) (error c)))))
+    (let ((drawn nil))
+      (unwind-protect
+           (progn
+             (dolist (child (children node))
+               (when (eq node (parent child)) (draw-tree child host)))
+             (render node host)
+             (setf drawn t))
+        (unless drawn (invalidate node))))))
 
 (defun drive (root &key events seconds (host (context root)))
   "A single turn. Hosts supply input and elapsed time. Omit SECONDS for an input-only turn."

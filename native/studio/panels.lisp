@@ -326,7 +326,7 @@
                       (a:scroll "panel-nav"
                                 (loop for (key label) in *panels* collect
                                   (a:button (string-downcase key) label '(:panel :select) :arg key :w :grow
-                                            :style (if (eq key panel) :selected :item))) 40))
+                                            :style (if (eq key panel) :selected :item) :h 32)) 34))
                 :pad 14 :w 210 :bg :panel :h :grow)
       (if (eq panel :projects)
           (project-hub app desk)

@@ -25,7 +25,7 @@
   (:documentation "A report of CONDITION. Call it where the condition is handled, before the stack unwinds.")
   (:method ((condition condition) &key (application "") (revision ""))
     (make-instance 'report :application application :revision revision :problem (handler-case (princ-to-string condition) (error () "")) :kind (plain-text (type-of condition))
-                           :frames (mapcar #'plain-text (impl:running-functions 80)))))
+                           :frames (mapcar #'plain-text (remove nil (impl:running-functions 80))))))
 (defgeneric write-report (report path)
   (:documentation "Write REPORT to PATH.")
   (:method ((report report) path)

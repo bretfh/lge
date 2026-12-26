@@ -202,9 +202,9 @@
   (loop for e = (target app (app-hover app)) then (entry-parent e) while e when (id e) collect (id e)))
 (defmethod core:render ((scene ui-scene) (app application))
   (when (eq scene (app-scene app))
-    (let ((old (app-controls app)))
+    (let ((old (app-controls app)) (presented nil))
       (setf (lisp-graphics/ui/runtime::app-hovered app) (hovering app))
-      (handler-case
+      (unwind-protect
           (progn
             (setf (app-controls app) nil)
             (present (app-backend app) app)
@@ -215,8 +215,9 @@
               (unless (equal next (app-hover app))
                 (setf (app-hover app) next) (invalidate app)))
             (motion:forget-still app)
-            (incf (app-frame app)))
-        (error (e) (setf (app-controls app) old) (error e))))))
+            (incf (app-frame app))
+            (setf presented t))
+        (unless presented (setf (app-controls app) old))))))
 (defmethod core:advance ((scene ui-scene) seconds)
   (let ((app (core:context scene)))
     (when (and (typep app 'application) (eq scene (app-scene app)))
