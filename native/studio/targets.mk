@@ -17,6 +17,7 @@ studio-canvas-check:
 studio-ui-check:
 	$(RUN_TEST) sh native/lisp --script native/studio/safety-check.lisp
 	$(RUN_TEST) sh native/lisp --script test/studio-style.lisp
+	$(RUN_TEST) sh native/lisp --script test/studio-panels.lisp
 	$(RUN_TEST) sh native/studio/ui-check
 	$(RUN_TEST) sh -ec 'exec native/studio/session "$$LGE_TEST_DIR/project.json" Sample' <native/studio/workshop-check.lisp
 

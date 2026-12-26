@@ -10,11 +10,30 @@
 (defun same-file-p (designer reference path)
   (uiop:pathname-equal path (merge-pathnames (d:reference-document reference) (designer-directory designer))))
 
+(defun scene-reference ()
+  (d:reference (enough-namestring *path* (project-directory)) :scene-node (selected *work*) :within (scene-id *work*)))
+(defmethod show-choice ((kind (eql :scene-node)) designer references)
+  (destructuring-bind (reference . others) references
+    (declare (ignore others))
+    (let ((scene (d:reference-within reference)) (id (d:reference-id reference)))
+      (when (or (null (d:reference-document reference)) (same-file-p designer reference *path*))
+        (unless (or (null scene) (running) (equal scene (scene-id *work*))) (command "open" "key" scene))
+        (when (find id (nodes) :key #'identity-of :test #'equal) (command "choose" "key" id))))))
+
+(defun current-choice (designer)
+  (case (desk-page (desk *editor*))
+    (:scene (list (scene-reference)))
+    (:design (page-choice (designer-page designer)))))
 (defun publish-choice (designer)
-  (let ((project (designer-project designer)) (choice (page-choice (designer-page designer))))
+  (let ((project (designer-project designer)) (choice (current-choice designer)))
     (when (and project choice)
       (apply #'studio:select project choice)
-      (setf (designer-chosen designer) (nth-value 1 (studio:selection project))))))
+      (setf (designer-offered designer) choice (designer-chosen designer) (nth-value 1 (studio:selection project)))
+      (core:invalidate designer))))
+(defun offer-choice (designer)
+  "Publish what is selected when it is not what was published last."
+  (flet ((names (choice) (loop for r in choice collect (list (d:reference-document r) (d:reference-kind r) (d:reference-id r) (d:reference-within r)))))
+    (unless (equal (names (current-choice designer)) (names (designer-offered designer))) (publish-choice designer))))
 (defun follow-choice (designer)
   (let ((project (designer-project designer)))
     (when project
@@ -23,4 +42,5 @@
           (setf (designer-chosen designer) references)
           (when references
             (show-choice (d:reference-kind (first references)) designer references)
+            (setf (designer-offered designer) (current-choice designer))
             (core:invalidate designer)))))))

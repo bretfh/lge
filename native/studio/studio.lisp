@@ -215,7 +215,7 @@
 (defmethod ui:handle-action ((scene editor-scene) (verb (eql :projects)) event) (declare (ignore event)) (act scene :page :studio))
 (defmethod ui:handle-action ((scene editor-scene) (verb (eql :outline)) event)
   (declare (ignore event))
-  (ui:dialog scene #'hierarchy :id "outline" :width 220 :height (min 600 (- (nth-value 1 (ui:size scene)) 32)) :x 8 :y 8))
+  (ui:dialog scene (lambda () (hierarchy (desk scene))) :id "outline" :width 220 :height (min 600 (- (nth-value 1 (ui:size scene)) 32)) :x 8 :y 8))
 (defmethod ui:handle-action ((scene editor-scene) (verb (eql :cancel)) event) (declare (ignore event)) (ui:close-dialog scene))
 (defmethod ui:handle-action ((scene editor-scene) (verb (eql :discard)) event) (declare (ignore event)) (ui:quit scene))
 (defmethod ui:handle-action ((scene editor-scene) (verb (eql :save-and-close)) event) (declare (ignore event)) (command "save") (ui:quit scene))

@@ -20,6 +20,7 @@
    (panels :initform nil :accessor designer-panels)
    (panel-tabs :initform nil :accessor designer-panel-tabs)
    (chosen :initform nil :accessor designer-chosen)
+   (offered :initform nil :accessor designer-offered)
    (systems :initform nil :accessor designer-systems)
    (windows :initform nil :accessor designer-windows)
    (left :initform 228 :accessor dock-left)
@@ -251,6 +252,7 @@
 (defmethod core:advance ((designer designer) seconds)
   (handler-case
       (progn (follow-choice designer)
+             (offer-choice designer)
              (take-changes designer)
              (look-for-changes designer seconds)
              (when (advance-tab (designer-tab designer) designer seconds) (core:invalidate designer)))
