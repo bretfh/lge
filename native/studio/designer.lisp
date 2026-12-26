@@ -46,8 +46,8 @@
 (defmethod a:action ((page design-page) app verb arg) (handle-action app verb arg))
 (defmethod a:action ((designer designer) app verb arg) (handle-action app verb arg))
 
-(defun design-action (app action arg)
-  (destructuring-bind (verb &optional key) (rest action)
+(defun design-action (app action arg subject)
+  (destructuring-bind (verb &optional (key subject)) (rest action)
     (when (a:app-overlay app) (a:dialog app nil nil 0 0))
     (perform (designer-page (designer (a:app-value app))) verb (if key (list key arg) arg))))
 
@@ -274,7 +274,7 @@
 (defun db-button (id label op &optional arg (style :button) (width :grow) disabled (height 34))
   (a:button (title "design-~A" id) label (list :design op) :arg arg :style style :w width :h height :disabled disabled))
 (defun db-field (id label op text &optional key)
-  (a:row (list (a:caption label :w 78 :style :small)
+  (a:row (list (a:caption label :w 78 :h 34 :style :small)
                (a:field (title "design-~A" id) (princ-to-string text) (list :design op key) :w :grow)) :gap 4 :h 34 :w :grow))
 (defun db-row (&rest widgets) (a:row widgets :h 34 :w :grow :gap 5))
 (defun db-heading (label) (a:caption label :style :section :fg :subtle :h 24 :w :grow))
@@ -283,10 +283,8 @@
 
 (defun window-list (designer)
   (when (cdr (designer-windows designer))
-    (cons (db-heading "WINDOWS")
-          (loop for window in (designer-windows designer) for i from 0
-                collect (db-button (title "window-~D" i) (studio:window-class window) :window window
-                                   (if (eq window (designer-window designer)) :selected :item))))))
+    (list (ui:choice (loop for window in (designer-windows designer) collect (list window (studio:window-class window)))
+                     (designer-window designer) :id "design-windows" :on-change '(:design :window) :width :grow))))
 
 (defun message-pane (&rest widgets) (a:column widgets :pad 24 :gap 10 :w :grow :h :grow :bg :panel))
 
@@ -312,20 +310,19 @@
 
 ;;; Layout
 
-(defun page-rail (page side width items)
-  (a:column (list (a:scroll (title "design-rail-~A-~A" (page-name page) side) (remove nil items) 38)) :bg :panel :h :grow :pad 10 :w width))
-
-(defun design-divider (side)
-  (a:control :id (title "design-divider-~(~A~)" side) :role :separator :bg :edge :drag (list :design :divider side)
-             :w (if (eq side :bottom) :grow 5) :h (if (eq side :bottom) 5 :grow)))
+(defun page-rail (page side items)
+  (a:column (list (if (listp items) (a:scroll (title "design-rail-~A-~A" (page-name page) side) (remove nil items) 38) items))
+            :bg :panel :h :grow :w :grow :pad 10))
 
 (defmethod a:view ((page design-page) app)
-  (let* ((designer (page-designer page)) (width (a:app-width app)) (rail (rail page)) (fields (fields page)))
-    (a:row (append (when rail (list (page-rail page "left" (min (dock-left designer) (floor width 4)) rail) (design-divider :left)))
-                   (list (middle page))
-                   (when fields (list (design-divider :right)
-                                      (page-rail page "right" (min (dock-right designer) (floor width 3)) fields))))
-           :w :grow :h :grow)))
+  (let ((designer (page-designer page)) (rail (rail page)) (fields (fields page)) (view (middle page)))
+    (when fields
+      (setf view (ui:split :id "design-right" :sized :second :start (dock-right designer) :minimum 190 :on-change '(:design :dock :right)
+                           :sides (list view (page-rail page "right" fields)) :width :grow :height :grow)))
+    (when rail
+      (setf view (ui:split :id "design-left" :start (dock-left designer) :minimum 160 :on-change '(:design :dock :left)
+                           :sides (list (page-rail page "left" rail) view) :width :grow :height :grow)))
+    view))
 
 (defun toolbar (designer)
   (let* ((project (designer-project designer)) (page (designer-page designer)) (live (running-p designer)))
@@ -344,25 +341,22 @@
      :gap 4 :h 46 :pad 6 :bg :bar)))
 
 (defmethod a:view ((designer designer) app)
-  (let ((project (designer-project designer)) (page (designer-page designer)))
+  (let ((page (designer-page designer)))
     (a:column
      (list (toolbar designer)
-           (a:embed page)
-           (design-divider :bottom)
-           (a:column
-            (append
-             (list (a:row (append
-                           (loop for tab in (designer-tabs designer)
-                                 collect (db-button (title "tab-~(~A~)" (tab-title tab)) (tab-title tab) :tab tab
-                                                    (if (eq tab (designer-tab designer)) :active :tab) 82))
-                           (list (a:caption (if project (title "~A   ~A" (designer-system designer) (hint page)) "") :style :small :w :grow)))
-                          :h 32 :gap 4))
-             (conflict-controls designer)
-             (consequence-controls designer)
-             (when (typep (designer-tab designer) 'console-tab) (problem-controls designer))
-             (tab-view (designer-tab designer) designer))
-            :h (min (floor (a:app-height app) 3) (dock-bottom designer)) :gap 2 :bg :panel :pad 6))
+           (ui:dock "design-dock" (a:embed page)
+                    (loop for tab in (designer-tabs designer)
+                          collect (let ((tab tab)) (list (tab-key tab) (tab-title tab) (lambda () (dock-view tab designer)))))
+                    :size (dock-bottom designer) :minimum 72 :selected (tab-key (designer-tab designer))
+                    :on-select '(:design :tab) :on-size '(:design :dock :bottom)
+                    :after (a:caption (if (designer-project designer) (title "~A   ~A" (designer-system designer) (hint page)) "") :style :small :w :grow :h 32)))
      :h :grow :w :grow :gap 2)))
+
+(defun dock-view (tab designer)
+  (a:column (append (conflict-controls designer) (consequence-controls designer)
+                    (when (typep tab 'console-tab) (problem-controls designer))
+                    (tab-view tab designer))
+            :h :grow :w :grow :gap 2 :bg :panel :pad 6))
 
 (defun design-workspace (app) (a:embed (designer (a:app-value app))))
 
@@ -400,15 +394,8 @@
 (defmethod perform ((designer designer) (verb (eql :build)) arg)
   (declare (ignore arg))
   (build-system (designer-project designer) (designer-system designer)))
-(defmethod perform ((designer designer) (verb (eql :divider)) drag)
-  (destructuring-bind (side (kind x y &rest more)) drag
-    (declare (ignore more))
-    (let ((app (core:context designer)))
-      (unless (eq kind :wheel)
-        (ecase side
-          (:left (setf (dock-left designer) (max 160 (min 450 x))))
-          (:right (setf (dock-right designer) (max 190 (min 450 (- (a:app-width app) x)))))
-          (:bottom (setf (dock-bottom designer) (max 72 (min 400 (- (a:app-height app) 36 y))))))
-        (when (eq kind :up)
-          (objects:replace-file (ensure-directories-exist (layout-file))
-                                (objects:octets (title "~D ~D ~D" (dock-left designer) (dock-right designer) (dock-bottom designer)))))))))
+(defmethod perform ((designer designer) (verb (eql :dock)) change)
+  (destructuring-bind (side size) change
+    (setf (slot-value designer (ecase side (:left 'left) (:right 'right) (:bottom 'bottom))) (round size))
+    (objects:replace-file (ensure-directories-exist (layout-file))
+                          (objects:octets (title "~D ~D ~D" (dock-left designer) (dock-right designer) (dock-bottom designer))))))

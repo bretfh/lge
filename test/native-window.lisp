@@ -72,7 +72,7 @@
   (with-app (app (lisp-graphics/studio/native:editor))
     (when *wayland* (sway "output" "HEADLESS-1" "mode" "1280x800"))
     (let ((window (prepare-window app "^LGE Studio$")))
-      (press-control app window "node-player")
+      (press-control app window "node/player")
       (wait-for app (lambda () (target app "edit-speed")))
       (keyboard "F6")
       (wait-for app (lambda () (target app "pause")))

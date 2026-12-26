@@ -17,7 +17,7 @@
 (defmethod page-title ((page interface-page)) "Interface")
 (defmethod hint ((page interface-page))
   (if (eq (page-mode page) :style)
-      "Italic values come from other rules. Enter applies a value. Clear it to remove the override."
+      "Dim values come from other rules. Enter applies a value. Clear it to remove the override."
       "Drop into a row or column, or before a control. Drag the corner to resize. Arrows reorder, Ctrl+C and Ctrl+V copy."))
 
 (defmethod refresh ((page interface-page)) (setf (shown-tree page) nil (resize-gesture page) nil))
@@ -113,25 +113,26 @@
 ;;; Tree and palette
 
 (defun control-tree (page)
-  (labels ((visit (control depth)
-             (let ((key (b:control-key control)))
-               (cons (pick-control key "tree" (title "~VA~A" (* 4 depth) "" (b:control-label control))
-                                   :style (if (equal key (selected-key page)) :selected :item))
-                     (loop for child in (b:control-children control) append (visit child (1+ depth)))))))
-    (visit (b:design-root (page-design page)) 0)))
+  (ui:tree :id "design-tree" :roots (list (b:design-root (page-design page))) :opened t :width :grow :height :grow
+           :children-of #'b:control-children :key-of #'b:control-key :label-of #'b:control-label
+           :selected (selected-key page) :on-select '(:design :select) :on-drop '(:design :drop)))
 
 (defun design-palette (page)
   (b:palette (find-package (string-upcase (b:design-package (page-design page))))))
 
 (defmethod rail ((page interface-page))
-  (append (window-list (page-designer page))
-          (when (page-design page)
-            (append (cons (db-heading "VIEW") (control-tree page))
-                    (list (db-heading "ADD CONTROL"))
-                    (loop for (a b) on (design-palette page) by #'cddr
-                          collect (apply #'db-row
-                                         (loop for (operator) in (remove nil (list a b)) for name = (string-downcase operator)
-                                               collect (db-button (title "add-~A" name) (title "+ ~A" name) :add operator))))))))
+  (if (page-design page)
+      (ui:split :id "design-palette-split" :direction :column :sized :second :start 170 :width :grow :height :grow
+                :sides (list (a:column (append (window-list (page-designer page)) (list (db-heading "VIEW") (control-tree page))) :w :grow :h :grow :gap 4)
+                             (a:column (list (db-heading "ADD CONTROL")
+                                             (a:scroll "design-palette"
+                                                       (loop for (a b) on (design-palette page) by #'cddr
+                                                             collect (apply #'db-row
+                                                                            (loop for (operator) in (remove nil (list a b)) for name = (string-downcase operator)
+                                                                                  collect (db-button (title "add-~A" name) (title "+ ~A" name) :add operator))))
+                                                       36))
+                                       :w :grow :h :grow :gap 4)))
+      (window-list (page-designer page))))
 
 ;;; Properties
 
@@ -157,9 +158,11 @@
   (append
    (loop for property in (b:properties control)
          unless (member property '(:style :stylesheet))
-           collect (db-field (title "prop-~(~A~)" property)
-                             (title "~A~:[~; ƒ~]" (string-capitalize property) (b:computed-property-p control property))
-                             :prop (or (b:property-text control property) "") property))
+           collect (let ((computed (b:computed-property-p control property)) (text (b:property-text control property)) (description (b:describe-argument control property)))
+                     (ui:property-row (title "design-prop-~(~A~)" property)
+                                      (list* :label (title "~A~:[~; ƒ~]" (string-capitalize property) computed) description)
+                                      (if computed text (b:literal-value description text))
+                                      :computed computed :on-change '(:design :prop) :subject property :label-width 84)))
    (call-next-method)))
 
 (defun event-fields (control)
@@ -183,18 +186,25 @@
     (if selector (edit-control page (selected-control page) :set-property :property property :value text :selector selector)
         (edit-control page (selected-control page) :set-property :property property :value text :scope :instance))))
 
-(defun shown-value (property value)
-  (cond ((null value) "")
-        ((and (integerp value) (search "COLOR" (symbol-name property))) (title "#~6,'0X" value))
-        (t (string-downcase (princ-to-string value)))))
+(defparameter *style-sections*
+  '(("FILL" :background-color :background-image :background-size :opacity)
+    ("TYPE" :color :font-family :font-size :font-weight :font-style :line-height :letter-spacing :text-align :text-overflow :white-space)
+    ("SPACING" :padding-top :padding-right :padding-bottom :padding-left :margin-top :margin-right :margin-bottom :margin-left :row-gap :column-gap)
+    ("SIZE" :width :height :min-width :max-width :min-height :max-height :aspect-ratio)
+    ("LAYOUT" :display :flex-direction :flex-wrap :justify-content :align-items :align-self :flex-grow :flex-shrink :flex-basis
+     :grid-template-columns :grid-template-rows :grid-column :grid-row :overflow)
+    ("PLACE" :position :top :right :bottom :left :z-index)
+    ("STROKE" :border-width :border-color :border-radius :outline-width :outline-color :outline-offset)
+    ("EFFECTS" :box-shadow :transform :transition :cursor)))
 
-(defun style-field (page property label)
-  (let* ((local (style-value page property)) (target (shown-target page))
-         (computed (when target (getf (css:values-of target) property)))
-         (field (a:field (title "design-css-~(~A~)" property) (or local (shown-value property computed))
-                         (list :design :css property) :w :grow)))
-    (db-row (a:caption label :w 72 :style :small)
-            (if (or local (null computed)) field (ui:styled field :style '(:color "#8696a7" :font-style "italic"))))))
+(defun shown-value (property value)
+  (if value (handler-case (lisp-graphics/ui/property:write-value (lisp-graphics/ui/property:find-style-property property) value) (error () (string-downcase (princ-to-string value)))) ""))
+
+(defun style-field (page property)
+  (let* ((local (style-value page property)) (target (shown-target page)) (computed (when target (getf (css:values-of target) property)))
+         (row (ui:property-row (title "design-css-~(~A~)" property) (lisp-graphics/ui/property:describe-property (lisp-graphics/ui/property:find-style-property property))
+                               (or local (when computed (shown-value property computed))) :on-change '(:design :css) :subject property :label-width 118)))
+    (if local row (ui:styled row :style '(:opacity "65%")))))
 
 (defun style-fields (page)
   (let* ((control (selected-control page)) (class (or (b:property-text control :class) "")) (state (style-state page))
@@ -210,10 +220,8 @@
            (apply #'db-row (loop for hex in '("#272a43" "#475cba" "#147769" "#da6446" "#ffb55c" "#fff3de") for i from 0
                                  collect (ui:styled (db-button (title "fill-~D" i) "" :swatch hex)
                                                     :style (list :background-color hex :border-radius 5)))))
-     (loop for (property label) in '((:background-color "Fill") (:color "Text") (:border-radius "Radius") (:border-color "Border")
-                                     (:border-width "Stroke") (:font-family "Font") (:font-size "Size") (:font-weight "Weight")
-                                     (:text-align "Align") (:font-style "Style"))
-           collect (style-field page property label))
+     (loop for (label . properties) in *style-sections*
+           append (cons (db-heading label) (loop for property in properties when (lisp-graphics/ui/property:find-style-property property) collect (style-field page property))))
      (when target
        (cons (db-heading "COMPUTED STYLE")
              (loop for (k v) on (css:values-of target) by #'cddr
@@ -235,12 +243,13 @@
 (defmethod perform ((page interface-page) (verb (eql :mode)) mode) (setf (page-mode page) mode (style-state page) :normal))
 (defmethod perform ((page interface-page) (verb (eql :scope)) scope) (setf (style-scope page) scope))
 (defmethod perform ((page interface-page) (verb (eql :state)) state) (setf (style-state page) state))
-(defmethod perform ((page interface-page) (verb (eql :css)) change) (apply-style page (first change) (second change)))
+(defmethod perform ((page interface-page) (verb (eql :css)) change)
+  (apply-style page (first change) (string-downcase (princ-to-string (second change)))))
 (defmethod perform ((page interface-page) (verb (eql :swatch)) color) (apply-style page :background-color color))
 
 (defmethod perform ((page interface-page) (verb (eql :prop)) change)
-  (destructuring-bind (property text) change
-    (let ((control (selected-control page)))
+  (destructuring-bind (property value) change
+    (let* ((control (selected-control page)) (text (if (stringp value) value (string-downcase (prin1-to-string value)))) (change (list property text)))
       (if (and (b:computed-property-p control property) (string/= text (b:property-text control property)))
           (ask (page-app page) (title "Replace ~A with ~A?" (b:property-text control property) text) :replace (list property text))
           (perform page :replace change)))))
@@ -266,7 +275,7 @@
 
 (defmethod perform ((page interface-page) (verb (eql :drop)) drop)
   (destructuring-bind (key from) drop
-    (let ((design (page-design page)) (name (subseq from (1+ (or (position #\- from :start 7) 6)))))
+    (let ((design (page-design page)) (name (subseq from (1+ (or (position-if (lambda (c) (find c "-/")) from :start 7) 6)))))
       (multiple-value-bind (container before) (drop-place (b:find-control design key))
         (if (uiop:string-prefix-p "design-add-" from)
             (insert-text page container (b:new-control design (car (find name (design-palette page) :test #'string-equal :key #'car))) before)

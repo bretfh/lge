@@ -8,7 +8,7 @@
            #:controls #:find-control #:view-classes
            #:control #:call #:container #:block-control #:read-control
            #:control-key #:control-label #:control-text #:control-form #:control-parent #:control-children
-           #:properties #:property-text #:computed-property-p #:value-text #:event-property
+           #:properties #:describe-argument #:literal-value #:property-text #:computed-property-p #:value-text #:event-property
            #:set-property #:insert-control #:remove-control #:move-control #:group-control #:copy-control #:new-control #:fresh-ids #:prefix
            #:property-form #:control-design #:design-method #:read-data #:data-text #:rule #:rule-design #:rule-selector #:rule-value #:find-rule #:set-rule #:inline-value #:set-inline
            #:draw-view #:control-of #:with-marks

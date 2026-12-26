@@ -8,18 +8,23 @@
 (defgeneric enter (tab designer text))
 (defgeneric advance-tab (tab designer seconds) (:method ((tab dock-tab) designer seconds) (declare (ignore designer seconds)) nil))
 
+(defun tab-key (tab) (string-downcase (tab-title tab)))
 (defun tab-of (designer class) (find-if (lambda (tab) (typep tab class)) (designer-tabs designer)))
 
-(defun tab-view (tab designer)
+(defun tab-prompt-row (tab designer)
   (let ((prompt (tab-prompt tab designer)))
-    (list (when prompt
-            (a:row (list (a:caption prompt :style :small) (a:field "design-repl" "" '(:design :enter) :w :grow)) :h 34 :w :grow))
-          (a:scroll (title "design-dock-~(~A~)" (tab-title tab)) (tab-rows tab designer) 26))))
+    (when prompt
+      (list (a:row (list (a:caption prompt :h 34 :style :small) (a:field "design-repl" "" '(:design :enter) :w :grow)) :h 34 :w :grow)))))
+(defgeneric tab-view (tab designer)
+  (:method (tab designer)
+    (append (tab-prompt-row tab designer)
+            (list (a:scroll (title "design-dock-~A" (tab-key tab)) (tab-rows tab designer) 26)))))
 
 (defun show-end (designer tab)
   (setf (gethash (title "design-dock-~(~A~)" (tab-title tab)) (a::app-scrolls (core:context designer))) 1000000))
 
-(defmethod perform ((designer designer) (verb (eql :tab)) tab) (setf (designer-tab designer) tab))
+(defmethod perform ((designer designer) (verb (eql :tab)) key)
+  (setf (designer-tab designer) (find key (designer-tabs designer) :key #'tab-key :test #'equal)))
 (defmethod perform ((designer designer) (verb (eql :enter)) text) (enter (designer-tab designer) designer text))
 
 (defun short-text (value)
@@ -165,14 +170,20 @@
 
 (defmethod tab-rows ((tab inspector-tab) designer)
   (declare (ignore designer))
-  (if (null (inspector-trail tab))
-      (list (a:caption "Choose a value in the console, a paused frame or a picked control." :style :small :w :grow))
+  (list (a:caption "Choose a value in the console, a paused frame or a picked control." :style :small :w :grow)))
+(defmethod tab-view ((tab inspector-tab) designer)
+  (if (null (inspector-trail tab)) (call-next-method)
       (let ((value (first (inspector-trail tab))))
-        (append (list (a:row (list (dock-button "inspect-back" "Back" :inspect-back nil :quiet 60 (null (cdr (inspector-trail tab))))
+        (append (tab-prompt-row tab designer)
+                (list (a:row (list (dock-button "inspect-back" "Back" :inspect-back nil :quiet 60 (null (cdr (inspector-trail tab))))
                                    (a:caption (short-text (type-of value)) :fg :accent :w 260)
-                                   (a:caption (short-text value) :style :code :w :grow)) :h 26 :gap 8 :w :grow))
-                (loop for (name . part) in (parts value) for i from 0
-                      collect (a:row (list (a:caption name :w 180 :style :small) (value-button (title "part-~D" i) part)) :h 26 :w :grow))))))
+                                   (a:caption (short-text value) :style :code :w :grow)) :h 26 :gap 8 :w :grow)
+                      (ui:table :id "design-parts" :items (loop for (name . part) in (parts value) for i from 0 collect (list i name part)) :key-of #'first
+                                :columns `((:name "Name" :width 180 :value ,#'second) (:type "Type" :width 160 :value ,(lambda (row) (short-text (type-of (third row)))))
+                                           (:value "Value" :value ,(lambda (row) (short-text (third row)))))
+                                :on-select '(:design :inspect-part) :width :grow :height :grow))))))
+(defmethod perform ((designer designer) (verb (eql :inspect-part)) n)
+  (perform designer :inspect (cdr (nth n (parts (first (inspector-trail (tab-of designer 'inspector-tab))))))))
 
 ;;; Watches
 
@@ -226,16 +237,22 @@
         (sb-thread:wait-on-semaphore done :timeout 1/2)
         (or text "This thread is not answering"))))
 
-(defmethod perform ((designer designer) (verb (eql :stack)) thread)
-  (setf (shown-stack (tab-of designer 'thread-tab)) (cons thread (stack-of thread))))
+(defmethod perform ((designer designer) (verb (eql :stack)) name)
+  (let ((thread (find name (sb-thread:list-all-threads) :key #'thread-name :test #'equal)))
+    (when thread (setf (shown-stack (tab-of designer 'thread-tab)) (cons thread (stack-of thread))))))
 
-(defmethod tab-rows ((tab thread-tab) designer)
+(defmethod tab-rows ((tab thread-tab) designer) (declare (ignore designer)) (when (shown-stack tab) (text-rows (cdr (shown-stack tab)))))
+(defmethod tab-view ((tab thread-tab) designer)
   (declare (ignore designer))
-  (loop for thread in (sb-thread:list-all-threads) for i from 0
-        collect (a:row (list (a:caption (or (sb-thread:thread-name thread) "Thread") :w 320)
-                             (a:caption (if (sb-thread:thread-alive-p thread) "running" "finished") :style :small :w 80)
-                             (dock-button (title "stack-~D" i) "Stack" :stack thread :quiet 70) (a:gap)) :h 26 :w :grow)
-        when (eq thread (car (shown-stack tab))) append (text-rows (cdr (shown-stack tab)))))
+  (list (ui:split :id "design-threads-split" :start 480 :width :grow :height :grow
+                  :sides (list (ui:table :id "design-threads" :items (sb-thread:list-all-threads) :key-of #'thread-name
+                                         :columns `((:name "Thread" :value ,#'thread-name)
+                                                    (:state "State" :width 90 :value ,(lambda (thread) (if (sb-thread:thread-alive-p thread) "running" "finished"))))
+                                         :selected (when (shown-stack tab) (thread-name (car (shown-stack tab)))) :on-select '(:design :stack) :width :grow :height :grow)
+                               (call-next-method)))))
+(defun thread-name (thread) (title "~A~@[ ~A~]" (or (sb-thread:thread-name thread) "Thread")
+                                   (let ((same (remove (sb-thread:thread-name thread) (sb-thread:list-all-threads) :key #'sb-thread:thread-name :test-not #'equal)))
+                                     (when (cdr same) (position thread same)))))
 
 (defmethod advance-tab ((tab thread-tab) designer seconds)
   (declare (ignore designer))
@@ -288,20 +305,22 @@
          when package collect (package-name package))
    :test #'equal))
 
-(defmethod tab-rows ((tab package-tab) designer)
+(defmethod tab-view ((tab package-tab) designer)
   (let* ((package (and (browsed-package tab) (find-package (browsed-package tab)))) (own nil))
-    (if package
-        (progn
-          (do-external-symbols (symbol package) (push symbol own))
-          (cons (a:row (list (dock-button "packages" "All" :package nil :quiet 50) (a:caption (string-downcase (package-name package)) :fg :accent)) :h 26)
-                (loop for symbol in (sort own #'string<) for i from 0
-                      collect (a:row (list (dock-button (title "symbol-~D" i) (string-downcase symbol) :definition symbol :item 280)
-                                           (a:caption (title "~{~A~^, ~}" (symbol-kinds symbol)) :style :small :w 160)
-                                           (a:caption (if (fboundp symbol) (studio:call-text symbol) "") :style :code :w :grow))
-                                     :h 26 :w :grow))))
-        (loop for name in (append (when (designer-project designer) (project-packages designer))
-                                  (sort (mapcar #'package-name (list-all-packages)) #'string<))
-              for i from 0 collect (dock-button (title "package-~D" i) (string-downcase name) :package name :item)))))
+    (append
+     (tab-prompt-row tab designer)
+     (if package
+         (progn
+           (do-external-symbols (symbol package) (push symbol own))
+           (list (a:row (list (dock-button "packages" "All" :package nil :quiet 50) (a:caption (string-downcase (package-name package)) :fg :accent)) :h 26)
+                 (ui:table :id "design-symbols" :items (sort own #'string<) :key-of #'identity :on-select '(:design :definition) :width :grow :height :grow
+                           :columns `((:name "Name" :width 280 :value ,#'string-downcase)
+                                      (:kind "Kind" :width 160 :value ,(lambda (symbol) (title "~{~A~^, ~}" (symbol-kinds symbol))))
+                                      (:call "Call" :value ,(lambda (symbol) (if (fboundp symbol) (studio:call-text symbol) "")))))))
+         (list (ui:finder :id "design-packages" :prompt "Find a package" :label-of #'string-downcase :on-choose '(:design :package) :width :grow :height :grow
+                          :items (remove-duplicates (append (when (designer-project designer) (project-packages designer))
+                                                            (sort (mapcar #'package-name (list-all-packages)) #'string<))
+                                                    :test #'equal :from-end t)))))))
 
 (defmethod perform ((designer designer) (verb (eql :definition)) symbol)
   (let ((matches (studio:find-definitions (designer-project designer) (symbol-name symbol) (symbol-package symbol))))
