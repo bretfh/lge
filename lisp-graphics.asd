@@ -384,22 +384,26 @@
 (asdf:defsystem #:lisp-graphics/studio
   :description "Studio on the main-thread SDL application runtime"
   :depends-on (#:lisp-graphics/app-sdl #:lisp-graphics/canvas #:lisp-graphics/score #:lisp-graphics/film #:lisp-graphics/project #:lisp-graphics/editor
-               #:lisp-graphics/workspace #:lisp-graphics/team #:lisp-graphics/handoff #:lisp-graphics/build-paths #:cl-ppcre #:sb-sprof)
+               #:lisp-graphics/workspace #:lisp-graphics/team #:lisp-graphics/handoff #:lisp-graphics/packaging #:cl-ppcre #:sb-sprof)
   :pathname "native/studio/" :serial t
   :components ((:file "workspace") (:file "style") (:file "controls")
-               (:file "pose") (:file "sidecar") (:file "canvas-data")
-               (:file "board") (:file "take")
-               (:file "canvas-source") (:file "canvas-view")
-               (:file "projects") (:file "production")
-               (:file "tools") (:file "audio") (:file "cue")
-               (:file "walk") (:file "material") (:file "scene") (:file "display") (:file "preview")
-               (:file "recording")
-               (:file "art") (:file "references") (:file "editor") (:file "panels")
+               (:file "pose") (:file "take") (:file "projects") (:file "tools") (:file "audio")
+               (:file "walk") (:file "material") (:file "scene") (:file "display") (:file "editor") (:file "panels")
                (:file "designer") (:file "choice") (:file "interface") (:file "illustration") (:file "code") (:file "running") (:file "dock") (:file "panel-tabs") (:file "measure")
                (:file "drafts") (:file "operations") (:file "poses") (:file "mesh") (:file "resources") (:file "resource-editor") (:file "score-editor") (:file "compare") (:file "git") (:file "notes") (:file "checks") (:file "handoffs") (:file "release") (:file "help")
                (:file "inspector") (:file "monitor") (:file "links") (:file "scene-layout")
                (:file "navigation") (:file "view") (:file "studio")
                (:file "launcher") (:file "api")))
+
+(asdf:defsystem #:lisp-graphics/collider
+  :description "SuperCollider instruments for Studio"
+  :depends-on (#:lisp-graphics/studio #:cl-collider)
+  :components ((:file "native/studio/collider")))
+
+(asdf:defsystem #:lisp-graphics/packaging
+  :description "Build a system into programs that need no Lisp"
+  :depends-on (#:lisp-graphics/project #:alexandria #:sb-posix)
+  :components ((:file "native/packaging")))
 
 (asdf:defsystem #:lisp-graphics/studio-app-tools
   :description "Scoped inspection and replay for an isolated SDL application"
@@ -407,12 +411,11 @@
   :components ((:file "native/application/tools")))
 
 (asdf:defsystem #:lisp-graphics/test
-  :description "Public API, examples and engine contracts in fresh images"
+  :description "Every test, each in a fresh Lisp"
+  :components ((:file "test/run"))
   :perform (asdf:test-op (op system)
-             (declare (ignore op))
-             (uiop:run-program '("make" "check" "scene-check")
-                               :directory (asdf:system-source-directory system)
-                               :output *standard-output* :error-output *error-output*)))
+             (declare (ignore op system))
+             (when (uiop:symbol-call :lisp-graphics/test :run-tests) (error "Some tests failed"))))
 
 (asdf:defsystem #:lisp-graphics/help
   :description "Read-only task and signature lookup in the current image"

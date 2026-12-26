@@ -150,7 +150,7 @@
 (defmethod perform ((page art-page) (verb (eql :png)) arg)
   (declare (ignore arg))
   (let* ((data (art-data page)) (w (getf data :width)) (h (getf data :height))
-         (file (merge-pathnames (title "~A-~A.png" (string-trim "*" (b:artwork-name (page-artwork page)))
+         (file (merge-pathnames (title "assets/~A-~A.png" (string-trim "*" (b:artwork-name (page-artwork page)))
                                        (subseq (objects:content-id (prin1-to-string data)) 0 12))
                                 (designer-directory (page-designer page))))
          (surface (p:make w h)))
@@ -158,11 +158,9 @@
          (progn
            (p:clear surface)
            (draw-composite surface (b:composite data) 0 0 1)
-           (when (file-entry file) (error "This version already has a PNG"))
-           (p:png (p:pixels surface) w h file)
-           (board-edit "art" "name" (file-namestring file)
-                       "value" (enough-namestring file (uiop:pathname-directory-pathname (workshop-file))))
-           (note (title "Added ~A to the Art library" file)))
+           (when (uiop:file-exists-p file) (error "This version already has a PNG"))
+           (p:png (p:pixels surface) w h (ensure-directories-exist file))
+           (apply-edit (page-designer page) (studio:import-resource (designer-project (page-designer page)) file)))
       (p:dispose surface))))
 
 ;;; Drawing: motion is transient, and release makes one change

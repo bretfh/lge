@@ -911,3 +911,6 @@ stopped arriving."
 (defmethod lisp-graphics/app/runtime:initial-bindings ((root stage))
   (list (cons '*clock* 0.0) (cons '*spin* 0.0) (cons '*palette* nil)
         (cons '*last-press* nil) (cons '*distance* *distance*) (cons '*orbit* *orbit*)))
+
+(defun start ()
+  (app:run (lambda () (make-instance 'stage)) :backend :sdl :title "Stage"))

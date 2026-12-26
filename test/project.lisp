@@ -5,7 +5,7 @@
                     (#:ui #:lisp-graphics/ui) (#:app #:lisp-graphics/app)))
 (in-package #:project-test)
 
-(defvar *dir* (uiop:ensure-directory-pathname (or (uiop:getenv "LGE_TEST_DIR") (error "Use native/test-run.lisp"))))
+(defvar *dir* (uiop:ensure-directory-pathname (or (uiop:getenv "LGE_TEST_DIR") (error "Use make test"))))
 (defun rejected (thunk) (assert (handler-case (progn (funcall thunk) nil) (error () t))))
 (defun text (project &optional (path (studio:project-file project))) 
   (uiop:read-file-string (merge-pathnames path (studio:project-directory project))))

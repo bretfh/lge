@@ -132,9 +132,6 @@
 (defun paint-thumb (app surface item)
   (let ((thumb (thumb app item))) (when thumb (apply #'p:rect surface (append thumb (list (ink app :subtle) 4))))))
 
-(defun scrolling-p (item)
-  (and item (or (eq (role item) :scroll) (and (entry-placed item) (eq :scroll (s:value (l:placed-values (entry-placed item)) :overflow))))))
-
 (defun entry-at (placed visible owner scope)
   (let ((matrix l:*matrix*))
     (entry (l:placed-node placed) (if matrix (l:map-rectangle matrix visible) visible) (l:rectangle placed) owner placed scope

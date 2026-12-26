@@ -89,34 +89,3 @@
   (r:append-step run .25 (object "x" 2))
   (assert (equal "capture" (r:capability run)))
   (assert (= 1 (field (field (r:seek run 1) "observation") "x"))))
-
-(defun check-picks (dir file clip-name)
-  (let* ((kind (load-rig (merge-pathnames (concatenate 'string file ".glb") dir)))
-         (clip (position clip-name (field (rig-info) "clips") :test #'equal))
-         (actors (flet ((figure (id x phase)
-                          (object "id" id "type" kind "name" id "parent" "root"
-                                  "props" (object "clip" clip "phase" phase "x" x "y" .53))))
-                   (vector (object "id" "root" "name" "Root" "type" "Group" "props" (object))
-                           (figure "left" -.57 .29) (figure "right" .57 .43))))
-         (doc (object "version" 1 "name" "Picking" "entry" "main" "scenes"
-                      (vector (object "id" "main" "name" "Main" "nodes" actors))))
-         (world (instantiate doc)) (n 0) (actors (rig:figures world))
-         (old (loop for a in actors collect (copy-seq (figure-palette a world))))
-         (new (progn (advance world (/ 1.0 30)) (loop for a in actors collect (copy-seq (figure-palette a world)))))
-         (shown (loop for a in old for b in new collect (map '(simple-array single-float (*)) (lambda (x y) (+ (* .5 x) (* .5 y))) a b)))
-         (frame (lisp-graphics/scene/frame:camera-frame world #(0 0 2.6 0 0) 8/5 :original (lambda (a) (nth (position a actors) shown))))
-         (start (get-internal-real-time)) (*read-eval* nil))
-    (with-open-file (in (merge-pathnames (concatenate 'string file "-picks.sexp") dir))
-      (loop for row = (read in nil) while row do
-        (destructuring-bind (x y &key gpu latest displayed) row
-          (declare (ignore latest displayed))
-          (let ((hit (first (lisp-graphics/scene/frame:hits frame (- (/ (+ x .5) 640) 1) (/ (- 399.5 y) 400)))))
-            (assert (and hit (equal gpu (list (lisp-graphics/scene/frame:hit-path hit) (lisp-graphics/scene/frame:hit-part hit)))) () "~S at ~D ~D, found ~S" gpu x y hit)
-            (incf n)))))
-    (assert (> n 10))
-    (format t "~&~D ~A GPU reference hits matched, ~,2F ms a pick.~%" n file (/ (* 1000.0 (- (get-internal-real-time) start)) n internal-time-units-per-second))))
-
-(when (uiop:getenv "LGE_PICK_FIXTURE")
-  (let ((name (uiop:getenv "LGE_PICK_FIXTURE")))
-    (check-picks (uiop:ensure-directory-pathname (uiop:getenv "LGE_BASELINE")) name
-                 (if (equal name "warrior-rig") "drive" "lunge"))))

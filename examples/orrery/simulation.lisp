@@ -72,7 +72,7 @@ Turn it while it runs:
   (orrery:chime)                 hear it on purpose
   (orrery:fly-by \"esdf\")         the same actions, one row left
   (orrery:reshade)               after editing a shader mixin")
-  (:export #:orrery #:knob #:reshade #:chime #:fly #:fly-by
+  (:export #:start #:orrery #:knob #:reshade #:chime #:fly #:fly-by
            #:populate #:advance #:rows-bytes #:body-count
            #:hud-text #:menu-tree #:declare-menu #:pressed-at #:*last-press*
            #:view-frame #:draws-frame #:label-draws-frame #:hud-draws-frame

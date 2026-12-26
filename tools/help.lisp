@@ -1,6 +1,3 @@
-(require :asdf)
-(asdf:load-system :lisp-graphics/help)
-(asdf:load-system :lisp-graphics/studio)
 (in-package #:lisp-graphics/help)
 
 (defun line (text) (let ((text (or text ""))) (subseq text 0 (position #\Newline text))))
@@ -27,7 +24,4 @@
     (dolist (symbol (sort names #'string<))
       (format t "~(~A:~A~)~32T~A~%" prefix symbol (line (or (documentation symbol 'function) (documentation symbol 'type) (documentation symbol 'variable)))))))
 
-(let ((names (uiop:command-line-arguments)))
-  (if names
-      (dolist (name names) (if (uiop:string-suffix-p name ":") (list-calls (string-right-trim ":" name)) (describe-call name)))
-      (loop for (task name) in (tasks) do (format t "~&~A~36T~A~%" task name))))
+(defun explain (name) (if (uiop:string-suffix-p name ":") (list-calls (string-right-trim ":" name)) (describe-call name)))

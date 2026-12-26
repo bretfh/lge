@@ -1,0 +1,16 @@
+#!/bin/sh
+# Fetch the pinned SBCL and Lisp libraries for a computer without guix.
+set -eu
+version=2.6.8
+case "$(uname -m)" in arm64|aarch64) arch=arm64 ;; *) arch=x86-64 ;; esac
+case "$(uname -s)" in Darwin) system=darwin ;; *) system=linux-glibc2.19 ;; esac
+root="$PWD/sbcl/$version"
+if [ ! -x "$root/bin/sbcl" ]; then
+    name="sbcl-$version-$arch-$system"
+    mkdir -p sbcl
+    curl -fsSL "https://github.com/roswell/sbcl_bin/releases/download/$version/$name-binary.tar.bz2" | tar xj -C sbcl
+    (cd "sbcl/sbcl-$version-$arch-$system" && INSTALL_ROOT="$root" sh install.sh >/dev/null)
+    rm -r "sbcl/sbcl-$version-$arch-$system"
+fi
+"$root/bin/sbcl" --version
+"$root/bin/sbcl" --no-userinit --non-interactive --load deps.lisp

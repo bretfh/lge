@@ -1,5 +1,6 @@
 (require :asdf)
 (asdf:load-system :lisp-graphics/window)
+(asdf:load-system :lisp-graphics/packaging)
 (defpackage #:lisp-graphics/test/packed (:use #:cl) (:local-nicknames (#:p #:lisp-graphics/paint)))
 (in-package #:lisp-graphics/test/packed)
 
@@ -27,10 +28,10 @@
                                          :directories (list* (namestring source) engine
                                                              (loop for place in (uiop:split-string (or (uiop:getenv "CL_SOURCE_REGISTRY") "") :separator ":")
                                                                    when (uiop:directory-exists-p place) collect place))))))
-           (uiop:run-program (list "sh" (concatenate 'string engine "native/studio/bake") (namestring out) "poster" "system") :output :interactive :error-output :interactive)
+           (lisp-graphics/packaging:bake out "poster")
            (uiop:delete-directory-tree source :validate t)
            (let ((said (uiop:run-program (list "env" "SDL_VIDEO_DRIVER=offscreen" "SDL_AUDIO_DRIVER=dummy" (format nil "XDG_CACHE_HOME=~Acache" (namestring dir))
-                                               (namestring (merge-pathnames "poster-guix" out)) "--self-test")
+                                               (namestring (merge-pathnames "poster" out)) "--self-test")
                                          :output :string :error-output :output)))
              (assert (search "PASS standalone application" said) () "~A" said)
              (assert (= 8 (p:picture-size (first (directory (merge-pathnames "cache/lge/resources/packed/*.png" dir)))))))

@@ -9,7 +9,7 @@
 
 (defgeneric register (thing)
   (:method ((panel panel))
-    (check-type (panel-dock panel) (member :left :right :bottom))
+    (assert (member (panel-dock panel) (quote (:left :right :bottom))))
     (setf *panels* (append (remove (panel-title panel) *panels* :key #'panel-title :test #'equal) (list panel)))
     panel))
 (defgeneric unregister (thing)

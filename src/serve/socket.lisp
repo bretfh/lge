@@ -164,12 +164,6 @@ client cannot keep playing with missing events."
          (bordeaux-threads:with-lock-held ((client-lock client))
            (and (assoc key (client-queue client) :test #'equal) t)))))
 
-(defun %shut (client)
-  (bordeaux-threads:with-lock-held ((client-lock client))
-    (setf (client-open client) nil
-          (client-queue client) nil)
-    (bordeaux-threads:condition-notify (client-ready client))))
-
 (defun send-to (id table &key (server *server*) key force)
   "Send TABLE to ID even before the first draw. Use this for greetings. KEY
 identifies the client's replacement slot and suppresses identical updates

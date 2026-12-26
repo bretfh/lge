@@ -44,7 +44,6 @@ in seconds. Array indices are specific to this revision."
   (:documentation "The model that FIGURE, an actor or a node kind, shows. NIL for anything else.")
   (:method ((actor actor)) (find-rig (actor-kind actor)))
   (:method ((kind string)) (find-rig kind)))
-(defun figure-p (a) (and (rig-of a) t))
 (defun figures (world &optional rig)
   "Return the actors in WORLD that show RIG, or any model, in draw order."
   (remove-if-not (lambda (actor) (let ((mine (rig-of actor))) (and mine (or (null rig) (eq rig mine))))) (world-actors world)))

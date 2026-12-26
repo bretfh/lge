@@ -9,7 +9,7 @@
                     (#:game #:lisp-graphics/game))
   (:documentation "Bounce simulation shared by the browser and SDL application hosts.")
   (:export #:gravity #:spill #:bodies #:*gravity* #:*bounce* #:*width* #:*height*)
-  (:export #:bounce #:reshade #:how-many #:*vertex* #:*fragment*))
+  (:export #:start #:bounce #:reshade #:how-many #:*vertex* #:*fragment*))
 (in-package #:bounce)
 
 (defparameter *width* 960)

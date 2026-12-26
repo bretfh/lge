@@ -43,18 +43,15 @@ call and use it from there.
 
 | After changing | Run |
 | --- | --- |
-| Anything | `make check` |
-| `src/ui` | `make widget page app-parity` |
-| `native/`, `src/studio`, Studio | `make studio-lisp-check studio-ui-check` |
-| `src/client`, `src/serve` | `make live client-live widget-live` |
-| Exported names or docstrings | `make documentation-check` |
+| Anything | `make test SUITE=check` |
+| `src/ui` | `make test SUITE="widget page app-parity"` |
+| `native/`, `src/studio`, Studio | `make test SUITE=studio` |
+| `src/client`, `src/serve` | `make test SUITE=browser` |
+| Exported names or docstrings | `make test SUITE=documentation` |
 
-One native test by itself:
-
-```sh
-SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy \
-  sh native/lisp --script native/test-run.lisp sh native/lisp --script test/designer.lisp
-```
+`SUITE` takes the names of suites and of files under `test/`. `test/run.lisp`
+lists them. `LGE_TEST_ROOT=DIR` keeps the logs and pictures. A new test is a file
+and its name in that list.
 
 Run the ones that cover the change, not all of them. Never delete the compiled
 cache to fix a problem, and never stop a process you did not start. GitHub runs

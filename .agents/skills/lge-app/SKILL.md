@@ -41,7 +41,7 @@ the control.
 | Your own drawing | `ui:surface` |
 | A picture file | `ui:image` |
 
-`sh native/lisp --script tools/help.lisp ui:table ui:dialog` prints what each
+`./lge help ui:table ui:dialog` prints what each
 takes. Do that before you use one for the first time. Do not draw a list, a
 divider or a scroll bar yourself.
 
@@ -132,7 +132,7 @@ errors: show what went wrong in the window instead of letting it stop.
   and call `app:drive` with `:seconds` or `:events`.
 - Never `sleep` in a test.
 
-Then look at it with `tools/look.lisp`, as in the `lge` skill.
+Then look at it with `lge look`, as in the `lge` skill.
 
 ## Common mistakes
 

@@ -122,3 +122,6 @@ strings the program is built from and not part of any class."
         (cons 'boids::*starts* (copy-seq boids::*starts*))
         (cons 'boids::*cursor* (copy-seq boids::*cursor*))
         (cons 'boids::*items* (copy-seq boids::*items*))))
+
+(defun start ()
+  (app:run (lambda () (make-instance 'flock)) :backend :sdl :title "Flock"))

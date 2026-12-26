@@ -11,7 +11,7 @@
                     (#:display #:lisp-graphics/scene/display) (#:json #:com.inuoe.jzon)))
 (in-package #:lisp-graphics/test/studio-mcp)
 
-(defparameter *dir* (s:create-store (or (uiop:getenv "LGE_MCP_TEST") (error "Use make studio-mcp-check"))
+(defparameter *dir* (s:create-store (concatenate (quote string) (uiop:getenv "LGE_TEST_DIR") "grants")
                                     (load-project "examples/courtyard/project.json")))
 (defvar *client*)
 (defvar *request* 0)
@@ -41,9 +41,9 @@
 
 (defun with-client (secret thunk)
   (let ((*client*
-          (sb-ext:run-program sb-ext:*runtime-pathname* '("--noinform" "--no-userinit" "--script" "tools/studio-agent.lisp")
+          (sb-ext:run-program sb-ext:*runtime-pathname* (list "--noinform" "--no-userinit" "--no-sysinit" "--script" "tools/lge.lisp" "mcp" (namestring *dir*))
              :input :stream :output :stream :error *error-output* :wait nil
-             :environment (list* (concatenate 'string "LGE_STORE=" (namestring *dir*))
+             :environment (list* (format nil "LGE_ROOT=~A" (namestring (asdf:system-source-directory :lisp-graphics)))
                                  (concatenate 'string "LGE_STUDIO_TOKEN=" secret)
                                  (remove-if (lambda (x) (or (uiop:string-prefix-p "LGE_" x)
                                                             (uiop:string-prefix-p "SBCL_" x)))
@@ -58,7 +58,7 @@
            (packet "notifications/initialized" (object) t)
            (let ((tools (field (rpc "tools/list") "tools")))
              (assert (find "describe_api" tools :key (lambda (tool) (field tool "name")) :test #'equal))
-             (assert (= 20 (length tools)))
+             (assert (= 22 (length tools)))
              (assert (every (lambda (tool) (hash-table-p (field tool "inputSchema"))) tools)))
            (funcall thunk))
       (close (sb-ext:process-input *client*))

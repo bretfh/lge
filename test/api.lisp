@@ -6,7 +6,7 @@
                     (#:provider #:lisp-graphics/provider) (#:n #:lisp-graphics/studio/native)))
 (in-package #:api-check)
 
-(defparameter *dir* (uiop:ensure-directory-pathname (or (uiop:getenv "LGE_TEST_DIR") (error "Use native/test-run.lisp"))))
+(defparameter *dir* (uiop:ensure-directory-pathname (or (uiop:getenv "LGE_TEST_DIR") (error "Use make test"))))
 (defparameter *work* (studio:new-project "my-app" :in *dir* :template :window))
 (defun main () (uiop:read-file-string (merge-pathnames "my-app/my-app.lisp" *dir*)))
 (defun rejected (thunk) (handler-case (progn (funcall thunk) (error "Accepted")) (draft:operation-error (e) e)))

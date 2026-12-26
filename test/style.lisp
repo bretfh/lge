@@ -160,7 +160,7 @@
                  :background :base :height :grow)))
                                   :width 640 :height 360))
     (win:frame app)
-    (win:capture app "output/lisp-native/style.png")
+    (win:capture app (concatenate 'string (uiop:getenv "LGE_TEST_DIR") "style.png"))
     (win:inject app '(:down 320 190))
     (let ((event (first (heard (rt:app-scene app))))) (is :aim (first event)) (is :down (first (second event))) (is '(16.0 9.0) (mapcar #'fround (subseq (second event) 1 3))))
     (setf clicks t)))

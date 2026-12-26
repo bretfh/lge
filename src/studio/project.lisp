@@ -35,7 +35,7 @@
            #:evaluation #:evaluation-values #:evaluation-package #:evaluation-text
            #:value-text #:value-type #:parts #:remote-value #:process-run #:process-class #:run-image #:image-running-p #:install-in #:restart-title #:restart-kind
            #:lisp-command #:fresh-lisp #:run-to-end
-           #:pick #:window-of #:connect #:project-providers #:export #:build #:start-build #:build-class #:build-name #:build-folder #:build-log #:built-file #:export-name
+           #:pick #:window-of #:connect #:project-providers #:export #:build #:start-build #:build-class #:build-command #:entry-point #:build-name #:build-folder #:build-log #:built-file #:export-name
            #:panel #:register-panel #:unregister #:panels #:panel-title #:panel-factory #:panel-kinds #:panel-dock))
 (in-package #:lisp-graphics/studio)
 
@@ -105,9 +105,10 @@
 
 (defgeneric system-file (designator)
   (:method ((name string))
-    (let* ((primary (asdf:primary-system-name name)) (known (asdf:registered-system primary)))
-      (or (and known (asdf:system-source-file known))
-          (system-file (asdf/system-registry:search-for-system-definition primary)))))
+    (asdf/session:with-asdf-session ()
+      (let* ((primary (asdf:primary-system-name name)) (known (asdf:registered-system primary)))
+        (or (and known (asdf:system-source-file known))
+            (system-file (asdf/system-registry:search-for-system-definition primary))))))
   (:method ((system asdf:system)) (asdf:system-source-file system))
   (:method ((path pathname)) path)
   (:method ((missing null)) nil))

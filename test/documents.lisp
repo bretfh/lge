@@ -8,7 +8,7 @@
                     (#:review #:lisp-graphics/studio/review) (#:d #:lisp-graphics/studio/documents)))
 (in-package #:documents-check)
 
-(defparameter *dir* (uiop:ensure-directory-pathname (or (uiop:getenv "LGE_TEST_DIR") (error "Run through native/test-run.lisp"))))
+(defparameter *dir* (uiop:ensure-directory-pathname (or (uiop:getenv "LGE_TEST_DIR") (error "Use make test"))))
 (defun disk (path) (uiop:read-file-string (merge-pathnames path *dir*)))
 (defmacro refuses (code &body body)
   `(handler-case (progn ,@body (error "Accepted")) (draft:operation-error (e) (assert (equal ,code (gethash "code" (draft:error-data e)))) e)))

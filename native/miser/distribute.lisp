@@ -1,5 +1,0 @@
-(require :asdf)
-(load "native/miser/package.lisp")
-(in-package #:lisp-graphics/packaging)
-(destructuring-bind (world stem) (uiop:command-line-arguments)
-  (deliver world (runtimes) stem))

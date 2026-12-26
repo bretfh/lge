@@ -1,7 +1,0 @@
-#!/bin/sh
-# Optional live connection. The renderer is the normal Lisp SDL backend.
-set -eu
-if [ "${3:-}" = --test ] && [ -z "${LGE_TEST_DEVICE:-}" ]; then
-    export SDL_AUDIO_DRIVER=dummy
-fi
-exec sh native/lisp --network --script native/network/run.lisp "$@"

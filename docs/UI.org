@@ -9,7 +9,7 @@ The design that =ui:= was built from, kept for its reasons. Stylesheets,
 classes, states, transitions, elements in the browser, the designer and
 opening any ASDF system are done. The sections below still speak of them as
 plans, and some names changed. For what a call does now, run
-=sh native/lisp --script tools/help.lisp ui:button=. To write an application,
+=./lge help ui:button=. To write an application,
 start with [[file:../.agents/skills/lge/SKILL.md][the lge skill]] and [[file:../examples/egg/egg.lisp][the egg timer]].
 
 * What the author does
@@ -358,9 +358,7 @@ Lisp host, with explicit roots and allowed operations for browser sessions.
 Inspect an empty folder, a large listing, long mixed-script names and a
 permission error. Match UI behavior across backends within those grants.
 
-Run =make page widget widget-live studio-lisp-check studio-ui-check app-parity
-documentation-check= plus native and Linux package checks. Add =page= to
-the appropriate aggregate browser checks. Exercise SBCL and Miser SDL
+Run =make test= and =make release=. Exercise SBCL and Miser SDL
 delivery with no browser dependencies. Include screenshots at 1440×900
 and 1920×1080 and a narrow-window layout check. The release review compares
 the actual rendered results and tests a full edit, save, run, reopen cycle.
@@ -374,7 +372,7 @@ The current browser application path renders shared controls through the
 atlas. The HTML layer press protocol needs an explicit bridge to application
 events. See [[file:../test/page.lisp][page tests]], [[file:../test/widget.lisp][widget tests]] and [[file:../test/widget-live.lisp][browser input tests]].
 
-During this review =make page widget= passed 7 page and 35 widget checks.
+During this review the page and widget tests passed 7 page and 35 widget checks.
 The following in-memory probe also ran. It feeds one declaration to the
 current LGE page, painter and headless view. It manually maps a few values.
 It demonstrates the existing primitives and identifies precisely the

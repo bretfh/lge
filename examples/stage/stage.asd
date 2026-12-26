@@ -1,4 +1,5 @@
 (asdf:defsystem #:stage
+  :entry-point "stage:start"
   :description "Three cubes through an offscreen target, and still no client code"
   :author "Bret Horne"
   :depends-on (#:stage/application #:lisp-graphics/browser)

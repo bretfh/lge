@@ -1,4 +1,5 @@
 ;;; Keep a virtual pointer alive on a private headless Sway seat across input tests.
+;;; guix shell sway wtype wlrctl -- make test SUITE=native-wayland
 (require :asdf)
 (require :sb-posix)
 (require :sb-bsd-sockets)
@@ -68,7 +69,7 @@ output * mode 1280x800" out))
                                         :element-type '(unsigned-byte 8) :timeout 5 :buffering :none))
              (keep-pointer stream)
              (setf keyboard (uiop:launch-program '("wtype" "-s" "260000")))
-             (uiop:run-program '("timeout" "240" "sh" "native/lisp" "--script" "test/native-window.lisp")
+             (uiop:run-program '("timeout" "240" "./lge" "lisp" "--script" "test/native-window.lisp")
                                :output :interactive :error-output :interactive)))
       (stop keyboard)
       (stop compositor))))

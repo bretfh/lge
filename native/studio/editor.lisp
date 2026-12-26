@@ -4,18 +4,6 @@
 (defconstant +line-height+ 22)
 (defconstant +gutter+ 58)
 
-(defun open-code (desk key text &optional writer)
-  "Keep the cursor and undo chain across layout passes. Never discard an unsaved edit."
-  (let ((old (desk-code desk)))
-    (if (and old (equal key (code-page-key old))
-             (or (ed:modified-p (code-page-buffer old)) (equal text (ed:text (code-page-buffer old)))))
-        old
-        (progn
-          (when (and old (not (code-page-shared old)) (ed:modified-p (code-page-buffer old))) (error "Save or revert the open file"))
-          (setf (desk-code desk)
-                (make-code-page :key key :readonly (not writer)
-                                :buffer (ed:make-buffer text :writer writer)))))))
-
 (defun modified-code-p (desk)
   (let ((page (desk-code desk)))
     (and page (not (code-page-shared page)) (ed:modified-p (code-page-buffer page)))))

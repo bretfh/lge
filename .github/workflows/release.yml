@@ -29,11 +29,11 @@ jobs:
           ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
           fetch-depth: 0
       - uses: ./.github/guix
-      - run: make studio-release VERSION="$VERSION"
+      - run: make release VERSION="$VERSION"
       - uses: actions/upload-artifact@v4
         with:
           name: linux
-          path: output/lisp-distribution/release/*.tar.gz
+          path: output/release/*.tar.gz
           if-no-files-found: error
 
   mac:
@@ -49,11 +49,11 @@ jobs:
           ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
           fetch-depth: 0
       - uses: ./.github/mac
-      - run: make FOREIGN=1 studio-metal-release VERSION="$VERSION"
+      - run: make release VERSION="$VERSION"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.os }}
-          path: output/lisp-distribution/release/*.zip
+          path: output/release/*.zip
           if-no-files-found: error
 
   # The archive on distributions that never saw guix, with their own packages.

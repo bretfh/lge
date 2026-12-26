@@ -1,4 +1,5 @@
 (asdf:defsystem #:flock
+  :entry-point "flock:start"
   :description "Boids: the engine's benchmark, and still no client code"
   :author "Bret Horne"
   :depends-on (#:flock/application #:lisp-graphics/browser)

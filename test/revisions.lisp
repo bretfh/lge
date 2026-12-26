@@ -7,7 +7,7 @@
                     (#:bt #:bordeaux-threads)))
 (in-package #:lisp-graphics/test/revisions)
 
-(defparameter *dir* (uiop:ensure-directory-pathname (or (uiop:getenv "LGE_REVISION_TEST") (error "Run make studio-revision-check"))))
+(defparameter *dir* (uiop:ensure-directory-pathname (uiop:getenv "LGE_TEST_DIR")))
 (defun sample () (load-project "examples/courtyard/project.json"))
 (defun change (d id value &optional (key "speed"))
   (c:make-request d "scene/set-property" "main" id (object "key" key "value" value)))
@@ -155,4 +155,9 @@
          (assert (equalp (s:published *dir*) (c:project (s:checkout (s:open-store *dir*)))))
          (interrupt :after-switch))
         ((equal mode "restart") (check-restart))
-        (t (start))))
+        ((equal mode "start") (start))
+        (t (loop for (mode expected) in (quote (("start" 0) ("before" 73) ("after" 73) ("restart" 0)))
+                 for code = (nth-value 2 (uiop:run-program (list "env" (concatenate (quote string) "LGE_REVISION_MODE=" mode) (namestring sb-ext:*runtime-pathname*) "--noinform" "--no-userinit" "--no-sysinit" "--eval" "(require :asdf)"
+                                                                 "--script" "test/revisions.lisp")
+                                                           :output :interactive :error-output :interactive :ignore-error-status t))
+                 do (assert (= expected code) () "~A ended with ~D" mode code)))))

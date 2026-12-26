@@ -3,7 +3,7 @@
 (in-package #:lisp-graphics/window/host)
 
 (defparameter *wayland* (equal (uiop:getenv "SDL_VIDEO_DRIVER") "wayland"))
-(defparameter *test-display* (or (uiop:getenv "LGE_TEST_DISPLAY") (error "Use make application-window-check")))
+(defparameter *test-display* (or (uiop:getenv "LGE_TEST_DISPLAY") (error "Use make test")))
 (if *wayland*
     (progn
       (assert (null (uiop:getenv "DISPLAY")))
@@ -51,7 +51,7 @@
       (os-input "LGE_XDOTOOL" "windowsize" window width height))
   (wait-for app (lambda () (and (= width (app-width app)) (= height (app-height app))))))
 (defun save-frame (app prefix)
-  (capture app (format nil "output/lisp-native/~A~A.png" prefix (sdl:driver))))
+  (capture app (format nil "~A~A~A.png" (uiop:getenv "LGE_TEST_DIR") prefix (sdl:driver))))
 
 (with-app (app (lisp-graphics/demo:fixture))
   (let ((window (prepare-window app "^Library  /  LGE$")))
@@ -81,7 +81,7 @@
       (resize-test app window 820 520)
       (wait-for app (lambda () (target app "outline")))
       (save-frame app "studio-")
-      (loop for (id next) in '(("studio" "project-open") ("Audio" "track")
+      (loop for (id next) in '(("studio" "project-open") ("Audio" "assets-projects")
                                 ("studio" "project-open") ("Scene" "outline"))
             do (press-control app window id)
                (wait-for app (lambda () (target app next))))

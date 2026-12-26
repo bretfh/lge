@@ -88,6 +88,22 @@
 (defun paint-lines (columns rows)
   (loop for x from 0 to columns do (canvas:line x 0 x rows #x000000 60 1/24)) (loop for y from 0 to rows do (canvas:line 0 y columns y #x000000 60 1/24)))
 
+(defun flood-cells (rows x y ink)
+  (let ((from (char (aref rows y) x)) (todo nil))
+    (unless (char= from ink)
+      (flet ((visit (i j)
+               (when (and (<= 0 j) (< j (length rows)) (<= 0 i) (< i (length (aref rows j)))
+                          (char= from (char (aref rows j) i)))
+                 (setf (char (aref rows j) i) ink)
+                 (push (cons i j) todo))))
+        (visit x y)
+        (loop while todo for (i . j) = (pop todo) do
+          (visit (1+ i) j) (visit (1- i) j) (visit i (1+ j)) (visit i (1- j)))))))
+(defun line-cells (rows origin x y ink)
+  (let* ((dx (- x (car origin))) (dy (- y (cdr origin))) (steps (max 1 (abs dx) (abs dy))))
+    (loop for i from 0 to steps
+          do (setf (char (aref rows (+ (cdr origin) (round (* dy i) steps)))
+                         (+ (car origin) (round (* dx i) steps))) ink))))
 (defgeneric draw-ink (tool editor rows from x y first)
   (:documentation "Put ink into ROWS as the pointer goes from the cell FROM to X and Y.")
   (:method (tool editor rows from x y first) (declare (ignore tool first)) (line-cells rows from x y (ink-key editor)) (setf (editor-stroke editor) (cons x y)))

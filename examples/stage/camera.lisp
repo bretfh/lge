@@ -108,7 +108,7 @@ Turn it while it runs:
   (stage:fly-by \"esdf\")          the same actions, one row to the left
   (keymap:defkeymap \"wasd\"       or bind them wherever you like
     (\"KeyI\" :closer))")
-  (:export #:stage #:reshade
+  (:export #:start #:stage #:reshade
            #:cube-bytes #:rows-bytes #:view-frame #:draws-frame
            #:arm-bytes #:arm-draws-frame #:pose-frame #:rig-frame
            #:identity-palette #:declare-rig #:declare-keys #:fly-by #:fly

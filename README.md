@@ -6,25 +6,29 @@ same controls and scene lifecycle as your application.
 
 Working with a coding agent? [AGENTS.md](AGENTS.md) points it at the skills.
 
-## Try it on Linux
+## Try it
 
-From a checkout with GNU Guix, choose a command. The first run compiles
-the required Lisp and shaders.
+`./lge` is the one command. On Linux it takes everything it needs from GNU
+Guix. Elsewhere run `make deps` once. The first run compiles for a few minutes.
 
-| Command | What to try |
-| --- | --- |
-| `make application` | Drag a Library row onto the pin target. Press F12 to inspect controls. |
-| `make studio-lisp` | [Create or open any system](#design-an-application), design a window, edit its Lisp and run it. Or choose Scene to play Courtyard with F6. |
-| `make studio` | Visit [Studio](http://127.0.0.1:8390/) in a browser. |
-| `make repl` | Load the [Courtyard example](examples/courtyard/application.lisp) in SBCL. |
+~~~sh
+./lge new harbor        # start a project in this folder
+./lge studio harbor     # open it in Studio
+./lge run harbor        # run it
+./lge build harbor      # make a program that needs no Lisp
+./lge help              # every command, and any call: ./lge help ui:button
+~~~
 
-Native controls need an SDL GPU driver. Set `LGE_PROJECT` to a JSON file
-outside `output/` to keep your work. A missing file opens Courtyard.
-Ctrl+S saves the scene. Use one writer per project.
+`./lge studio` alone opens the Projects page, and `./lge studio --browser` serves
+the same editor at <http://127.0.0.1:8390/>. `./lge lisp` is the SBCL underneath, with
+every library on its path.
+
+A project is an ordinary ASDF system in a folder of its own. Scenes, sprites, tile
+maps, scores and sounds are files in it that any window or game can use.
 
 ## Design an application
 
-1. Run `make studio-lisp`. Under **Projects**, type a name such as
+1. In **Project → Projects**, type a name such as
    `harbor`, check the folder and click **Window**. Studio writes an
    ordinary ASDF system there and opens its window in the designer.
 2. Select Start on the canvas. In **Style**, choose **Class** and click a
@@ -33,11 +37,11 @@ Ctrl+S saves the scene. Use one writer per project.
 3. Drag a Button onto `main`. Under **Layout**, set its Text and Action,
    pressing Enter for each. **Open handler** goes to its method, or adds
    one.
-4. **Run** loads the system and calls its `:entry-point`. The window runs
+4. **Run app** loads the system and calls its `:entry-point`. The window runs
    inside Studio with its own controls and focus. If something fails, the
-   button above the REPL goes to the line. **Show** opens one window by
+   button above the REPL goes to the line. **Run window** opens one window by
    itself. **Test** runs `asdf:test-system`.
-5. **Lisp** lists the system's files, dependencies and entry point. Adding,
+5. **Code → Lisp** lists the system's files, dependencies and entry point. Adding,
    renaming or removing one shows the change to the `.asd` before it is
    saved. **New system** adds a client beside a server.
 
@@ -46,8 +50,8 @@ Ctrl+S saves the scene. Use one writer per project.
 asks before the first run of a project it did not create.
 
 **Review** compares a teammate's file saved beside yours as
-`proposal.lisp`. **Export** builds a standalone SDL executable on Linux.
-**Play & export** turns that build into an archive with notices and
+`proposal.lisp`. **Export** builds a program, as `./lge build` does.
+**Project → Release** turns that build into an archive with notices and
 checksums. The program installs itself with `--install`.
 
 Press **Help** or F1 on any page to read what it does. The
@@ -65,9 +69,8 @@ The same calls work from a REPL, with no window needed.
 
 ### One buffer, two ways to edit
 
-**Game code** and **Design → Lisp** use a multiline editor. Select with
-the mouse or Shift and arrows, find with Ctrl+F and undo or redo with
-Ctrl+Z/Y. In the Design REPL, try these on the open buffer.
+**Code → Lisp** is a multiline editor. Select with the mouse or Shift and arrows, find with Ctrl+F and undo or redo with
+Ctrl+Z/Y. In the project console, try these on the open buffer.
 
 ~~~lisp
 (ed:execute (active-buffer) "1,4n")
@@ -82,10 +85,10 @@ zero-based character offsets with an exclusive end. Both interfaces
 share selection, undo and explicit saves.
 
 ~~~sh
-printf '1,5n\nq\n' | sh native/lisp --script tools/studio-lisp.lisp --ed README.md
+printf '1,5n\nq\n' | ./lge ed README.md
 ~~~
 
-Packaged Studio accepts the same `--ed FILE`. Addresses are one-based
+Addresses are one-based
 and inclusive. Use `.` for the current line, `$` for the last, `p` to
 print, `n` to number, `d` to delete and `s/old/new/g` for literal matches.
 End input for `a`, `i` or `c` with a dot on its own line. Use `u` to undo,
@@ -99,26 +102,27 @@ Common Lisp implementations. Both run the same SDL application system.
 Headless mode drives the same scene without opening a display.
 
 ~~~sh
-make native-play GAME=stage                    # SBCL
-make native-play GAME=stage LGE_LISP=miser     # Miser
-make miser-package GAME=stage                 # save the application for Linux
+./lge build harbor              # SBCL
+./lge build harbor --miser      # Miser
+LGE_LISP=miser ./lge lisp -i    # a Miser REPL
 ~~~
 
-The first Miser build needs the pinned revision in a local Miser checkout
-at `../miser` or `MISER_SRC`. The bootstrap builds Miser with libffi under
-`output/miser-cl/` and applies dependency ports there. A normal SBCL launch
-needs no Miser checkout. The browser server and Studio editor run in SBCL.
+An SBCL program holds its Lisp and uses the libraries of the computer it was
+built on. A Miser program is smaller, and one of the two it makes runs on any
+recent Linux. The first Miser build needs the pinned revision in a local checkout at
+`../miser` or `MISER_SRC`. See [building with Miser](native/miser/README.md).
 
-The launcher loads `GAME/application` and calls the exported `GAME:MAKE-GAME`
-function or instantiates the exported class
-`GAME:GAME`. For your own system, set `SYSTEM`, `PACKAGE` and `FACTORY` to an
-ASDF system, a package and an exported zero-argument function. Supply the
-source directory through `CL_SOURCE_REGISTRY`. Use `PROJECT=path/to/project.json`
-for a saved Studio scene. See [native builds](native/miser/README.md).
+## Sound
+
+A score is notes and clips in a file. Studio plays it with the engine's own
+instruments, or live with [SuperCollider](native/studio/collider.lisp), so a change
+is heard while it plays. **Freeze** writes what you hear to a sound file. The game
+plays that file and needs no SuperCollider. Set `LGE_SCSYNTH` to use another
+`scsynth` than the one from Guix.
 
 ## Run a scene
 
-Start `sh native/lisp` and run these forms on the main thread. Press Space
+Start `./lge lisp` and run these forms on the main thread. Press Space
 to toggle the west gate. Close the window to return to the REPL.
 
 ```lisp
@@ -128,8 +132,7 @@ to toggle the west gate. Close the window to return to the REPL.
 (lisp-graphics/app:run #'courtyard:make-courtyard :backend :sdl)
 ```
 
-For the browser, start `./lisp-graphics-sbcl`, evaluate the first three forms
-and run the following. Visit [Courtyard](http://127.0.0.1:8391/) and use
+For the browser, evaluate the first three forms and run the following. Visit [Courtyard](http://127.0.0.1:8391/) and use
 `(lisp-graphics/app:stop *host*)` to stop the server.
 
 ```lisp
@@ -138,12 +141,10 @@ and run the following. Visit [Courtyard](http://127.0.0.1:8391/) and use
 ```
 
 See the [ASDF systems](lisp-graphics.asd) and [runnable examples](test/examples).
-Run `make check scene-check` for headless tests, `make app-parity` for backend
-comparisons and `make studio-lisp-check` for native Studio tests.
-
-GitHub runs the same targets on each push: Linux with guix at the commit in
-`channels.scm`, macOS with the SBCL that `make FOREIGN=1 sbcl` fetches and the
-libraries in `ocicl.csv`. A `v*` tag builds Studio for each and publishes it.
+`make test` runs every test and `make test SUITE=engine` one suite, or a test by its
+name. GitHub runs the same on each push: Linux with guix at the commit in
+`channels.scm`, macOS with the SBCL and libraries that `make deps` fetches. A `v*`
+tag runs `make release` for each and publishes Studio.
 
 ## Guix channel
 

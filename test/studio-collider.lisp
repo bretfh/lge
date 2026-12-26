@@ -1,0 +1,42 @@
+(asdf:load-system :lisp-graphics/collider)
+(defpackage #:lisp-graphics/test/collider
+  (:use #:cl)
+  (:local-nicknames (#:score #:lisp-graphics/score) (#:studio #:lisp-graphics/studio/native) (#:collider #:lisp-graphics/studio/collider)))
+(in-package #:lisp-graphics/test/collider)
+
+(defun tune (gain &key (loop t))
+  (make-instance 'score:score :bpm 120 :beats 4 :loop loop
+                              :parts (loop for voice in '(:glass :silk :keel :thump :spray :tide) for i from 0
+                                           collect (make-instance 'score:part :name (string voice) :voice voice :gain gain :pan (if (evenp i) -0.4 0.4)
+                                                                              :notes (list (make-instance 'score:note :start (* i 1/2) :pitch (+ 48 (* 5 i))))))))
+(defun loudest (samples) (loop for sample across samples maximize (abs sample)))
+
+(dolist (loop '(t nil))
+  (let* ((score (tune 0.5 :loop loop)) (samples (studio::render-on :collider score)))
+    (assert (= (length samples) (* 2 (score:seconds score) score:+rate+)))
+    (assert (< 0.01 (loudest samples) 1))
+    (assert (loop for i below (length samples) by 2 thereis (/= (aref samples i) (aref samples (1+ i)))))
+    (when loop
+      (assert (< (abs (- (aref samples 0) (aref samples (- (length samples) 2)))) 0.05)))))
+(dolist (part (score:score-parts (tune 0.5)))
+  (assert (< 0.01 (loudest (studio::render-on :collider (tune 0.5) :parts (list part) :dry t)))))
+(format t "~&PASS SuperCollider writes a score as sound~%")
+
+(when (uiop:getenvp "LGE_TEST_LIVE")
+  (defclass quiet () ((contents :initform (tune 0.0005) :reader studio::contents) (playing :initform 0 :reader studio::editor-playing)))
+  (defun synths ()
+    (let ((found nil))
+      (sc::install-reply-responder sc:*s* "/status.reply" (lambda (&rest all) (setf found (third all))))
+      (sc::send-message sc:*s* "/status")
+      (loop repeat 100 until found do (sleep 0.01)) found))
+  (let ((editor (make-instance 'quiet)))
+    (studio::play-on :collider editor 0)
+    (let ((beats (loop repeat 40 for beat = (studio::beat-on :collider editor) while beat collect beat do (sleep 1/60))) (most (synths)))
+      (assert (apply #'<= beats)) (assert (> (car (last beats)) 0.5))
+      (assert (> most 1))
+      (print (uiop:run-program "pw-link -l | grep -i -A2 supercollider" :output :string :ignore-error-status t))
+      (studio::stop-on :collider) (sc:sync sc:*s*)
+      (assert (zerop (synths)))
+      (format t "~&PASS SuperCollider plays a score live and stops, ~D synths~%" most)))
+  (sc:server-quit sc:*s*))
+(uiop:quit 0)

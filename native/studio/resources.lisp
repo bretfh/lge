@@ -108,7 +108,7 @@
                  :width :grow :height :grow :gap 10)
       (let ((form (progn (refresh-resources panel) (panel-resource panel))))
         (ui:row (list (ui:column (list (ui:row (list (when (asset-kind panel)
-                                                  (ui:button (if (eq (asset-kind panel) :map) "Maps only   x" "Scores only   x")
+                                                  (ui:button (title "~@(~A~)s only   x" (asset-kind panel))
                                                              :id "clear-filter" :on-activate :all-assets :style :selected :width 120))
                                                 (ui:label "Find" :width 60 :height 34) (ui:text-field (panel-wanted panel) :id "resource-find" :on-commit :find :width :grow)) :height 34)
                                        (ui:row (list (ui:label "Import" :width 60 :height 34) (ui:text-field "" :id "resource-import" :on-commit :import :width :grow)) :height 34)

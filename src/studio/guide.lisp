@@ -27,12 +27,12 @@
   '("Give it to someone" "Press Export. When the build is ready, go to Release under Project, write a version and press Make release."))
 (register-guide :projects "Projects" "Start something new, or open any system that ASDF can find."
   '("Find a tool" "Project holds files, assets, changes, checks and releases. Interface edits windows. Scene includes Walk, Takes, Drafts and Generators.")
-  '("Make art and sound" "Art holds Drawings, Sprites, Tile stages and References. Audio has Patterns and Mixer. Open Assets for maps and scores.")
-  '("Return to a tool" "Art, Audio and Code remember your last tool for the current project. The map and score shortcuts open a filtered asset list with a button to go back.")
-  '("Write and tune" "Code holds Lisp, Game scripts, Parameters, Studio console and API search. Lisp edits a system. Game scripts control the 2D preview.")
+  '("Make art and sound" "Art holds Drawings, Sprites and Tile maps. Audio holds Scores. All of them are files that the system names.")
+  '("Return to a tool" "Art, Audio and Code remember your last tool for the current project.")
+  '("Write and tune" "Code holds Lisp, Studio console and API search.")
   '("Start a project" "Write a name, choose a folder and press a kind. Every kind is an ordinary ASDF system.")
   '("Open a system" "Write part of its name in Find a system, or press Open and give the path of an .asd, a folder or a Lisp file. Opening never runs its code.")
-  '("Go back to recent work" "Recent projects lists what you opened. Work that was not saved is offered again."))
+  '("Go back to recent work" "Recent projects lists what you opened."))
 (register-guide :interface "Interface" "Design a window by handling the real component."
   '("Add a control" "Press one under Add control, or drag it into the tree or onto the canvas.")
   '("Change a control" "Select it. Layout has its arguments and Style its look. An empty field removes what you set. A value that code computes is marked, and Studio asks before it replaces one.")
@@ -50,6 +50,7 @@
   '("Compile a change" "Ctrl+S saves and compiles what changed into the running program.")
   '("Change what the system is" "Add, rename and remove files, and set dependencies and the entry point. Each change to the .asd is shown before it is saved."))
 (register-guide :running-page "Running" "Use the program and see what it does."
+  '("Stop time" "Pause holds the program still. Step moves it on by one thirtieth of a second.")
   '("Find the source of a control" "Press Pick a control, then press one in the running window.")
   '("Fix an error" "A paused program shows its stack and variables. Open a frame, fix the code and choose a restart to go on.")
   '("Protect Studio from it" "Own process runs the program in a Lisp of its own. If that one crashes, Studio stays.")
@@ -63,35 +64,31 @@
   '("Reset an override" "On an instance, Reset removes that setting from the instance. Source and Default show where the resulting value comes from. Undo restores the override.")
   '("Try it" "F6 runs the entry scene from the current draft. Trigger activates a switch directly, regardless of player distance. F8 discards the simulation and returns to the draft.")
   '("Check a playtest" "Select a switch, gate or counter event to pause at that tick. In a tall window, click a gate trace to seek. Resume continues at the end of the recording."))
-(register-guide :workshop "Parameters" "Tune values for game code. Changes save automatically."
-  '("Make a parameter group" "Add a group and a parameter. Type a value or drag the slider between its limits. Releasing the slider saves one edit."))
-(register-guide :patterns "Patterns" "Sequence sound cues in Audio."
-  '("Mix a cue" "Press its name to open Mixer. Open pattern brings you back.")
-  '("Write a pattern" "Press New cue and press steps on the grid."))
-(register-guide :pixels "Sprites" "Draw and animate sprites."
-  '("Draw" "Choose a color and drag. Erase takes pixels away.")
-  '("Change frames" "Click a frame thumbnail or press Previous and Next. Duplicate frame starts a new frame from the current one."))
-(register-guide :canvas "Tile stages" "Paint a 2D level and preview its game scripts."
-  '("Paint a stage" "Create a sprite under Art first. Choose a brush and a layer. Solo layer hides the others. Previous and Next work even when the layer list is hidden.")
-  '("Try it" "Press Preview game. The keys go to it until you close it."))
+(register-guide :sprite "Sprites" "Draw and animate sprites. Each one is a file of the project."
+  '("Make one" "Write a name and press Sprite, or choose one and press Edit.")
+  '("Draw" "Choose a tool and a color and drag. One stroke is one step to undo.")
+  '("Animate" "Add frames and layers. Onion shows the frame before. Play runs the clip at its frame rate."))
+(register-guide :map "Tile maps" "Paint a level from sprites."
+  '("Make one" "Write a name and press Map. Add a brush for each sprite you want to paint with.")
+  '("Paint" "Choose a brush and a layer and drag. Set the size of the map and of its tiles beside it."))
+(register-guide :score "Scores" "Music and effects as notes and clips in a file of the project."
+  '("Write one" "Write a name and press Score. Press to add a note and drag to make it longer. The right button removes it.")
+  '("Mix it" "Each part has a voice, a level and a place. Mute and Solo choose what you hear. Room and echo belong to the whole score.")
+  '("Hear SuperCollider" "Choose SuperCollider beside Play. It plays live, so a change is heard while the score runs. It needs scsynth and a JACK server or PipeWire.")
+  '("Keep the sound" "Freeze score and Freeze part write a sound file with the synth you chose. The game plays that file and needs no SuperCollider."))
 (register-guide :walk "Walk" "Go through the scene as a player."
   '("Walk" "W, A, S and D move, and dragging turns.")
   '("Fix what you see" "Press something and choose Inspect. It is selected in the scene at the same moment.")
   '("Show a moment to someone" "On Notes, write a name in Keep this moment as. Hand over can send it with a request."))
 (register-guide :build "Release" "Turn the project into a program for other people."
-  '("Build it" "Export in Interface builds the system from its entry point. The log is named here.")
+  '("Build it" "Press Build. It makes one program from the entry point of the system. lge build does the same from a shell.")
   '("Release it" "Write a version and press Make release. It makes an archive with the program, its notices and checksums. A signing command, such as gpg --armor --detach-sign, signs it.")
   '("Install it" "Whoever gets it unpacks the archive and starts the program with --install to put it in the menu."))
-(register-guide :scripts "Game scripts" "Short scripts that draw with the Canvas calls."
-  '("Write a script" "Name it, write it and save. Preview game in Tile stages runs it."))
-(register-guide :sound "Mixer" "Mix cues that are made of parts."
-  '("Mix" "Choose a cue. Set the level, voice and place of each part and listen with Play pattern."))
 (register-guide :assets "Assets" "The drawings, maps, scores, sounds and files that the system names."
   '("Bring a file in" "Write its path in Import. It is copied into the project and named in a Lisp file.")
   '("Make something" "Write a name and press Drawing, Map or Score.")
   '("Edit it" "Press Edit. In a score, press to add a note and drag to make it longer. Freeze part turns a part into a sound and keeps its notes. A score can also hold pictures, drawings and captions, for a scene that plays by itself.")
   '("See where it is used" "The uses are listed beside it. Rename changes all of them. An earlier version can be compared and restored."))
-(register-guide :art "References" "Inspect images and sprite sheets." '("Compare images" "Pin an image and select another to see both together."))
 (register-guide :actions "Actions" "Everything that can be done to what is selected."
   '("Do something" "Find it by name, fill in its values, look at the preview and apply it. Lisp and tools use the same actions."))
 (register-guide :changes "Changes" "The history of the project, in Git."
@@ -112,7 +109,6 @@
 (register-guide :drafts "Drafts" "Private versions of the scenes, and proposals from others."
   '("Try an idea" "Name a draft and switch to it. Your own version stays as it was.")
   '("Accept a proposal" "Compare it, decide each conflict, look at the whole result and apply it. It is one step to undo."))
-(register-guide :recovery "Recovery" "Earlier saved versions of parameters, art, scripts and audio cues." '("Go back" "Check for saved versions and press one."))
 (register-guide :takes "Takes" "Recordings of a scenario, played again tick by tick."
   '("Look at a recording" "Step through it. Change one input to see where the result first differs."))
 (register-guide :mesh "Generators" "Models made by a recipe that can be run again."
@@ -124,6 +120,6 @@
 (defgeneric write-manual (stream)
   (:documentation "Write every guide to STREAM as one Org file.")
   (:method (stream)
-    (format stream "#+title: LGE Studio~%#+subtitle: What to do on each page~%#+options: toc:2 num:nil~%~%Press *Help* or F1 in Studio to read the part for the page you are on.~%This file is written from the same text by =make manual=.~%~%* Install~%~%Unpack the archive and start =./lge-studio=. It needs a 64-bit Linux with SDL3,~%libffi, Cairo, Pango and a Vulkan driver. No Lisp is needed.~%=./lge-studio --install= puts it in your menu and =--uninstall= takes it out.~%Git is optional and keeps the history of your projects.~%~%With a checkout and Guix, run =make studio-lisp=.~%")
+    (format stream "#+title: LGE Studio~%#+subtitle: What to do on each page~%#+options: toc:2 num:nil~%~%Press *Help* or F1 in Studio to read the part for the page you are on.~%This file is written from the same text by =./lge lisp --script tools/manual.lisp=.~%~%* Install~%~%Unpack the archive and start =./lge-studio=. It needs a 64-bit Linux with SDL3,~%libffi, Cairo, Pango and a Vulkan driver. No Lisp is needed.~%=./lge-studio --install= puts it in your menu and =--uninstall= takes it out.~%Git is optional and keeps the history of your projects.~%~%In a checkout, =./lge studio= opens it. =./lge studio --browser= serves it at [[http://127.0.0.1:8390/][localhost]].~%")
     (dolist (guide *guides*)
       (format stream "~%* ~A~%~%~A~%~%~:{- ~A :: ~A~%~}" (guide-title guide) (guide-purpose guide) (guide-steps guide)))))

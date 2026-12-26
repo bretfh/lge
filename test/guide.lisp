@@ -3,9 +3,9 @@
 (in-package #:lisp-graphics/studio/native)
 (sb-ext:add-package-local-nickname "A" "LISP-GRAPHICS/UI/RUNTIME")
 
-(dolist (place (append (mapcar #'first *panels*) '(:first :interface :art-page :lisp-page :running-page :scene :workshop :patterns :pixels :canvas :walk)))
+(dolist (place (append (mapcar #'first *panels*) '(:first :interface :art-page :lisp-page :running-page :scene :sprite :map :score :walk)))
   (assert (guide:find-guide place) () "No guide for ~A" place))
-(assert (equal (uiop:read-file-string "docs/Studio.org" :external-format :utf-8) (with-output-to-string (out) (guide:write-manual out))) () "Run make manual")
+(assert (equal (uiop:read-file-string "docs/Studio.org" :external-format :utf-8) (with-output-to-string (out) (guide:write-manual out))) () "Run ./lge lisp --script tools/manual.lisp")
 (defparameter *folder* (ensure-directories-exist (uiop:ensure-directory-pathname (merge-pathnames (title "lge-guide-~36R/" (random (expt 36 8) (make-random-state t))) (uiop:temporary-directory)))))
 (setf *studio-dir* *folder*)
 (unwind-protect
@@ -16,7 +16,7 @@
                               (key (code) (win:inject app (list :key code 0)) (win:frame app))
                               (shot (name) (when (uiop:getenvp "LGE_TEST_ROOT") (capture (merge-pathnames name (uiop:ensure-directory-pathname (uiop:getenv "LGE_TEST_ROOT")))))))
                          (press "studio") (press "first-project") (shot "guide-first.png") (press "guide-close")
-                         (loop for (panel) in *panels* do (press (second (tool-workspace panel))) (press (string-downcase panel)) (key 58) (assert (equal "guide" (a:app-overlay-id app))) (key 41) (assert (null (a:app-overlay-id app))))
+                         (loop for (panel) in *panels* do (press (second (tool-workspace panel))) (press (if (eq panel :lisp) "lisp" (string-downcase panel))) (key 58) (assert (equal "guide" (a:app-overlay-id app))) (key 41) (assert (null (a:app-overlay-id app))))
                          (press "studio") (press "build") (shot "release.png")
                          (press "Scene") (press "guide-open") (shot "guide-scene.png") (press "guide-first") (press "guide-close")))))
   (uiop:delete-directory-tree *folder* :validate (lambda (path) (search "lge-guide-" (namestring path)))))

@@ -2,7 +2,7 @@
   (:use #:cl)
   (:local-nicknames (#:core #:lisp-graphics/core) (#:world #:lisp-graphics/world)
                     (#:app #:lisp-graphics/app) (#:render #:lisp-graphics/render))
-  (:export #:make-courtyard #:level))
+  (:export #:start #:make-courtyard #:level))
 (in-package #:courtyard)
 
 (defclass courtyard (core:scene)
@@ -31,3 +31,6 @@
 
 (defmethod core:render ((self courtyard) (host app:context))
   (render:draw-world host (level self) :camera :fit))
+
+(defun start ()
+  (app:run #'make-courtyard :backend :sdl :title "Courtyard"))

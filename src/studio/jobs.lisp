@@ -21,9 +21,10 @@
       (apply #'propose project operation :subject subject inputs))))
 
 (defclass build (provider:job)
-  ((name :initarg :name :reader build-name) (folder :initarg :folder :reader build-folder)
-   (command :initarg :command :reader build-command) (directory :initarg :directory :initform nil :reader build-directory))
+  ((name :initarg :name :reader build-name) (folder :initarg :folder :reader build-folder))
   (:default-initargs :operation "export"))
+(defgeneric build-command (build)
+  (:documentation "The program and arguments that make BUILD in a process of their own."))
 (defun build-log (build) (merge-pathnames "build.log" (build-folder build)))
 (defgeneric built-file (build)
   (:method ((build build)) (merge-pathnames (format nil "~A-linux-x86_64" (build-name build)) (build-folder build))))
@@ -32,7 +33,7 @@
   (:method ((build build))
     (provider:start-job build
       (lambda (build)
-        (let ((process (uiop:launch-program (build-command build) :directory (build-directory build) :output (build-log build)
+        (let ((process (uiop:launch-program (build-command build) :output (build-log build)
                                                                   :if-output-exists :error :error-output :output)))
           (unwind-protect
                (progn (loop while (uiop:process-alive-p process) do (provider:progress build 0 "Building") (sleep 1/10))
@@ -62,10 +63,8 @@
 
 (defgeneric entry-point (project system)
   (:method ((project project) system)
-    (let ((window (first (windows project))))
-      (cond ((system-entry-point system))
-            ((and window (uiop:string-prefix-p "lge-project-" (window-package window))) (format nil "~A:run" (window-package window)))
-            (t (error "~A has no entry point. Enter the function that starts it first." (system-name system)))))))
+    (declare (ignore project))
+    (or (system-entry-point system) (error "~A has no entry point. Enter the function that starts it first." (system-name system)))))
 
 (defgeneric build-class (backend)
   (:method (backend) (error "Nothing builds a program for ~(~A~) here" backend)))

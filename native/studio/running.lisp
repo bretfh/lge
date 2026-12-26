@@ -4,6 +4,7 @@
   ((program :initform nil :accessor page-program)
    (panes :initform nil :accessor page-panes)
    (shown :initform nil :accessor page-shown)
+   (still :initform nil :accessor page-still)
    (picking :initform nil :accessor page-picking)
    (picked :initform nil :accessor page-picked)
    (under :initform nil :accessor page-under)))
@@ -31,11 +32,10 @@
     (make-instance (run-class designer kind) :project (designer-project designer) :system (designer-system designer) :debug t))
   (:method ((kind (eql 'studio:entry-run)) designer)
     (let ((system (studio:system (designer-project designer) (designer-system designer))))
-      (cond ((studio:system-entry-point system) (call-next-method))
-            ((and (designer-window designer) (uiop:string-prefix-p "lge-project-" (studio:window-package (designer-window designer))))
-             (start-kind 'studio:window-run designer))
-            (t (show-page designer 'lisp-page)
-               (error "~A has no entry point. Enter the function that starts it, such as ~:*~A:start." (studio:system-name system))))))
+      (unless (studio:system-entry-point system)
+        (show-page designer 'lisp-page)
+        (error "~A has no entry point. Enter the function that starts it, such as ~:*~A:start." (studio:system-name system)))
+      (call-next-method)))
   (:method ((kind (eql 'studio:window-run)) designer)
     (let ((window (or (designer-window designer) (error "Choose a window first"))))
       (make-instance (run-class designer kind) :project (designer-project designer) :system (designer-system designer) :debug t
@@ -52,7 +52,7 @@
   (trust-project (designer-project designer))
   (stop-running designer)
   (let ((program (start-kind kind designer)) (page (page-of designer 'running-page)))
-    (setf (page-program page) (studio:start-program program) (page-picked page) nil)
+    (setf (page-program page) (studio:start-program program) (page-picked page) nil (page-still page) nil)
     (show-page designer 'running-page)
     (note (title "~A ~A" (studio:program-label program) (designer-system designer)))))
 
@@ -107,7 +107,7 @@
     (when (and (pane-focused pane) (not (equal "running" (ui:focused app))))
       (setf (pane-focused pane) nil)
       (drive-pane page pane '((:blur))))
-    (when (and size (not (pane-halted pane)) (or (rt:pending-p host) (and delay (<= delay (pane-elapsed pane)))))
+    (when (and size (not (page-still page)) (not (pane-halted pane)) (or (rt:pending-p host) (and delay (<= delay (pane-elapsed pane)))))
       (drive-pane page pane nil (pane-elapsed pane))
       (ui:invalidate (app:root app)))))
 
@@ -180,6 +180,12 @@
           (db-button "open-picked" "Open in the designer" :open-picked nil :button :grow
                      (not (or (page-under page) (window-of-object (page-designer page) object)))))))
 
+(defmethod perform ((page running-page) (verb (eql :still)) arg) (declare (ignore arg))
+  (setf (page-still page) (not (page-still page)))
+  (dolist (pane (page-panes page)) (setf (pane-elapsed pane) 0)))
+(defmethod perform ((page running-page) (verb (eql :step)) seconds)
+  (setf (page-still page) t)
+  (let ((pane (find-pane page (page-shown page)))) (when pane (drive-pane page pane nil seconds))))
 (defmethod perform ((page running-page) (verb (eql :pick)) arg) (declare (ignore arg)) (setf (page-picking page) (not (page-picking page))))
 (defmethod perform ((page running-page) (verb (eql :open-picked)) arg)
   (declare (ignore arg))
@@ -197,7 +203,8 @@
         (ui:row (append (loop for host in (mapcar #'pane-host panes) for i from 0
                              collect (db-button (title "screen-~D" i) (or (studio:host-title program host) "Window") :screen host
                                                 (if (eq host (page-shown page)) :active :tab) 130))
-                       (list (ui:gap) (db-button "pick" "Pick a control" :pick nil (if (page-picking page) :selected :quiet) 120))) :height 36))
+                       (list (ui:gap) (db-button "pause" (if (page-still page) "Resume" "Pause") :still nil (if (page-still page) :selected :quiet) 80) (db-button "step" "Step" :step 1/30 :quiet 60)
+                             (db-button "pick" "Pick a control" :pick nil (if (page-picking page) :selected :quiet) 120))) :height 36))
       (if panes (running-view :id "running" :page page :width :grow :height :grow)
           (message-pane (db-heading (string-upcase (studio:program-status program)))
                         (ui:label (if (and (typep program 'studio:process-run) (running-p (page-designer page))) "It has its own process and window. Its output is in the console." "Its output is in the console.") :width :grow)))) :width :grow :height :grow)))

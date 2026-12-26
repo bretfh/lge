@@ -21,5 +21,5 @@ Read the skill for what you are doing before you write code.
 | Use Studio, or change a project through it | [lge-studio](.agents/skills/lge-studio/SKILL.md) |
 | Change the engine or Studio itself | [lge-engine](.agents/skills/lge-engine/SKILL.md) |
 
-Never guess a call. `sh native/lisp --script tools/help.lisp ui:table` prints
-what it takes and does, and `... tools/help.lisp ui:` lists a package.
+Never guess a call. `./lge help ui:table` prints what it takes and does, and
+`./lge help ui:` lists a package. `./lge help` lists every command.

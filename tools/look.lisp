@@ -1,5 +1,3 @@
-(require :asdf)
-(asdf:load-system :lisp-graphics/app-sdl)
 (defpackage #:lisp-graphics/look
   (:use #:cl)
   (:local-nicknames (#:app #:lisp-graphics/app) (#:rt #:lisp-graphics/app/runtime) (#:ui #:lisp-graphics/ui/runtime) (#:host #:lisp-graphics/window/host)
@@ -29,7 +27,7 @@
 
 (defgeneric perform (verb host value)
   (:documentation "Do one step and return how many frames to wait after it.")
-  (:method (verb host value) (declare (ignore host value)) (error "No step is called ~(~A~). Use click, key, down, up, type, wait, controls or shot" verb))
+  (:method (verb host value) (declare (ignore host value)) (error "No step is called ~(~A~)" verb))
   (:method ((verb (eql :click)) host value)
     (let ((point (uiop:split-string value :separator ",")))
       (destructuring-bind (x y)
@@ -48,23 +46,24 @@
     0)
   (:method ((verb (eql :shot)) host value) (save-picture host (uiop:native-namestring (ensure-directories-exist (merge-pathnames value (uiop:getcwd))))) (format t "~&Saved ~A~%" value) 0))
 
-(defun look (factory options steps)
+(defun perform-step (host step)
+  (let ((colon (position #\: step)))
+    (perform (intern (string-upcase (subseq step 0 colon)) :keyword) host (if colon (subseq step (1+ colon)) ""))))
+(defun drive (factory options steps)
   (let ((pause 2))
     (apply #'app:run factory :clock (lambda () *now*) :frames 1000000
            :capture (lambda (host)
                       (incf *now* *step*)
                       (sdl:wake)
                       (when (minusp (decf pause))
-                        (loop until (or (null steps) (plusp pause))
-                              for (verb value) = (let* ((step (pop steps)) (colon (position #\: step))) (list (intern (string-upcase (subseq step 0 colon)) :keyword) (if colon (subseq step (1+ colon)) "")))
-                              do (setf pause (perform verb host value)))
+                        (loop until (or (null steps) (plusp pause)) do (setf pause (perform-step host (pop steps))))
                         (unless (or steps (plusp pause)) (push-input host '(:quit)))))
            (loop for (key value) on options by #'cddr unless (member key '(:clock :frames :capture)) append (list key value)))))
-
-(destructuring-bind (&optional system &rest steps) (uiop:command-line-arguments)
-  (unless system (error "Give a system and steps, such as egg click:start wait:1.5 key:space controls shot:egg.png"))
-  (asdf:load-system system)
-  (let ((entry (asdf/system:component-entry-point (asdf:find-system system))) (rt:*embed* nil))
-    (unless entry (error "~A has no :entry-point" system))
-    (setf rt:*embed* (lambda (factory options) (let ((rt:*embed* nil)) (look factory options steps))))
-    (uiop:call-function entry)))
+(defun look (entry steps)
+  "Run what ENTRY starts on a clock of its own, do STEPS and end."
+  (let ((rt:*embed* (lambda (factory options) (let ((rt:*embed* nil)) (drive factory options steps))))) (uiop:call-function entry)))
+(defun list-steps ()
+  (format t "~&~:{  ~A~18T~A~%~}"
+          '(("controls" "List every visible control: ID, kind, title, bounds and state") ("click:ID" "Press a control. click:X,Y presses a point")
+            ("key:NAME" "Press and release a key, such as space, up, w or Enter") ("down:NAME" "Hold a key. up:NAME lets it go")
+            ("type:TEXT" "Type into the focused field") ("wait:SECONDS" "Let the program run") ("shot:FILE.png" "Save what the window shows"))))

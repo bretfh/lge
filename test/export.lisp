@@ -2,17 +2,14 @@
 (in-package #:lisp-graphics/studio/native)
 
 (defun build-and-check (project system words)
-  (setf *export* nil)
   (build-system project system)
   (loop while *job* do (sleep .2) (poll-build))
-  (let ((log (uiop:read-file-string (field *export* "log"))))
-    (unless (equal "Ready" (field *export* "state")) (error "~A did not build~%~A" system log)))
-  (let ((output (uiop:run-program (list (export-path "-guix") "--self-test") :output :string :error-output :output
-                                                                              :ignore-error-status t)))
+  (unless (built-program) (error "~A did not build~%~A" system (uiop:read-file-string (studio:build-log *export*))))
+  (let ((output (uiop:run-program (list (namestring (built-program)) "--self-test") :output :string :error-output :output :ignore-error-status t)))
     (dolist (word words) (assert (search word output) () "~A" output)))
   (format t "~&PASS ~A builds and starts by itself~%" system))
 
-(let* ((dir (uiop:ensure-directory-pathname (or (uiop:getenv "LGE_TEST_DIR") (error "Use native/test-run.lisp"))))
+(let* ((dir (uiop:ensure-directory-pathname (or (uiop:getenv "LGE_TEST_DIR") (error "Use make test"))))
        (*studio-dir* dir) (*path* (merge-pathnames "initial.json" dir)))
   (with-project (*path*)
     (dolist (template '(:console :window :2d :3d))

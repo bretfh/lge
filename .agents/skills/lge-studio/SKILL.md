@@ -16,8 +16,8 @@ What each page does is in `docs/Studio.org`. The person sees it with F1.
 ## Open it for someone
 
 ```sh
-LGE_PROJECT=/home/me/code/egg/egg.asd make studio-lisp    # designer open on it
-make studio-lisp                                          # the Projects page
+./lge studio /home/me/code/egg    # designer open on it
+./lge studio                      # the Projects page
 ```
 
 It needs their screen, so do not start it yourself unless they ask. Studio takes
@@ -66,6 +66,8 @@ control. Other useful calls: `studio:add-file`, `studio:add-dependency`,
 good. Use these when the change is about a selection or must be one undoable step.
 
 ## Export
+
+`./lge build /home/me/code/egg` is enough from a shell. From Lisp:
 
 ```lisp
 (let ((job (studio:export *project* "/home/me/built/")))

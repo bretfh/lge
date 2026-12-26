@@ -1,8 +1,0 @@
-(asdf:load-system :lisp-graphics/studio)
-(in-package #:lisp-graphics/studio/native)
-(load "native/studio/kit.lisp")
-(let ((args (uiop:command-line-arguments)))
-  (case (length args)
-    (4 (apply #'bake-canvas args))
-    (3 (apply #'bake-application args))
-    (t (apply #'bake-application (cddr args)))))

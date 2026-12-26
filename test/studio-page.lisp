@@ -48,7 +48,7 @@
              (sb-int:unencapsulate 'lisp-graphics/studio/viewport:hits-at 'seen))
            (picture "clicked.png")
            (format t "~&PASS a click in the browser names the frame it was made on~%")
-           (loop for (name words) in '(("Walk" "WASD") ("Code" "Parameters") ("Workshop" "New parameter group") ("Audio" "New cue") ("Art" "New sprite") ("Canvas" "New stage") ("Design" "No project here"))
+           (loop for (name words) in '(("Walk" "WASD") ("Code" "NO PROJECT") ("Audio" "Scores") ("Art" "NO PROJECT HERE") ("Design" "NO PROJECT HERE"))
                  do (press name) (wait (lambda () (says-p words)) words) (picture (format nil "~A.png" name)))
            (format t "~&PASS Studio's pages open in a browser~%")
            (press "studio")

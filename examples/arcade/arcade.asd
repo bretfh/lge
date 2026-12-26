@@ -1,4 +1,5 @@
 (asdf:defsystem #:arcade
+  :entry-point "arcade:start"
   :description "Three cabinets in a dark room, and one light over the middle"
   :author "Bret Horne"
   :depends-on (#:arcade/application #:lisp-graphics/browser)

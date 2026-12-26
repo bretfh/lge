@@ -1,4 +1,5 @@
 (asdf:defsystem #:orrery
+  :entry-point "orrery:start"
   :description "Everything the engine has, in one picture"
   :author "Bret Horne"
   :depends-on (#:orrery/application #:lisp-graphics/browser)

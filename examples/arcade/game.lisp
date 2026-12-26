@@ -60,7 +60,7 @@ Turn it while it runs:
   (arcade:knob :glow 1.4)         more phosphor on the floor
   (arcade:knob :orbit 0.0)        stop the camera
   (arcade:reshade)                after editing a mixin above")
-            (:export #:arcade #:knob #:reshade #:fly #:fly-by
+            (:export #:start #:arcade #:knob #:reshade #:fly #:fly-by
                      #:cabinet-bytes #:room-bytes #:rows-bytes #:room-rows-bytes
                      #:view-frame #:draws-frame #:room-draws-frame #:signs-draws-frame
                      #:hud-draws-frame #:hud-text #:sign-rows #:frames #:serve-pong
@@ -864,3 +864,6 @@ to remember."
         (cons '*ball* (copy-list *ball*)) (cons '*paddles* (copy-list *paddles*))
         (cons '*ball-velocity* (copy-list *ball-velocity*))
         (cons '*play* (make-instance 'play)) (cons '*room-light* (make-instance 'room-light))))
+
+(defun start ()
+  (app:run (lambda () (make-instance 'arcade)) :backend :sdl :title "Arcade"))

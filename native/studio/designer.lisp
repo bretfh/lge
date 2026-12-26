@@ -155,12 +155,7 @@
   (let ((project (designer-project designer)) (draft (writer *work*)))
     (when (and project (equal *path* (designer-path designer)))
       (unless (find draft (alexandria:hash-table-values (studio::project-documents project)))
-        (studio:attach-document project *path* draft))
-      (attach-workshop))))
-(defun attach-workshop ()
-  (let* ((designer (and *editor* (desk-designer (desk *editor*)))) (project (and designer (designer-project designer))))
-    (when (and project *workshop* (equal *path* (designer-path designer)))
-      (studio:attach-document project *workshop-path* *workshop*))))
+        (studio:attach-document project *path* draft)))))
 
 (defgeneric step-history (designer undo)
   (:method ((designer designer) undo)
@@ -193,9 +188,9 @@
 ;;; Opening
 
 (defun project-definition (path)
-  (let ((own (make-pathname :type "asd" :defaults path)) (inside (uiop:ensure-directory-pathname (make-pathname :type "ui" :defaults path))))
-    (cond ((uiop:file-exists-p own) own)
-          ((uiop:directory-exists-p inside) (first (uiop:directory-files inside "*.asd"))))))
+  "The .asd that the scene at PATH belongs to, if there is one."
+  (let ((own (make-pathname :type "asd" :defaults path)))
+    (if (uiop:file-exists-p own) own (first (uiop:directory-files (uiop:pathname-directory-pathname path) "*.asd")))))
 
 (defun layout-file () (merge-pathnames ".lge-layout.cache" *studio-dir*))
 
@@ -267,9 +262,10 @@
 (defun create-application (app template)
   (let* ((desk (desk app)) (folder (project-folder desk)))
     (when (and (dirty-p) (or (past *work*) (saved *work*))) (error "Save the current scene first"))
+    (when (unsaved-names desk) (error "Save or revert ~{~A~^, ~}" (unsaved-names desk)))
     (let ((project (studio:new-project (desk-project-name desk) :template template :in folder)))
       (trust-project project)
-      (project-switch app "open-system" (namestring (studio:project-file project)))
+      (replace-project app (studio:project-file project))
       (setf (desk-project-folder (desk app)) folder)
       (let ((designer (designer (desk app))))
         (when (and (designer-design designer) (b:artworks (window-text designer))) (show-page designer 'art-page))))))
@@ -298,7 +294,7 @@
          (message-pane (db-heading "NO PROJECT HERE")
                        (ui:label (typecase (designer-page designer)
                                    (art-page "Layered drawings live in a project window. Choose Illustration in Projects to start one.")
-                                   (lisp-page "Open a Lisp system in Projects, or use Game scripts for this scene.")
+                                   (lisp-page "Open a Lisp system in Projects, to edit its files.")
                                    (t "Create or open a Lisp project to design its windows.")) :width :grow)
                        (ui:button "Projects" :id "studio-open" :on-activate :projects :width 120 :style :primary)))
         ((null (designer-window designer))

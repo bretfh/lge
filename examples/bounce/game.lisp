@@ -82,3 +82,6 @@ This used to broadcast by hand, and every game had its own copy of it."
 (defmethod lisp-graphics/app/runtime:initial-bindings ((root bounce))
   (list (cons '*bodies* (make-array 0 :adjustable t :fill-pointer t))
         (cons '*pending* (d:box nil)) (cons '*gravity* *gravity*) (cons '*clock* 0.0)))
+
+(defun start ()
+  (app:run (lambda () (make-instance 'bounce)) :backend :sdl :title "Bounce"))

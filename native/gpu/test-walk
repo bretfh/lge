@@ -1,5 +1,0 @@
-#!/bin/sh
-set -eu
-out="${LGE_TEST_DIR:?run via make or sbcl --script native/test-run.lisp}"
-native/studio/session "$out/project.json" Sample <native/gpu/walk-check.lisp
-sh native/lisp --script native/gpu/walk-colors.lisp

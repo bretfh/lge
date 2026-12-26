@@ -1,0 +1,8 @@
+(require :asdf)
+(asdf:load-system :lisp-graphics/app-sdl)
+(asdf:load-system :lisp-graphics/canvas)
+(lisp-graphics/gpu:cache-overlay-shaders)
+(dolist (name (asdf:already-loaded-systems))
+  (asdf:clear-system name)
+  (asdf:register-immutable-system name))
+#+miser (miser-exe:save-the-world "output/kit/engine.mir" :exit t)

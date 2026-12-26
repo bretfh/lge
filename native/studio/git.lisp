@@ -106,7 +106,7 @@
     (let* ((app *editor*) (designer (panel-designer panel)) (project (and designer (designer-project designer))))
       (when (or (unsaved-names (desk app)) (and (or (past *work*) (saved *work*)) (dirty-p))) (error "Save your changes first"))
       (unwind-protect (funcall function)
-        (project-switch app (if project "open-system" "load-project") (namestring (if project (studio:project-file project) *path*)) t)
+        (replace-project app (if (uiop:file-exists-p *path*) *path* (studio:project-file project)))
         (setf (desk-page (desk app)) :studio (desk-panel (desk app)) :changes)))))
 (defmethod ui:handle-action ((panel git-panel) (verb (eql :branch)) event)
   (let ((name (ui:event-value event))) (unless (equal "" name) (change-tree panel (lambda () (git:switch-branch (panel-repository panel) name))) (note (title "On ~A" name)))))

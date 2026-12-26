@@ -33,12 +33,6 @@
              (when *preview-clip*
                (setf (gethash "phase" (actor-properties (actor-at))) phase)))))))
 
-(defun preview-key (request)
-  (setf (gethash "op" request) "key")
-  (let* ((edit (lisp-graphics/studio/commands:operation-request request))
-         (candidate (nth-value 1 (lisp-graphics/studio/core:preview (writer *work*) edit))))
-    (pose::preview-world (instantiate candidate (scene-id *work*)))))
-
 (defun advance-clip (dt)
   (let* ((a (actor-at)) (i (property a "clip"))
          (duration (aref (field (figure-info) "durations") i)))

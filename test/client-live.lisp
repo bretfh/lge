@@ -109,7 +109,11 @@
             L('(lisp-graphics/client/page:accept-navigate #j:window:fixtureGo)');return 1")
        (check "navigate over opens a sheet" (js "return document.querySelector('#lisp-graphics-sheet iframe').getAttribute('src')==='/nothing-here'"))
        (js "document.querySelector('#lisp-graphics-sheet button').click();return 1")
-       (check "and close takes it away" (js "return !document.getElementById('lisp-graphics-sheet')")))
+       (check "and close takes it away" (js "return !document.getElementById('lisp-graphics-sheet')"))
+       (check "the page culls the boxes the engine culls"
+              (eql 3009 (js (format nil "return L(~A)" (com.inuoe.jzon:stringify (uiop:read-file-string "test/client-culling.lisp"))))))
+       (load "test/client-performance.lisp")
+       (check "uniform plans upload what they are given" (funcall 'check-client-performance #'js)))
   (page:close-page)
   (serve:stop))
 

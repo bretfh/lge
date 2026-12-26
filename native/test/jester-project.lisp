@@ -1,6 +1,0 @@
-(asdf:load-system :lisp-graphics/scene)
-(load "native/test/jester.lisp")
-(lisp-graphics/scene:load-rig (uiop:getenv "LGE_RIG"))
-(let ((project (lisp-graphics/scene/document::jester-project)))
-  (with-open-file (out "output/miser/test/jester-project.json" :direction :output :if-exists :supersede)
-    (write-string (com.inuoe.jzon:stringify project) out)))

@@ -1,9 +1,12 @@
 (asdf:load-system :lisp-graphics/studio-app-tools)
+(asdf:load-system :lisp-graphics/project)
 (in-package #:lisp-graphics/studio/app-tools)
 
 (defun client (dir token run)
   (let ((child (sb-ext:run-program sb-ext:*runtime-pathname*
-                 '("--noinform" "--no-userinit" "--script" "tools/studio-app.lisp")
+                 (rest (lisp-graphics/studio:fresh-lisp "(let ((*standard-output* *error-output*)) (asdf:load-system :lisp-graphics/studio-app-tools))"
+                                                    "(lisp-graphics/studio/app-tools:serve (lisp-graphics/studio/sessions:connect (uiop:getenv \"LGE_STORE\") (uiop:getenv \"LGE_STUDIO_TOKEN\")))"
+                                                    "(uiop:quit 0)"))
                  :wait nil :input :stream :output :stream :error *error-output*
                  :environment (list* (concatenate 'string "LGE_STORE=" (namestring dir))
                                      (concatenate 'string "LGE_STUDIO_TOKEN=" token)

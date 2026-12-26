@@ -5,7 +5,7 @@
   (:local-nicknames (#:studio #:lisp-graphics/studio) (#:embed #:lisp-graphics/app-sdl/embed) (#:app #:lisp-graphics/app)
                     (#:ui #:lisp-graphics/ui) (#:p #:lisp-graphics/paint)))
 (in-package #:embed-test)
-(defvar *dir* (uiop:ensure-directory-pathname (or (uiop:getenv "LGE_TEST_DIR") (error "Use native/test-run.lisp"))))
+(defvar *dir* (uiop:ensure-directory-pathname (or (uiop:getenv "LGE_TEST_DIR") (error "Use make test"))))
 (defun colors (surface w h)
   (let ((seen (make-hash-table)) (p (p:pixels surface)))
     (loop for i below (* w h) by 7 do (setf (gethash (cffi:mem-aref p :uint32 i) seen) t))

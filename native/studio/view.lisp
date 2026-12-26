@@ -2,14 +2,10 @@
 
 (defun tool-button (op label width &optional (style :button) disabled)
   (ui:button label :id op :on-activate :command :value op :width width :style style :disabled disabled))
-(defun board-page-p (desk)
-  (or (member (desk-page desk) '(:workshop :patterns :pixels :canvas))
-      (and (eq :studio (desk-page desk)) (member (desk-panel desk) '(:scripts :sound :art :recovery)))))
 (defun editing-code-p (desk)
   "Choose text history while the editable source page is in front."
   (and (desk-code desk) (not (code-page-readonly (desk-code desk)))
        (case (desk-page desk)
-         (:studio (and (eq :scripts (desk-panel desk)) (selected-script desk)))
          (:design (and (typep (designer-page (designer desk)) 'lisp-page)
                        (let ((buffer (code-page-buffer (desk-code desk))))
                          (or (ed:can-undo-p buffer) (ed:can-redo-p buffer))))))))
@@ -17,8 +13,6 @@
 (defun desk-project (desk)
   (let ((designer (if (eq :design (desk-page desk)) (designer desk) (desk-designer desk))))
     (when (and designer (equal *path* (designer-path designer))) (designer-project designer))))
-(defun page-draft (desk) (if (board-page-p desk) *workshop* (writer *work*)))
-
 (defun history-button (desk op)
   (let* ((undo (eq op :undo))
          (buffer (when (editing-code-p desk) (code-page-buffer (desk-code desk))))
@@ -26,7 +20,7 @@
            (cond (buffer (if undo (ed:can-undo-p buffer) (ed:can-redo-p buffer)))
                  ((desk-project desk)
                   (let ((project (desk-project desk))) (if undo (studio:can-undo-p project) (studio:can-redo-p project))))
-                 (t (let ((draft (page-draft desk)))
+                 (t (let ((draft (writer *work*)))
                       (and draft (if undo (draft::draft-past draft) (draft::draft-future draft))))))))
     (ui:button (string-capitalize op) :id (string-downcase op) :on-activate (if buffer (if undo :undo-code :redo-code) op) :width 54 :style :quiet :disabled (not available))))
 
@@ -153,11 +147,9 @@
            (when show-scene
              (studio-text (if dirty "Unsaved scene" "Scene saved")
                           (if dirty "tiny warn" "tiny green") 118))
-           (when (board-page-p desk) (studio-text "Autosave on" "tiny accent" 94))
            (when (and code (ed:modified-p (code-page-buffer code)))
              (studio-text "Unsaved code" "tiny warn" 106))
-           (studio-text (or problem (unless (equal "Saved workshop" (first (messages *work*)))
-                                      (first (messages *work*))) "")
+           (studio-text (or problem (first (messages *work*)) "")
                         (if problem "warn tiny" "subtle tiny"))
            (when (and (eq (desk-page desk) :scene) (>= (ui:size app) 1180) (not (pose-player)))
              (studio-text (if (studio-scene-p app) "F4   Compact" "F4   Expand") "subtle tiny" 102))
@@ -178,8 +170,7 @@
                      (when (and scene (pose-player)) (ui:embed (scene-poses (app:root app)) :w 280 :h :grow))
                      (when (and edit (>= width 760)) (inspector app))) :gap 2 :height :grow))
       ((eq page :studio) (ui:embed (scene-production (app:root app))))
-      ((eq page :design) (ui:embed (designer desk)))
-      (t (ui:embed (if (desk-preview desk) (scene-preview (app:root app)) (scene-board (app:root app))))))))
+      (t (ui:embed (designer desk))))))
 
 (defun workspace-view (app)
   (let ((desk (desk app)))

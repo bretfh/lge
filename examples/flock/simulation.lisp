@@ -31,7 +31,7 @@ different thing and not a class change.
 
 State is parallel arrays and not a vector of structs, because that is the shape
 the component store wants and this is what it will be measured against.")
-  (:export #:flock #:spill #:reshade #:count-of
+  (:export #:start #:flock #:spill #:reshade #:count-of
            #:screen #:tinted #:boid #:*width* #:*height*))
 (in-package #:flock)
 

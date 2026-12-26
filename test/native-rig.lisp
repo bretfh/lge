@@ -42,7 +42,7 @@
       (assert (not (desk-problem (desk app))))
       (assert (plusp (length (value (node) "keys"))))
       (press "timeline")
-      (win:capture app "output/lisp-native/pose.png")
+      (win:capture app (concatenate 'string (uiop:getenv "LGE_TEST_DIR") "pose.png"))
       (press "undo")
       (press "undo")
       (assert (zerop (length (value (node) "keys"))))

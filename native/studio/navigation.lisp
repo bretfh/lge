@@ -1,22 +1,22 @@
 (in-package #:lisp-graphics/studio/native)
 
 (defparameter *workspaces*
-  '((:project "studio" "Project" :group :projects :assets :changes :checks :actions :notes :handoff :recovery :build)
+  '((:project "studio" "Project" :group :projects :assets :changes :checks :actions :notes :handoff :build)
     (:interface "Design" "Interface" :interface :interface :running-page)
     (:scene "Scene" "Scene" :cube :scene :walk :takes :drafts :mesh)
-    (:art "Art" "Art" :art :art-page :pixels :canvas :art)
-    (:audio "Audio" "Audio" :audio :patterns :sound)
-    (:code "Code" "Code" :code :lisp-page :scripts :workshop :lisp :help)))
+    (:art "Art" "Art" :art :art-page :sprite :map)
+    (:audio "Audio" "Audio" :audio :score)
+    (:code "Code" "Code" :code :lisp-page :lisp :help)))
 
 (defparameter *workspace-editors*
   '((:interface "Windows" interface-page) (:running-page "Running" running-page)
     (:art-page "Drawings" art-page) (:lisp-page "Lisp" lisp-page)
-    (:scene "Edit") (:walk "Walk") (:pixels "Sprites") (:canvas "Tile stages")
-    (:workshop "Parameters") (:patterns "Patterns")))
+    (:scene "Edit") (:walk "Walk") (:sprite "Sprites") (:map "Tile maps") (:score "Scores")))
 
 (defun workspace-tool (desk)
   (case (desk-page desk)
-    (:studio (desk-panel desk))
+    (:studio (or (and (eq :assets (desk-panel desk)) (find (asset-kind (scene-resources (app:root *editor*))) '(:sprite :map :score)))
+                 (desk-panel desk)))
     (:design (first (find (type-of (designer-page (designer desk))) *workspace-editors* :key #'third)))
     (otherwise (desk-page desk))))
 
@@ -26,8 +26,6 @@
 (defun workspace-start (desk area)
   (or (getf (desk-last-tools desk) area)
       (case area
-        (:art (if (and (desk-project desk) (designer-window (desk-designer desk))) :art-page :pixels))
-        (:code (if (desk-project desk) :lisp-page :scripts))
         (otherwise (fifth (assoc area *workspaces*))))))
 
 (defmethod ui:handle-action ((scene editor-scene) (verb (eql :navigate)) event)
@@ -42,6 +40,7 @@
            (unless (eq :design (desk-page desk)) (act scene :page :design))
            (let ((designer (designer desk)))
              (perform designer :page (page-of designer class))))
+          ((member tool '(:sprite :map :score)) (act scene :asset-kind tool))
           ((assoc tool *panels*)
            (unless (eq :studio (desk-page desk)) (act scene :page :studio))
            (when (eq tool :assets) (setf (asset-kind (scene-resources scene)) nil))
@@ -64,7 +63,7 @@
 
 (defun pages (app)
   (let* ((desk (desk app)) (page (desk-page desk)) (scene (eq page :scene))
-         (width (ui:size app)) (wide (>= width 1100)) (locked (or (running) (desk-preview desk)))
+         (width (ui:size app)) (wide (>= width 1100)) (locked (running))
          (current (first (tool-workspace (workspace-tool desk))))
          (system (and (desk-project desk) (designer-system (desk-designer desk)))))
     (ui:row
@@ -94,7 +93,7 @@
 
 (defun workspace-link (key current)
   (let ((name (second (or (assoc key *workspace-editors*) (assoc key *panels*)))))
-    (studio-button (cond ((eq key :running-page) "design-running") ((eq key :scene) "edit-scene")
+    (studio-button (cond ((eq key :running-page) "design-running") ((eq key :scene) "edit-scene") ((member key '(:sprite :map :score)) (title "~(~A~)s" key))
                          ((assoc key *panels*) (string-downcase key)) (t (string-capitalize key)))
                    name :navigate key (+ 19 (* 8 (length name)))
                    :style (if (eq key current) :selected :quiet) :height 30)))
@@ -102,21 +101,10 @@
 (defun workspace-navigation (app)
   (let* ((desk (desk app)) (tool (workspace-tool desk)) (area (tool-workspace tool))
          (expanded (studio-scene-p app)))
-    (unless (or (running) (desk-preview desk)
+    (unless (or (running)
                 (and (eq (first area) :interface)
                      (not (page-shown-p (page-of (designer desk) 'running-page)))))
       (ui:row
        (append (loop for key in (cddddr area) collect (workspace-link key tool))
-               (list (ui:gap)
-                     (when expanded (studio-tools app))
-                     (case (first area)
-                       (:project
-                        (let ((kind (and (eq tool :assets) (asset-kind (scene-resources (app:root app))))))
-                          (when kind
-                            (studio-button "back-to-tool" (cond ((< (ui:size app) 860) "Back")
-                                                               ((eq kind :map) "Back to Art") (t "Back to Audio"))
-                                           :navigate (workspace-start desk (if (eq kind :map) :art :audio))
-                                           (if (< (ui:size app) 860) 54 118)))))
-                       (:audio (studio-button "scores" "Project assets  /  Scores  >" :asset-kind :score 194))
-                       (:art (studio-button "maps" "Project assets  /  Maps  >" :asset-kind :map 188)))))
+               (list (ui:gap) (when expanded (studio-tools app))))
        :height (if expanded 48 42) :gap 3 :class "panel inset" :align :center))))

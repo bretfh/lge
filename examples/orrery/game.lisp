@@ -585,3 +585,6 @@ at the moment it can still say something useful."
 (defmethod lisp-graphics/app/runtime:initial-bindings ((root orrery))
   (list (cons '*clock* 0.0) (cons '*spin* 0.0) (cons '*chimes* 0)
         (cons '*sounding* *sounding*) (cons '*last-press* nil)))
+
+(defun start ()
+  (app:run (lambda () (make-instance 'orrery)) :backend :sdl :title "Orrery"))
