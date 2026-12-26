@@ -33,9 +33,16 @@
       (dolist (image (reverse (s:value v :background-image)))
         (if (eq :gradient (first image))
             (p:gradient surface x y w h (second image) (loop for (color at) in (third image) collect (list (if (eq color :transparent) '(0 0 0 0) (ink app color)) at)) r)
-            (p:with-clip (surface x y w h) (p:picture surface (second image) x y w h))))
+            (p:with-clip (surface x y w h) (paint-picture surface (second image) (s:value v :background-size) x y w h))))
       (shadows t)
       (paint-border app surface v x y w h r))))
+
+(defun paint-picture (surface source size x y w h)
+  "Lay SOURCE out from the top left as BACKGROUND-SIZE says, repeating it to fill the box."
+  (multiple-value-bind (iw ih) (if (eq size :fill) (values w h) (p:picture-size source))
+    (let* ((scale (case size (:cover (max (/ w iw) (/ h ih))) (:contain (min (/ w iw) (/ h ih))) (t 1))) (dw (* iw scale)) (dh (* ih scale)))
+      (when (and (plusp dw) (plusp dh))
+        (loop for top from y below (+ y h) by dh do (loop for left from x below (+ x w) by dw do (p:picture surface source left top dw dh)))))))
 
 (defun paint-border (app surface v x y w h r)
   (destructuring-bind (top right bottom left) (loop for name in '(:border-top-width :border-right-width :border-bottom-width :border-left-width) collect (side v name))
@@ -77,7 +84,9 @@
     (let* ((v (l:placed-values placed)) (step (l::line-size l:*font* v)) (tall (* step (max 1 (length (l:placed-lines placed))))))
       (values x (+ y (case (s:value v :align-items) (:center (floor (- h tall) 2)) (:end (- h tall)) (t 0))) w h step))))
 
-(defun paint-words (app surface placed)
+(defgeneric paint-words (app surface placed)
+  (:documentation "Show the text of PLACED on SURFACE."))
+(defmethod paint-words (app surface placed)
   (let ((v (l:placed-values placed)))
     (when (visible-p (s:value v :color))
       (multiple-value-bind (x y w h step) (words-box placed)

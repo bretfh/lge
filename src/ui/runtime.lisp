@@ -6,7 +6,7 @@
            #:render-content #:decorate #:entry-node #:entry-parent #:role #:enabled #:id
            #:embed #:entry-scene #:focusable-p #:decorated-p #:widget-role
            #:wheel-steps #:visible-range #:rail-width #:pointer-shape #:incremental-p
-           #:contents #:control-state #:act #:viewer-context #:app-mods #:shift-p #:control-key-p #:application #:make-app #:app-width #:app-height #:app-theme
+           #:host-kind #:accessible #:contents #:control-state #:act #:viewer-context #:app-mods #:shift-p #:control-key-p #:application #:make-app #:app-width #:app-height #:app-theme
            #:app-frame #:app-focus #:app-hover #:app-window #:app-device #:app-value
            #:app-surface #:app-quit #:app-overlay #:app-inspect #:invalidate
            #:handle #:control #:row #:column #:button #:caption
@@ -140,6 +140,17 @@ Supply a UI-SCENE with a VIEW method or a :VIEW callback. RUN opens the window."
 (defun field (id title action &key (h 34) w arg)
   "Create a single-line editor with initial text TITLE. Enter commits and Escape cancels."
   (control :id id :title title :role :field :on action :arg arg :h h :w w))
+(defgeneric host-kind (backend)
+  (:documentation "Which marked style rules BACKEND uses, :SDL or :BROWSER.")
+  (:method (backend) (declare (ignore backend)) :sdl))
+(defgeneric accessible (node)
+  (:documentation "What someone who cannot see NODE is told, as :ROLE, :NAME, :VALUE, :LOW, :HIGH, :CHECKED, :EXPANDED, :SELECTED and :DISABLED.")
+  (:method ((node w:node)) (let ((title (control-title node))) (list :role (let ((role (widget-role node))) (unless (member role '(:group :label :canvas :picture :image :scroll)) role)) :name title)))
+  (:method ((node control))
+    (append (when (member (control-role node) '(:canvas :picture :image)) (list :role :img))
+            (when (eq :scroll (control-role node)) (list :role :group))
+            (when (control-disabled node) (list :disabled t)) (when (eq :selected (control-style node)) (list :selected t))
+            (call-next-method))))
 (defgeneric incremental-p (scene)
   (:documentation "Can the host retain unchanged pixel bands between frames of this scene?")
   (:method (scene) (declare (ignore scene)) nil))

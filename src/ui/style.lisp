@@ -8,7 +8,7 @@
            #:sheet #:sheet-rules #:rule #:rule-selector #:rule-declarations #:rule-index #:rule-host #:rule-path
            #:declaration #:declaration-property #:declaration-text #:declaration-value #:declaration-rule
            #:declaration-shorthand #:declaration-important #:matched #:scoped-rules #:variables-of
-           #:parse-declarations #:selector-parts #:+states+ #:unsupported))
+           #:parse-declarations #:selector-parts #:extra-declarations #:+states+ #:unsupported))
 (in-package #:lisp-graphics/ui/style)
 
 (defstruct rule selector path (weight 0) declarations index host sheet)
@@ -189,9 +189,10 @@ to a widget without changing its control ID, event binding or children."
 
 (defun by-weight (rules) (stable-sort rules #'< :key #'rule-weight))
 
+(defvar *host* :sdl)
 (defun gather (node rules ancestors)
   (loop for rule in rules
-        when (and (not (eq :browser (rule-host rule))) (matches node (rule-path rule) ancestors)) append (rule-declarations rule)))
+        when (and (or (null (rule-host rule)) (eq *host* (rule-host rule))) (matches node (rule-path rule) ancestors)) append (rule-declarations rule)))
 
 (defun variables (matched above)
   (let ((variables above))
@@ -208,6 +209,13 @@ to a widget without changing its control ID, event binding or children."
                             (ignore-errors (p:read-value (p:find-style-property (declaration-property d)) text))))
               :unset))
         (if (and (stringp value) (p:deferredp value)) (intern (string-upcase value) :keyword) value))))
+
+(defun extra-declarations (node)
+  "Declarations only a web page can show, as property and value text."
+  (loop for d in (matched node) for property = (declaration-property d)
+        unless (or (variable-name-p property) (p:find-style-property property))
+          collect (cons property (let ((value (princ-to-string (declaration-value d))))
+                                   (or (p:substitute-variables value (lambda (name) (cdr (assoc name (variables-of node) :test #'equal)))) "unset")))))
 
 (defvar *initial* nil)
 (defun initial-values ()
@@ -249,7 +257,7 @@ to a widget without changing its control ID, event binding or children."
          (above (when p (appearance-rules p)))
          (rules (cond ((null own) above) ((null above) own) (t (by-weight (append above (copy-list own))))))
          (ancestors (when p (cons parent (appearance-ancestors p)))) (default (default-style node))
-         (copy (derive node a :children nil)))
+         (copy (derive node a :children nil)) (*host* (rt:host-kind (rt:app-backend app))))
     (setf (appearance-classes a) (append (appearance-classes a) (node-classes node))
           (appearance-states a) (states app node)
           (appearance-ancestors a) ancestors (appearance-rules a) rules)

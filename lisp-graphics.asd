@@ -263,7 +263,8 @@
 (asdf:defsystem #:lisp-graphics/app-browser
   :description "Present a portable application to a web client"
   :depends-on (#:lisp-graphics/browser-scene)
-  :components ((:file "src/app-browser")))
+  :serial t
+  :components ((:file "src/ui/page") (:file "src/app-browser")))
 
 (asdf:defsystem #:lisp-graphics/app-sdl
   :description "Run a portable application locally with SDL3"

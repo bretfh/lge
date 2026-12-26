@@ -2,6 +2,7 @@
 
 (defun part (id name) (format nil "~A/~A" id name))
 (defun knob (id label act &rest options) (apply #'rt:control :id id :role :button :title label :act act options))
+(defparameter *fold* (stylesheet '("button" :padding 0)))
 (defun say (host item verb id subject value)
   (when verb (rt:action (rt:entry-scene item) host verb (make-event id subject value))) (rt:invalidate host))
 (defun shown-width (host id &optional (default 0))
@@ -96,14 +97,16 @@
 
 ;;; Choices and amounts
 
+(defwidget (tick rt:control))
+(defmethod rt:accessible ((node tick)) (list* :role :checkbox :checked (rt::control-checked node) (call-next-method)))
 (defun check (label on &key id on-change subject disabled (height 28) width class stylesheet)
   "A box that is on or off. ON-CHANGE is sent with the new value."
-  (styled (rt:control :id id :role :button :title label :style :item :checked on :disabled disabled :h height :w width
+  (styled (tick :id id :role :button :title label :style :item :checked on :disabled disabled :h height :w width
                       :act (lambda (host item) (say host item on-change id subject (not on)))
                       :children (list (row (list (box (when on (rt:caption "✓" :fg :dark :w 16 :h 16))
                                                       :width 18 :height 18
                                                       :style (list :border-width 1 :border-color (if on :accent :subtle) :border-radius 4 :background-color (if on :accent :base)))
-                                                 (rt:caption label :w :grow))
+                                                 (rt:caption label :w (when width :grow)))
                                            :gap 6 :align :center :height height)))
           :class class :stylesheet stylesheet))
 (defun choice (choices value &key id on-change subject disabled (height 32) width class stylesheet)
@@ -133,6 +136,7 @@
   (on-change :help "The message sent with each new value.") (subject))
 (defmethod rt:widget-role ((node slider)) :slider)
 (defmethod rt:focusable-p ((node slider)) t)
+(defmethod rt:accessible ((node slider)) (list* :value (slider-value node) :low (slider-low node) :high (slider-high node) (call-next-method)))
 (defmethod widget:prop-values :after ((node slider) values) (unless (widget:widget-h node) (setf (style:value values :height) 24)))
 (defun slider-at (node x placed)
   (multiple-value-bind (left top width) (l:content-box placed)
@@ -213,7 +217,7 @@
                              (destructuring-bind (key item depth children) (aref rows n)
                                (rt:row (list (rt:caption "" :w (* 14 depth))
                                              (if children (knob (part id (format nil "fold ~A" key)) (if (tree-openp node host key) "▾" "▸")
-                                                                (lambda (host item) (declare (ignore item)) (setf (tree-openp node host key) (not (tree-openp node host key)))) :w 22 :h tall :style :quiet)
+                                                                (lambda (host item) (declare (ignore item)) (setf (tree-openp node host key) (not (tree-openp node host key)))) :w 22 :h tall :style :quiet :stylesheet *fold*)
                                                  (rt:caption "" :w 22))
                                              (knob (part id key) (funcall (tree-label-of node) item)
                                                    (lambda (host item)
@@ -395,6 +399,7 @@ name. ON-CHANGE is sent with the new value, and the name is the subject."
   (on-seek :help "The message sent with a time.") (on-select :help "The message sent with a clip's key.") (on-move :help "The message sent with (KEY START END) when a clip is let go."))
 (defmethod rt:widget-role ((node timeline)) :timeline)
 (defmethod rt:focusable-p ((node timeline)) t)
+(defmethod rt:accessible ((node timeline)) (list* :role :slider :value (timeline-time node) :low 0 :high (timeline-length node) (call-next-method)))
 (defun timeline-x (node placed time) (multiple-value-bind (x y w) (l:content-box placed) (declare (ignore y)) (let ((left (+ x (timeline-labels node)))) (+ left (* (- w (timeline-labels node) 8) (/ time (max 1/1000 (timeline-length node))))))))
 (defun timeline-time-at (node placed x) (multiple-value-bind (left top w) (l:content-box placed) (declare (ignore top))
                                        (max 0 (min (timeline-length node) (* (timeline-length node) (/ (- x left (timeline-labels node)) (max 1 (- w (timeline-labels node) 8))))))))

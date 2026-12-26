@@ -186,6 +186,7 @@ live: static/client.js
 client-live: static/client.js
 	$(SBCL) --non-interactive --load test/client-live.lisp
 	$(SBCL) --non-interactive --load test/app-browser.lisp
+	$(SBCL) --non-interactive --load test/page-view.lisp
 
 agrees:
 	$(SBCL) --non-interactive --load test/agrees.lisp

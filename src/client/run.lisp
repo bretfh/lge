@@ -377,6 +377,7 @@ early would restore exactly the thing this removes."
         (on "mix" #'accept-mix)
         (on "navigate" #'accept-navigate)
         (on "layer" #'accept-layer)
+        (lisp-graphics/client/dom:watch-dom)
         (on "controls" #'accept-controls)
         (on "notice" #'accept-notice)
         (on "keep" #'accept-keep)

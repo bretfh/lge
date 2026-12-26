@@ -79,6 +79,8 @@ file loads so a saved image keeps it. A game sets it to its own.")
     "src/client/readback"
     "src/wire/page"
     "src/client/page"
+    "src/client/pen"
+    "src/client/dom"
     "src/wire/touch"
     "src/client/touch"
     "src/client/keep"

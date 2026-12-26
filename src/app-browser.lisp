@@ -2,8 +2,8 @@
   (:use #:cl)
   (:local-nicknames (#:app #:lisp-graphics/app) (#:rt #:lisp-graphics/app/runtime)
                     (#:core #:lisp-graphics/core) (#:ui #:lisp-graphics/ui/runtime)
-                    (#:draw #:lisp-graphics/ui/draw) (#:r #:lisp-graphics/render)
-                    (#:font #:lisp-graphics/gl/font) (#:pose #:lisp-graphics/wire/pose)
+                    (#:page #:lisp-graphics/ui/page) (#:wire-page #:lisp-graphics/wire/page) (#:r #:lisp-graphics/render)
+                    (#:pose #:lisp-graphics/wire/pose)
                     (#:tex #:lisp-graphics/gl/texture)
                     (#:skin #:lisp-graphics/gl/skin) (#:audio #:lisp-graphics/audio)
                     (#:sound #:lisp-graphics/audio/sound) (#:mix #:lisp-graphics/audio/mix)
@@ -14,53 +14,47 @@
 (in-package #:lisp-graphics/app-browser)
 
 (defun prepare-controls (host)
-  "Use the existing widget layout, atlas and text rows for a browser UI root."
-  (font:built-in)
-  (draw:declare-ui)
-  (r:target "screen" :width (app:width host) :height (app:height host))
-  (dolist (text '(nil t))
-    (let ((name (if text "ui-text" "ui-panel")))
-      (r:program name :uniforms (if text '("u_resolution" "u_font") '("u_resolution"))
-        :vertex (format nil "layout(location=0) in vec2 corner;
-layout(location=1) in vec4 rect;
-~A
-uniform vec2 u_resolution;
-out vec4 color;
-void main(){
-  vec2 xy=(rect.xy+corner*rect.zw)/u_resolution;
-  gl_Position=vec4(xy*vec2(2.,-2.)+vec2(-1.,1.),0.,1.);
-  color=tint; ~A
-}"
-                        (if text "layout(location=2) in vec4 uv; layout(location=3) in vec4 tint; out vec2 st;"
-                            "layout(location=2) in vec4 tint;")
-                        (if text "st=mix(uv.xy,uv.zw,corner);" ""))
-        :fragment (if text
-                      "in vec4 color; in vec2 st; uniform sampler2D u_font; out vec4 frag;
-void main(){frag=vec4(color.rgb,color.a*texture(u_font,st).r);}"
-                      "in vec4 color; out vec4 frag; void main(){frag=color;}"))
-      (r:pass name :target "screen" :program name :priority (if text 2 1)
-              :depth-write nil :blend :alpha :clear (unless text '(.063 .078 .114 1))
-              :clear-mask (unless text '(:colour))
-              :textures (when text (list (cons font:+built-in-texture+ "u_font"))))))
-  (setf (ui:app-backend host) (draw:make-atlas-backend :font (font:named font:+built-in+))))
+  "Give the page a canvas behind the view for anything the scene draws."
+  (let ((base (lisp-graphics/paint:color-list (ui:ink host :base))))
+    (r:target "screen")
+    (r:program "ui-ground" :vertex "layout(location=0) in vec2 corner; void main(){gl_Position=vec4(corner,0.,1.);}"
+                           :fragment "out vec4 frag; void main(){frag=vec4(0.);}")
+    (r:pass "ui-ground" :target "screen" :program "ui-ground" :priority -100 :clear base)))
 
 (defstruct viewer id local keys emitters assets images rigs)
 (defun viewer-controls (viewer) (rt:controls (viewer-local viewer)))
 (defun make-controls (host)
   "Keep focus, overlays, composition and scrolling local to one viewer."
   (when (typep host 'ui:application)
-    (ui:make-app :scene (app:root host) :width (app:width host) :height (app:height host)
-                 :theme (ui:app-theme host)
-                 :backend (draw:make-atlas-backend :font (font:named font:+built-in+)))))
+    (let ((page (page:make-page)))
+      (ui:make-app :scene (app:root host) :width (app:width host) :height (app:height host)
+                   :theme (ui:app-theme host) :backend page))))
+(defun viewer-page (viewer) (ui:app-backend (viewer-controls viewer)))
 
-(defun control-frames (controls &optional viewer)
-  (when controls
-    (let ((rt:*viewer* viewer))
-      (core:render (ui:app-scene controls) controls))
-    (loop for frame in (draw:frames-of (draw:atlas-backend-batch (ui:app-backend controls)))
-          for key = (concatenate 'string "controls/" (gethash "pass" frame))
-          do (setf (gethash "drawId" frame) key)
-          collect (cons key frame))))
+(defvar *pictures* (make-hash-table :test 'equal :synchronized t) "Files a view shows, by the address the page uses.")
+(defun picture-url (file)
+  (let ((url (format nil "/picture/~36R-~36R.png" (sxhash (namestring file)) (or (file-write-date file) 0))))
+    (setf (gethash url *pictures*) file)
+    url))
+(defun serve-picture (env path)
+  (declare (ignore env))
+  (let ((file (gethash path *pictures*)))
+    (when file
+      (sock:serve-bytes (with-open-file (in file :element-type '(unsigned-byte 8))
+                          (let ((bytes (make-array (file-length in) :element-type '(unsigned-byte 8)))) (read-sequence bytes in) bytes))
+                        "image/png"))))
+
+(defun send-view (viewer everything)
+  "Render the view for one viewer and send what changed."
+  (let* ((controls (viewer-controls viewer)) (page (ui:app-backend controls)) (id (viewer-id viewer)) (page:*picture-url* #'picture-url))
+    (let ((rt:*viewer* (viewer-local viewer))) (core:render (ui:app-scene controls) controls))
+    (multiple-value-bind (questions changes) (page:changes page everything)
+      (loop for (face font texts) in questions
+            do (sock:send-to id (wire-page:letters :face face :font font :texts (coerce texts 'vector))))
+      (when changes
+        (sock:send-to id (wire-page:dom :nodes (gethash "nodes" changes) :gone (gethash "gone" changes) :order (gethash "order" changes)
+                                        :theme (gethash "theme" changes) :focus (gethash "focus" changes)))))
+    (let ((copied (page:clipped page))) (when copied (sock:send-to id (wire-page:copy :text copied))))))
 
 (defstruct driver
   (lock (bt:make-lock "browser input")) queue viewers joins thread stopping mix
@@ -69,11 +63,37 @@ void main(){frag=vec4(color.rgb,color.a*texture(u_font,st).r);}"
 (defun enqueue (driver id event)
   (bt:with-lock-held ((driver-lock driver))
     (push (cons id event) (driver-queue driver))))
+(defun letters (text)
+  "What a browser says about the width of text."
+  (let ((answer (ignore-errors (com.inuoe.jzon:parse text))))
+    (when (hash-table-p answer)
+      (let ((face (gethash "face" answer)) (height (gethash "height" answer)) (texts (gethash "texts" answer)) (widths (gethash "widths" answer)))
+        (when (and (stringp face) (realp height) (< 0 height 1000) (vectorp texts) (vectorp widths) (= (length texts) (length widths) ) (< (length texts) 5000)
+                   (every #'stringp texts) (every (lambda (n) (and (realp n) (<= 0 n 1000000))) widths))
+          (list :measured face height texts widths))))))
+(defun own-event (viewer event)
+  "Take what concerns only this browser out of EVENT and answer what the view should hear."
+  (let ((controls (viewer-controls viewer)))
+    (if (null controls) (unless (member (first event) '(:measured :calm)) event)
+        (case (first event)
+          (:measured (apply #'page:measured (viewer-page viewer) (rest event)) '(:refresh))
+          (:calm (setf (ui::app-reduced-motion controls) (second event)) '(:refresh))
+          (:resize (setf (ui:app-width controls) (second event) (ui:app-height controls) (third event)) event)
+          (:edit (page:edited (viewer-page viewer) (second event) (third event)) event)
+          (t event)))))
 (defun input (frame)
   (let ((name (wire:act-name frame)) (down (wire:act-down frame))
         (x (wire:act-x frame)) (y (wire:act-y frame)))
     (when (stringp name)
-      (cond ((and (equal name "size") (realp x) (realp y)
+      (cond ((equal name "font") (letters (wire:act-action frame)))
+            ((equal name "calm") (list :calm (wire:act-down frame)))
+            ((and (find #\/ name) (member (subseq name 0 (position #\/ name)) '("edit" "focus" "press") :test #'equal))
+             (let ((kind (intern (string-upcase (subseq name 0 (position #\/ name))) :keyword)) (id (subseq name (1+ (position #\/ name)))) (text (wire:act-action frame)))
+               (cond ((not (eq kind :edit)) (list kind id))
+                     ((and (stringp text) (< (length text) 65536) (realp x) (realp y)) (list kind id text (round x) (round y))))))
+            ((and (equal name "roll") (realp x) (realp y))
+             (let ((amount (ignore-errors (parse-integer (wire:act-action frame))))) (when amount (list :wheel x y (/ amount 1000)))))
+            ((and (equal name "size") (realp x) (realp y)
                   (<= 1 x 32768) (<= 1 y 32768)) (list :resize (round x) (round y)))
             ((equal name "unlock") '(:blur))
             ((member name '("text" "composition") :test #'equal)
@@ -88,7 +108,7 @@ void main(){frag=vec4(color.rgb,color.a*texture(u_font,st).r);}"
              (list :wheel x y (wire:act-seq frame)))
             ((and (equal name "hover") (realp x) (realp y)) (list :move x y))
             (t (let ((code (app:key-code name)))
-                 (when code (list (if down :key :key-up) code 0))))))))
+                 (when code (list (if down :key :key-up) code (if (realp x) (max 0 (round x)) 0)))))))))
 (defun drain (host d)
   (let ((queue (bt:with-lock-held ((driver-lock d)) (nreverse (shiftf (driver-queue d) nil))))
         (events nil))
@@ -102,9 +122,9 @@ void main(){frag=vec4(color.rgb,color.a*texture(u_font,st).r);}"
                  (push (make-viewer :id id :local local) (driver-viewers d)))))
             (viewer
              (let ((leave (eq event :leave)))
-               (push (if leave (rt:viewer-change (viewer-local viewer) :leave)
-                         (rt:from-viewer (viewer-local viewer) event))
-                     events)
+               (let ((event (if leave :leave (own-event viewer event))))
+                 (when event
+                   (push (if leave (rt:viewer-change (viewer-local viewer) :leave) (rt:from-viewer (viewer-local viewer) event)) events)))
                (when leave
                  (setf (driver-viewers d) (delete viewer (driver-viewers d))
                        (driver-joins d) (remove id (driver-joins d) :test #'equal)))))))
@@ -205,10 +225,7 @@ void main(){frag=vec4(color.rgb,color.a*texture(u_font,st).r);}"
     (dolist (pair frames)
       (sock:send-to id (cdr pair) :key (car pair)
                     :force (and declarations (uiop:string-prefix-p "emit:" (car pair)))))
-    (when controls
-      (let ((frame (lisp-graphics/wire/frame:new-frame "editing")))
-        (setf (gethash "active" frame) (eq :field (ui:role (ui:target controls (ui:app-focus controls)))))
-        (sock:send-to id frame :key "editing")))
+    (when controls (send-view viewer declarations))
     (dolist (cue (rt:viewer-events host local))
       (when (and (typep cue 'audio:cue) (audio::available-p cue))
         (destructuring-bind (&optional x y z) (coerce (audio:cue-position cue) 'list)
@@ -227,15 +244,13 @@ void main(){frag=vec4(color.rgb,color.a*texture(u_font,st).r);}"
              (declarations (when (or (driver-changed d) (driver-joins d))
                             (lisp-graphics/game/declare:declarations :screens nil))))
         (dolist (viewer (driver-viewers d))
-          (let* ((id (viewer-id viewer)) (controls (viewer-controls viewer))
-                 (local (viewer-local viewer))
+          (let* ((id (viewer-id viewer)) (local (viewer-local viewer))
                  (output (remove-if (lambda (row)
                                       (let ((item (cdr row)))
                                         (and (audio::emitter-p item) (not (audio::available-p item)))))
                                     (r::output-for host local)))
-                 (frames (append (control-frames controls local)
-                                 (if (rt:private-output local) (encode-output output)
-                                     (or shared (setf shared (encode-output output)))))))
+                 (frames (if (rt:private-output local) (encode-output output)
+                             (or shared (setf shared (encode-output output))))))
             (send-scene host viewer (when (or (driver-changed d) (member id (driver-joins d) :test #'equal))
                                       declarations)
                         (append changed frames) output)))
@@ -272,6 +287,7 @@ void main(){frag=vec4(color.rgb,color.a*texture(u_font,st).r);}"
     (sock:on "act" (lambda (id frame)
                      (let ((event (input frame))) (when event (enqueue d id event)))))
     (asset:serve)
+    (sock:route "/picture" #'serve-picture)
     (sock:start :port (getf options :port 8391) :address "127.0.0.1")))
 
 (defmethod rt:activate ((backend (eql :browser)) host)
@@ -289,6 +305,7 @@ void main(){frag=vec4(color.rgb,color.a*texture(u_font,st).r);}"
     (when d
       (unwind-protect (sock:stop)
         (asset:unserve)
+        (sock:unroute "/picture")
         (if (driver-act d) (sock:on "act" (driver-act d)) (sock:forget "act"))
         (setf sock:*on-join* (driver-join d) sock:*on-leave* (driver-leave d)
               build:*root* (driver-root d))))))

@@ -14,11 +14,11 @@
 
 (flet ((decode (name action seq)
          (web::input (lisp-graphics/wire/frame:build "act"
-                      :name name :action action :seq seq :x 42 :y 37 :down t))))
+                      :name name :action action :seq seq :x (if (equal name "ShiftRight") 1 42) :y 37 :down t))))
   (assert (equalp '(:down 42 37 3) (decode "pointer" "right" 0)))
   (assert (equalp '(:down 42 37 2) (decode "pointer" "middle" 0)))
   (assert (equalp '(:wheel 42 37 -1) (decode "scroll" "" -1)))
-  (assert (equalp '(:key 229 0) (decode "ShiftRight" "" 0))))
+  (assert (equalp '(:key 229 1) (decode "ShiftRight" "" 0))))
 
 (defun keyboard (type key code)
   (let ((params (make-hash-table :test 'equal)))
@@ -242,9 +242,13 @@
            (deliver 2 :join)
            (let ((a (web::viewer-controls (second (web::driver-viewers driver))))
                  (b (web::viewer-controls (first (web::driver-viewers driver)))))
-             (assert (and (web::control-frames a) (web::control-frames b)))
+             (assert (and (typep (lisp-graphics/ui/runtime:app-backend a) 'lisp-graphics/ui/page:page)
+                          (not (eq (lisp-graphics/ui/runtime:app-backend a) (lisp-graphics/ui/runtime:app-backend b)))))
+             (dolist (controls (list a b))
+               (lisp-graphics/core:render (lisp-graphics/ui/runtime:app-scene controls) controls))
              (deliver 1 '(:down 110 130 1))
              (deliver 1 '(:up 110 130 1))
+             (lisp-graphics/core:render (lisp-graphics/ui/runtime:app-scene a) a)
              (deliver 1 '(:text "7"))
              (assert (equal "7" (lisp-graphics/ui/runtime::app-editing a)))
              (assert (null (lisp-graphics/ui/runtime:app-focus b)))
@@ -264,14 +268,18 @@
   (unwind-protect
        (with-client host port
          (lambda (root)
-           (page:click 640 200)
+           (assert (eql t (page:page-until "return !!document.querySelector('[data-id=field]')" #'identity)))
+           (page:click 640 50)
            (await-state (lambda () (= 2 (lisp-graphics/test/app-controls:total root))))
-           (page:click 640 500)
+           (assert (equal "Add two (2)" (page:page-until "return document.querySelector('[data-id=add] span').textContent" (lambda (text) (equal text "Add two (2)")))))
+           (page:click 640 150)
            (await-state (lambda () (equal "field" (lisp-graphics/ui/runtime:app-focus
              (web::viewer-controls (first (web::driver-viewers (lisp-graphics/app/runtime:driver host))))))))
-           (assert (eql 1 (page:page-until "return L('(if lisp-graphics/client/input::*editing* 1 0)')"
-                                            (lambda (v) (eql v 1)))))
-           (press "7" "Digit7")
+           (assert (eql t (page:page-until "return document.activeElement.tagName=='INPUT'" #'identity)))
+           (page:page-js "document.activeElement.select()")
+           (let ((typed (make-hash-table :test 'equal)))
+             (setf (gethash "text" typed) "7")
+             (page::ask "Input.insertText" typed))
            (press "Enter" "Enter")
            (await-state (lambda () (equal '(:original "7") (lisp-graphics/test/app-controls:result root))))
            (assert (equal "" (page:fault-text)))))

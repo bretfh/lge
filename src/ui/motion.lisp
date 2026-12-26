@@ -11,9 +11,9 @@
   (:documentation "Where one widget's style is going, and what has not arrived yet."))
 (defstruct going property from to start time easing)
 
-(defgeneric moves-p (backend)
-  (:documentation "Does LGE move the widgets on BACKEND itself?")
-  (:method (backend) (declare (ignore backend)) t))
+(defgeneric moves-p (backend property)
+  (:documentation "Does LGE move PROPERTY on BACKEND itself?")
+  (:method (backend property) (declare (ignore backend property)) t))
 
 (defun ease (name at)
   (destructuring-bind (x1 y1 x2 y2)
@@ -42,7 +42,7 @@
 (defun move (app key values)
   "Replace what is changing in VALUES with where it is now."
   (let ((transitions (p:value values :transition)) (old (gethash key (rt::app-motions app))) (target (copy-seq values)))
-    (when (and (or transitions old) (moves-p (rt:app-backend app)))
+    (when (or transitions old)
       (cond
         ((null old) (setf old (setf (gethash key (rt::app-motions app)) (make-instance 'motion :target target))))
         ((rt::app-reduced-motion app) (setf (steps old) nil (target old) target))
@@ -52,7 +52,7 @@
                    do (multiple-value-bind (time easing delay) (timing transitions property)
                         (let ((running (find property (steps old) :key #'going-property)))
                           (setf (steps old) (remove running (steps old)))
-                          (when (and time (plusp time))
+                          (when (and time (plusp time) (moves-p (rt:app-backend app) property))
                             (push (make-going :property property :from (if running (shown app running) was) :to now
                                               :start (+ (rt::app-clock app) delay) :time time :easing easing)
                                   (steps old))))))
