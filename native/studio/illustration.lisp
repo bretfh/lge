@@ -23,6 +23,18 @@
 (defun art-layer (page &optional (data (art-data page)))
   (let ((layers (getf data :layers))) (nth (min (art-index page) (max 0 (1- (length layers)))) layers)))
 
+(defmethod page-choice ((page art-page))
+  (let ((artwork (page-artwork page)) (layer (art-layer page)))
+    (when layer
+      (list (d:reference (enough-namestring (studio:window-path (designer-window (page-designer page))) (designer-directory (page-designer page)))
+                         :layer (getf layer :id) :within (b:artwork-name artwork))))))
+(defmethod show-choice ((kind (eql :layer)) designer references)
+  (let ((page (page-of designer 'art-page)) (first (first references)))
+    (when (and (designer-window designer) (same-file-p designer first (studio:window-path (designer-window designer))))
+      (show-page designer 'art-page)
+      (setf (art-name page) (d:reference-within first)
+            (art-index page) (or (position (d:reference-id first) (getf (art-data page) :layers) :key (lambda (layer) (getf layer :id)) :test #'equal) 0)))))
+
 (defun write-art (page data)
   (let ((designer (page-designer page)))
     (commit-edit designer :replace

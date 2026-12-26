@@ -31,7 +31,7 @@
 (defun bake-application (destination name kind)
   (let* ((out (uiop:ensure-directory-pathname destination))
          (build (ensure-directories-exist (merge-pathnames "build/" out)))
-         (stem (merge-pathnames (export-name name) out)))
+         (stem (merge-pathnames (studio:export-name name) out)))
     (with-open-file (s (merge-pathnames "image.lisp" build) :direction :output :if-exists :error)
       (write-line "(in-package :cl-user)" s)
       (format s "(defparameter *name* ~S)~%" name)
@@ -77,7 +77,7 @@
          (build (ensure-directories-exist (merge-pathnames "build/" out)))
          (doc (checked-workshop (json:parse (uiop:read-file-string board))))
          (title (label-of (load-project project)))
-         (stem (merge-pathnames (export-name name) out)))
+         (stem (merge-pathnames (studio:export-name name) out)))
     (assert (plusp (length (canvas-list doc "scripts"))) () "Save game code before exporting")
     (with-open-file (s (merge-pathnames "image.lisp" build) :direction :output :if-exists :error
                        :external-format :utf-8)

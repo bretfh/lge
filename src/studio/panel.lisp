@@ -1,0 +1,25 @@
+(in-package #:lisp-graphics/studio)
+
+(defclass panel ()
+  ((title :initarg :title :reader panel-title) (factory :initarg :factory :reader panel-factory)
+   (kinds :initarg :for :initform nil :reader panel-kinds) (dock :initarg :dock :initform :bottom :reader panel-dock)))
+(defmethod print-object ((panel panel) stream) (print-unreadable-object (panel stream :type t) (princ (panel-title panel) stream)))
+
+(defvar *panels* nil)
+
+(defgeneric register (thing)
+  (:method ((panel panel))
+    (check-type (panel-dock panel) (member :left :right :bottom))
+    (setf *panels* (append (remove (panel-title panel) *panels* :key #'panel-title :test #'equal) (list panel)))
+    panel))
+(defgeneric unregister (thing)
+  (:method ((panel panel)) (setf *panels* (remove panel *panels*)) nil))
+(defun register-panel (title factory &rest options &key for dock)
+  (declare (ignore for dock))
+  (register (apply #'make-instance 'panel :title title :factory factory options)))
+
+(defgeneric panel-shown-p (panel reference)
+  (:method ((panel panel) reference)
+    (or (null (panel-kinds panel)) (and reference (member (d:reference-kind reference) (panel-kinds panel)) t))))
+(defun panels (dock &optional reference)
+  (remove-if-not (lambda (panel) (and (eq dock (panel-dock panel)) (panel-shown-p panel reference))) *panels*))

@@ -105,13 +105,6 @@
       (remember-project)
       (note (format nil "~A ~A" (if open "Opened" "Saved") path)))))
 
-(defun export-name (text)
-  (let ((name (string-downcase text)))
-    (unless (and (<= 1 (length name) 48) (char<= #\a (char name 0) #\z)
-                 (every (lambda (c) (or (char<= #\a c #\z) (char<= #\0 c #\9) (find c "-_"))) name))
-      (error "Start with a letter and use up to 48 letters, digits, hyphens or underscores"))
-    name))
-
 (defun export-ready-p ()
   (and *engine-root* (probe-file (merge-pathnames "native/package" *engine-root*))))
 
@@ -127,7 +120,7 @@
   (unless (export-ready-p) (error "Set LGE_ENGINE to a trusted LGE checkout for Miser builds"))
   (when (or *job* (run-id *work*)) (error "A build or play session is active"))
   (when (dirty-p) (error "Save changes before exporting"))
-  (let* ((game (concatenate 'string "studio-" (export-name text)))
+  (let* ((game (concatenate 'string "studio-" (studio:export-name text)))
          (saved (lisp-graphics/studio/workspace:disk *path*))
          (dir (format nil "output/studio-native/exports/~A-~36R-~36R/"
                       game (get-universal-time) (random (ash 1 40) (make-random-state t))))
@@ -142,14 +135,13 @@
     (setf *export* (object "state" "Failed" "folder" (namestring out) "log" (namestring log)
                            "project" (label-of (document *work*))
                            "game" game "revision" (revision *work*))
-          *job* (uiop:launch-program
+          *job* (studio:start-build (make-instance 'studio:build :name game :folder out :directory *engine-root* :command
                  (append (list "flock" "output/studio-native/export.lock" "make" "miser-package"
                                (concatenate 'string "GAME=" game)
                                (concatenate 'string "PROJECT:=" dir "project.json")
                                (concatenate 'string "LGE_DIST:=" dir))
                          (when *rig-file*
-                           (list (lisp-graphics/build/paths:make-path-argument "LGE_RIG" *rig-file*))))
-                 :directory *engine-root* :output log :if-output-exists :error :error-output :output))
+                           (list (lisp-graphics/build/paths:make-path-argument "LGE_RIG" *rig-file*)))))))
     (setf (gethash "state" *export*) "Building")
     (note (format nil "Building ~A in the background" game))))
 
@@ -161,8 +153,8 @@
     (let ((code (uiop:wait-process *player*)))
       (setf *player* nil *refresh* t)
       (unless (zerop code) (setf *problem* (format nil "Player exited with code ~D" code)))))
-  (when (and *job* (not (uiop:process-alive-p *job*)))
-    (let ((ok (and (zerop (uiop:wait-process *job*)) (or (field *export* "portable") (probe-file (export-path "-guix")))
+  (when (and *job* (not (eq :running (provider:status *job*))))
+    (let ((ok (and (eq :finished (provider:status *job*)) (or (field *export* "portable") (probe-file (export-path "-guix")))
                    (probe-file (export-path "-linux-x86_64")))))
       (setf *job* nil *refresh* t (gethash "state" *export*) (if ok "Ready" "Failed"))
       (if ok (note (format nil "Built ~A" (export-path "-linux-x86_64")))

@@ -6,7 +6,7 @@
   (:documentation "Notes and tasks beside what they are about, and the moments people kept."))
 (defmethod panel-designer ((panel note-panel)) (desk-designer (scene-desk (core:parent panel))))
 (defun person () (let ((folder (project-directory))) (or (ignore-errors (git:git folder '("config" "user.name") :missing t)) (uiop:getenv "USER") "")))
-(defun written-revision () (let ((repository (git:find-repository (project-directory)))) (when repository (let ((revision (first (git:history repository :limit 1)))) (when revision (git:revision-id revision))))))
+(defun written-revision (&optional (directory (project-directory))) (let ((repository (git:find-repository directory))) (when repository (let ((revision (first (git:history repository :limit 1)))) (when revision (git:revision-id revision))))))
 (defun project-notes ()
   (let ((panel (scene-notes (a:app-scene *editor*))) (folder (project-directory)))
     (unless (and (panel-notes panel) (equal folder (notes:notes-directory (panel-notes panel)))) (setf (panel-notes panel) (notes:read-notes folder)))

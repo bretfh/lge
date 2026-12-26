@@ -375,7 +375,7 @@
         (:discard (a:dialog app nil nil 0 0) (project-switch app (first arg) (second arg) t))
         (:entry (command "entry"))
         (:new-scene (command "create" "kind" "Group" "name" (desk-project-name desk)))
-        (:game-name (setf (desk-export-name desk) (export-name arg)))
+        (:game-name (setf (desk-export-name desk) (studio:export-name arg)))
         (:play (play-production arg))
         (:launch (play-export))
         (:export (ecase arg

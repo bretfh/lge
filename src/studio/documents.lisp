@@ -20,8 +20,11 @@
    (within :initarg :within :initform nil :reader reference-within)
    (image :initarg :image :initform nil :reader reference-image)))
 
+(defgeneric owner-name (within)
+  (:method (within) within)
+  (:method ((within cons)) (string-downcase (string (loop for part = (first (last within)) then (first part) while (consp part) finally (return part))))))
 (defun reference (document kind id &key within image)
-  (make-instance 'reference :document document :kind kind :id id :within within :image image))
+  (make-instance 'reference :document document :kind kind :id id :within (owner-name within) :image image))
 
 (defmethod print-object ((reference reference) stream)
   (print-unreadable-object (reference stream)

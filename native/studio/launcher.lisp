@@ -70,9 +70,8 @@ CHECK runs with the same window and project lifetime as interactive use."
       (press "Scene")
       (format t "~&PASS Studio scene, console, API search, playback, Walk and audio~%"))))
 
-(defun connect-provider (name)
-  (when (and (eq name :3dpipeline) (not (member name (provider:providers)))) (asdf:load-system :lisp-graphics/studio-pipeline))
-  (recipes:connect (provider:connect name)))
+(defun connect-provider (name) (recipes:connect (provider:connect name)))
+(defmethod studio:connect :around ((project studio:project) name) (declare (ignore name)) (recipes:connect (call-next-method)))
 
 (defun run-studio (args)
   (when (equal (first args) "--ed")

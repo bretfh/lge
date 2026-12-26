@@ -247,9 +247,9 @@
           (setf text (source:replace-form text (first (source:form-items (rule-form rule)))
                                           (format nil "\"~A#~A~A\"" (subseq selector 0 at) new (subseq selector end)))))))))
 
-(defun list-of (container)
-  (or (container-items container)
-      (error "This row's contents are computed. Edit them as code.")))
+(defgeneric list-of (control)
+  (:method ((control control)) (error "Move what is inside this ~A instead" (string-downcase (call-operator control))))
+  (:method ((container container)) (or (container-items container) (error "This row's contents are computed. Edit them as code."))))
 
 (defgeneric insert-control (container text &optional before)
   (:method ((control control) text &optional before)
@@ -260,10 +260,7 @@
       (if before (source:insert-before source (control-form before) text)
           (source:insert-item source (list-of container) text)))))
 
-(defgeneric remove-control (control)
-  (:method ((control control))
-    (unless (typep (control-parent control) 'container) (error "The outermost control is required"))
-    (source:remove-item (source-of control) (list-of (control-parent control)) (control-form control))))
+(defgeneric remove-control (control))
 
 (defun inside-p (control other)
   (loop for c = control then (control-parent c) while c thereis (equal (control-key c) (control-key other))))
@@ -288,7 +285,7 @@
                      when (typep form 'source:list-form)
                        append (let ((id (source:option text (source:form-items form) ":id")))
                                 (when (typep id 'source:string-form) (list id)))
-                     when (equal "list-view" (source:head text form)) append (list (second (source:form-items form)))
+                     when (member (source:head text form) '("list-view" "menu") :test #'equal) append (list (second (source:form-items form)))
                      append (ids (source:form-items form)))))
       (dolist (form (sort (ids (source:read-tree text)) #'> :key #'source:form-start) text)
         (let ((id (source:contents text form)))

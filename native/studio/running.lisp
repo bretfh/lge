@@ -5,7 +5,8 @@
    (panes :initform nil :accessor page-panes)
    (shown :initform nil :accessor page-shown)
    (picking :initform nil :accessor page-picking)
-   (picked :initform nil :accessor page-picked)))
+   (picked :initform nil :accessor page-picked)
+   (under :initform nil :accessor page-under)))
 
 (defclass pane ()
   ((host :initarg :host :reader pane-host)
@@ -160,7 +161,8 @@
 (defun pick-running (page pane event)
   (let* ((host (pane-host pane)) (item (when (typep host 'a:application) (a::inspect-at host (second event) (third event)))))
     (setf (page-picking page) nil
-          (page-picked page) (when item (list (a:id item) (a::entry-scene item))))
+          (page-picked page) (when item (list (a:id item) (a::entry-scene item)))
+          (page-under page) (when (typep host 'a:application) (studio:pick host (second event) (third event))))
     (a:invalidate (page-app page))))
 
 (defun window-of-object (designer object)
@@ -175,15 +177,17 @@
           (a:caption (title "~A~@[  ~A~]" (type-of object) id) :w :grow)
           (db-button "inspect-picked" "Inspect" :inspect object)
           (db-button "open-picked" "Open in the designer" :open-picked nil :button :grow
-                     (null (window-of-object (page-designer page) object))))))
+                     (not (or (page-under page) (window-of-object (page-designer page) object)))))))
 
 (defmethod perform ((page running-page) (verb (eql :pick)) arg) (declare (ignore arg)) (setf (page-picking page) (not (page-picking page))))
 (defmethod perform ((page running-page) (verb (eql :open-picked)) arg)
   (declare (ignore arg))
   (destructuring-bind (id object) (page-picked page)
     (let ((designer (page-designer page)))
-      (open-window designer (window-of-object designer object))
-      (perform (show-page designer 'interface-page) :select id))))
+      (if (page-under page)
+          (progn (studio:select (designer-project designer) (page-under page)) (follow-choice designer))
+          (progn (open-window designer (window-of-object designer object))
+                 (perform (show-page designer 'interface-page) :select id))))))
 
 (defmethod middle ((page running-page))
   (let ((panes (page-panes page)) (program (page-program page)))

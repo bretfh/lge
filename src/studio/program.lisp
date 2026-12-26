@@ -94,6 +94,7 @@
   (let ((host (apply #'app:run factory :backend :headless
                      (loop for (key value) on options by #'cddr
                            unless (member key '(:backend :title :port :frames :capture)) append (list key value)))))
+    (show-in (program-project program) host)
     (push (cons host (getf options :title "Window")) (program-titles program))
     (setf (program-hosts program) (append (program-hosts program) (list host)))
     (loop while (rt:running-p host)
@@ -310,7 +311,7 @@
 (defun open-view (project class &key system (width 640) (height 480))
   (load-project project :system system)
   (let ((class (if (stringp class) (uiop:safe-read-from-string (string-upcase class) :package :cl-user) class)))
-    (app:run (lambda () (make-instance class)) :width width :height height)))
+    (show-in project (app:run (lambda () (make-instance class)) :width width :height height))))
 
 
 (defun own-path (project path)

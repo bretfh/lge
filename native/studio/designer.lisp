@@ -17,6 +17,9 @@
    (looked :initform 0 :accessor designer-looked)
    (tabs :initform nil :accessor designer-tabs)
    (tab :initform nil :accessor designer-tab)
+   (panels :initform nil :accessor designer-panels)
+   (panel-tabs :initform nil :accessor designer-panel-tabs)
+   (chosen :initform nil :accessor designer-chosen)
    (systems :initform nil :accessor designer-systems)
    (windows :initform nil :accessor designer-windows)
    (left :initform 228 :accessor dock-left)
@@ -39,7 +42,7 @@
 (defun page-design (page) (designer-design (page-designer page)))
 (defun page-app (page) (a:viewer-context page))
 (defun page-name (page) (string-downcase (page-title page)))
-(defun design-pages (designer) (core:children designer))
+(defun design-pages (designer) (remove-if-not (lambda (child) (typep child 'design-page)) (core:children designer)))
 (defun page-of (designer class) (find-if (lambda (page) (typep page class)) (design-pages designer)))
 
 (defun show-page (designer class) (setf (designer-page designer) (page-of designer class)))
@@ -50,7 +53,8 @@
 (defun design-action (app action arg subject)
   (destructuring-bind (verb &optional (key subject)) (rest action)
     (when (a:app-overlay app) (a:dialog app nil nil 0 0))
-    (perform (designer-page (designer (desk app))) verb (if key (list key arg) arg))))
+    (perform (designer-page (designer (desk app))) verb (if key (list key arg) arg))
+    (publish-choice (designer (desk app)))))
 
 (defmethod perform ((page design-page) verb arg) (perform (page-designer page) verb arg))
 
@@ -252,7 +256,8 @@
 
 (defmethod core:advance ((designer designer) seconds)
   (handler-case
-      (progn (take-changes designer)
+      (progn (follow-choice designer)
+             (take-changes designer)
              (look-for-changes designer seconds)
              (when (advance-tab (designer-tab designer) designer seconds) (core:invalidate designer)))
     (error (e) (setf (desk-problem (desk (a:viewer-context designer))) (princ-to-string e)) (core:invalidate designer)))
@@ -319,7 +324,8 @@
             :bg :panel :h :grow :w :grow :pad 10))
 
 (defmethod a:view ((page design-page) app)
-  (let ((designer (page-designer page)) (rail (rail page)) (fields (fields page)) (view (middle page)))
+  (let* ((designer (page-designer page)) (left (panel-views designer :left)) (right (panel-views designer :right))
+         (rail (with-panels (rail page) left)) (fields (with-panels (fields page) right)) (view (middle page)))
     (when fields
       (setf view (ui:split :id "design-right" :sized :second :start (dock-right designer) :minimum 190 :on-change '(:design :dock :right)
                            :sides (list view (page-rail page "right" fields)) :width :grow :height :grow)))

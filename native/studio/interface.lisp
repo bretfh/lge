@@ -177,6 +177,20 @@
                                        :w :grow :h :grow :gap 4)))
       (window-list (page-designer page))))
 
+(defmethod page-choice ((page interface-page))
+  (when (page-design page)
+    (let* ((designer (page-designer page)) (window (designer-window designer)) (path (enough-namestring (studio:window-path window) (designer-directory designer))))
+      (loop for key in (cons (selected-key page) (other-keys page))
+            when (b:find-control (page-design page) key) collect (d:reference path :control key :within (studio:window-class window))))))
+(defmethod show-choice ((kind (eql :control)) designer references)
+  (let* ((first (first references)) (page (page-of designer 'interface-page))
+         (window (find-if (lambda (window) (and (equal (d:reference-within first) (studio:window-class window)) (same-file-p designer first (studio:window-path window)))) (designer-windows designer))))
+    (when window
+      (unless (eq window (designer-window designer)) (open-window designer window))
+      (show-page designer 'interface-page)
+      (choose-control page (d:reference-id first))
+      (setf (other-keys page) (mapcar #'d:reference-id (rest references))))))
+
 ;;; Properties
 
 (defgeneric control-fields (control page))
@@ -202,7 +216,7 @@
 
 (defmethod control-fields ((control b:call) page)
   (append
-   (loop for property in (b:properties control)
+   (loop for property in (b:offered-properties control)
          unless (member property '(:style :stylesheet))
            collect (let ((computed (b:computed-property-p control property)) (text (b:property-text control property)) (description (b:describe-argument control property)))
                      (ui:property-row (title "design-prop-~(~A~)" property)
@@ -291,7 +305,12 @@
               ((member key (other-keys page) :test #'equal) (setf (other-keys page) (remove key (other-keys page) :test #'equal)))
               (t (push old (other-keys page)) (setf (selected-key page) key))))
       (progn (setf (other-keys page) nil) (choose-control page key))))
+(defun show-pages (page control)
+  (loop for inner = control then outer for outer = (and inner (b:control-parent inner)) while outer
+        do (let ((key (b:page-key inner)))
+             (when key (setf (a:control-state (page-app page) (b:control-key outer)) key)))))
 (defun choose-control (page key)
+  (let ((control (and (page-design page) (b:find-control (page-design page) key)))) (when control (show-pages page control)))
   (setf (selected-key page) key (style-state page) :normal (style-scope page) :id))
 (defun choose-controls (page controls)
   (let ((keys (mapcar #'b:control-key controls)))
@@ -338,7 +357,8 @@
 
 (defgeneric drop-place (control)
   (:method ((control b:control)) (if (b:control-parent control) (values (b:control-parent control) control) control))
-  (:method ((control b:container)) control))
+  (:method ((control b:container)) control)
+  (:method ((control b:pages)) control))
 
 (defmethod perform ((page interface-page) (verb (eql :add)) operator)
   (multiple-value-bind (container before) (drop-place (selected-control page))

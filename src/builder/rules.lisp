@@ -11,6 +11,14 @@
 (defun find-rule (design selector)
   (find selector (design-rules design) :key #'rule-selector :test #'equal :from-end t))
 
+(defgeneric rule-for (control property)
+  (:method ((control control) property) (declare (ignore property)) nil)
+  (:method ((control call) property)
+    (let ((id (property-text control :id)) (classes (remove "" (uiop:split-string (or (property-text control :class) "")) :test #'equal)))
+      (flet ((last-with (names)
+               (find-if (lambda (rule) (and (member (rule-selector rule) names :test #'equal) (rule-value rule property))) (design-rules (control-design control)) :from-end t)))
+        (or (and id (last-with (list (format nil "#~A" id)))) (last-with (loop for class in classes collect (format nil ".~A" class))))))))
+
 (defun sheet-name (design) (and (typep (design-root design) 'call) (property-text (design-root design) :stylesheet)))
 
 (defun find-sheet (design)
@@ -140,7 +148,7 @@
                            (properties "The arguments it can take.") (property-form "The form given for PROPERTY.") (property-text "The source given for PROPERTY.") (computed-property-p "True when code works the value out.") (value-text "PROPERTY's TEXT as source, like OLD.")
                            (literal-value "TEXT as the value DESCRIPTION asks for.") (event-property "The argument that names its action.") (inline-value "The value of PROPERTY in its own :STYLE.")
                            (set-property "The file with an argument set, or removed when TEXT is empty.") (set-inline "The file with a style of this control alone set.") (set-rule "The file with PROPERTY set in the rule for SELECTOR.")
-                           (find-rule "The rule for SELECTOR.") (rule-selector "What it applies to.") (rule-value "Its value for PROPERTY.") (rule-design "The design it belongs to.")
+                           (find-rule "The rule for SELECTOR.") (rule-selector "What it applies to.") (rule-for "The rule that sets PROPERTY of CONTROL, or NIL.") (rule-value "Its value for PROPERTY.") (rule-design "The design it belongs to.")
                            (insert-control "The file with TEXT added to a row or column.") (move-control "The file with CONTROL in another row or column.") (remove-control "The file without CONTROL.") (copy-control "CONTROL's source at the left margin.")
                            (new-control "The source of a new control.") (register-control "Offer OPERATOR in the palette, starting as TEXT.") (palette "What can be added in PACKAGE.") (fresh-ids "TEXT with IDs that DESIGN does not use.")
                            (artworks "The drawings in TEXT.") (artwork-name "What it is called.") (artwork-data "Its size and layers.") (artwork-definition "The source of a drawing.") (add-artwork "The file with a new drawing.") (write-artwork "TEXT with ARTWORK replaced.")

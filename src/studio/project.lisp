@@ -1,10 +1,11 @@
 (defpackage #:lisp-graphics/studio
   (:use #:cl)
-  (:shadow #:rename-file)
+  (:shadow #:rename-file #:export)
   (:local-nicknames (#:source #:lisp-graphics/source) (#:files #:lisp-graphics/files)
                     (#:app #:lisp-graphics/app) (#:rt #:lisp-graphics/app/runtime)
                     (#:b #:lisp-graphics/builder) (#:ui #:lisp-graphics/ui) (#:ed #:lisp-graphics/editor) (#:impl #:lisp-graphics/implementation)
-                    (#:gray #:trivial-gray-streams)
+                    (#:gray #:trivial-gray-streams) (#:provider #:lisp-graphics/provider) (#:shape #:lisp-graphics/studio/shape)
+                    (#:a #:lisp-graphics/ui/runtime) (#:shown #:lisp-graphics/ui/presentation)
                     (#:d #:lisp-graphics/studio/documents) (#:draft #:lisp-graphics/studio/core))
   (:export #:project #:open-project #:new-project #:project-name #:project-directory #:project-file
            #:available-systems #:system-file #:systems #:system #:system-name #:system-files #:system-depends-on
@@ -33,7 +34,9 @@
            #:project-resources #:resource-uses #:resource-name #:resource-file #:resource-from #:resource-form #:rename-resource #:import-resource #:load-resources
            #:evaluation #:evaluation-values #:evaluation-package #:evaluation-text
            #:value-text #:value-type #:parts #:remote-value #:process-run #:process-class #:run-image #:image-running-p #:install-in #:restart-title #:restart-kind
-           #:lisp-command #:fresh-lisp #:run-to-end))
+           #:lisp-command #:fresh-lisp #:run-to-end
+           #:pick #:window-of #:connect #:project-providers #:export #:build #:start-build #:build-class #:build-name #:build-folder #:build-log #:built-file #:export-name
+           #:panel #:register-panel #:unregister #:panels #:panel-title #:panel-factory #:panel-kinds #:panel-dock))
 (in-package #:lisp-graphics/studio)
 
 (defclass project ()
@@ -44,6 +47,7 @@
    (saving :initarg :saving :initform :each-change :accessor project-saving)
    (preview :initform nil :accessor project-preview)
    (selection :initform nil :accessor project-selection)
+   (providers :initform nil :accessor project-providers)
    (listener :initform nil :accessor project-listener)
    (past :initform nil :accessor project-past)
    (future :initform nil :accessor project-future)))

@@ -72,7 +72,7 @@
         (values (b:property-text control property)
                 (let ((form (b:property-form control property))) (and form (source:form-start form))))
         (or (b:inline-value control property)
-            (b:rule-value (b:find-rule (b:control-design control) (id-selector control)) property)))))
+            (b:rule-value (b:rule-for control property) property)))))
 
 (defun id-selector (control) (format nil "#~A" (b:control-key control)))
 
@@ -138,10 +138,11 @@
                 "Set a property of a control and of OTHERS, or a style of the rule that SELECTOR names, each one's own by default. An empty value removes it."
                 (lambda (control document input)
                   (declare (ignore document))
-                  (let ((property (property-key (funcall input "property"))) (value (funcall input "value")) (instance (equal "instance" (funcall input "scope"))) (selector (funcall input "selector")))
+                  (let ((property (property-key (funcall input "property"))) (value (funcall input "value")) (scope (funcall input "scope")) (selector (funcall input "selector")))
                     (flet ((change (control)
                              (cond ((member property (b:properties control)) (b:set-property control property value))
-                                   ((or instance (not (or selector (b:property-text control :id)))) (b:set-inline control property value))
+                                   ((or (equal "definition" scope) (not (or selector (b:rule-for control property) (b:property-text control :id)))) (b:set-inline control property value))
+                                   ((and (equal "rule" scope) (b:rule-for control property)) (b:set-rule (b:control-design control) (b:rule-selector (b:rule-for control property)) property value))
                                    (t (b:set-rule (b:control-design control) (or selector (format nil "~A~@[:~A~]" (id-selector control) (funcall input "state"))) property value)))))
                       (if selector (change control) (b:edit-controls (all-controls control input) #'change)))))
                 :reads (reads-each #'reads-named))

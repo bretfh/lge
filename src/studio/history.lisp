@@ -109,17 +109,28 @@
                    (setf (gethash name inputs) (if (and (equal "string" (cdr port)) (not (stringp value))) (princ-to-string value) value)))))
       inputs)))
 
-(defgeneric scopes (reference property)
-  (:method (reference property) (declare (ignore reference property)) '(:definition)))
+(defgeneric scopes (subject property)
+  (:method (subject property) (declare (ignore subject property)) '(:definition))
+  (:method ((control b:control) property) (if (member property (b:properties control)) '(:definition) '(:definition :rule)))
+  (:method ((node hash-table) property) (declare (ignore property)) (if (draft::field node "source") '(:instance :definition) '(:definition))))
+(defgeneric in-scope (scope subject reference document)
+  (:method (scope subject reference document) (declare (ignore scope subject document)) reference)
+  (:method ((scope (eql :definition)) (node hash-table) reference document)
+    (let ((source (draft::field node "source")))
+      (if source (d:reference (d:reference-document reference) :scene-node (draft::field (placed-root node document) "id") :within source) reference))))
 
 (defgeneric propose (project operation &key subject &allow-other-keys)
-  (:method ((project project) operation &rest inputs &key subject &allow-other-keys)
+  (:method ((project project) operation &rest inputs &key subject scope property &allow-other-keys)
     (let* ((subject (or subject (selection project) (error "Select something first")))
+           (scopes (when property (scopes-of project subject property)))
+           (subject (scoped project subject scope scopes))
            (draft (open-document project (or (d:reference-document subject) (error "The subject names no document"))))
            (operation (operation-for operation subject)) (inputs (alexandria:remove-from-plist inputs :subject)))
-      (make-instance 'edit :project project :draft draft :operation operation :subject subject :inputs inputs
+      (values
+       (make-instance 'edit :project project :draft draft :operation operation :subject subject :inputs inputs
                            :context (draft:context draft)
-                           :request (draft:make-request draft operation subject nil (operation-inputs operation inputs))))))
+                           :request (draft:make-request draft operation subject nil (operation-inputs operation inputs)))
+       scopes))))
 
 (defgeneric group (project label &rest edits)
   (:method ((project project) label &rest edits) (make-instance 'edit-group :project project :label label :parts edits)))
@@ -154,7 +165,3 @@
       (when files (write-files project files))
       files)))
 
-(defgeneric select (project &rest references)
-  (:method ((project project) &rest references) (setf (project-selection project) references)))
-(defgeneric selection (project)
-  (:method ((project project)) (values (first (project-selection project)) (project-selection project))))

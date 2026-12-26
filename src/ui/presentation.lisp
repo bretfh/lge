@@ -5,7 +5,7 @@
   (:import-from #:lisp-graphics/ui/runtime #:app-drag #:entry #:entry-rect #:control-build #:control-row-height
                 #:control-rows #:region-owner #:scroll-at #:scroll-to #:thumb #:control-title #:control-painter
                 #:app-editing #:app-caret #:app-anchor #:app-composition #:app-offset)
-  (:export #:*painting* #:paint-box #:paint-words #:paint-outline #:paint-content #:clipped-text #:finish-paint #:paint-thumb))
+  (:export #:*painting* #:paint-box #:paint-words #:paint-outline #:paint-content #:clipped-text #:finish-paint #:paint-thumb #:walk-tree))
 (in-package #:lisp-graphics/ui/presentation)
 
 (defgeneric present (backend app)
@@ -132,6 +132,11 @@
 (defun scrolling-p (item)
   (and item (or (eq (role item) :scroll) (and (entry-placed item) (eq :scroll (s:value (l:placed-values (entry-placed item)) :overflow))))))
 
+(defun entry-at (placed visible owner scope)
+  (let ((matrix l:*matrix*))
+    (entry (l:placed-node placed) (if matrix (l:map-rectangle matrix visible) visible) (l:rectangle placed) owner placed scope
+           (when matrix (l:invert matrix)) visible)))
+
 (defun paint-tree (app placed clip parent)
   "The same placements provide paint order, inspection, capture and targeting."
   (let ((backend (app-backend app)))
@@ -140,9 +145,7 @@
      (lambda (p visible owner)
        (let* ((node (l:placed-node p))
               (scope (or (region-owner node) (and owner (entry-scene owner)) (app-scene app)))
-              (matrix l:*matrix*)
-              (item (entry node (if matrix (l:map-rectangle matrix visible) visible) (l:rectangle p) owner p scope
-                           (when matrix (l:invert matrix)) visible))
+              (item (entry-at p visible owner scope))
               (live (and (l:takes-input-p node) (or (id item) (w:widget-on node))))
               (*painting* item))
          (when live
@@ -181,9 +184,16 @@
                 (max 0 (min (gethash id (lisp-graphics/ui/runtime::app-scrolls app) 0) (- (l:placed-extent p) (l:placed-h p)))))
           0))))
 
+(defun arrange-tree (app tree x y w h)
+  (l:arrange (css:resolve-tree app tree) :font (app-surface app) :width w :height h :x x :y y :scroll (scroller app)))
+(defun walk-tree (app tree place function)
+  "Lay TREE out in PLACE without drawing it, and call FUNCTION with each entry in paint order."
+  (let ((l:*font* (app-surface app)))
+    (l:walk-visible (apply #'arrange-tree app tree place)
+                    (lambda (p visible owner) (declare (ignore owner)) (funcall function (entry-at p visible nil (app-scene app))) nil)
+                    place)))
 (defun compose-tree (app tree &optional (x 0) (y 0) (w (app-width app)) (h (app-height app)))
-  (let* ((l:*font* (app-surface app))
-         (placed (l:arrange (css:resolve-tree app tree) :font (app-surface app) :width w :height h :x x :y y :scroll (scroller app))))
+  (let* ((l:*font* (app-surface app)) (placed (arrange-tree app tree x y w h)))
     (paint-tree app placed (list x y w h) nil)
     placed))
 (defun compose-overlay (app)

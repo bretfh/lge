@@ -1,6 +1,6 @@
 (defpackage #:lisp-graphics/studio/pipeline
   (:use #:cl #:lisp-graphics/scene)
-  (:local-nicknames (#:provider #:lisp-graphics/provider) (#:json #:com.inuoe.jzon))
+  (:local-nicknames (#:provider #:lisp-graphics/provider) (#:json #:com.inuoe.jzon) (#:shape #:lisp-graphics/studio/shape))
   (:export #:pipeline #:start #:start-configured))
 (in-package #:lisp-graphics/studio/pipeline)
 
@@ -40,7 +40,10 @@
 
 (defmethod provider:operations ((pipeline pipeline)) (when (worker pipeline) (operations pipeline)))
 (defmethod provider:perform ((pipeline pipeline) operation recipe job)
-  (declare (ignore operation job))
+  (declare (ignore job))
+  (when (listp recipe)
+    (setf recipe (shape:recipe recipe) (gethash "operation" recipe) operation
+          (gethash "version" recipe) (field (or (find operation (operations pipeline) :key (lambda (each) (field each "id")) :test #'equal) (error "The provider has no ~A" operation)) "version")))
   (bordeaux-threads:with-lock-held ((lock pipeline))
     (let ((answer (exchange pipeline (object "action" "build" "recipe" recipe) 15)))
       (when (field answer "error") (error "~A" (field answer "error")))
