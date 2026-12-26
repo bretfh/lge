@@ -1,0 +1,133 @@
+(in-package #:lisp-graphics/builder)
+
+(defclass rule ()
+  ((design :initarg :design :reader rule-design)
+   (text :initarg :text :reader rule-text)
+   (form :initarg :form :reader rule-form)))
+(defun rule-selector (rule) (source:contents (rule-text rule) (first (source:form-items (rule-form rule)))))
+(defun rule-value (rule property)
+  (when rule (literal-text (rule-text rule) (source:option (rule-text rule) (rest (source:form-items (rule-form rule)))
+                                                           (format nil ":~A" property)))))
+(defun find-rule (design selector)
+  (find selector (design-rules design) :key #'rule-selector :test #'equal :from-end t))
+
+(defun sheet-name (design) (and (typep (design-root design) 'call) (property-text (design-root design) :stylesheet)))
+
+(defun find-sheet (design)
+  (let* ((text (design-text design)) (name (sheet-name design)) (definition (and name (source:definition text name)))
+         (value (and definition (third (source:form-items (source:definition-form definition))))))
+    (when (and value (equal "stylesheet" (source:head text value))) value)))
+
+(defun checked-value (property text)
+  (let ((value (if (every #'digit-char-p text) (parse-integer text) text)))
+    (style:stylesheet (list "*" property value))
+    (prin1-to-string value)))
+
+(defun with-sheet (design)
+  (cond ((design-sheet design) design)
+        ((sheet-name design) (error "~A is not a stylesheet in this file. Edit it as code." (sheet-name design)))
+        (t (let* ((class (design-class design)) (name (if (equal class "main") "*styles*" (format nil "*~A-styles*" class)))
+                  (text (set-property (design-root design) :stylesheet name))
+                  (at (source:form-start (design-method design))))
+             (read-design (source:splice text at at (format nil "(defparameter ~A (ui:stylesheet))~%~%" name)) class)))))
+
+(defun set-rule (design selector property text)
+  (let* ((value (unless (equal "" text) (checked-value property text))) (design (with-sheet design))
+         (source (design-text design)) (rule (find-rule design selector)) (key (format nil "~(~S~)" property)))
+    (cond ((null rule) (if value (source:insert-item source (design-sheet design) (format nil "'(~S ~A ~A)" selector key value))
+                           source))
+          ((or value (< 3 (length (source:form-items (rule-form rule)))))
+           (source:set-option source (rule-form rule) key value :start 1))
+          (t (source:remove-item source (design-sheet design) (rule-form rule))))))
+
+(defun inline-form (control)
+  (let ((form (property-form control :style)))
+    (typecase form
+      (source:prefixed-form (first (source:form-items form)))
+      (source:list-form form))))
+(defun inline-value (control property)
+  (let ((form (inline-form control)) (text (source-of control)))
+    (when form (literal-text text (source:option text (source:form-items form) (format nil ":~A" property))))))
+(defun set-inline (control property text)
+  (let ((form (inline-form control)) (key (format nil "~(~S~)" property))
+        (value (unless (equal "" text) (checked-value property text))))
+    (cond (form (source:set-option (source-of control) form key value
+                                   :start (if (equal "list" (source:head (source-of control) form)) 1 0)))
+          (value (source:set-option (source-of control) (control-form control) ":style" (format nil "'(~A ~A)" key value)
+                                    :start (1+ (length (call-positional control)))))
+          (t (source-of control)))))
+
+(defvar *marks* nil)
+(defmacro with-marks ((table) &body body) `(let ((*marks* ,table)) ,@body))
+
+(defgeneric mark (value index)
+  (:method (value index) (declare (ignore index)) value)
+  (:method ((value w:node) index) (when *marks* (setf (gethash (w:node-origin value) *marks*) index)) value)
+  (:method ((value cons) index) (dolist (item value value) (mark item index))))
+
+(defun marked-text (design)
+  (let* ((method (design-method design)) (start (source:form-start method)) (text (design-text design))
+         (places (loop for control in (controls design) for i from 0 for form = (control-form control)
+                       collect (list (source:form-start form) 1 "(lisp-graphics/builder::mark ")
+                       collect (list (source:form-end form) 0 (format nil " ~D)" i)))))
+    (with-output-to-string (out)
+      (loop with at = start
+            for (place nil insert) in (stable-sort places (lambda (a b) (or (< (first a) (first b))
+                                                                           (and (= (first a) (first b)) (< (second a) (second b))))))
+            do (write-string text out :start at :end place) (write-string insert out) (setf at place)
+            finally (write-string text out :start at :end (source:form-end method))))))
+
+(defun view-function (design)
+  (let ((*package* (or (find-package (string-upcase (design-package design)))
+                       (error "~A is not loaded yet" (design-package design)))))
+    (destructuring-bind (name ((self class)) . body) (rest (read-from-string (marked-text design)))
+      (declare (ignore name class))
+      (source:compile-form `(lambda (,self) ,@body)))))
+
+(defgeneric draw-view (design component)
+  (:method ((design design) component)
+    (unless (slot-boundp design 'function) (setf (slot-value design 'function) (view-function design)))
+    (funcall (slot-value design 'function) component)))
+
+(defun control-of (design table node)
+  (let ((index (gethash (w:node-origin node) table)))
+    (when index (nth index (controls design)))))
+
+(defvar *palette* nil)
+(defun register-control (operator text)
+  (setf (get operator 'control) t
+        *palette* (append (remove operator *palette* :key #'car) (list (cons operator text))))
+  operator)
+
+(defun prefix (design)
+  (let* ((text (design-text design))
+         (form (first (source:form-items (control-form (design-root design)))))
+         (name (if form (source:form-text text form) "")) (colon (position #\: name)))
+    (if colon (subseq name 0 (1+ colon)) "ui:")))
+
+(defun widget-classes (class)
+  (loop for child in (#+sbcl sb-mop:class-direct-subclasses #-sbcl closer-mop:class-direct-subclasses class)
+        append (cons child (widget-classes child))))
+
+(defun palette (package)
+  (append *palette*
+          (loop for class in (widget-classes (find-class 'w:node)) for name = (class-name class)
+                unless (uiop:string-prefix-p "LISP-GRAPHICS/" (package-name (symbol-package name)))
+                  collect (cons name (let ((*package* (or package *package*)) (*print-case* :downcase))
+                                       (format nil "(~S :id ~S :w :grow :h 40)" name (string-downcase name)))))))
+
+(defun new-control (design operator)
+  (let ((text (cdr (assoc operator (palette (find-package (string-upcase (design-package design))))))))
+    (unless text (error "No control named ~A" operator))
+    (unless (equal "ui:" (prefix design))
+      (loop for at = (search "ui:" text) while at do (setf text (source:splice text at (+ at 3) (prefix design)))))
+    (fresh-ids design text)))
+
+(loop for (operator text) in
+      '((ui:label "(ui:label \"Label\" :height 24)")
+        (ui:button "(ui:button \"Button\" :id \"button-1\" :on-activate :button-1 :height 34)")
+        (ui:text-field "(ui:text-field \"\" :id \"field-1\" :on-commit :field-1 :height 34)")
+        (ui:row "(ui:row (list) :gap 6 :height 48)")
+        (ui:column "(ui:column (list) :gap 6 :height 96)")
+        (ui:list-view "(ui:list-view \"list-1\" 3 28 (lambda (i) (ui:label (format nil \"Row ~D\" (1+ i)))) :height 96)"))
+      do (register-control operator text))

@@ -23,7 +23,7 @@
   ((rule :initarg :rule) (property :initarg :property) (value :initarg :value) (cause :initarg :cause))
   (:report (lambda (c out)
              (with-slots (rule property value cause) c
-               (format out "~@[Rule ~S — ~]~A ~S — ~A" rule property value cause)))))
+               (format out "~@[Rule ~S, ~]~A ~S: ~A" rule property value cause)))))
 
 (defun properties () (mapcar #'p:property-name (p:style-properties)))
 

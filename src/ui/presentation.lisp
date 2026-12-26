@@ -67,8 +67,8 @@
         (loop with low = 0 with high = (length text)
               while (< low high)
               do (let ((middle (ceiling (+ low high) 2)))
-                   (if (<= (wide (concatenate 'string (subseq text 0 middle) "…")) room) (setf low middle) (setf high (1- middle))))
-              finally (return (concatenate 'string (string-right-trim " " (subseq text 0 low)) "…"))))))
+                   (if (<= (wide (concatenate 'string (subseq text 0 middle) (string (code-char #x2026)))) room) (setf low middle) (setf high (1- middle))))
+              finally (return (concatenate 'string (string-right-trim " " (subseq text 0 low)) (string (code-char #x2026))))))))
 
 (defun paint-line (surface text x y color values)
   (let ((size (s:value values :font-size)) (face (l:typeface values)) (spacing (s:value values :letter-spacing)))

@@ -12,7 +12,7 @@
   (:import-from #:lisp-graphics/client/gl #:init #:context #:add-program #:clear
                 #:viewport #:set-1f)
   (:import-from #:lisp-graphics/client/target #:add-target #:readback #:fit-box
-                #:fit-frame #:css-px)
+                #:fit-frame #:css-px #:screen-size)
   (:import-from #:lisp-graphics/client/view #:accept-steer #:*clock*)
   (:import-from #:lisp-graphics/client/render #:accept-graph #:accept-mesh
                 #:accept-unmesh #:accept-draws #:frame #:graph-p
@@ -25,13 +25,11 @@
   (:import-from #:lisp-graphics/client/space #:accept-space)
   (:import-from #:lisp-graphics/client/skin #:accept-skeleton #:accept-pose)
   (:import-from #:lisp-graphics/client/sprite #:draw-quads)
-  (:import-from #:lisp-graphics/client/target #:screen-size)
   (:import-from #:lisp-graphics/wire/shaders #:shaders-programs)
   (:import-from #:lisp-graphics/wire/render #:render-targets)
-  (:import-from #:lisp-graphics/wire/handshake #:ready #:progress)
+  (:import-from #:lisp-graphics/wire/handshake #:ready #:progress #:loading-assets #:loading-octets)
   (:import-from #:lisp-graphics/client/loading #:moved #:held #:octets #:waiting #:lost
                 #:expect #:millis)
-  (:import-from #:lisp-graphics/wire/handshake #:loading-assets #:loading-octets)
   (:import-from #:lisp-graphics/client/probe #:accept-pong #:note-frame #:note-start)
   (:import-from #:lisp-graphics/client/input #:send-look #:send-hover #:watch-input #:accept-grab
                 #:report-in)
@@ -42,13 +40,8 @@
                 #:scene-count #:scene-time #:act)
   (:documentation "Run the browser frame loop and dispatch server messages.
 
-Choose the graph renderer once a graph arrives. A config and scene
-alone drive the sprite renderer. Request depth when creating the context
-because future passes can enable depth testing after startup.
-
 Queue frames that arrive before GL initialization. Flush them in order
-when a context is available and before drawing. The input module sends
-accumulated movement once per frame and handles focus changes.")
+when a context is available and before drawing.")
   (:export #:boot #:give-back #:*canvas* #:*packed* #:*count* #:*program*
            #:*readback*))
 (in-package #:lisp-graphics/client/run)

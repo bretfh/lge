@@ -97,8 +97,8 @@
 (asdf:defsystem #:lisp-graphics/ui-base
   :description "Widget declarations and layout for games and applications"
   :depends-on (#:lisp-graphics/core #:lisp-graphics/data #:lisp-graphics/resource)
-  :pathname "src/ui/" :serial t
-  :components ((:file "metrics") (:file "paint") (:file "property") (:file "properties") (:file "widget") (:file "layout")))
+  :pathname "src/" :serial t
+  :components ((:file "ui/metrics") (:file "paint") (:file "ui/property") (:file "ui/property/color") (:file "ui/property/motion") (:file "ui/property/properties") (:file "ui/widget") (:file "ui/layout") (:file "ui/layout/paint")))
 
 (asdf:defsystem #:lisp-graphics/sdl
   :description "SDL window and input bindings"
@@ -122,7 +122,7 @@
                              (:file "style" :depends-on ("motion"))
                              (:file "presentation" :depends-on ("input" "style"))))
                (:file "ui" :depends-on ("controls"))
-               (:file "ui/components" :depends-on ("ui"))
+               (:file "ui/components" :depends-on ("ui")) (:file "ui/tables" :depends-on ("ui/components"))
                (:file "ui/illustration" :depends-on ("ui"))))
 
 (asdf:defsystem #:lisp-graphics/canvas
@@ -362,13 +362,13 @@
   :depends-on (#:lisp-graphics/source #:lisp-graphics/builder #:lisp-graphics/app #:lisp-graphics/files #:lisp-graphics/draft
                #:lisp-graphics/editor #:trivial-gray-streams #:sb-introspect)
   :pathname "src/studio/" :serial t
-  :components ((:file "project") (:file "templates") (:file "changes") (:file "windows") (:file "values") (:file "program") (:file "process") (:file "code") (:file "edits") (:file "resources")))
+  :components ((:file "project") (:file "templates") (:file "changes") (:file "windows") (:file "values") (:file "program") (:file "process") (:file "code") (:file "edits") (:file "history") (:file "resources")))
 
 (asdf:defsystem #:lisp-graphics/builder
   :description "Edit windows and artwork in their Lisp source"
   :depends-on (#:lisp-graphics/ui #:lisp-graphics/source #:sb-introspect)
-  :pathname "src/builder/" :serial t
-  :components ((:file "package") (:file "artwork") (:file "view")))
+  :pathname "src/" :serial t
+  :components ((:file "builder") (:file "builder/artwork") (:file "builder/view") (:file "builder/rules")))
 
 (asdf:defsystem #:lisp-graphics/studio
   :description "Studio on the main-thread SDL application runtime"

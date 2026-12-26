@@ -110,12 +110,13 @@ explaining the thing it forbids."
     (nreverse found)))
 
 (defun package-line (file)
-  (find-if (lambda (l) (eql 0 (search "(defpackage" l))) (lines-of file)))
+  (find-if (lambda (l) (or (eql 0 (search "(defpackage" l)) (eql 0 (search "(in-package" l)))) (lines-of file)))
 
 (defun expected-package (file)
   (let* ((dirs (pathname-directory file))
          (tail (subseq dirs (1+ (position "src" dirs :test #'equal)))))
-    (format nil "#:lisp-graphics/~{~a/~}~a" tail (pathname-name file))))
+    (list (format nil "#:lisp-graphics/~{~a/~}~a" tail (pathname-name file))
+          (format nil "#:lisp-graphics~{/~a~}" tail))))
 
 (defun skip-form (text i)
   "The index just past the form beginning at or after I."
@@ -230,7 +231,7 @@ the wire one vocabulary."
 (check "a package is spelled the way its path is"
        (every (lambda (f)
                 (let ((line (package-line f)))
-                  (and line (search (expected-package f) line :test #'char-equal))))
+                  (and line (member (string-right-trim ")" (subseq line (search "#:" line))) (expected-package f) :test #'string-equal))))
               (src-files)))
 
 (check "there are no package.lisp files"
