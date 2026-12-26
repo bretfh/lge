@@ -38,10 +38,12 @@ Use MESH-POINTS and MESH-INDICES for generated triangle surfaces."
         for fn = (kind-draw (kind-of (actor-kind actor)))
         when fn append (funcall fn actor)))
 
-(register-kind "Mesh" '(("colour" "#819ab5") ("scale" 1 .01 100) ("solid" 1 0 1))
+(register-kind "Mesh" '(("colour" "#819ab5") ("scale" 1 .01 100) ("solid" 1 0 1) ("image" "" nil nil "image") ("repeat" 0 0 200))
   :documentation "A generated surface. Changing the recipe rebuilds every instance of this scene."
   :field-help '(("solid" . "Enable the boxes supplied by the generator. A mesh without boxes stays passable.")
-                ("scale" . "Multiply the vertices and collision boxes by the same factor.")))
+                ("scale" . "Multiply the vertices and collision boxes by the same factor.")
+                ("image" . "A drawing or picture for the surface, multiplied by the colour.")
+                ("repeat" . "How wide one copy of the image is. At 0 it is one scene unit wide.")))
 
 (defun mesh-indices (actor)
   "Return the shared zero-based triangle indices for a Mesh actor.
@@ -129,7 +131,10 @@ Do nothing when disconnected. A Gate sends its event when fully open."
 
 (register-kind "Group" nil :documentation "An invisible parent. Move or rotate it to transform all its children together.")
 (register-kind "Box" '(("width" 1 .05 200) ("height" 1 .02 200) ("depth" 1 .05 200)
-                       ("colour" "#7b98b7") ("solid" 1 0 1)) :draw 'box-shapes
+                       ("colour" "#7b98b7") ("solid" 1 0 1) ("image" "" nil nil "image") ("repeat" 0 0 200)) :draw 'box-shapes
+  :field-units '(("repeat" . "scene units"))
+  :field-help '(("image" . "A drawing or picture for every side, multiplied by the colour.")
+                ("repeat" . "How wide one copy of the image is. At 0 it covers each side once."))
   :documentation "A rectangular block with its origin at the base. Set Solid to Yes to block the player.")
 (register-kind "Player" '(("speed" 4 .1d0 15) ("colour" "#52e3bc")) :draw 'player-shapes
   :documentation "Move with WASD during play. Press E near a gate or switch."

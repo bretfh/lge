@@ -10,7 +10,7 @@
                     (#:ed #:lisp-graphics/editor) (#:w #:lisp-graphics/ui/widget)
                     (#:css #:lisp-graphics/ui/style) (#:layout #:lisp-graphics/ui/layout)
                     (#:studio #:lisp-graphics/studio) (#:d #:lisp-graphics/studio/documents) (#:draft #:lisp-graphics/studio/core) (#:embed #:lisp-graphics/app-sdl/embed)
-                    (#:app #:lisp-graphics/app) (#:show #:lisp-graphics/ui/presentation) (#:drafts #:lisp-graphics/studio/drafts) (#:takes #:lisp-graphics/studio/takes) (#:resource #:lisp-graphics/resource) (#:provider #:lisp-graphics/provider) (#:canvas #:lisp-graphics/canvas) (#:recipes #:lisp-graphics/studio/recipes) (#:sprite #:lisp-graphics/sprite) (#:score #:lisp-graphics/score) (#:rt #:lisp-graphics/app/runtime) (#:core #:lisp-graphics/core))
+                    (#:app #:lisp-graphics/app) (#:show #:lisp-graphics/ui/presentation) (#:drafts #:lisp-graphics/studio/drafts) (#:takes #:lisp-graphics/studio/takes) (#:resource #:lisp-graphics/resource) (#:provider #:lisp-graphics/provider) (#:canvas #:lisp-graphics/canvas) (#:recipes #:lisp-graphics/studio/recipes) (#:pic #:lisp-graphics/scene/picture) (#:sprite #:lisp-graphics/sprite) (#:score #:lisp-graphics/score) (#:rt #:lisp-graphics/app/runtime) (#:core #:lisp-graphics/core))
   (:export #:start #:with-project #:editor #:active-buffer #:register-production))
 (in-package #:lisp-graphics/studio/native)
 
@@ -60,7 +60,7 @@
   (sprite 0) (stage 0) (layer 0) (frame 0) (swatch 0) stroke stroke-origin (brush :pencil) solo (seed 1)
   (panel :projects) (project-name "") project-folder (find-system "") (export-name "my-game") (script 0) (track 0) (pitch 72)
   picture pinned (zoom 1) (pan-x 0) (pan-y 0) drag-origin sheet (art-time 0)
-  walker preview blocks faces meshes last-data (accumulator 0.0))
+  walker preview blocks faces meshes pictures atlas sampler (sounds (lisp-graphics/sdl/audio:make-mixer)) last-data (accumulator 0.0))
 (defclass editor-scene (a:ui-scene)
   ((presentation :initform nil :accessor start-presentation)
    (desk :initform (make-desk) :accessor scene-desk)

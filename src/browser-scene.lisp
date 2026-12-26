@@ -5,7 +5,7 @@
                     (#:sock #:lisp-graphics/serve/socket) (#:view #:lisp-graphics/wire/view)
                     (#:pose #:lisp-graphics/wire/pose) (#:skin #:lisp-graphics/gl/skin))
   (:import-from #:lisp-graphics/scene/display #:begin-sample #:*sample-id* #:advance-world
-                #:view-frame #:draw-frame #:surface-frame #:surface-changed-p #:key-change
+                #:view-frame #:draw-frame #:surface-frame #:picture-frame #:surface-changed-p #:key-change
                 #:observer #:observed)
   (:import-from #:lisp-graphics/scene/rig #:*slots* #:figure-frame #:figures)
   (:export #:browser-game #:ensure-client #:run-project))
@@ -40,6 +40,7 @@ client ID to initialize that viewer, or NIL to broadcast a frame."
       (sock:send-to id (view:grab :lock nil))
       (sock:send-to id (view-frame g) :key view:+view-key+)
       (sock:send-to id (surface-frame g) :key (view:draws-key "surfaces" "facet"))
+      (sock:send-to id (picture-frame g) :key (view:draws-key "pictures" "facet"))
       (when *rig* (rig-frames g id))
       (sock:send-to id (draw-frame g) :key (view:draws-key "objects" "unit")))))
 
@@ -52,6 +53,8 @@ client ID to initialize that viewer, or NIL to broadcast a frame."
           (when (dirty g) (sock:broadcast (view-frame g) :key view:+view-key+))
           (when (or (surface-changed-p g) (dirty g))
             (sock:broadcast (surface-frame g) :key (view:draws-key "surfaces" "facet")))
+          (when (some #'lisp-graphics/scene/picture:picture-of (world-actors (live-world g)))
+            (sock:broadcast (picture-frame g) :key (view:draws-key "pictures" "facet")))
           (sock:broadcast (draw-frame g) :key (view:draws-key "objects" "unit")))
         (when *rig* (rig-frames g nil))))
     (setf (dirty g) nil)))

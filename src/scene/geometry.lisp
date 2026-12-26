@@ -40,7 +40,7 @@ Mark SELECTED and its descendants by path. Return the number of rows."
 RGB and selection call. Return the number of triangles."
   (let ((n 0))
     (dolist (a (world-actors world) n)
-      (when (actor-asset a)
+      (when (and (actor-asset a) (equal "" (property a "image")))
         (let* ((points (mesh-points a)) (indices (mesh-indices a))
                (colour (property a "colour")) (r (channel colour 1))
                (g (channel colour 3)) (b (channel colour 5))

@@ -1,6 +1,7 @@
 (defpackage #:lisp-graphics/scene/presentation
   (:use #:cl #:lisp-graphics/scene/document #:lisp-graphics/scene/play #:lisp-graphics/scene/display)
-  (:local-nicknames (#:geo #:lisp-graphics/scene/geometry))
+  (:local-nicknames (#:geo #:lisp-graphics/scene/geometry) (#:pic #:lisp-graphics/scene/picture) (#:sound #:lisp-graphics/scene/sound) (#:resource #:lisp-graphics/resource))
+  (:export #:declared-sound)
   (:import-from #:lisp-graphics/scene/display #:declare-world))
 (in-package #:lisp-graphics/scene/presentation)
 
@@ -44,8 +45,11 @@
                   (count (funcall source (lambda (&rest row) (apply #'floats bytes row)))))
              (lisp-graphics/render:draw host name :pass name :mesh mesh :layout layout
                                        :instances count :data bytes))))
-    (batch "objects" "unit" "units" (lambda (emit) (geo:emit-blocks (shapes world) selection emit)))
-    (batch "surfaces" "facet" "surface-data" (lambda (emit) (geo:emit-surfaces world selection emit))))
+    (batch "objects" "unit" "units" (lambda (emit) (geo:emit-blocks (pic:plain-shapes world) selection emit)))
+    (batch "surfaces" "facet" "surface-data" (lambda (emit) (geo:emit-surfaces world selection emit)))
+    (when (some #'pic:picture-of (world-actors world))
+      (lisp-graphics/render:use-image host (pic:current-image (pic:atlas-for world)))
+      (batch "pictures" "facet" "picture-data" (lambda (emit) (pic:emit-pictures world selection emit)))))
   (when *rig*
     (loop with actors = (lisp-graphics/scene/rig:figures world)
           for slot in lisp-graphics/scene/rig::*slots* for actor = (pop actors) do
@@ -55,8 +59,20 @@
                                 :instances (if actor 1 0)
                                 :data (lisp-graphics/scene/rig::placement actor selection review)))))
 
+(defvar *declared* (make-hash-table :test 'equal))
+(lisp-graphics/app/runtime:register-local '*declared* (lambda (backend symbol) (declare (ignore backend symbol)) (make-hash-table :test 'equal)))
+(defun declared-sound (name)
+  "Declare the resource NAME as a sound, again if it changed, and return its name there."
+  (let ((title (format nil "scene/~(~A~)" name)) (stamp (list (namestring (resource:as name :sound)) (resource:revision name))))
+    (unless (equal stamp (gethash title *declared*))
+      (lisp-graphics/audio:sound title :clips (list (lisp-graphics/audio:file-octets name)) :bus "music" :mime "audio/wav")
+      (setf (gethash title *declared*) stamp))
+    title))
 (defmethod lisp-graphics/core:render ((scene world-scene) (host lisp-graphics/app:context))
   (when (lisp-graphics/app/runtime:running-p host)
     (lisp-graphics/render:draw-world host (live-world scene) :camera (camera scene)
                                     :selection (selection scene) :review (review scene)
-                                    :original (original scene))))
+                                    :original (original scene))
+    (when (playing scene)
+      (loop for (path name position gain radius) in (sound:playing-sounds (live-world scene))
+            do (lisp-graphics/audio:emit host path (declared-sound name) :position position :gain gain :ref radius)))))

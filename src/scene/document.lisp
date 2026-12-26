@@ -31,7 +31,8 @@ presence flag. FALLBACK applies only when the field is absent."
 (defun register-kind (name fields &key (spatial t) draw step receive limit documentation field-help field-units)
   "Register or replace a node kind before loading a project. NAME is a
 case-sensitive string. FIELDS is a list of (name default minimum maximum)
-or (name hex-colour) rows. Spatial kinds inherit x, y, z and yaw. Use :SPATIAL NIL for logical nodes.
+or (name hex-colour) rows. A row (name default nil nil format) with the
+format image, sound or text holds a resource's name or plain text. Spatial kinds inherit x, y, z and yaw. Use :SPATIAL NIL for logical nodes.
 
 DRAW takes an actor and returns a list of BLOCK-SHAPE vectors. STEP takes
 the actor and elapsed seconds. RECEIVE takes an event's target actor.
@@ -119,6 +120,7 @@ An undocumented field returns NIL. Unknown kinds signal an error."
          (destructuring-bind (name default &optional min max format)
              (or (assoc key spec :test #'equal) (error "~A has no property ~A" type key))
            (unless (cond ((equal format "joint-keys") (valid-keys value min max))
+                         ((member format '("image" "sound" "text") :test #'equal) (and (stringp value) (<= (length value) 128)))
                          ((numberp default)
                           (and (realp value) (<= min value max)
                                (or (not (equal format "integer")) (integerp value))))

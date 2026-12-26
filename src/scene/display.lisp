@@ -2,7 +2,7 @@
   (:use #:cl #:lisp-graphics/scene/document #:lisp-graphics/scene/play)
   (:local-nicknames (#:game #:lisp-graphics/game/protocol)
                     (#:view #:lisp-graphics/wire/view)
-                    (#:geo #:lisp-graphics/scene/geometry))
+                    (#:geo #:lisp-graphics/scene/geometry) (#:pic #:lisp-graphics/scene/picture))
   (:export #:world-scene #:scene-game
            #:live-world #:playing #:held-keys #:camera #:selection #:dirty #:scene-lock
            #:review #:original #:octets #:floats #:packed #:*rig* #:setup-rig))
@@ -120,7 +120,7 @@ void main(){
   (let ((state (loop for a in (world-actors (live-world g))
                      when (actor-asset a)
                        collect (list a (multiple-value-list (position-of a))
-                                     (property a "scale") (property a "colour")))))
+                                     (property a "scale") (property a "colour") (property a "image")))))
     (unless (equal state (surface-state g))
       (setf (surface-state g) state)
       t)))
@@ -139,6 +139,12 @@ void main(){
     (observed (view:draws :pass "surfaces" :mesh "facet" :layout "surface-data" :instances n :data (packed out))
               "surfaces")))
 
+(defun picture-frame (g)
+  (let ((out (octets)) (world (live-world g)))
+    (pic:send-image (pic:atlas-for world))
+    (let ((n (pic:emit-pictures world (selection g) (lambda (&rest row) (apply #'floats out row)))))
+      (observed (view:draws :pass "pictures" :mesh "facet" :layout "picture-data" :instances n :data (packed out)) "pictures"))))
+
 (defun declare-world ()
   (lisp-graphics/gl/layout:deflayout "corner" (point 3 :f32))
   (lisp-graphics/gl/layout:deflayout "units" (base 3 :f32) (size 3 :f32)
@@ -146,6 +152,7 @@ void main(){
   (lisp-graphics/gl/target:deftarget "screen" :width 1280 :height 800)
   (cube)
   (setup-surfaces)
+  (pic:declare-pictures)
   (lisp-graphics/gl/program:program "blocks"
     :uniforms '("u_projection" "u_camera")
     :vertex "layout(location=0) in vec3 point;
@@ -197,7 +204,7 @@ void main(){
 
 (defun draw-frame (g)
   (let* ((out (octets))
-         (n (geo:emit-blocks (shapes (live-world g)) (selection g)
+         (n (geo:emit-blocks (pic:plain-shapes (live-world g)) (selection g)
                              (lambda (&rest row) (apply #'floats out row)))))
     (observed (view:draws :pass "objects" :mesh "unit" :instances n :layout "units" :data (packed out))
               "objects")))

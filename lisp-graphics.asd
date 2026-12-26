@@ -8,11 +8,12 @@
 
 (asdf:defsystem #:lisp-graphics/world
   :description "Load and simulate a project without a display"
-  :depends-on (#:com.inuoe.jzon)
+  :depends-on (#:com.inuoe.jzon #:lisp-graphics/score)
   :pathname "src/"
   :components ((:module "scene"
                 :components ((:file "document")
-                             (:file "play" :depends-on ("document"))))
+                             (:file "play" :depends-on ("document"))
+                             (:file "sound" :depends-on ("play"))))
                (:file "world" :depends-on ("scene"))))
 
 (asdf:defsystem #:lisp-graphics/implementation
@@ -270,10 +271,10 @@
 
 (asdf:defsystem #:lisp-graphics/scene
   :description "Data-only scenes, reusable instances and an LGE game"
-  :depends-on (#:lisp-graphics/world #:lisp-graphics/render #:lisp-graphics/game #:lisp-graphics/digest)
+  :depends-on (#:lisp-graphics/world #:lisp-graphics/render #:lisp-graphics/game #:lisp-graphics/digest #:lisp-graphics/audio #:lisp-graphics/sprite)
   :serial t :pathname "src/"
   :components ((:module "scene-implementation" :pathname "scene/" :serial t
-                :components ((:file "geometry") (:file "animation") (:file "display") (:file "rig")))
+                :components ((:file "geometry") (:file "picture") (:file "animation") (:file "display") (:file "rig")))
                (:file "scene") (:file "scene/presentation")))
 
 (asdf:defsystem #:lisp-graphics/browser-scene

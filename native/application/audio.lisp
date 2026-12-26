@@ -3,7 +3,7 @@
   (:local-nicknames (#:sdl #:lisp-graphics/sdl) (#:audio #:lisp-graphics/audio)
                     (#:app #:lisp-graphics/app) (#:rt #:lisp-graphics/app/runtime)
                     (#:r #:lisp-graphics/render) (#:mix #:lisp-graphics/audio/mix) (#:sound #:lisp-graphics/audio/sound))
-  (:export #:make-mixer #:update #:dispose))
+  (:export #:make-mixer #:update #:sound-out #:dispose))
 (in-package #:lisp-graphics/sdl/audio)
 
 (sdl:bindings
@@ -138,17 +138,20 @@
 
 (defun update (mixer host &optional idle)
   "Reconcile retained emitters on presentation and keep short queues supplied while idle."
-  (let* ((viewer (first (app:viewers host)))
-         (output (unless idle (r::output-for host viewer)))
-         (ids nil))
+  (if idle (sound-out mixer :same)
+      (let* ((viewer (first (app:viewers host))) (output (r::output-for host viewer)))
+        (sound-out mixer (loop for (nil . item) in output when (audio::emitter-p item) collect item)
+                   :cues (remove-if-not (lambda (event) (typep event 'audio:cue)) (rt:viewer-events host viewer))
+                   :camera (cdr (find-if #'r::camera-p output :key #'cdr))))))
+(defun sound-out (mixer emitters &key cues camera)
+  "Play EMITTERS until they are left out, and CUES once. EMITTERS is :SAME to go on with the last ones."
+  (let ((idle (eq emitters :same)) (ids nil))
     (unless idle
-      (setf (mixer-camera mixer) (cdr (find-if #'r::camera-p output :key #'cdr)))
-      (loop for (node . item) in output when (and (audio::emitter-p item)
-                                                 (audio::available-p item))
-            do (push (audio::emitter-id item) ids) (ensure-voice mixer item))
-      (dolist (cue (rt:viewer-events host viewer))
-        (when (and (typep cue 'audio:cue) (audio::available-p cue))
-          (ensure-voice mixer cue))))
+      (setf (mixer-camera mixer) camera)
+      (dolist (item (append emitters cues))
+        (when (audio::available-p item)
+          (when (audio::emitter-p item) (push (audio::emitter-id item) ids))
+          (ensure-voice mixer item))))
     (setf (mixer-active mixer)
           (loop for voice in (mixer-active mixer) for key = (voice-key voice)
                 if (cond ((stringp key) (or idle (member key ids :test #'equal)))
