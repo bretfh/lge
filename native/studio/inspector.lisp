@@ -24,8 +24,8 @@
                           :accessible-name (if closed "Expand" "Collapse") :style :quiet :class "clean" :width 18 :height 30)
                (studio-space 18))
            (ui:button
-            (ui:row (list (studio-symbol n) (studio-text (label-of n) (if here "strong warn body" "body"))
-                          (when here (studio-icon :dot :warn 14)))
+            (ui:row (list (studio-symbol n) (studio-text (label-of n) (if here "strong accent body" "body"))
+                          (when here (studio-icon :dot :accent 14)))
                     :gap 6 :align :center :height 30)
             :id (title "node/~A" key) :on-activate :choose :value key :accessible-name (label-of n)
             :style (if here :selected :item) :class (if here "flat marked" "flat") :width :grow :height 30))
@@ -43,7 +43,7 @@
         (ui:list-view "node" (length items) 32
                       (lambda (index) (apply #'studio-tree-row (aref items index))))))))
 
-(defun studio-hierarchy (desk)
+(defun studio-hierarchy (desk app)
   (ui:column
    (list (studio-heading "Scenes" (studio-text (princ-to-string (length (field (document *work*) "scenes"))) "tiny subtle" 22))
          (studio-scenes) (studio-rule)
@@ -52,7 +52,7 @@
          (studio-outline)
          (ui:menu "add" "+   Add child" (child-choices) :width :grow)
          (scene-panels desk :left))
-   :width 226 :padding 12 :height :grow :gap 8 :class "panel"))
+   :width (min 264 (max 226 (round (ui:size app) 5))) :padding 12 :height :grow :gap 8 :class "panel"))
 
 (defmethod ui:handle-action ((scene editor-scene) (verb (eql :studio-fold)) event)
   (command "fold" "key" (ui:event-value event)))
@@ -166,7 +166,7 @@
   (let ((n (node)))
     (ui:column
      (list (studio-heading "Inspector" (studio-text (if (field n "source") "Instance" "Node") "tiny subtle" 66))
-           (ui:row (list (studio-symbol n 24) (studio-text (label-of n) "title warn" :grow 32))
+           (ui:row (list (studio-symbol n 24) (studio-text (label-of n) "title accent" :grow 32))
                    :gap 7 :height 34 :align :center)
            (ui:box (remove nil (studio-properties app n)) :id (title "properties/~A/~A" (scene-id *work*) (selected *work*))
                    :height :grow :width :grow
@@ -174,4 +174,4 @@
            (scene-panels (desk app) :right)
            (ui:row (list (tool-button "copy" "Duplicate" :grow :button (not (field n "parent")))
                          (tool-button "remove" "Delete" 91 :quiet (not (field n "parent")))) :gap 6 :height 34))
-     :width 308 :class "panel" :padding 14 :gap 8 :height :grow)))
+     :width (min 352 (max 308 (round (ui:size app) 4))) :class "panel" :padding 14 :gap 8 :height :grow)))

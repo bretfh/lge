@@ -1,0 +1,1037 @@
+#+title: LGE and Studio · Final implementation plan
+#+subtitle: Editing a program, its assets and its running state in one environment
+#+date: 2026-12-26
+#+startup: overview
+#+options: toc:2 num:nil
+#+todo: TODO(t) ACTIVE(a) VERIFY(v) | DONE(d)
+#+property: header-args :eval never :exports code
+
+* Product decision
+:PROPERTIES:
+:CUSTOM_ID: start
+:VISIBILITY: children
+:END:
+
+An author should be able to select something on screen, see what owns
+it, edit it visually or in Lisp, inspect the result in the running
+program and keep or reverse the change. The same path must work for
+a whole document, an individual property and a recorded moment.
+
+LGE supplies the reusable Common Lisp capabilities. Studio exposes them
+through its own public LGE components. A project is an ordinary ASDF
+system with its sources and assets. Studio can also open individual
+documents. Project files remain usable from Lisp and other editors.
+The caller controls launch options. Keep launch policy out of Make,
+the engine and individual project integrations.
+
+This plan combines the [[file:~/org/lge-architecture.org::#implementation][architecture work order]] and [[file:~/org/lge-architecture.org::#behaviors][authoring requirements]]
+with the [[file:Studio-design.org][Studio component and interaction review]]. Each step below
+specifies a visible editing capability, the code responsible for it
+and the evidence required to close it.
+
+** First change to implement
+
+Connect the resource browser to the existing project selection. Today
+[[file:../native/studio/choice.lisp][current-choice]] handles Scene and Design. [[file:../native/studio/resources.lisp][The library]] stores a picked
+name separately and clears it when changing kind. This leaves the
+inspector, source navigation and extension panels without a consistent
+answer to the most important question in Studio, “What am I editing?”
+
+Start with [[#selection][1.1]]. Follow a resource from the browser into its editor, open
+a use in Code and return to the same selection. Prove that a pending
+edit cannot land on another object. In the same piece of work close the two
+places in [[#editors][step 1]] where one edit can overwrite another. Then use that selection
+throughout the workspace, history, live inspector and timeline.
+
+** Implementation order
+
+| Step | What a person gets | Uses |
+|------+--------------------+------|
+| [[#editors][1]] | One selection and changes that never overwrite each other | |
+| [[#live][2]] | Point at a running program, change it and keep the change | 1 |
+| [[#audio][3]] | Make, record and edit any sound | 1, 2 |
+| [[#music][4]] | Write, arrange and mix music | 3 |
+| [[#art][5]] | Draw and paint | 1 |
+| [[#sprites][6]] | Sprites, animation frames and playable maps | 5 |
+| [[#replay][7]] | Go back in a run, change something and play on | 2, 4.1 |
+| [[#models][8]] | Models and materials | 5 |
+| [[#motion][9]] | Characters and animation | 4.1, 8 |
+| [[#worlds][10]] | Worlds | 7, 8, 9 |
+| [[#film][11]] | Films | 4, 5, 9, 10 |
+| [[#programs][12]] | Applications | 2, 5 |
+| [[#games][13]] | Games and connected play | 6, 7, 10 |
+| [[#team][14]] | Team, review and delivery | all |
+
+Work through the pieces in order. Each piece leaves something a person can use
+in Studio. Close it by using it there and running the test it names. Run the
+wider checks in [[#checks][Verification]] when a whole step is done.
+
+Keep the designer, source editor, scenes, assets, checks and release tools usable
+throughout. Add comparison, recovery and help with the tool they belong to.
+
+** What owns each change
+
+Follow the [[file:~/org/lge-architecture.org::#architecture][architecture's five owners]] in every stage. The inspector shows
+the current owner beside the value. The available actions depend on
+where the change will live.
+
+| Owner | What belongs here | What an author can expect |
+|-------+-------------------+---------------------------|
+| Project | ASDF definitions, Lisp, registered resources, intentional overrides and release settings | Save writes the selected source changes. A fresh checkout can reproduce them. |
+| Working session | Buffers, pending gestures, selection, private layout and undo | Recover unsaved work after interruption. Opening a view leaves project files alone. |
+| Application session | Live instances, clock, random streams, viewers, bindings and resources | Inspect and try values during a run. Keep previews a source edit for approval. |
+| Presentation | Per-view camera, layout, device state, input capture and displayed frame | Recreate a view without resetting the running program. Pick what was displayed. |
+| Tools and evidence | Jobs, proposals, recordings, comparisons and receipts | Return to the exact revision. Review a result before adopting it. |
+
+Use the existing [[file:../lisp-graphics.asd][ASDF systems]] to enforce the boundaries. Keep [[file:../src/core.lisp][core]] usable
+headlessly. A program loads [[file:../src/app.lisp][app]], its chosen presentation and the runtime
+facilities it uses. Each open application window gets its own host.
+Start in the trusted image and exercise the same operations with a
+separate project process. On restart invalidate old live references
+while preserving their authored targets. Store checkpoints outside the
+project tree. The ASDF definition remains the project file.
+
+Keep document operations, source mapping and jobs usable without the
+Studio interface. Make the pipeline client optional while keeping
+operation descriptions available. Extend =ui:view= and =ui:handle-action=
+through CLOS. Register panels with =studio:register-panel=, resource kinds
+with =resource:register-kind= and provider work through =provider:submit=.
+Workers return results to the owning session for validation and adoption.
+
+Preserve existing call signatures as the [[file:~/org/lge-architecture.org::#api][proposed API]] is implemented.
+Keep keyword bindings in =app:bind-action= and positional gain in
+=canvas:play=. Keep tile reads in =canvas:cell= separate from collision
+queries. Treat the new live editing, Keep and replay calls as planned
+interfaces. Add [[file:../test/api.lisp][API tests]] for existing callers and each new operation
+before switching Studio to it.
+
+* The Studio workspace
+:PROPERTIES:
+:CUSTOM_ID: workspace
+:END:
+
+Keep the six destinations in [[file:../native/studio/navigation.lisp][navigation]]. The second row selects a tool
+within the area. Document tabs identify the open files. Changing a tool
+preserves the document and its history. Add Models and
+Animation to Scene and Films to Art, so each kind of work has a place to
+start. A selected property can also open its own track. Review follows the
+selected revision or moment.
+
+#+begin_example
+Project   Interface   Scene   Art   Audio   Code       Search   Save   Run
+Project / system / document *                Edit | Interact   Active image
+┌──────────────────┬────────────────────────────────┬────────────────────┐
+│ Find or add      │ Documents and local tools      │ Selected subject   │
+│ Tree or layers   │                                │ Instance / Source  │
+│                  │ Actual document or live view   │ Properties         │
+│                  │                                │ Events and uses    │
+│ Files or assets  │ Optional comparison or tracks  │ History and reset  │
+├──────────────────┴────────────────────────────────┴────────────────────┤
+│ Console   Debugger   Problems   History   Jobs            Lisp prompt  │
+└────────────────────────────────────────────────────────────────────────┘
+Revision / selection / time / units                 Tests / job / status
+#+end_example
+
+This is the target arrangement. Preserve a clear distinction between
+project actions, document actions and the current gesture. Show Run app,
+Run window, Play from here and Test only in their applicable contexts.
+Use the footer for short feedback that opens the durable diagnostic.
+
+| Area | Choose on the left | Work in the center | Inspect on the right |
+|------+--------------------+--------------------+----------------------|
+| Project | Project, resource, change or check | Library, report, comparison or release | Preview, uses, problems, versions and recovery |
+| Interface | Window, control tree and palette | Real window, guides, states and test data | Identity, layout, style scope, events and source |
+| Scene | Hierarchy, placements, models and clips | Edit, Walk, Play, models, animation and takes | Transform, instance overrides, components, contacts and links |
+| Art | Drawings, layers, sprites, tile maps and films | Artboard, frame, grid or film tracks | Transform, paint, masks, palette, clips and export |
+| Audio | Voices, samples, scores and tracks | Wave, notes, patterns and arrangement | Instrument, levels, routing, cues and automation |
+| Code | Systems, files and dependencies | Buffers, splits and running program | Symbol, signature, definitions, callers and documentation |
+
+** Component vocabulary
+
+| Component | Visible behavior | Implementation owner |
+|-----------+------------------+----------------------|
+| Workspace switch and document tab | Show the current area, file, unsaved state and return path. Closing a view preserves other views. | [[file:../native/studio/navigation.lisp][Navigation]] and [[file:../native/studio/designer.lisp][designer]] |
+| Toolbar and command search | Show the active gesture, shortcut and unavailable reason. Keyboard and pointer invoke the same command. | [[file:../native/studio/controls.lisp][Studio controls]] and [[file:../src/studio/registry.lisp][operation descriptions]] |
+| Tree, collection and layer | Filter and multi-select by stable key. Keep visibility, lock, name and disclosure independently operable. | [[file:../src/ui/components.lisp][Components]], [[file:../src/ui/tables.lisp][tables]] and [[file:../native/studio/inspector.lisp][scene inspector]] |
+| Inspector | Pin identity, scope and mode. Group properties by task. Show the controlling rule, binding or source for each value. | [[file:../src/studio/properties.lisp][Property descriptions]] and [[file:../native/studio/interface.lisp][interface inspector]] |
+| Asset browser | Creation and import on the left, searchable previews in the center, uses and versions on the right. | [[file:../native/studio/resources.lisp][Library]] and [[file:../src/studio/resources.lisp][project resources]] |
+| Editing surface | Use the displayed transform for drawing, hit testing, selection bounds and overlay handles. | [[file:../src/canvas.lisp][Canvas]], [[file:../src/scene/frame.lisp][frames]] and [[file:../src/studio/picking.lisp][picking]] |
+| Time controls | One playhead, range, markers and transport. A timed document owns the visible tracks. | [[file:../src/studio/transport.lisp][Transport]], [[file:../src/score.lisp][score]] and [[file:../src/scene/animation.lisp][animation]] |
+| Diagnostics and extensions | Open a problem at its subject. Extensions follow selection and release focus on close. | [[file:../native/studio/dock.lisp][Dock]], [[file:../src/studio/panel.lisp][registered panels]] and [[file:../native/studio/panel-tabs.lisp][panel placement]] |
+
+** Layout and readability gates
+
+- At 1440 × 900 start the designer at 272 px left and 352 px right.
+  The folded 42 px console leaves a 648 px tall interface preview in
+  the reference scenario. Keep the prompt available. Open on evaluation
+  or tab selection. Keep unresolved conflicts and paused evaluations
+  reachable. Collapse must restore the same canvas height.
+- At 1080 × 720 keep at least 500 px for the reference interface surface
+  and 110 px for its Label input. Keep the Button palette item reachable. At smaller
+  widths let the sides shrink to 212 and 284 px respectively, then fold
+  a side into a drawer before squeezing text. At 1920 × 1080
+  allow a second document, reference view or inspector. Persist the
+  arrangement per person and task. Restore it within the current display.
+- Use 18 px titles, 15 px sections, 14 px editable text and 13 px metadata.
+  Start with 34 px controls, 40 px property rows and 10–14 px outer
+  padding. Pin identity and mode. Scroll long groups independently.
+  Long names must have a way to reveal their complete value.
+- Use the roles in [[file:../native/studio/style.lisp][Studio's stylesheet]]. Blue identifies selection.
+  Keep focus, hover, active gesture, mixed value, inheritance, disabled,
+  read-only, pending, warning and failure distinguishable by more than
+  color. Reserve amber in editor chrome for attention. Check physical
+  display tearing separately from the scene selection shader.
+- Use a human label, unit and typed editor for each property. Pair axes,
+  show the color beside its value, and separate the eye from selection.
+  Mark computed values with ƒ. Open source on the exact form. Require
+  confirmation before replacing an expression with a literal. Expose
+  raw expressions, long paths and revision details on demand.
+- Keep keyboard navigation, visible focus, accessible names, clipboard,
+  international text and screen reader output in the acceptance run.
+  Exercise both themes and long translations. A browser accessibility
+  tree and an SDL assistive technology adapter need separate verification.
+
+** Component ownership
+
+Use [[file:../native/studio/controls.lisp][the existing Studio components]] for domain labels and composition.
+Put reusable controls in [[file:../src/ui.lisp][public UI]]. Reuse the tree, list, tabs, splitter,
+dock, property row, surface and viewport. Use one geometry authority per
+subtree for layout, painting, hit tests, guides and accessibility bounds.
+New properties belong in the shared metadata used by constructors,
+styles, the inspector, help and automation.
+
+Follow the [[file:~/org/lge-architecture.org::#portable-styles][portable style contract]]. At equal logical dimensions, compare
+non-text geometry to within one logical pixel in SDL and browser. Check
+text for wrapping, clipping and selection separately. Identify host-only
+styles explicitly. Unsupported portable rules must name the failing
+property and value. Keep one Studio implementation across both hosts.
+
+* 1 · One selection and safe changes
+:PROPERTIES:
+:CUSTOM_ID: editors
+:END:
+
+** TODO 1.1 · Share selection and navigation
+:PROPERTIES:
+:CUSTOM_ID: selection
+:END:
+
+- [ ] Extend [[file:../native/studio/choice.lisp][page-choice and show-choice]] and the library's selection
+  path to publish and follow [[file:../src/studio/documents.lisp][typed references]] through [[file:../src/studio/selection.lisp][studio:select]].
+  Use the registration's document, resource kind and logical name for
+  the resource reference. Capture the owner and stable sub-item key
+  for an editable part. Keep the primary item first in the selected set.
+- [ ] Make the library's picked name a reflection of that selection.
+  Preserve filter, scroll, viewport, selected part and time in navigation
+  state. Changing a filter can hide the selected item. Indicate that
+  state and offer Reveal. Back restores the previous view.
+- [ ] Keep focus and pointer capture independent of selection. Capture
+  target and revision on field entry or pointer down. If the subject
+  changes, resolve the original target or cancel with a visible reason.
+  Follow explicit rename mappings. Report deleted or ambiguous targets.
+- [ ] Resolve live handles against the active image generation and picks
+  against the displayed frame. Reject expired handles after restart.
+  A pinned inspector keeps its subject until deliberately released.
+
+*Verify* in [[file:../test/studio-resources.lisp][resource tests]], [[file:../test/studio-panels.lisp][panel tests]] and [[file:../test/designer.lisp][designer tests]]. Select in
+either direction from Lisp or Studio. Follow Used by into source, return,
+rename, undo and reopen. Selection must agree across the views. Repeated
+navigation produces no project edits or recurring selection events.
+
+** TODO 1.2 · Stop edits from overwriting each other
+
+- [ ] In [[file:../src/studio/history.lisp][grouped history]], =merged-text= keeps the second of two edits to
+  the same place and drops the first without a word. Refuse the group and show
+  both values.
+- [ ] In [[file:../src/studio/changes.lisp][save recovery]], =restore-work= does the same to a file that changed on
+  disk after a crash. Offer both versions and change neither until one is chosen.
+
+*Verify* in [[file:../test/documents.lisp][documents]] and [[file:../test/revisions.lisp][revisions]] with two edits to one value, two edits to
+different values, and a file changed between a crash and its recovery.
+
+** TODO 1.3 · Give every part a permanent name
+
+A note, clip, score part, sprite layer, frame and map object has to be the same
+one after it moves, is renamed or has its neighbors removed.
+
+- [ ] Keep an ID with each part in the file. Show the person its name and place.
+  A part without one gets it in memory when read. The file changes only when
+  the person next saves an edit to it.
+- [ ] Give a pasted or duplicated part a new ID. Moving one keeps its ID.
+- [ ] Refer to parts by ID in selection, undo, comparison and comments.
+
+*Verify* in [[file:../test/score.lisp][score]] and [[file:../test/studio-editors.lisp][editor tests]]. Select a note, sort and remove others,
+undo, save and reopen. The same note is selected throughout.
+
+** TODO 1.4 · Make every authored change inspectable and recoverable
+
+Keep [[file:../src/studio/edits.lisp][source edits]], [[file:../src/studio/history.lisp][grouped history]] and [[file:../src/studio/changes.lisp][save recovery]] as the integration
+points. Resource editing currently sends serialized contents through
+=file/replace=. Add typed operations for changes that need targeted
+comparison, partial adoption or precise undo. Keep whole-file replacement
+available for deliberate replacement. Check the grouped text merge path
+for conflicting writes before accepting any combined edit.
+
+1. Capture the primary reference and selection set at gesture start.
+   Include document, kind, stable ID, owner, scope, revision, units and
+   relevant time. Add image generation for live objects. Resolve a
+   viewport pick against the displayed sample, including camera, pose,
+   resource generation and placement. An array offset is insufficient.
+2. Describe the operation once with target kinds, typed arguments,
+   observed inputs, affected outputs, permission, help and reversal.
+   Share it across the UI, Lisp, shortcuts and authorized tools.
+3. Preview privately. Validate changed inputs, references and permissions
+   again at commit. Accept unrelated concurrent changes when safe.
+   Present overlapping edits as a three-way comparison. Never guess
+   which value wins. Escape discards the preview.
+4. Commit on the owning thread. Group the gesture or accepted proposal
+   into one history item with a reversible change for each document.
+   Keep navigation out of authored history. Show the next Undo target.
+   Rewinding a simulation and undoing an edit are separate actions.
+5. Save intentional files together. Check disk versions, stage writes,
+   journal old and new content, flush and replace each file. Interrupt
+   after each replacement in tests. Recovery must finish or restore
+   the group. Autosave creates a recoverable working checkpoint.
+6. Rebuild only affected products. Reject late job results against newer
+   inputs. Preserve the last working revision and show its age and cause
+   until the new one succeeds. A failed preview leaves the original usable.
+
+*Verify* with [[file:../test/documents.lisp][documents]], [[file:../test/operations.lisp][operations]] and [[file:../test/revisions.lisp][revisions]]. Interrupt a grouped
+save at each write boundary. Confirm that undo, redo, conflict resolution
+and recovery preserve unrelated hand edits. Editing one field should
+leave surrounding source comments and formatting untouched.
+
+*Done when* a sound, a drawing, a scene node and a definition can each be selected
+from Lisp or Studio, changed, undone, saved and reopened, and no edit made
+elsewhere in the meantime is lost.
+
+* 2 · The running program
+:PROPERTIES:
+:CUSTOM_ID: live
+:END:
+
+The author presses Run app and the program is in the center. Edit points at it.
+Interact plays it. Escape goes from one to the other.
+
+** TODO 2.1 · Point at anything
+
+- [ ] In [[file:../native/studio/running.lisp][the running view]], separate Edit and Interact. Escape releases capture.
+- [ ] Press a control, sprite, sound source or placed object and see the object, its
+  typed values and the source that made it.
+- [ ] Open that source in Code, or the asset in its editor, and come back.
+
+** TODO 2.2 · Change a value while it runs
+
+- [ ] Show the control that suits the type. A slider for a number with limits, a
+  color, a list for a choice, a handle for a point, a curve for a table.
+- [ ] Do this for slots, variables and named constants. Let the author pin the ones
+  they adjust often to one page for the program.
+- [ ] Mark a changed value as temporary, with what it was before and a way back.
+
+** TODO 2.3 · Keep it
+
+- [ ] Keep finds the form that sets the value, checks its revision and shows the exact
+  change before writing it. Undo takes it back.
+- [ ] A computed or ambiguous value opens the definition for the author to decide.
+  A temporary change leaves saved source alone.
+
+** TODO 2.4 · Change its code
+
+- [ ] Share a buffer across [[file:../native/studio/code.lisp][Code]], the designer and the Lisp editor API. Keep
+  compatible state on redefinition. Explain incompatible changes and offer the
+  restart they need. Keep the last usable run.
+- [ ] Connect conditions, restarts, watches and profiling to that image.
+- [ ] In [[file:../native/studio/projects.lisp][Projects]], open a system that does not use LGE without running its code. Let
+  a resource be edited while the application does not compile.
+
+*Done when* an author finds a number by pointing at what it affects, tunes it, keeps
+it, restarts and gets the same result. Verify in [[file:../test/code.lisp][Code]], [[file:../test/process.lisp][separate processes]] and
+[[file:../test/designer.lisp][the designer]], in the shared image and in a process of its own, with a pending
+source change, a rejected Keep, undo and a handle from before a restart.
+
+* 3 · Sound
+:PROPERTIES:
+:CUSTOM_ID: audio
+:END:
+
+New sound opens on one that already plays, such as Coin, Jump, Hit, Engine, Wind
+or Door. The wave is in the center with a large Play button and a keyboard under it.
+The settings are on the right. The first drag of any setting plays the sound again,
+so the author hears each change as it is made. Record is beside New.
+
+The sound editor is the first to get the shared behavior in 3.1 and 3.2. The later
+editors take it from there.
+
+** TODO 3.1 · Select, move around and set numbers the same way
+
+- [ ] Click, Shift, box, all, none, invert and same kind. Cut, copy, paste,
+  duplicate, group, hide, lock, rename and delete where they make sense. Across
+  files, give new IDs, keep dependencies and show conflicts before accepting.
+- [ ] Zoom to the pointer, pan with Space, Fit, Actual size, full view, and two views
+  of one document that keep their own place and share selection and edits.
+- [ ] One numeric control to drag, type, reset and set on several things. Show units
+  and mixed values. Offer binding and source where the property has them.
+- [ ] One description of each command for menus, keys, search, help and permitted
+  automation, dispatched through the existing generic functions. A command that
+  cannot be used says why.
+- [ ] Make the sidebars a reusable component for [[file:../native/studio/designer.lisp][designer pages]], [[file:../native/studio/scene-layout.lisp][scene tools]] and
+  [[file:../native/studio/resource-editor.lisp][resource editors]]. Remember widths per task, fold and detach, and restore inside
+  the current display.
+
+*Verify* with [[file:../test/studio-layout.lisp][layout]], [[file:../test/studio-style.lisp][theme coverage]] and [[file:../test/app-parity.lisp][host parity]]. The same command from a
+menu, a key and Lisp gives the same edit. Open Studio in Studio, change its
+stylesheet and undo it. A project's own styles stay in the project.
+
+** TODO 3.2 · Give every asset the same lifecycle
+:PROPERTIES:
+:CUSTOM_ID: assets
+:END:
+
+Start with [[file:../src/resource.lisp][the resource registry]], [[file:../src/provider.lisp][provider jobs]] and [[file:../src/studio/resources.lisp][project references]].
+The library already offers image comparison and inspectors for multiple
+kinds. A byte count for an earlier score does not tell a musician what
+changed. Replace that fallback one kind at a time.
+
+- [ ] For each kind record its reader, editable source or generator,
+  identity, revision, dependencies, products, preview, native editor,
+  comparator, validators and supported export targets. Make unavailable
+  actions explain the missing capability. Register project-defined kinds
+  without changing the workspace switch.
+- [ ] Combine source references and resource dependencies in Used by.
+  Distinguish direct uses, transitive consumers and unresolved dynamic
+  references. Show the affected windows, scenes and builds before a
+  rename, reimport, restore or removal. Make the rename one reversible
+  change across registered references.
+- [ ] Show empty, loading, ready, stale, missing, failed and unsupported
+  states. Offer the applicable action such as Create, Retry, Relink,
+  View source or Install provider. Keep unknown files byte-for-byte.
+  A missing editor must never turn a double-click into an unrelated edit.
+- [ ] For external editing retain the imported original, conversion recipe,
+  generated products and local overrides separately. Detect changed
+  inputs, compare in context, then accept or reject. A rejected import
+  leaves all uses on the last accepted revision.
+
+Define the common contract here. Each domain implements the corresponding
+reader, editor and comparison as it ships. New formats require an explicit
+round trip before becoming the default for new content.
+
+| Kind | Source and edit owner | Required comparison and recovery |
+|------+-----------------------+----------------------------------|
+| Window and Lisp | Actual definitions and shared buffers | Form diff, rendered sizes and changed bindings. Preserve unknown code. |
+| Sprite and map | Existing .sprite and .map files | Frame overlay, tile changes, collision and affected placements. Relink missing brushes. |
+| Sound and score | .voice, .score, original recording and edits | Synchronized audition, waveform, notes, clips, cues and mix changes. Re-freeze from source. |
+| Drawing | Existing Lisp artwork, then linked .drawing documents | Compare composite and individual layers. Keep older inline drawings readable. |
+| Model and material | Original import, editable mesh, textures, material and recipe | Compare at game distance and in a pose. Show unmatched surfaces and overrides. |
+| Rig, clip and scene | Joint and part IDs, weights, constraints, placements and tracks | Compare paths, contacts, deformation and collision at a pinned frame. |
+| Film | Score tracks, footage, captions, camera cuts and render settings | Compare synchronized frames and mix, report offline media and relink by source. |
+| Other project data | Original bytes and optional project reader | Show provenance, metadata and uses. Offer raw comparison until a semantic adapter exists. |
+
+Add one project-defined asset kind and an inspector panel using the
+public extension points. Open the same resource in an ordinary application
+with Studio absent. Disable the extension and reopen the project. Verify
+that original data survives and unsupported actions identify the missing
+extension. Run a slow provider, cancel it, then change its input before
+a second result returns. Neither job may replace the newer selection.
+
+Keep embedded artwork working. Introduce linked drawings through an
+explicit extraction preview listing the new resource, changed Lisp and
+all uses. Verify rendering before and after, save, reopen, undo and
+restore the original forms. Apply the same approach to later migrations.
+Never convert a project just because it was opened.
+
+*Verify* with [[file:../test/resource.lisp][resource loading]], [[file:../test/studio-editors.lisp][native editors]] and [[file:../test/studio-resources.lisp][library operations]].
+A resource dropped into a compatible document creates a reference.
+All declared uses update together, including the live program.
+An incompatible drop explains why and leaves the target unchanged.
+
+** TODO 3.3 · Make a sound
+
+- [ ] Finish [[file:../src/score/voice.lisp][voices]] and [[file:../native/studio/voice-editor.lisp][the sound editor]]. Choose a wave, noise or sample. Draw how
+  loudness, pitch and filter change over its length.
+- [ ] Vary makes several alike to hear and choose from. A program can pick among them.
+- [ ] Play with the engine or SuperCollider and hear each change while it sounds.
+
+** TODO 3.4 · Record and edit
+
+- [ ] Record with input selection, monitoring and levels.
+- [ ] Trim, split, join, fade, reverse and find a clean loop on the wave.
+- [ ] Stretch, change pitch, reduce noise and set loudness. Show the spectrum.
+- [ ] Keep the original recording and an ordered list of edits, so any edit can be
+  changed or taken out later.
+
+** TODO 3.5 · Build it from layers
+
+- [ ] Put several sounds in one. Give each a delay, pitch, level, filter, drive, echo
+  and room. Mute or solo a layer.
+
+** TODO 3.6 · Use it in the program
+
+- [ ] Drag it onto a control, an event, a surface or an object. Play the program and
+  change the sound without restarting it.
+- [ ] Let a live value such as speed drive its pitch, level or filter.
+- [ ] Hear distance, direction and room through [[file:../src/audio/space.lisp][spatial audio]], with the controls that
+  placed emitters use in [[#worlds][Worlds]].
+
+*Done when* a person makes a sound from nothing, records and cleans another, layers
+them, puts the result in a running program and changes it there. Verify on real
+input and output devices and in [[file:../test/audio.lisp][audio tests]]. Every edit list replays to the same
+samples.
+
+* 4 · Music
+:PROPERTIES:
+:CUSTOM_ID: music
+:END:
+
+New score opens on a short loop with drums, bass and a lead, already playable. Parts
+are on the left, the arrangement in the center and the notes of the chosen part
+under it. Press Play, press in the notes, and it is heard on the next pass. The
+mixer opens in place of the notes.
+
+** TODO 4.1 · One set of time controls
+
+- [ ] Extend [[file:../src/studio/transport.lisp][transport]] with play, pause, stop, loop range, markers, scrub and step.
+  Use it in Sounds and Scores first. Sprites, animation, films and replay take
+  the same one.
+- [ ] Map beats, seconds, audio samples, simulation ticks and displayed frames
+  explicitly.
+- [ ] Give any animatable property a track of keys, with curves between them.
+
+** TODO 4.2 · Write notes
+
+- [ ] Piano roll, [[file:../native/studio/beat.lisp][step grid]] and staff edit the same notes in [[file:../src/score.lisp][score data]].
+- [ ] Play them on the computer's keys. Set loudness, bends and expression.
+- [ ] Quantize, swing, transpose and keep to a scale.
+
+** TODO 4.3 · Patterns and arrangement
+
+- [ ] Make a pattern from notes and place it many times in [[file:../native/studio/score-editor.lisp][the arrangement]]. An edit
+  changes every place, or one place after Make separate.
+- [ ] Name sections. Change tempo and meter along the song.
+
+** TODO 4.4 · Instruments
+
+- [ ] Use any sound from step 3 as an instrument. Lay samples across keys and loudness.
+  Build a drum kit by dropping sounds on pads.
+- [ ] Write SuperCollider instruments in Lisp beside the same controls. It stays an
+  authoring tool. The program ships frozen sound or the engine's instruments.
+
+** TODO 4.5 · Mix
+
+- [ ] Extend [[file:../src/audio/mix.lisp][mixing]] with a strip per part, groups, sends and meters.
+- [ ] Add equalizer, compressor, limiter, delay, room and drive, in any order.
+- [ ] Draw any mixer or instrument setting over time.
+
+** TODO 4.6 · Takes and MIDI
+
+- [ ] Record notes or sound against a click, in takes. Join the best parts.
+- [ ] Play from a MIDI keyboard. Read and write MIDI files.
+
+** TODO 4.7 · Use it in the program
+
+- [ ] Start, stop and change sections or parts on the beat from Lisp and events.
+- [ ] Freeze a part, group or mix to WAV, OGG or FLAC. Keep the score editable and
+  say when a freeze is older than it.
+
+*Done when* a person writes, plays in, arranges, mixes and freezes a whole song and a
+running program changes section on the beat. Check seek, loop edges, cue count,
+linked patterns and mix timing in [[file:../test/audio.lisp][audio]], [[file:../test/score.lisp][score]] and [[file:../test/studio-collider.lisp][instrument tests]]. Reopen without
+SuperCollider and play the frozen song.
+
+* 5 · Drawing
+:PROPERTIES:
+:CUSTOM_ID: art
+:END:
+
+New drawing asks for a size, or takes one from the window it was started from. It
+opens on an empty page with a brush in hand and color beside it. The first stroke
+makes the first layer. Layers are on the left, the chosen tool's few settings are
+above the page and the selection's properties are on the right.
+
+Share selection, transforms, color, layers, references and zoom with Sprites and
+Tile maps.
+
+** TODO 5.1 · Give a drawing its own file
+
+- [ ] Add linked =.drawing= resources through [[#assets][the asset lifecycle]]. Move compositing and
+  paths from [[file:../src/builder/artwork.lisp][artwork]] into [[file:../src/canvas.lisp][canvas]] as needed.
+- [ ] Keep painted tiles, curves, type, masks and effects distinct, and redraw only the
+  tiles that changed.
+
+** TODO 5.2 · Paint
+
+- [ ] In [[file:../native/studio/illustration.lisp][Drawings]], give brushes a tip, hardness, spacing, texture, flow and
+  smoothing. Follow pen pressure and tilt. Save and share brushes.
+- [ ] Erase, fill, gradient, smudge, blur, clone and symmetry.
+
+** TODO 5.3 · Select and transform
+
+- [ ] Box, ellipse, lasso, color and edge selection. Add, subtract, feather and grow.
+  Save a selection as a mask.
+- [ ] Move, scale, turn, skew, flip and bend what is selected.
+
+** TODO 5.4 · Layers
+
+- [ ] Groups, masks, clipping, blending, adjustments and effects that can all be
+  changed later.
+
+** TODO 5.5 · Curves and shapes
+
+- [ ] Bézier pen and handles, shape operations, align, distribute, and strokes with
+  caps, joins, dashes and changing width.
+
+** TODO 5.6 · Type
+
+- [ ] Any font, weight, spacing, paragraph and path. It stays text until the author
+  chooses to turn it into curves.
+
+** TODO 5.7 · References, color and guides
+
+- [ ] Pin pictures under or beside the page. Dim, zoom, compare and take a palette.
+- [ ] Color wheel, palettes, and an eyedropper. Artboards, guides, grid and snapping.
+
+** TODO 5.8 · In and out
+
+- [ ] Read PNG, JPEG and SVG. Export PNG, SVG and slices at chosen scales. Name what a
+  format cannot keep before writing it.
+
+*Done when* a person paints a picture, draws an icon and sets a title in type, and a
+window shows all three and follows each change. Check undo after a stroke, edges
+under zoom and the same picture after reopening, in [[file:../test/canvas.lisp][canvas]] and [[file:../test/studio-editors.lisp][editor tests]].
+
+* 6 · Sprites and maps
+:PROPERTIES:
+:CUSTOM_ID: sprites
+:END:
+
+New sprite opens on a grid with a palette and a pencil, and the sprite at its real
+size beside it. New map opens with a few tiles ready to paint. Play is always there.
+
+** TODO 6.1 · Pixels
+
+- [ ] Extend [[file:../src/sprite.lisp][sprite data]] and [[file:../native/studio/resource-editor.lisp][grid editors]] with selection and transforms.
+- [ ] Palette editing and swapping, dither, outline, symmetry and tile preview.
+
+** TODO 6.2 · Frames and clips
+
+- [ ] Time per frame, tags, linked frames and onion skins on the shared time controls.
+- [ ] Pivots, hit regions and named points that Lisp can ask for.
+
+** TODO 6.3 · Sheets
+
+- [ ] Cut an imported sheet by grid or by content. Export sheets and GIF.
+
+** TODO 6.4 · Paint a map
+
+- [ ] Edges that join by themselves, stamps, weighted variants, animated tiles,
+  parallax and large maps.
+
+** TODO 6.5 · Say what a map means
+
+- [ ] Mark solids. Place typed objects, areas, paths and camera limits.
+- [ ] Answer collision and path questions from Lisp in the running program.
+
+** TODO 6.6 · Play from here
+
+- [ ] Start the program at the current view. Repaint the map while it plays.
+
+*Done when* a person draws and animates a figure, paints a level and walks the figure
+through it without leaving Studio. Check tile bounds, frame timing and the same
+result after reopening in [[file:../test/canvas.lisp][canvas]] and [[file:../test/studio-editors.lisp][editor tests]].
+
+* 7 · Recording and replay
+:PROPERTIES:
+:CUSTOM_ID: replay
+:END:
+
+A running program keeps its last moments. The author presses Back, or drags the time
+bar, until the moment before the mistake. They change a value or its code and press
+Play from here.
+
+** TODO 7.1 · Record any program
+
+- [ ] Extend [[file:../src/studio/replay.lisp][scenario replay]] from scenes to every running application. Record launch
+  inputs, actions, time steps, viewer order, random seed, resource revisions and
+  what came from outside.
+- [ ] Take all time from the program's own clock. Parts of the native host still read
+  the computer's clock.
+- [ ] Keep a bounded history and let a moment be pinned.
+
+** TODO 7.2 · Go back
+
+- [ ] Restore the nearest saved state and play forward to the moment. Scenes save
+  their state already. Another program can supply its own way to save and
+  restore. Without one it is played again from the start.
+- [ ] Say whether a recording can be played again, partly or only looked at, and
+  what is missing.
+
+** TODO 7.3 · Play on with a change
+
+- [ ] A recording now refuses to go on when code has changed. Keep the original, play
+  the same input against the new code or values, and show where they first
+  differ.
+- [ ] Compare simulation, pose, geometry, picture and sound separately.
+
+** TODO 7.4 · Keep a moment
+
+- [ ] Name it, reopen it after Studio closes, send it or make it a test.
+- [ ] Show the time, memory, drawing and sound cost of the frame, and its source.
+
+*Done when* a person goes back to a mistake, fixes it, plays on and keeps the moment
+as a test. Verify in [[file:../test/studio-replay.lisp][replay]], [[file:../test/frames.lisp][frames]] and [[file:../test/moments.lisp][moments]] with unchanged input, one
+changed value and changed code.
+
+* 8 · Models and materials
+:PROPERTIES:
+:CUSTOM_ID: models
+:END:
+
+New model opens on a simple shape, a figure outline or an imported file, in its own
+view with a neutral light. It needs no scene. Press a face and pull it. Parts are on
+the left, the operation and material on the right, and a reference or the flat
+surface can sit beside the model.
+
+** TODO 8.1 · Open a model by itself
+
+- [ ] Add Models to Scene. Edit a =.model= alone or where it is placed. Put reference
+  pictures on front, side and top planes at a known size.
+
+** TODO 8.2 · Shape it
+
+- [ ] Extend [[file:../src/studio/shape.lisp][shape operations]] and [[file:../native/studio/mesh.lisp][mesh tools]] with vertex, edge, face, loop and part
+  selection that survives an edit.
+- [ ] Inset, bevel, bridge, slide, join, fill and hard edges.
+- [ ] Mirror and array that stay editable. Sculpt.
+
+** TODO 8.3 · Paint it
+
+- [ ] Lay out the surface flat. Paint on the model or the flat view with the brushes
+  from step 5.
+
+** TODO 8.4 · Materials
+
+- [ ] Color, texture, roughness, metal, emission, transparency and Lisp shader inputs
+  in [[file:../native/studio/material.lisp][material controls]], seen in the scene's own light.
+
+** TODO 8.5 · In, out and at a distance
+
+- [ ] Keep =.model= and =.material= sources apart from render buffers, lower detail and
+  collision shapes. Check glTF and OBJ exchange, units and orientation.
+
+** TODO 8.6 · Generate and rebuild without losing hand work
+
+- [ ] Use [[file:../src/provider.lisp][provider discovery]] and [[file:../src/studio/pipeline.lisp][the pipeline adapter]] for optional jobs. Keep
+  3dpipeline usable without LGE. Show candidates beside the accepted model.
+- [ ] Keep part identity through import, optimization and batching. Carry paint,
+  materials, weights and edits over where the match is verified, and show what
+  could not be carried before anything is replaced.
+
+*Done when* a person takes an object from a reference to a painted model, rebuilds it
+and can account for every hand edit. In [[file:../test/studio-mesh.lisp][mesh]] and [[file:../test/shape.lisp][shape tests]], repack, reorder,
+cancel and rebuild. A late job never replaces newer work.
+
+* 9 · Characters and animation
+:PROPERTIES:
+:CUSTOM_ID: motion
+:END:
+
+Animation opens on the figure with its clips on the left and time below. Drag a hand
+and the arm follows. That makes a key at the current moment. Play shows it at once,
+through the game's camera or a free one.
+
+** TODO 9.1 · Skeleton and weights
+
+- [ ] Extend [[file:../src/scene/rig.lisp][rig data]] to create a skeleton or fit one to a model, and save it as
+  =.rig= with permanent joint and part names.
+- [ ] Bind, then paint weights with a map of what each joint moves.
+
+** TODO 9.2 · Pose
+
+- [ ] Extend [[file:../src/studio/reach.lisp][limb solving]] and [[file:../native/studio/poses.lisp][pose tools]] with joint limits, turning joints directly
+  or dragging the end of a limb.
+- [ ] Fasten a hand to a prop or a foot to the ground, with an offset. Moving or
+  reshaping the prop moves the hand.
+
+** TODO 9.3 · Keys and curves
+
+- [ ] Use the tracks from 4.1 for joints, shapes, props, cameras, lights and sound.
+- [ ] Track sheet, curves, ghosts, motion paths, mirror and retiming that keeps
+  contacts. Save =.clip= files.
+
+** TODO 9.4 · Movement in the program
+
+- [ ] Masked layers, blends and states such as idle, walk and run. Move a clip to
+  another skeleton. Put footsteps and hits on the track as events. Bake.
+
+** TODO 9.5 · Fix it where it goes wrong
+
+- [ ] Pause the game and press the posed surface. Show the clip, the blend, the
+  constraint, the weights and the final shape, and which one is at fault.
+- [ ] Change that one and go on from the same moment.
+
+*Done when* a figure walks up, picks up a prop and uses it, its hands stay on it from
+the game's camera, and a slip can be fixed from the paused game. Measure the contact
+through a change to the prop in [[file:../test/pose.lisp][pose]], [[file:../test/studio-takes.lisp][takes]] and [[file:../test/frames.lisp][frame tests]].
+
+* 10 · Worlds
+:PROPERTIES:
+:CUSTOM_ID: worlds
+:END:
+
+New scene opens on ground, a light, a camera and a player, so Walk works at once.
+Drag an asset in and it lands on what is under the pointer. Hierarchy, view,
+inspector and Walk stay on one scene. Each value shows whether it belongs to this
+placement, the shared source or only the run.
+
+** TODO 10.1 · One placement for everything
+
+- [ ] Use [[file:../src/scene/document.lisp][scene documents]] and [[file:../src/scene/consumer.lisp][placement consumers]] to give rendering, picking,
+  collision, sight, navigation, cameras, events and sound the same transform and
+  revision. Keep identity through reparenting and instancing.
+
+** TODO 10.2 · Build
+
+- [ ] Measured walls, floors, stairs and openings. Snap, align, repeat and scatter.
+- [ ] Reuse a scene in another and change one copy or all of them.
+
+** TODO 10.3 · Light, sky and cameras
+
+- [ ] Placed lights, shadows, sky, fog and cameras, seen as the player will.
+
+** TODO 10.4 · Ground
+
+- [ ] Shape and paint terrain. Zones, spawns and paths.
+
+** TODO 10.5 · Weight, contact and finding a way
+
+- [ ] Bodies, joints, collision shapes and a map for creatures to walk on. Show places
+  they cannot reach.
+
+** TODO 10.6 · Particles
+
+- [ ] Smoke, fire, rain and sparks as =.particles= resources, edited while they run.
+
+** TODO 10.7 · What happens when
+
+- [ ] Connect touch, use, enter and wait to sound, movement, scenes and Lisp. Each link
+  opens the call it makes. Show broken links and what depends on what.
+
+** TODO 10.8 · Change it while walking or playing
+
+- [ ] Keep view, camera, placement, pose and material together in [[file:../src/scene/frame.lisp][the displayed sample]]
+  and resolve a press against it.
+- [ ] Give [[file:../native/studio/walk.lisp][Walk]] and Play the live change, Keep and replay from steps 2 and 7.
+
+*Done when* a person builds a place, lights it, fills it with behavior and changes it
+while someone walks through. In [[file:../test/consumers.lisp][consumer]], [[file:../test/studio-scene.lisp][scene]] and [[file:../test/studio-walk.lisp][Walk tests]], select
+overlapping copies, move one, undo and replay, and report the first consumer that
+disagrees.
+
+* 11 · Films
+:PROPERTIES:
+:CUSTOM_ID: film
+:END:
+
+New film opens on a picture above a set of tracks. Drop in footage, a drawing, a
+scene, a sound or a title and it plays. Films are under Art. The file and its tracks
+are those of a score, so sound and picture are edited together.
+
+** TODO 11.1 · Cut
+
+- [ ] Extend [[file:../src/film.lisp][film]] with trim, split, slip, group and transitions on the shared tracks.
+- [ ] Read video through optional FFmpeg support. Show missing files and formats on the
+  track they affect.
+
+** TODO 11.2 · Titles, captions and picture
+
+- [ ] Editable titles, captions and SRT. Masks, color adjustment and compositing.
+- [ ] Move, scale, turn and fade anything with the curves from 4.1. Change speed.
+
+** TODO 11.3 · Cameras
+
+- [ ] Put a scene on a track, move cameras through it and cut between them.
+
+** TODO 11.4 · Render
+
+- [ ] Stills, ranges, picture sequences, GIF, MP4 and WebM with their sound.
+
+*Done when* a person cuts footage, a scene, titles and a mix together and renders it.
+Check that sound and picture agree within one output frame after seeking, a tempo
+change and export, in [[file:../test/studio-takes.lisp][takes]] and [[file:../test/frames.lisp][frame tests]].
+
+* 12 · Applications
+:PROPERTIES:
+:CUSTOM_ID: programs
+:END:
+
+New window opens in the designer, running. Drag a control in, set it, and double-click
+it to write what it does.
+
+** TODO 12.1 · Arrange
+
+- [ ] Keep [[file:../native/studio/interface.lisp][Interface]] on the real component. Show the parent, insertion point, grid,
+  guides and baselines during a drag. Resize the track or property in control.
+- [ ] Preserve hand-written =ui:view= methods in [[file:../src/builder/view.lisp][the source designer]]. Move unknown forms as
+  blocks with a jump to their source.
+
+** TODO 12.2 · Make components
+
+- [ ] Turn a selection into a component with properties, events and named states.
+- [ ] Show class and local style and where each came from.
+
+** TODO 12.3 · Several windows
+
+- [ ] Dialogs, menus and views, and what opens what.
+- [ ] Create or visit the right event method. Mark uses a rename cannot follow.
+
+** TODO 12.4 · Connect data
+
+- [ ] Bind controls to slots, lists and queries. Show direction, conversion, when it is
+  written and what is accepted.
+- [ ] Preview empty, loading, invalid, disabled, full and long translated states.
+
+** TODO 12.5 · Everything a desktop program needs
+
+- [ ] File dialogs, clipboard, drag and drop, charts, printing and PDF.
+- [ ] Languages, input methods, focus order and screen readers, on SDL and in the
+  browser.
+
+*Done when* a person builds a complete program with several windows and real data and
+can read its Lisp. Verify [[file:../test/builder.lisp][source preservation]] and [[file:../test/app-parity.lisp][host parity]], and reopen after an
+interruption.
+
+* 13 · Games and connected play
+:PROPERTIES:
+:CUSTOM_ID: games
+:END:
+
+** TODO 13.1 · Input
+
+- [ ] Extend [[file:../src/app.lisp][action binding]] to keyboard, mouse, controller and touch that a player can
+  change. Show the active button. Keep Studio's keys and other viewers apart.
+
+** TODO 13.2 · The parts around the game
+
+- [ ] Settings, pause, transitions, dialogue and tables, for Lisp and Studio alike.
+- [ ] Saves with a version. A load that does not fit leaves the earlier save alone.
+
+** TODO 13.3 · Several players
+
+- [ ] Use [[file:../src/game/protocol.lisp][the game protocol]] and [[file:../native/network/application.lisp][network host]] for local and connected viewers. Run
+  the server and several players in Studio and inspect each.
+- [ ] Try joining, leaving, delay, loss, reconnecting and saved worlds. Keep playing
+  alone offline.
+
+*Done when* a game can be finished, played with any of its controls, saved and shared
+with another player. Verify [[file:../test/keymap.lisp][input mapping]] and [[file:../test/protocol.lisp][protocol behavior]].
+
+* 14 · Team, review and delivery
+:PROPERTIES:
+:CUSTOM_ID: team
+:END:
+
+Use Project → Changes, Checks, Notes, Hand over and Release as connected views of the
+same project revision. A failing check or a comment opens the exact object, file,
+range or moment.
+
+** TODO 14.1 · See a change as what it is
+
+- [ ] In [[file:../src/studio/review.lisp][three-way review]], drafts and branches, compare controls, layers, waveforms,
+  mixes, poses, scenes and films beside their source. Take part of a change and
+  see what it depends on.
+
+** TODO 14.2 · Comment and hand over
+
+- [ ] Pin a comment to a place, a time or a part. Carry it through edits and flag it
+  when its target is gone.
+- [ ] Give people and authorized tools the same preview, grant, commit and undo. The
+  author approves. A revoked grant cannot be adopted. Editing one document at the
+  same time needs its own design.
+
+** TODO 14.3 · Checks
+
+- [ ] Run ASDF tests and kept moments. Open a failure at its source or moment. Mark a
+  result stale when what it used has changed.
+
+** TODO 14.4 · Release
+
+- [ ] Use [[file:../native/packaging.lisp][packaging]] and [[file:../native/studio/release.lisp][Release]] to verify dependencies, entry point, resources,
+  libraries, notices, version and checksums. Keep authoring tools out of it.
+  Install and run it from a clean environment.
+
+** TODO 14.5 · Look after it
+
+- [ ] Open a [[file:../src/studio/crash.lisp][crash report]] at its source and revision. Fix it, keep it as a check, and
+  verify an upgrade and a return to the earlier version on a copy of saved data.
+- [ ] Show paths, sizes, origin and use of stored products and recordings. Protect
+  sources and sole copies. Nothing is removed without an explicit choice.
+
+*Done when* a reviewer can reproduce, compare, adopt and reverse a change across files,
+and someone else can use the release alone. Verify [[file:../test/studio-team.lisp][team integration]], [[file:../test/handoff.lisp][handover]],
+[[file:../test/studio-mcp.lisp][tool grants]], [[file:../test/checks.lisp][checks]], [[file:../test/export.lisp][export]] and [[file:../test/release.lisp][release]].
+
+* Verification and release decisions
+:PROPERTIES:
+:CUSTOM_ID: checks
+:END:
+
+** Run the existing checks
+
+Use the established runner from the engine root. These are test
+selections, all using existing names in [[file:../test/run.lisp][test/run.lisp]].
+
+#+begin_src sh
+make test SUITE="studio-layout designer studio-editors studio-resources studio-scene studio-style"
+make test SUITE="api documents operations revisions process studio-replay moments frames app-parity"
+make test SUITE="check studio"
+make test SUITE="engine browser"
+#+end_src
+
+For an authored project use the existing [[file:../tools/lge.lisp][LGE command]] and the project's own
+entry point. The caller supplies the project path in =PROJECT= and chooses
+the Studio presentation.
+
+#+begin_src sh
+./lge studio "$PROJECT"
+./lge studio "$PROJECT" --browser
+./lge run "$PROJECT"
+./lge test "$PROJECT"
+./lge build "$PROJECT"
+#+end_src
+
+Run project checks and package checks on the candidate's actual
+implementation and backend. Exercise the existing Miser build option
+against the same source where offered. Record unsupported combinations
+explicitly. A cross-build or an offscreen screenshot cannot establish
+device behavior.
+
+** Acceptance matrix
+
+| Risk | Exercise | Pass condition |
+|------+----------+----------------|
+| Lost context | Switch workspace, hide both sides, reopen a moment, return | Same target, scope, viewport and time. No authored change. |
+| Unreadable tools | Both themes at 1080 × 720, 1440 × 900 and 1920 × 1080, long paths and translations | First and last actions reachable, no obscured input or clipped essential label. Keyboard focus visible. |
+| Selection artifacts | Drag and resize a selected object on a real display and capture the matching frame | Overlay follows hit bounds. Record display-only tearing separately from image artifacts. |
+| Lost work | Cancel, undo, redo, interrupt grouped save, edit externally and reopen | Restore complete old or new contents and resolve conflicts visibly. |
+| Stale preview | Change a dependency twice while a conversion runs | Only the current result publishes. Previous usable output stays identifiable. |
+| Replay drift | Repeat an unchanged take, then vary just the art and just the simulation | Report first mismatch by domain. Label replayable, partial or observation-only evidence. |
+| Optional dependency | Disconnect a provider, codec or instrument and open unrelated content | Existing baked content remains usable. Show the missing facility at the affected item. |
+| Delivery | Install in a clean environment, start offline where supported, update and reopen | No private checkout paths, missing runtime libraries, editor dependency or lost data. |
+
+** What counts as finished
+
+Check these when a whole step is done.
+
+- [ ] A person completes the work inside Studio from the stated inputs.
+  Record each workaround, broken link and operation requiring outside
+  intervention. Fix missing general capabilities in their shared owner.
+- [ ] Attach the exact source and asset revisions, build settings, host,
+  implementation, viewport, tests, failure cases and recovery evidence.
+  Include native and browser captures of the same task. Review them at
+  actual size and exercise the physical input, display and audio devices.
+- [ ] Track frame time, input-to-preview latency, memory and audio
+  underruns against the same project and hardware. Set project budgets
+  before comparing builds. Publish measurements and explain regressions.
+- [ ] Update [[file:../src/studio/guide.lisp][contextual help]], public call examples and the generated manual.
+  Include a clean install, a failed edit and an instructor-free recovery
+  in the walkthrough. Keep receipts for release contents and known gaps.
+

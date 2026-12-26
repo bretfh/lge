@@ -157,6 +157,7 @@ pixels. Use :GROW for WIDTH or HEIGHT to share the available space."
   (columns :type (or null (real 1)) :help "How many units wide the drawing is.")
   (rows-high :type (or null (real 1)) :help "How many units high the drawing is.")
   (sampling :type (member :linear :nearest) :default :linear :help "How it is scaled.")
+  (fit :type (member :contain :fill) :default :contain :help "Whether its units stay square or fill the surface.")
   (on-pointer :help "The message sent for each pointer press, move and release.")
   (on-wheel :help "The message sent when the wheel turns over it."))
 (defvar *drawing-size* nil)
@@ -164,44 +165,48 @@ pixels. Use :GROW for WIDTH or HEIGHT to share the available space."
   "The width and height of the surface being drawn, in its own units."
   (values-list *drawing-size*))
 
-(defun surface (draw &key id columns rows (width :grow) (height :grow) (sampling :linear) on-pointer on-wheel subject accessible-name class stylesheet style)
+(defun surface (draw &key id columns rows (width :grow) (height :grow) (sampling :linear) (fit :contain) on-pointer on-wheel subject accessible-name class stylesheet style)
   "Show what the function DRAW draws. COLUMNS and ROWS are the size of its own
-units, or leave them out for logical pixels. ON-POINTER is sent (:DOWN X Y
+units, or leave them out for logical pixels. FIT :FILL stretches them to the
+whole surface, and :CONTAIN keeps them square. ON-POINTER is sent (:DOWN X Y
 :BUTTON 1 :PRESSURE 1.0), then :MOVE and :UP, in those units. ON-WHEEL is sent
 (:WHEEL X Y AMOUNT)."
   (check-type draw (or function symbol))
   (when (or on-pointer on-wheel) (check-type id string))
-  (styled (drawing :id id :role :canvas :title accessible-name :draw draw :columns columns :rows-high rows :sampling sampling
+  (styled (drawing :id id :role :canvas :title accessible-name :draw draw :columns columns :rows-high rows :sampling sampling :fit fit
                    :on-pointer on-pointer :on-wheel on-wheel :arg subject :w width :h height)
           :class class :stylesheet stylesheet :style style))
 
 (defun drawing-frame (node placed)
   "Where a drawing starts and the size of its units."
   (multiple-value-bind (x y w h) (l:content-box placed)
-    (let* ((columns (or (drawing-columns node) w)) (rows (or (drawing-rows-high node) h)) (scale (if (and (plusp columns) (plusp rows)) (min (/ w columns) (/ h rows)) 1)))
-      (values (+ x (/ (- w (* columns scale)) 2)) (+ y (/ (- h (* rows scale)) 2)) scale))))
+    (let* ((columns (or (drawing-columns node) w)) (rows (or (drawing-rows-high node) h)) (across (if (plusp columns) (/ w columns) 1)) (down (if (plusp rows) (/ h rows) 1)))
+      (unless (eq :fill (drawing-fit node)) (setf across (min across down) down across))
+      (values (+ x (/ (- w (* columns across)) 2)) (+ y (/ (- h (* rows down)) 2)) across down))))
 (defmethod presentation:paint-content ((node drawing) app surface placed visible)
   (declare (ignore visible))
   (let ((draw (drawing-draw node)))
     (multiple-value-bind (x y w h) (l:content-box placed)
       (when (and (plusp w) (plusp h))
         (let ((*drawing-size* (list (or (drawing-columns node) w) (or (drawing-rows-high node) h))))
-          (if (drawing-columns node)
-              (p:with-stage (surface x y w h (drawing-columns node) (drawing-rows-high node) :nearest (eq :nearest (drawing-sampling node))) (funcall draw))
-              (p:with-group (surface :matrix (list 1 0 0 1 x y)) (funcall draw))))))))
+          (cond ((null (drawing-columns node)) (p:with-group (surface :matrix (list 1 0 0 1 x y)) (funcall draw)))
+                ((eq :fill (drawing-fit node))
+                 (multiple-value-bind (left top across down) (drawing-frame node placed)
+                   (p:with-clip (surface x y w h) (p:with-group (surface :matrix (list across 0 0 down left top)) (funcall draw)))))
+                (t (p:with-stage (surface x y w h (drawing-columns node) (drawing-rows-high node) :nearest (eq :nearest (drawing-sampling node))) (funcall draw)))))))))
 (defmethod l:deliver ((node drawing) scene placed event)
   (when (and (drawing-on-wheel node) (eq :wheel (first event)))
     (destructuring-bind (x y amount) (rest event)
-      (multiple-value-bind (left top scale) (drawing-frame node placed)
+      (multiple-value-bind (left top across down) (drawing-frame node placed)
         (rt:action scene (rt:viewer-context scene) (drawing-on-wheel node)
-                   (make-event (widget:widget-id node) (widget:widget-arg node) (list :wheel (/ (- x left) scale) (/ (- y top) scale) amount)))))
+                   (make-event (widget:widget-id node) (widget:widget-arg node) (list :wheel (/ (- x left) across) (/ (- y top) down) amount)))))
     (return-from l:deliver t))
   (when (and (drawing-on-pointer node) (member (first event) '(:down :move :up)))
     (destructuring-bind (kind x y &optional (button 1) (pressure 1.0)) event
-      (multiple-value-bind (left top scale) (drawing-frame node placed)
+      (multiple-value-bind (left top across down) (drawing-frame node placed)
         (rt:action scene (rt:viewer-context scene) (drawing-on-pointer node)
                    (make-event (widget:widget-id node) (widget:widget-arg node)
-                               (list kind (/ (- x left) scale) (/ (- y top) scale) :button button :pressure pressure))))
+                               (list kind (/ (- x left) across) (/ (- y top) down) :button button :pressure pressure))))
       t)))
 
 (defwidget (still rt:control)

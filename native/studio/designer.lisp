@@ -23,9 +23,11 @@
    (offered :initform nil :accessor designer-offered)
    (systems :initform nil :accessor designer-systems)
    (windows :initform nil :accessor designer-windows)
-   (left :initform 228 :accessor dock-left)
-   (right :initform 284 :accessor dock-right)
-   (bottom :initform 210 :accessor dock-bottom)))
+   (collapsed :initform nil :accessor collapsed-sides)
+   (expanded :initform nil :accessor drawer-open-p)
+   (left :initform 272 :accessor dock-left)
+   (right :initform 352 :accessor dock-right)
+   (bottom :initform 246 :accessor dock-bottom)))
 
 (defclass design-page (studio-view) ())
 
@@ -214,7 +216,7 @@
     (ignore-errors
      (destructuring-bind (l r h) (mapcar #'parse-integer (uiop:split-string (uiop:read-file-string (layout-file))))
        (when (and (<= 160 l 450) (<= 190 r 450) (<= 72 h 400))
-         (setf (dock-left designer) l (dock-right designer) r (dock-bottom designer) h))))
+         (setf (dock-left designer) (max 200 l) (dock-right designer) (max 260 r) (dock-bottom designer) (max 110 h)))))
     designer))
 
 (defgeneric designer (owner)
@@ -275,10 +277,10 @@
 (defun db-button (id label op &optional arg (style :button) (width :grow) disabled (height 34))
   (ui:button label :id (title "design-~A" id) :on-activate op :value arg :style style :width width :height height :disabled disabled))
 (defun db-field (id label op text &optional key)
-  (ui:row (list (ui:label label :width 78 :height 34 :style :small)
+  (ui:row (list (studio-text label "body subtle" 86 34)
                (ui:text-field (princ-to-string text) :id (title "design-~A" id) :on-commit op :subject key :width :grow)) :gap 4 :height 34 :width :grow))
 (defun db-row (&rest widgets) (ui:row widgets :height 34 :width :grow :gap 5))
-(defun db-heading (label) (studio-text (string-capitalize label) "strong body" :grow 26))
+(defun db-heading (label) (studio-section (string-capitalize label)))
 (defun mode-button (name label op value active &optional disabled)
   (db-button name label op value (if (eq value active) :active :quiet) :grow disabled))
 
@@ -315,28 +317,38 @@
 ;;; Layout
 
 (defun page-rail (page side items)
-  (ui:column (list (if (listp items) (rows (title "design-rail-~A-~A" (page-name page) side) (remove nil items) 38) items))
+  (ui:column (list (if (listp items) (rows (title "design-rail-~A-~A" (page-name page) side) (remove nil items) 40) items))
              :class "panel" :height :grow :width :grow :padding 10))
 
 (defmethod ui:view ((page design-page))
   (let* ((designer (page-designer page)) (left (panel-views designer :left)) (right (panel-views designer :right))
          (rail (with-panels (rail page) left)) (fields (with-panels (fields page) right)) (view (middle page)))
-    (when fields
-      (setf view (ui:split :id "design-right" :sized :second :start (dock-right designer) :minimum 190 :on-change :dock-right
+    (when (and fields (or (typep page 'running-page) (not (member :right (collapsed-sides designer)))))
+      (setf view (ui:split :id "design-right" :sized :second :start (min (dock-right designer) (max 284 (round (ui:size (page-app page)) 4))) :minimum 260 :on-change :dock-right
                            :sides (list view (page-rail page "right" fields)) :width :grow :height :grow)))
-    (when rail
-      (setf view (ui:split :id "design-left" :start (dock-left designer) :minimum 160 :on-change :dock-left
+    (when (and rail (not (member :left (collapsed-sides designer))))
+      (setf view (ui:split :id "design-left" :start (min (dock-left designer) (max 212 (round (ui:size (page-app page)) 5))) :minimum 200 :on-change :dock-left
                            :sides (list (page-rail page "left" rail) view) :width :grow :height :grow)))
     view))
+
+(defmethod perform ((designer designer) (verb (eql :sidebar)) side)
+  (setf (collapsed-sides designer) (if (member side (collapsed-sides designer))
+                                     (remove side (collapsed-sides designer))
+                                     (cons side (collapsed-sides designer)))))
+
+(defun sidebar-button (designer side label)
+  (studio-button (title "design-toggle-~(~A~)" side) label :sidebar side 108 :icon (if (eq side :left) :left :right-panel)
+                 :style (if (member side (collapsed-sides designer)) :quiet :selected)))
 
 (defun toolbar (designer)
   (let* ((project (designer-project designer)) (page (designer-page designer)) (live (running-p designer)))
     (ui:row (list (let ((run (page-of designer 'running-page)))
                     (when (and (page-shown-p run) (not (typep page 'interface-page)) (not (eq run page)))
                       (db-button "running" "View running app" :page run :button 140)))
-            (studio-text (case (type-of page)
-                           (interface-page "Window editor") (art-page "Layered drawing")
-                           (lisp-page "Lisp editor") (t "Live program")) "strong body" :grow 34)
+            (unless (typep page 'running-page)
+              (sidebar-button designer :left (case (type-of page) (interface-page "Controls") (art-page "Layers") (t "Files"))))
+            (unless (typep page 'running-page) (sidebar-button designer :right "Inspector"))
+            (ui:gap)
             (db-button "reload" "Reload" :reload nil :quiet 70)
             (db-button "export" "Export" :export nil :button 70 (null project))
             (db-button "apart" "Own process" :apart nil (if (designer-apart designer) :selected :quiet) 104 (or live (null project)))
@@ -347,14 +359,29 @@
                            :class (when project "go") :style :primary :width 84 :disabled (null project)))) :gap 4 :height 46 :padding 6 :class "bar")))
 
 (defmethod ui:view ((designer designer))
-  (let ((page (designer-page designer)))
-    (ui:column (list (toolbar designer)
-           (ui:dock "design-dock" (if (designer-project designer) (ui:embed page) (window-prompt designer))
-                    (loop for tab in (designer-tabs designer)
-                          collect (let ((tab tab)) (list (tab-key tab) (tab-title tab) (lambda () (dock-view tab designer)))))
-                    :size (dock-bottom designer) :minimum 72 :selected (tab-key (designer-tab designer))
-                    :on-select :tab :on-size :dock-bottom
-                    :after (ui:label (if (designer-project designer) (hint page) "") :style :small :width :grow :height 32))) :height :grow :width :grow :gap 2)))
+  (let* ((page (designer-page designer)) (tab (designer-tab designer))
+         (main (if (designer-project designer) (ui:embed page) (window-prompt designer)))
+         (forced (or (designer-conflicts designer) (designer-consequences designer)
+                     (and (typep tab 'console-tab) (paused-evaluation tab))))
+         (expanded (or forced (drawer-open-p designer) (not (typep tab 'console-tab))))
+         (pages (loop for item in (designer-tabs designer)
+                      collect (let ((item item))
+                                (list (tab-key item) (tab-title item) (lambda () (dock-view item designer)))))))
+    (ui:column
+     (list (toolbar designer)
+           (if expanded
+               (ui:dock "design-dock" main pages :size (dock-bottom designer) :minimum 110
+                        :selected (tab-key tab) :on-select :tab :on-size :dock-bottom
+                        :after (ui:row (list (studio-text (if (designer-project designer) (hint page) "") "subtle tiny" :grow 32)
+                                             (db-button "collapse" "Collapse" :collapse nil :quiet 90 (and forced t) 32)) :width :grow :height 32))
+               (ui:column
+                (list main
+                      (ui:row (append (loop for (key label) in pages
+                                           collect (db-button (title "dock/tabs/~A" key) label :tab key :tab nil))
+                                      (tab-prompt-row tab designer))
+                              :height 42 :class "bar" :padding 4 :gap 2))
+                :width :grow :height :grow :gap 2)))
+     :height :grow :width :grow :gap 2)))
 
 (defun dock-view (tab designer)
   (ui:column (append (conflict-controls designer) (consequence-controls designer)

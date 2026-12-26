@@ -72,5 +72,5 @@
                  (assert (= 3 (length (lisp-graphics/sdl/audio::mixer-active lisp-graphics/sdl/music:*mixer*))))
                  (canvas:music nil) (tick app .02) (assert (= 2 (length (lisp-graphics/sdl/audio::mixer-active lisp-graphics/sdl/music:*mixer*))))
                  (format t "~&PASS a score has notes, cues and a mix, and is arranged in another~%")
-                 (back) (shot "assets.png")))))
+                 (back) (shot "assets.png") (shot "library.png")))))
       (uiop:delete-directory-tree dir :validate t :if-does-not-exist :ignore))))

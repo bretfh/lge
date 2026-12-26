@@ -27,6 +27,7 @@
   (:method ((type (eql :png)) version other panel) (declare (ignore other panel)) (shown-picture (version-file version)))
   (:method ((type (eql :sprite)) version other panel) (declare (ignore other panel)) (shown-picture (version-file version "png" #'sprite:write-sheet)))
   (:method ((type (eql :score)) version other panel) (declare (ignore other panel)) (sound-view (version-file version "wav" #'score:write-score)))
+  (:method ((type (eql :voice)) version other panel) (declare (ignore other panel)) (sound-view (version-file version "wav" #'score:write-voice)))
   (:method ((type (eql :wav)) version other panel) (declare (ignore other panel)) (sound-view (version-file version)))
   (:method ((type (eql :glb)) version other panel)
     (declare (ignore other panel))

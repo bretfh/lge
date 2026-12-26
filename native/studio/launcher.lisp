@@ -67,7 +67,7 @@ CHECK runs with the same window and project lifetime as interactive use."
       (assert (plusp (length *help*)))
       (press "Scene") (press "run")
       (tick app .04) (press "stop") (press "Walk")
-      (setf (mixer-pcm *mixer*) (make-array 4096 :element-type '(unsigned-byte 8) :initial-element 32)) (pump-audio)
+      (setf (mixer-pcm *mixer*) (make-array 2048 :element-type 'single-float :initial-element 0.1)) (pump-audio)
       (when (equal "dummy" (uiop:getenv "SDL_AUDIO_DRIVER")) (assert (plusp (mixer-frames *mixer*))))
       (press "Scene")
       (format t "~&PASS Studio scene, console, API search, playback, Walk and audio~%"))))

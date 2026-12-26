@@ -1,0 +1,138 @@
+#+title: Studio design vocabulary
+#+subtitle: Editing a program and its assets in LGE
+
+* What belongs where
+
+Use the program as the unit of work. A project owns the sources, assets,
+checks and deliverables. A workspace changes the tools around the thing
+being edited. It never gives an asset a second identity. Keep launching
+a program in the caller. A new editor needs no Make target.
+
+| Workspace | Choose | Work surface | Inspect | Continue |
+|-----------+--------+--------------+---------+----------|
+| Project | Project or resource | Library, change set, report | Preview, references, versions | Open, compare, restore, release |
+| Interface | Window, control | Actual window | Content, layout, interaction, style | Edit source, run window |
+| Scene | Scene, node | 3D viewport | Transform, instance, event links | Frame, play, inspect a take |
+| Art | Drawing, sprite, tile map | Artboard or grid | Layer, palette, frames, brushes | Place, animate, export |
+| Audio | Sound, score | Waveform, notes, arrangement | Voice, parts, mix, cues | Audition, freeze, use in a score |
+| Code | System, file, definition | Buffer, split view | Call, documentation, references | Compile, evaluate, debug |
+
+Top-level labels name areas of work. The next row names tools within the
+area. Keep project actions like undo above the tools. Distinguish running
+a window from running the entry point. Keep the selected system, window
+or file visible when switching between source and the corresponding view.
+
+* Composition
+
+1. The left side answers “what can I select or add?” Use a tree for
+   containment, a stack for paint order and a grid for visual choices.
+   Put creation beside the collection that will receive the result.
+2. The center shows the document. Keep its hit testing, selection bounds,
+   zoom and drag coordinates in the same coordinate system. Tool buttons
+   describe the next gesture. Keep a timeline here when timing is content.
+3. The right side answers “what is selected and what can I change?”
+   Put identity before properties. Follow with geometry, appearance,
+   behavior and references as appropriate. Separate actions that change
+   the project from actions that only change the view.
+4. Use the bottom for temporary work across documents. In Interface, Art
+   drawings and Code, a 42 px strip exposes the console prompt and the
+   other tools. Selecting a tab or evaluating opens the resizable dock.
+   Keep unresolved conflicts and paused evaluations visible. Collapse
+   returns to the prompt. Keep the status line for short feedback.
+5. Preserve the document when panels close. Prefer scrolling a single
+   set of properties over shrinking the type. The selected control and
+   Layout / Style switch stay above the scrolling properties.
+
+At 1440 × 900 the designer starts with 272 px on the left and 352 px on
+the right. Below those widths it budgets about one fifth and one quarter
+of the window respectively, down to 212 and 284 px for a fresh layout.
+Draggable dividers adjust the split. At 1080 × 720 the navigation uses
+text labels. The two designer toggles can return the full width to the
+canvas. Scene has its own Focus action and compact layout.
+
+* Components and states
+
+| Primitive | Contract | Native implementation |
+|-----------+----------+-----------------------|
+| Workspace tab | One selected destination, readable name, optional icon | workspace-tab, studio-button |
+| Tool | One verb or an active gesture, visible active state | studio-button, db-button |
+| Section | Label, rule, optional unit or count | studio-section |
+| Tree | Stable key, human name, nesting and selection | control-tree, studio-outline |
+| Layer | Separate visibility, name and selection targets | rail on art-page, layers-view |
+| Property | Label, editable value, type or unit, stable subject | ui:property-row, db-field, axis-input |
+| Color | Numeric value and a visible sample | color-input, studio-chip |
+| Long details | Wrap prose, scroll independently, open code at source | studio-copy, studio-scroll, source-location |
+| Repeated rows | Stable IDs, fixed stride, scroll on demand | rows, ui:list-view |
+| Library | Create, find, preview, inspect usage, compare and restore | asset-creation, asset-browser, resource-details |
+| Canvas | Content plus selection, handles and local tools | design-canvas, studio-canvas, ui:surface |
+| Definition | Name and line, active range, jump in the current buffer | file-outline |
+| Diagnostics | Selectable location or recovery action | dock-view, debugger-rows |
+| Extension | Selection-aware content in a declared location | panel-views, panel-tab, with-panels |
+
+Use the public LGE controls. Do not embed a miniature code editor in a
+property row. A computed property is marked ƒ. Replacing a computed value
+requires confirmation. A dynamic subtree is a single movable block with
+a source action. For a new tool, keep selections keyed by document identity,
+route edits through the project's edit machinery and give icon actions
+an accessible name. A text label is preferable to an unfamiliar icon.
+
+** Type, spacing and color
+
+The stylesheet in native/studio/style.lisp owns both themes. Use title
+18 px for context, strong 15 px for sections, body 14 px for labels and
+actions, and tiny 13 px for secondary metadata. Use 34 px actions, a
+40 px inspector stride, 4–6 px inside groups, and 10–14 px outer padding.
+Use the narrowest spacing for related controls like X and Y.
+
+| Role | Dark | Light | Meaning |
+|------+-------+-------+---------|
+| base | #101217 | #e9eef2 | Document ground |
+| panel | #1b1e26 | #f5f8fb | Surrounding tools |
+| raised | #292e3a | #e3eaf2 | Available control |
+| edge | #363c49 | #cbd6e1 | Boundary |
+| text | #e7eaf3 | #162536 | Primary information |
+| subtle | #a0a9bd | #506278 | Units, metadata and field names |
+| accent / accent-bg | #a7baff / #2c395b | #3755ad / #dfe7ff | Current selection |
+| success | #7be3bf | #126c61 | Ready, play or run |
+| warn | #ffcb72 | #964719 | Attention or pending work |
+| danger | #ff998e | #a23224 | Failure or stop |
+
+Selection persists after the pointer moves away. Hover is transient.
+Keyboard focus must remain visible independently of selection. Distinguish
+read-only values from unavailable actions. Pair color with a label,
+marker, outline or position. Keep artwork and code syntax independent of
+the selection color. A blank document, a missing file and a failed build
+need different messages and different ways forward.
+
+* Following one asset through delivery
+
+Use Project → Assets to import a file or create a resource. Choose an
+editor by the kind of work. Add an image to a window or a sound to a
+score. Inspect Used by before renaming or removing it. Follow a reference
+into Code, use Run window or Run app, then inspect the result. Use Changes
+and Checks to review the work. Notes and Hand over carry context to the
+next person. Release is where the deliverable is prepared.
+
+For a new asset kind, specify how it is identified, how a preview is
+obtained, what it depends on, what consumes it and what a revision means.
+Offer editing only where a suitable editor exists. Identify unsupported
+content and preserve the original. A size comparison alone is insufficient
+for semantic review of a score or model. A future adapter should show
+changes in that domain and provide an explicit external-editor round trip.
+
+* Scope and acceptance
+
+The current tools support LGE window construction, scene composition,
+layered illustrations, sprites, tile maps, synthesis, scores and Lisp.
+Treat general mesh authoring, UV and material workflows, photo retouching,
+color-managed interchange, multi-user component libraries and simultaneous
+design review as gaps. Do not promise native round trips for an arbitrary
+format. Prioritize preserving identity and dependencies when a specialist
+tool is needed.
+
+For each new editor check a fresh project, a populated one, a missing
+input, an external edit, a long name, a narrow window, both themes and a
+restart with saved work. Check undo, redo, keyboard access, selection
+after switching views, and that previewing does not alter the document.
+Test the normal path and inspect actual renders. Verify that a bad edit
+can be corrected without losing the selected object.

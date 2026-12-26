@@ -69,7 +69,7 @@
                        (db-button "new-art" "New artwork" :new-art nil :primary 140)))
         (t (ui:column (list (ui:row (loop for tool in '(:move :resize :brush :line :erase)
                                collect (db-button (string-downcase tool) (string-capitalize tool) :tool tool
-                                                  (if (eq tool (art-tool page)) :selected :button))) :gap 4 :height 36)
+                                                  (if (eq tool (art-tool page)) :selected :button) :grow)) :gap 4 :height 36)
                   (ui:surface (lambda () (multiple-value-call #'paint-illustration page 0 0 (ui:drawing-size))) :id "design-artboard"
                              :on-pointer :stroke :on-wheel :stroke :width :grow :height :grow :class "base")) :width :grow :height :grow :gap 6 :padding 10 :class "bar"))))
 
@@ -84,40 +84,59 @@
                 (loop for artwork in artworks for i from 0
                       collect (db-button (title "art-~D" i) (b:artwork-name artwork) :artwork (b:artwork-name artwork)
                                          (if (equal (b:artwork-name artwork) (b:artwork-name (page-artwork page))) :selected :item)))))
-        (list (db-heading "LAYERS")
+        (list (studio-section "Layers" (title "~D" (length layers)))
               (db-row (db-button "box" "Box" :new-layer :rectangle) (db-button "oval" "Oval" :new-layer :ellipse))
               (db-row (db-button "ink" "Paint" :new-layer :brush) (db-button "path" "Path" :new-layer :path)))
         (loop for i downfrom (1- (length layers)) to 0 for l = (nth i layers)
-              collect (db-row (db-button (title "eye-~D" i) (if (getf l :visible) "On" "Off") :visible i :quiet 44)
-                              (db-button (title "layer-~D" i) (getf l :id) :layer i (if (= i (art-index page)) :selected :item))))
+              for visible = (getf l :visible)
+              collect (ui:row
+                       (list (ui:button (studio-icon (if visible :eye :hidden) (if visible :text :subtle))
+                                        :id (title "design-eye-~D" i) :on-activate :visible :value i
+                                        :accessible-name (title "~A ~A" (if visible "Hide" "Show") (getf l :id))
+                                        :style :quiet :class "clean" :width 32 :height 32)
+                             (studio-chip (getf l :color) 20)
+                             (db-button (title "layer-~D" i) (getf l :id) :layer i (if (= i (art-index page)) :selected :item)))
+                       :align :center :gap 6 :height 34 :width :grow))
         (list (db-row (db-button "raise" "Raise" :order 1) (db-button "lower" "Lower" :order -1))
               (db-button "remove-layer" "Delete layer" :remove-layer)
               (db-button "new-art" "New artwork" :new-art)))))))
 
+(defun color-input (id label action value &optional key)
+  (ui:row (list (db-field id label action (title "#~6,'0X" value) key) (studio-chip value 32))
+          :gap 8 :height 34 :align :center :width :grow))
+
+(defun axis-input (id axis operation object key)
+  (ui:row (list (studio-text axis "subtle body" 22 34)
+                (ui:text-field (princ-to-string (getf object key)) :id (title "design-~A" id)
+                               :on-commit operation :subject key :width :grow))
+          :width :grow :height 34 :gap 4))
+
 (defmethod fields ((page art-page))
-  (let* ((data (art-data page)) (l (art-layer page data)))
+  (let* ((data (art-data page)) (layer (art-layer page data)))
     (when data
       (append
-       (when l
-         (append
-          (list (db-heading (string-upcase (getf l :kind)))
-                (db-field "layer-name" "Name" :layer-prop (getf l :id) :id)
-                (db-row (db-button "lock" (if (getf l :locked) "Unlock" "Lock") :toggle :locked)
-                        (db-button "clip" "Clip below" :toggle :clip (if (getf l :clip) :selected :button)))
-                (db-field "fill" "Fill" :layer-prop (title "#~6,'0X" (getf l :color)) :color))
-          (loop for k in '(:x :y :width :height :opacity)
-                collect (db-field (string-downcase k) (string-capitalize k) :layer-prop (getf l k) k))
-          (loop for blend in '(:normal :multiply :screen)
-                collect (db-button (string-downcase blend) (string-capitalize blend) :blend blend
-                                   (if (eq blend (getf l :blend)) :selected :item)))))
-       (list (db-heading "BRUSH")
+       (when layer
+         (list
+          (studio-section "Layer" (string-capitalize (getf layer :kind)))
+          (db-field "layer-name" "Name" :layer-prop (getf layer :id) :id)
+          (db-row (db-button "lock" (if (getf layer :locked) "Unlock" "Lock") :toggle :locked)
+                  (db-button "clip" "Clip below" :toggle :clip (if (getf layer :clip) :selected :button)))
+          (studio-section "Transform" "px")
+          (db-row (axis-input "x" "X" :layer-prop layer :x) (axis-input "y" "Y" :layer-prop layer :y))
+          (db-row (axis-input "width" "W" :layer-prop layer :width) (axis-input "height" "H" :layer-prop layer :height))
+          (studio-section "Appearance")
+          (color-input "fill" "Fill" :layer-prop (getf layer :color) :color)
+          (db-field "opacity" "Opacity %" :layer-prop (getf layer :opacity) :opacity)
+          (apply #'db-row (loop for blend in '(:normal :multiply :screen)
+                               collect (db-button (string-downcase blend) (string-capitalize blend) :blend blend
+                                                  (if (eq blend (getf layer :blend)) :selected :button))))))
+       (list (studio-section "Brush" "px")
              (db-field "size" "Size" :size (brush-size page))
-             (db-field "color" "Color" :color (title "#~6,'0X" (brush-color page)))
-             (db-heading "ARTBOARD")
-             (db-field "cw" "Width" :canvas-size (getf data :width) :width)
-             (db-field "ch" "Height" :canvas-size (getf data :height) :height)
-             (db-button "place" "Add to the window" :place-art)
-             (db-button "png" "Export PNG" :png))))))
+             (color-input "color" "Color" :color (brush-color page))
+             (studio-section "Artboard" "px")
+             (db-row (axis-input "cw" "W" :canvas-size data :width) (axis-input "ch" "H" :canvas-size data :height))
+             (db-row (db-button "place" "Add to window" :place-art)
+                     (db-button "png" "Export PNG" :png nil :primary)))))))
 
 (defmethod perform ((page art-page) (verb (eql :artwork)) name)
   (setf (art-name page) name (art-index page) 0)

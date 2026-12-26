@@ -5,13 +5,13 @@
   (:export #:score #:part #:note #:clip #:make-score #:read-score #:score-form #:score-bpm #:score-beats #:score-parts #:score-room #:score-echo #:score-loop #:score-cues
            #:part-name #:part-voice #:part-gain #:part-pan #:part-mute #:part-solo #:part-notes #:part-clips
            #:note-start #:note-length #:note-pitch #:note-gain #:clip-start #:clip-sound #:clip-from #:clip-length #:clip-gain #:clip-fade-in #:clip-fade-out #:clip-text #:heard-p #:showing
-           #:play-voice #:*voices* #:voice-wave #:render #:freeze #:write-wav #:read-wav #:write-score #:passed #:peaks #:seconds #:+rate+))
+           #:play-voice #:*voices* #:voice #:make-voice #:read-voice #:voice-named #:write-voice #:voice-form #:voice-wave #:voice-settings #:setting #:*settings* #:*waves* #:*presets* #:preset #:vary #:sound-of #:render #:freeze #:write-wav #:read-wav #:write-score #:passed #:peaks #:seconds #:+rate+))
 (in-package #:lisp-graphics/score)
 
 (defconstant +rate+ 48000)
 (deftype samples () '(simple-array single-float (*)))
 (defparameter *built-in* '(:glass :silk :keel :thump :spray :tide))
-(defvar *voices* (copy-list *built-in*) "The voices a part can use. Add a keyword here after writing its PLAY-VOICE method.")
+(defvar *voices* (copy-list *built-in*) "The voices a part can use. The name of a voice in a file works too.")
 (defun silence (frames) (make-array (* 2 frames) :element-type 'single-float :initial-element 0f0))
 
 (defclass note ()
@@ -26,7 +26,7 @@
   (:documentation "A sound, a picture, a drawing or another score placed at the beat START, with a caption. FROM, LENGTH and the fades are in seconds. A caption alone has no SOUND."))
 (defgeneric heard-p (clip)
   (:documentation "True when CLIP has something to hear.")
-  (:method ((clip clip)) (and (clip-sound clip) (member (resource:kind (resource:named (clip-sound clip))) '(:sound :score)) t)))
+  (:method ((clip clip)) (and (clip-sound clip) (member (resource:kind (resource:named (clip-sound clip))) '(:sound :score :voice)) t)))
 (defclass part ()
   ((name :initarg :name :initform "Part" :accessor part-name) (voice :initarg :voice :initform :glass :accessor part-voice)
    (gain :initarg :gain :initform 0.55 :accessor part-gain) (pan :initarg :pan :initform 0 :accessor part-pan)
@@ -53,7 +53,6 @@
                                                          do (unless (and (typep start '(real 0)) (typep length '(real (0))) (typep pitch '(integer 0 127))) (error "~A has a note out of range" file))
                                                          collect (make-instance 'note :start start :length length :pitch pitch :gain (or gain 1)))
                                        for clips = (loop for (start sound . options) in (getf plist :clips) collect (apply #'make-instance 'clip :start start :sound sound options))
-                                       do (unless (find (getf plist :voice :glass) *voices*) (error "No voice is called ~S" (getf plist :voice)))
                                        collect (apply #'make-instance 'part :name name :notes notes :clips clips :allow-other-keys t plist)))))
 (defun score-form (score)
   "The data a file holds for SCORE."
@@ -65,8 +64,8 @@
                                                 collect (list (clip-start clip) (clip-sound clip) :from (clip-from clip) :length (clip-length clip) :gain (clip-gain clip)
                                                               :fade-in (clip-fade-in clip) :fade-out (clip-fade-out clip) :text (clip-text clip)))))))
 
-(declaim (inline voice-wave))
-(defun voice-wave (kind age u air noise)
+(declaim (inline built-in))
+(defun built-in (kind age u air noise)
   "One sample of the voice numbered KIND, AGE seconds in at the angle U. AIR is smoothed NOISE."
   (declare (type fixnum kind) (single-float age u air noise))
   (* (min 1f0 (* age 430f0))
@@ -79,10 +78,15 @@
        (t (* (+ (sin (+ u (* .14f0 (sin (* age 32))))) (* .3f0 air)) (min 1f0 (* age 14)) (exp (* -3 age)))))))
 
 
+(defun voice-named (name)
+  "The voice in the file called NAME, or the one of *PRESETS*."
+  (let ((resource (ignore-errors (resource:named name))))
+    (if (and resource (eq :voice (resource:kind resource))) (resource:value name) (preset name))))
 (defgeneric play-voice (voice hz seconds)
-  (:documentation "One note as single floats at 48000 a second, one channel. Write a method on a keyword to add an instrument.")
+  (:documentation "One note as single floats at 48000 a second, one channel. VOICE is one of *VOICES*, a voice or the name of one in a file.")
   (:method (voice hz seconds)
-    (let* ((kind (or (position voice *built-in*) (error "No voice is called ~S" voice))) (held (float seconds 1f0)) (hz (float hz 1f0))
+    (unless (member voice *built-in*) (return-from play-voice (play-voice (voice-named voice) hz seconds)))
+    (let* ((kind (position voice *built-in*)) (held (float seconds 1f0)) (hz (float hz 1f0))
            (tail (case kind (1 1.2f0) ((3 4) 0f0) (t .5f0))) (count (ceiling (* +rate+ (if (member kind '(3 4)) .5f0 (min 3.5f0 (+ held tail))))))
            (out (make-array count :element-type 'single-float)) (seed 1) (air 0f0))
       (declare (type fixnum kind count) (type (unsigned-byte 32) seed) (single-float held hz tail air) (optimize speed))
@@ -91,7 +95,7 @@
         (let* ((noise (/ (float (- (the fixnum seed) 2147483648) 1f0) 2147483648f0)) (age (/ (float i 1f0) 48000f0)))
           (incf air (* .12f0 (- noise air)))
           (setf (aref out i) (* (if (and (> age held) (> tail 0f0)) (max 0f0 (- 1f0 (/ (- age held) tail))) 1f0)
-                                (the single-float (voice-wave kind age (* age 6.2831855f0 hz) air noise)))))))))
+                                (the single-float (built-in kind age (* age 6.2831855f0 hz) air noise)))))))))
 
 (defun word (bytes at) (+ (aref bytes at) (ash (aref bytes (1+ at)) 8)))
 (defun long (bytes at) (+ (word bytes at) (ash (word bytes (+ 2 at)) 16)))
@@ -213,7 +217,9 @@
                              collect (list clip into (min 1 (if (plusp (clip-fade-in clip)) (/ into (clip-fade-in clip)) 1) (if (plusp (clip-fade-out clip)) (/ (- length into) (clip-fade-out clip)) 1))))))))
 
 (resource:register-kind :score :types '("score") :read 'read-score :makes '((:sound write-score "wav"))
-                               :needs (lambda (score) (loop for part in (score-parts score) append (remove nil (mapcar #'clip-sound (part-clips part))))))
+                               :needs (lambda (score) (loop for part in (score-parts score)
+                                                                       append (remove nil (mapcar #'clip-sound (part-clips part)))
+                                                                       unless (or (null (part-notes part)) (member (part-voice part) *built-in*)) collect (part-voice part))))
 
 (loop for (name text) in '((note-pitch "Its MIDI number.") (note-start "The beat it starts on.") (note-length "How many beats it lasts.") (note-gain "Its loudness, 0 to 1.")
                            (clip-sound "The resource it plays or shows.") (clip-text "Its caption.") (clip-start "The beat it starts on.") (clip-from "The second of the sound it begins with.") (clip-length "How many seconds it lasts, or NIL for all of it. A picture without one stays until the end.")

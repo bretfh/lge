@@ -5,17 +5,17 @@
     (:interface "Design" "Interface" :interface :interface :running-page)
     (:scene "Scene" "Scene" :cube :scene :walk :takes :drafts :mesh)
     (:art "Art" "Art" :art :art-page :sprite :map)
-    (:audio "Audio" "Audio" :audio :score)
+    (:audio "Audio" "Audio" :audio :voice :score)
     (:code "Code" "Code" :code :lisp-page :lisp :help)))
 
 (defparameter *workspace-editors*
   '((:interface "Windows" interface-page) (:running-page "Running" running-page)
     (:art-page "Drawings" art-page) (:lisp-page "Lisp" lisp-page)
-    (:scene "Edit") (:walk "Walk") (:sprite "Sprites") (:map "Tile maps") (:score "Scores")))
+    (:scene "Edit") (:walk "Walk") (:sprite "Sprites") (:map "Tile maps") (:voice "Sounds") (:score "Scores")))
 
 (defun workspace-tool (desk)
   (case (desk-page desk)
-    (:studio (or (and (eq :assets (desk-panel desk)) (find (asset-kind (scene-resources (app:root *editor*))) '(:sprite :map :score)))
+    (:studio (or (and (eq :assets (desk-panel desk)) (find (asset-kind (scene-resources (app:root *editor*))) '(:sprite :map :voice :score)))
                  (desk-panel desk)))
     (:design (first (find (type-of (designer-page (designer desk))) *workspace-editors* :key #'third)))
     (otherwise (desk-page desk))))
@@ -40,7 +40,7 @@
            (unless (eq :design (desk-page desk)) (act scene :page :design))
            (let ((designer (designer desk)))
              (perform designer :page (page-of designer class))))
-          ((member tool '(:sprite :map :score)) (act scene :asset-kind tool))
+          ((member tool '(:sprite :map :voice :score)) (act scene :asset-kind tool))
           ((assoc tool *panels*)
            (unless (eq :studio (desk-page desk)) (act scene :page :studio))
            (when (eq tool :assets) (setf (asset-kind (scene-resources scene)) nil))
@@ -58,7 +58,7 @@
                  :id id :accessible-name label :on-activate :navigate
                  :value (if (and active (member key '(:art :audio :code)))
                             (workspace-tool desk) (workspace-start desk key))
-                 :disabled locked :class "clean" :style (if active :selected :tab)
+                 :disabled locked :class (if (< width 1100) "toggle" "clean") :style (if active :selected :tab)
                  :height 34 :width (+ (if (< width 1100) 17 48) (* 8 (length label)))))))
 
 (defun pages (app)
@@ -93,7 +93,7 @@
 
 (defun workspace-link (key current)
   (let ((name (second (or (assoc key *workspace-editors*) (assoc key *panels*)))))
-    (studio-button (cond ((eq key :running-page) "design-running") ((eq key :scene) "edit-scene") ((member key '(:sprite :map :score)) (title "~(~A~)s" key))
+    (studio-button (cond ((eq key :running-page) "design-running") ((eq key :scene) "edit-scene") ((member key '(:sprite :map :voice :score)) (title "~(~A~)s" key))
                          ((assoc key *panels*) (string-downcase key)) (t (string-capitalize key)))
                    name :navigate key (+ 19 (* 8 (length name)))
                    :style (if (eq key current) :selected :quiet) :height 30)))

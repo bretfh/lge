@@ -121,7 +121,7 @@ A color is #xRRGGBB and an alpha is from 0 to 255.")
 (defun music (name) "Keep a sound or a score playing. NIL or -1 is silence, and a number is one of the game's tracks." (setf *music* name))
 (defun play (name &optional (gain 1)) "Play a sound or a score once." (push (list name gain) *played*))
 (defun tone (voice midi &optional (gain 80))
-  "Play a note on one of a score's instruments, such as :GLASS, or a voice of the game by its number. An update can start 64."
+  "Play a note on one of a score's instruments, such as :GLASS or a voice made in Studio, or a voice of the game by its number. An update can start 64."
   (cond ((keywordp voice) (push (list (list voice midi) gain) *played*))
         ((< (length *notes*) 64) (push (list voice midi gain) *notes*))))
 (defun effect (name)

@@ -102,8 +102,13 @@
         (propose project "file/register-resource"
                  :subject (d:reference file :file "file") :name (substitute #\- #\Space (or name (string-downcase (pathname-name source)))) :path inside
                  :system (unless (and package (string-equal (package-name package) system)) system))))))
+(defun find-here (project)
+  "Make ASDF find PROJECT's systems in its own folder."
+  (let ((known (asdf:registered-system (project-name project))))
+    (unless (and known (equal (project-file project) (ignore-errors (truename (asdf:system-source-file known))))) (asdf:load-asd (project-file project)))))
 (defun load-resources (project)
   "Register in this image the resources PROJECT's files name. Returns a list of (NAME PROBLEM) for those that could not be."
+  (when (project-resources project) (find-here project))
   (loop for resource in (project-resources project)
         for text = (resource-text resource) for start = (source:form-start (resource-form resource))
         for problem = (handler-case

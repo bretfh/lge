@@ -24,8 +24,13 @@
   (ui:scroll-to designer (title "design-dock-~(~A~)" (tab-title tab)) :end))
 
 (defmethod perform ((designer designer) (verb (eql :tab)) key)
-  (setf (designer-tab designer) (find key (designer-tabs designer) :key #'tab-key :test #'equal)))
-(defmethod perform ((designer designer) (verb (eql :enter)) text) (enter (designer-tab designer) designer text))
+  (setf (drawer-open-p designer) t (designer-tab designer) (find key (designer-tabs designer) :key #'tab-key :test #'equal)))
+(defmethod perform ((designer designer) (verb (eql :collapse)) arg)
+  (declare (ignore arg))
+  (setf (designer-tab designer) (tab-of designer 'console-tab) (drawer-open-p designer) nil))
+(defmethod perform ((designer designer) (verb (eql :enter)) text)
+  (setf (drawer-open-p designer) t)
+  (enter (designer-tab designer) designer text))
 
 (defun dock-button (id label op &optional arg (style :button) (width :grow) disabled)
   (db-button id label op arg style width disabled 26))
@@ -75,7 +80,7 @@
          (program (designer-program designer)) (image (when (and (typep program 'studio:process-run) (studio:image-running-p (studio:run-image program))) (studio:run-image program)))
          (run (apply #'make-instance (if image (studio:process-class 'studio:evaluation) 'studio:evaluation) :project project :system (designer-system designer) :debug t
                                                 :text text :package package :object object (when image (list :image image)))))
-    (setf (console-entries tab) (append (last (console-entries tab) 40) (list (list package run))))
+    (setf (drawer-open-p designer) t (console-entries tab) (append (last (console-entries tab) 40) (list (list package run))))
     (if (and (null image) (or (null project) (equal package (studio-package))))
         (evaluate-here run)
         (studio:start-program run))

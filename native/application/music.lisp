@@ -9,9 +9,9 @@
 (defvar *mixer* (mix:make-mixer))
 (defun note-sound (voice midi)
   "Declare one note of a score's instruments as a sound and return its name."
-  (let ((name (format nil "tone/~(~A~)/~D" voice midi)))
+  (let* ((made (ignore-errors (resource:revision voice))) (name (format nil "tone/~(~A~)/~D~@[/~A~]" voice midi made)))
     (unless (lisp-graphics/audio/sound:named name)
-      (let* ((one (score:play-voice voice (* 440 (expt 2.0 (/ (- midi 69) 12))) 1/2)) (out (make-array (* 2 (length one)) :element-type 'single-float)) (file (resource:cache "tones" (format nil "~(~A~)-~D.wav" voice midi))))
+      (let* ((one (score:play-voice voice (* 440 (expt 2.0 (/ (- midi 69) 12))) 1/2)) (out (make-array (* 2 (length one)) :element-type 'single-float)) (file (resource:cache "tones" (format nil "~(~A~)-~D~@[-~A~].wav" voice midi made))))
         (loop for sample across one for i from 0 by 2 do (setf (aref out i) sample (aref out (1+ i)) sample))
         (score:write-wav out file)
         (audio:sound name :clips (list (audio:file-octets file)) :mime "audio/wav")))

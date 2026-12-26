@@ -92,14 +92,14 @@ Walk from the start of the line so horizontal scrolling keeps token colors."
                  (loop while (< pos end) for ch = (char text pos) do
                    (incf pos)
                    (case ch (#\\ (when (< pos end) (incf pos))) (#\" (return))))
-                 (emit pos :warn)))
+                 (emit pos :success)))
               ((find c '(#\Space #\Tab)) (incf at))
               ((find c "()") (emit (1+ at) :subtle))
               (t (let* ((next (or (position-if (lambda (ch) (or (find ch " ();\"") (char= ch #\Tab)))
                                               text :start (1+ at) :end end) end))
                         (head (and (> at start) (char= (char text (1- at)) #\())))
                    (emit next (cond ((char= c #\:) :link)
-                                    ((digit-char-p c) :warn)
+                                    ((digit-char-p c) :violet)
                                     (head :accent) (t :text))))))))))
 
 (defmethod ui:paint-content ((node source-editor) app s placed bounds)

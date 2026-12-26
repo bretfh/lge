@@ -38,7 +38,7 @@
         (p:with-clip (p:*surface* x y w h)
           (when input (studio-label-pin input "In" (ui:ink :success) 60 113 bounds))
           (when to (studio-label-pin (node to) "Out" (ui:ink :link) 102 -100 bounds))
-          (studio-label-pin n nil (ui:ink :warn) -106 -87 bounds)))
+          (studio-label-pin n nil (ui:ink :accent) -106 -87 bounds)))
       t)))
 
 (defmethod ui:decorate :around ((scene editor-scene))

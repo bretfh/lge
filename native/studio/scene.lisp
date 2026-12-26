@@ -50,7 +50,7 @@ void main(){
   }else if(tag>0.){
     vec3 d=(.5-abs(local))/max(fwidth(local),vec3(.0001));
     float edge=min(max(d.x,d.y),min(max(d.x,d.z),max(d.y,d.z)));
-    col=mix(col,vec3(1.,.76,.25),tag>1.?.28:1.-smoothstep(1.,2.,edge));
+    col=mix(col,vec3(.52,.76,1.),tag>1.?.22:1.-smoothstep(.65,1.8,edge));
   }
   frag=vec4(col,1.);
 }")
@@ -73,7 +73,7 @@ void main(){
   vec4 c=texture(pictures,vec3(fract(local.xy),local.z));
   if(c.a<.5) discard;
   vec3 n=normalize(cross(dFdy(p),dFdx(p)));
-  frag=vec4(mix(c.rgb*rgb,vec3(1.,.76,.25),tag*.4)*(.73+.36*dot(n,normalize(vec3(-.45,.85,.35)))),1.);
+  frag=vec4(mix(c.rgb*rgb,vec3(.52,.76,1.),tag*.4)*(.73+.36*dot(n,normalize(vec3(-.45,.85,.35)))),1.);
 }")
 (defparameter *corners*
   (loop for i below 8 append (loop for j below 3 collect (if (logbitp j i) .5 -.5))))

@@ -144,7 +144,7 @@
 (asdf:defsystem #:lisp-graphics/score
   :description "Notes, clips and instruments"
   :depends-on (#:lisp-graphics/resource)
-  :pathname "src/" :components ((:file "score")))
+  :pathname "src/" :serial t :components ((:file "score") (:file "score/voice")))
 
 (asdf:defsystem #:lisp-graphics/film
   :description "Pictures and captions in time with a score"
@@ -390,7 +390,7 @@
                (:file "pose") (:file "take") (:file "projects") (:file "tools") (:file "audio")
                (:file "walk") (:file "material") (:file "scene") (:file "display") (:file "editor") (:file "panels")
                (:file "designer") (:file "choice") (:file "interface") (:file "illustration") (:file "code") (:file "running") (:file "dock") (:file "panel-tabs") (:file "measure")
-               (:file "drafts") (:file "operations") (:file "poses") (:file "mesh") (:file "resources") (:file "resource-editor") (:file "score-editor") (:file "compare") (:file "git") (:file "notes") (:file "checks") (:file "handoffs") (:file "release") (:file "help")
+               (:file "drafts") (:file "operations") (:file "poses") (:file "mesh") (:file "resources") (:file "resource-editor") (:file "score-editor") (:file "beat") (:file "voice-editor") (:file "compare") (:file "git") (:file "notes") (:file "checks") (:file "handoffs") (:file "release") (:file "help")
                (:file "inspector") (:file "monitor") (:file "links") (:file "scene-layout")
                (:file "navigation") (:file "view") (:file "studio")
                (:file "launcher") (:file "api")))

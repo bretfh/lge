@@ -5,7 +5,24 @@
 (defun studio-rule () (ui:row nil :class "rule" :height 1))
 (defun studio-space (w) (ui:row nil :width w :height 1))
 (defun studio-heading (text &optional trailing)
-  (ui:row (list (studio-text text "strong") trailing) :align :center :height 32))
+  (ui:row (list (studio-text text "strong") trailing) :align :center :height 34 :gap 6))
+
+(defun studio-section (text &optional detail)
+  (ui:row (list (studio-text text "strong" nil 32)
+                (ui:row nil :class "rule" :height 1 :width :grow)
+                (when detail (studio-text detail "tiny subtle" nil 32)))
+          :align :center :height 34 :gap 10 :width :grow))
+
+(defun studio-chip (color &optional (size 24))
+  (ui:row nil :width size :height size :class "swatch"
+          :style (list :background-color (title "#~6,'0X" color) :border-width 1 :border-color :edge)))
+
+(defun studio-scroll (id items)
+  (ui:box (remove nil items) :id id :height :grow :width :grow
+          :style '(:overflow "scroll" :gap "6px" :padding "0 12px 0 0" :flex-direction "column")))
+
+(defun studio-copy (text)
+  (ui:label text :class "body subtle" :width :grow :height nil :style '(:white-space :normal)))
 
 ;; Icons use the same logical pixel coordinates as the rest of the editor.
 (defun studio-icon (kind &optional (color :subtle) (size 18))
@@ -18,6 +35,10 @@
                         :stroke color :weight 1.6))
               (dot (x y r) (p:circle s x y r color)))
          (case kind
+           (:left (stroke 2 3 18 3 18 17 2 17 2 3) (stroke 7 3 7 17))
+           (:right-panel (stroke 2 3 18 3 18 17 2 17 2 3) (stroke 13 3 13 17))
+           (:eye (stroke 1 10 5 6 10 5 15 6 19 10 15 14 10 15 5 14 1 10) (dot 10 10 2.8))
+           (:hidden (stroke 1 8 5 12 10 13 15 12 19 8) (stroke 3 16 17 2))
            (:logo
             (p:path s '((:move 1 6) (:line 10 1) (:line 19 6) (:line 10 11) (:close)) :fill (ui:ink :link))
             (p:path s '((:move 1 8) (:line 9 12.5) (:line 9 19) (:line 1 14.5) (:close)) :fill (ui:ink :violet))

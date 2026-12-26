@@ -5,6 +5,7 @@
    (beside :initform nil :accessor page-beside)
    (jump :initform nil :accessor page-jump)
    (point :initform nil :accessor page-point)
+   (definitions :initform nil :accessor outline-cache)
    (choices :initform nil :accessor page-choices)
    (wanted :initform "" :accessor page-wanted)
    (matches :initform nil :accessor page-matches)))
@@ -87,30 +88,60 @@
               (page-choices page) nil)))
     (rest (page-point page))))
 
+(defun source-location (match)
+  (title "~A   ·   line ~D" (file-namestring (studio:match-path match)) (studio:match-line match)))
+
 (defun match-buttons (matches prefix)
   (loop for match in matches for i below 200
-        collect (db-button (title "~A-~D" prefix i)
-                           (title "~A:~D  ~A" (file-namestring (studio:match-path match)) (studio:match-line match) (studio:match-text match))
-                           :match match :item)))
+        collect (db-button (title "~A-~D" prefix i) (source-location match) :match match :item)
+        collect (studio-copy (string-trim '(#\Space #\Tab) (studio:match-text match)))))
+
+(defun file-outline (page)
+  (let* ((buffer (code-page-buffer (current-code page))) (key (list buffer (ed:revision buffer)))
+         (at (ed:caret buffer)))
+    (unless (equal key (first (outline-cache page)))
+      (setf (outline-cache page) (list key (ignore-errors (lisp-graphics/source:definitions (ed:text buffer))))))
+    (let ((entries (second (outline-cache page))))
+      (when entries
+        (cons (studio-section "In this file" (title "~D" (length entries)))
+              (loop for entry in entries for i from 0
+                    for start = (lisp-graphics/source:definition-start entry)
+                    for end = (lisp-graphics/source:definition-end entry)
+                    collect (db-row
+                             (studio-text (title "~D" (1+ (ed:line-index buffer start))) "tiny subtle" 34 34)
+                             (db-button (title "jump-~D" i)
+                                        (title "~(~A~)" (lisp-graphics/source:definition-name entry))
+                                        :jump-definition start (if (and (<= start at) (< at end)) :selected :item)))))))))
+
+(defmethod perform ((page lisp-page) (verb (eql :jump-definition)) start)
+  (let ((designer (page-designer page))) (show-source designer (designer-file designer) start)))
 
 (defmethod fields ((page lisp-page))
   (when (and (designer-project (page-designer page)) (designer-file (page-designer page)))
     (destructuring-bind (name symbol operator) (caret-details page)
-      (append
-       (list (db-field "search" "Find in files" :search (page-wanted page)))
-       (when operator (list* (db-heading "CALLING") (lines-of (studio:call-text operator))))
-       (when (page-choices page)
-         (cons (db-heading "COMPLETIONS")
-               (loop for choice in (page-choices page) for i below 40
-                     collect (db-button (title "choice-~D" i) choice :choose choice :item))))
-       (unless (equal "" name)
-         (append (list (db-heading (string-upcase name))
-                       (db-row (db-button "definition" "Definition" :go-to) (db-button "uses" "Uses" :uses))
-                       (db-field "rename-definition" "Rename" :rename-definition (string-downcase name)))
-                 (let ((doc (and symbol (or (documentation symbol 'function) (documentation symbol 'variable) (documentation symbol 'type)))))
-                   (when doc (lines-of doc)))))
-       (when (page-matches page)
-         (cons (db-heading (title "~D FOUND" (length (page-matches page)))) (match-buttons (page-matches page) "match")))))))
+      (ui:column
+       (list
+        (db-field "search" "Find in files" :search (page-wanted page))
+        (studio-scroll
+         "design-rail-lisp-right"
+         (append
+          (when (page-choices page)
+            (cons (db-heading "Completions")
+                  (loop for choice in (page-choices page) for i below 40
+                        collect (db-button (title "choice-~D" i) choice :choose choice :item))))
+          (when (page-matches page)
+            (cons (studio-section "Results" (title "~D" (length (page-matches page))))
+                  (match-buttons (page-matches page) "match")))
+          (unless (equal "" name)
+            (list (studio-section "Symbol")
+                  (studio-text name "accent strong" :grow 28)
+                  (db-row (db-button "definition" "Definition" :go-to) (db-button "uses" "Find uses" :uses))
+                  (db-field "rename-definition" "Rename" :rename-definition (string-downcase name))))
+          (when operator (list (studio-section "Call signature") (studio-copy (studio:call-text operator))))
+          (let ((doc (and symbol (or (documentation symbol 'function) (documentation symbol 'variable) (documentation symbol 'type)))))
+            (when doc (list (studio-section "Documentation") (studio-copy doc))))
+          (file-outline page))))
+       :gap 8 :width :grow :height :grow))))
 
 (defmethod perform ((designer designer) (verb (eql :match)) match) (show-match designer match))
 (defmethod perform ((page lisp-page) (verb (eql :search)) text)
@@ -279,12 +310,12 @@
      (list (db-field "new-file" "New file" :project "" 'studio:add-file) (db-field "new-window" "New window" :project "" 'window))
      (when chosen
        (list (db-field "rename" "Rename" :project (studio:source-file-name chosen) 'studio:rename-file)
-             (db-button "remove-file" (title "Remove ~A" (studio:source-file-name chosen)) :remove (studio:source-file-name chosen))))
-     (list (db-heading "USES"))
+             (db-button "remove-file" "Remove from system" :remove (studio:source-file-name chosen) :quiet)))
+     (list (db-heading "Dependencies"))
      (loop for name in (studio:system-depends-on system) for i from 0
            collect (db-row (ui:label name :width :grow :style :small) (db-button (title "unuse-~D" i) "×" :unuse name :quiet 30)))
      (list (db-field "use" "Add" :project "" 'studio:add-dependency)
-           (db-heading "ENTRY POINT")
+           (db-heading "Entry point")
            (db-field "entry" "Start" :project (or (studio:system-entry-point system) "") 'studio:set-entry-point)
            (db-field "add-system" "New system" :project "" 'studio:add-system))
      (when (cdr systems)
