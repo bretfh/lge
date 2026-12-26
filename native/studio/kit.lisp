@@ -34,8 +34,9 @@
          (stem (merge-pathnames (export-name name) out)))
     (with-open-file (s (merge-pathnames "image.lisp" build) :direction :output :if-exists :error)
       (write-line "(in-package :cl-user)" s)
+      (format s "(defparameter *name* ~S)~%" name)
       (cond ((equal kind "system")
-             (destructuring-bind (&key file system entry directories)
+             (destructuring-bind (&key file system entry directories revision)
                  (uiop:safe-read-file-form (merge-pathnames "system.sexp" out))
                (with-standard-io-syntax
                  (let ((*print-case* :downcase) (*print-readably* nil))
@@ -43,13 +44,15 @@
 (asdf:initialize-output-translations '(:output-translations (t ~S) :ignore-inherited-configuration))
 (asdf:load-asd ~S)
 (asdf:load-system ~S)
-(defparameter *start* (uiop:ensure-function ~S :package :cl-user))~%"
-                           directories (namestring (merge-pathnames "fasl/" (truename build))) file system entry)))))
+(defparameter *start* (uiop:ensure-function ~S :package :cl-user))
+(defparameter *revision* ~S)~%"
+                           directories (namestring (merge-pathnames "fasl/" (truename build))) file system entry (or revision ""))))))
             ((equal kind "scene")
              (format s "(defparameter *scene* (lisp-graphics/scene:project-factory
                          (lisp-graphics/scene:load-project \"../project.json\")))
 (defun *start* () (lisp-graphics/app:run *scene* :backend :sdl :title ~S))
-(defparameter *start* #'*start*)~%" name))
+(defparameter *start* #'*start*)
+(defparameter *revision* "")~%" name))
             (t (error "Unknown export type")))
       (write-line "(lisp-graphics/resource:pack)" s)
       (write-line "(defun run-briefly (factory options)
@@ -60,7 +63,7 @@
       (let ((lisp-graphics/app/runtime:*embed* #'run-briefly))
         (funcall *start*)
         (write-line \"PASS standalone application\"))
-      (funcall *start*)))
+      (lisp-graphics/run/report:call-with-reports *start* :application *name* :revision *revision*)))
 (miser-exe:save-the-world \"game.mir\" :toplevel 'start-application :exit t)" s))
     (deliver-snapshot build stem)))
 

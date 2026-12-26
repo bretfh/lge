@@ -32,7 +32,8 @@
            #:project-saving #:project-preview #:pending-save #:recover #:checkpoint #:restore-work #:unsaved-work
            #:project-resources #:resource-uses #:resource-name #:resource-file #:resource-from #:resource-form #:rename-resource #:import-resource #:load-resources
            #:evaluation #:evaluation-values #:evaluation-package #:evaluation-text
-           #:value-text #:value-type #:parts #:remote-value #:process-run #:process-class #:run-image #:image-running-p #:install-in #:restart-title #:restart-kind))
+           #:value-text #:value-type #:parts #:remote-value #:process-run #:process-class #:run-image #:image-running-p #:install-in #:restart-title #:restart-kind
+           #:lisp-command #:fresh-lisp #:run-to-end))
 (in-package #:lisp-graphics/studio)
 
 (defclass project ()

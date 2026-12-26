@@ -83,6 +83,11 @@
   :pathname "src/" :serial t
   :components ((:file "data") (:file "run/fault") (:file "gl/registry")))
 
+(asdf:defsystem #:lisp-graphics/report
+  :description "Reports that a finished application leaves when it breaks"
+  :depends-on (#:lisp-graphics/data #:com.inuoe.jzon)
+  :pathname "src/run/" :components ((:file "report")))
+
 (asdf:defsystem #:lisp-graphics/resource
   :description "Named artwork, sound and data, and jobs that make them"
   :depends-on (#:lisp-graphics/implementation #:lisp-graphics/digest #:babel)
@@ -300,7 +305,7 @@
 
 (asdf:defsystem #:lisp-graphics/app-sdl
   :description "Run a portable application locally with SDL3"
-  :depends-on (#:lisp-graphics/window #:lisp-graphics/scene #:lisp-graphics/audio #:lisp-graphics/canvas)
+  :depends-on (#:lisp-graphics/window #:lisp-graphics/scene #:lisp-graphics/audio #:lisp-graphics/canvas #:lisp-graphics/report)
   :pathname "native/application/" :serial t
   :components ((:file "graph") (:file "audio") (:file "app-sdl") (:file "embed") (:file "music")))
 
@@ -327,9 +332,9 @@
 
 (asdf:defsystem #:lisp-graphics/team
   :description "Git, notes, shared moments and checks for a project"
-  :depends-on (#:lisp-graphics/project #:lisp-graphics/workspace)
+  :depends-on (#:lisp-graphics/project #:lisp-graphics/workspace #:lisp-graphics/report)
   :pathname "src/studio/" :serial t
-  :components ((:file "notes") (:file "git") (:file "moment")))
+  :components ((:file "notes") (:file "git") (:file "moment") (:file "check") (:file "crash")))
 
 (asdf:defsystem #:lisp-graphics/studio-pipeline
   :description "Optional local provider client for Studio"

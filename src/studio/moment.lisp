@@ -4,7 +4,7 @@
                     (#:d #:lisp-graphics/studio/documents) (#:o #:lisp-graphics/studio/objects) (#:c #:lisp-graphics/studio/core) (#:json #:com.inuoe.jzon) (#:sound #:lisp-graphics/scene/sound))
   (:documentation "One instant of a game that another person can open. It carries the project, the input that led to it and the view it was seen from.")
   (:export #:moment #:take-moment #:write-moment #:read-moment #:moments #:show-moment #:leave-moment #:links
-           #:moment-name #:moment-author #:moment-time #:moment-revision #:moment-project #:moment-scene #:moment-steps #:moment-tick #:moment-camera #:moment-walk #:moment-subject #:moment-seen #:fidelity))
+           #:play-again #:fidelity #:moment-check #:moment-name #:moment-author #:moment-time #:moment-revision #:moment-project #:moment-scene #:moment-steps #:moment-tick #:moment-camera #:moment-walk #:moment-subject #:moment-seen #:fidelity))
 (in-package #:lisp-graphics/studio/moment)
 
 (defclass moment ()
@@ -12,15 +12,15 @@
    (revision :initarg :revision :initform "" :reader moment-revision) (project :initarg :project :reader moment-project) (scene :initarg :scene :reader moment-scene)
    (steps :initarg :steps :initform #() :reader moment-steps) (tick :initarg :tick :initform 0 :reader moment-tick)
    (camera :initarg :camera :reader moment-camera) (walk :initarg :walk :initform #() :reader moment-walk) (subject :initarg :subject :initform "" :reader moment-subject)
-   (review :initarg :review :initform #(-1 -1 0) :reader moment-review) (seen :initarg :seen :initform nil :reader moment-seen))
+   (review :initarg :review :initform #(-1 -1 0) :reader moment-review) (seen :initarg :seen :initform nil :reader moment-seen) (check :initarg :check :initform nil :accessor moment-check))
   (:documentation "An instant of play or of an edited scene."))
 (loop for (name text) in '((moment-name "What to call it.") (moment-author "Who kept it.") (moment-time "When, as a universal time.") (moment-revision "The Git revision of the project, or an empty string.")
                            (moment-project "The whole project as it was, unsaved edits included.") (moment-scene "The scene that was played.") (moment-steps "The seconds and input of every step.")
                            (moment-tick "The step it shows.") (moment-camera "The view it was seen from.") (moment-walk "The place and look of Walk, or an empty vector.")
-                           (moment-subject "The path of what was selected.") (moment-seen "What the simulation held then."))
+                           (moment-subject "The path of what was selected.") (moment-check "True when the project's checks play it again.") (moment-seen "What the simulation held then."))
       do (setf (documentation name 'function) text))
 (defmethod print-object ((moment moment) stream) (print-unreadable-object (moment stream :type t) (format stream "~A at ~D" (moment-name moment) (moment-tick moment))))
-(defparameter *fields* '(name author time revision project scene steps tick camera walk subject review seen))
+(defparameter *fields* '(name author time revision project scene steps tick camera walk subject review seen check))
 
 (defun plain-numbers (vector) (map 'vector (lambda (n) (float n 1d0)) vector))
 (defgeneric take-moment (name &key author revision walk)
@@ -49,6 +49,7 @@
   (:method ((directory pathname)) (sort (uiop:directory-files (merge-pathnames "moments/" directory) "*.json") #'string< :key #'namestring)))
 
 (defgeneric play-again (moment document)
+  (:documentation "Play DOCUMENT with the input of MOMENT, up to its instant. Return the run.")
   (:method ((moment moment) document)
     (validate document)
     (let ((run (r:start (tr:scene-adapter document (moment-scene moment)) (o:content-id document))))

@@ -11,7 +11,7 @@
   (:export #:make-mutex #:with-mutex #:make-thread #:join-thread #:with-recursive-lock
            #:make-semaphore #:signal-semaphore #:wait-on-semaphore #:compare-and-swap #:atomic-incf
            #:float-nan-p #:float-infinity-p #:make-single-float #:with-float-traps-masked
-           #:seeded-state #:global-value))
+           #:seeded-state #:global-value #:running-functions))
 (in-package #:lisp-graphics/implementation)
 
 (defmacro with-recursive-lock ((lock) &body body)
@@ -31,6 +31,16 @@ Its four-word generator needs a nonzero state. Fold the full seed into that rang
                 :a (ldb (byte 32 0) seed) :b (ldb (byte 32 32) seed)
                 :c (ldb (byte 32 64) seed) :d (ldb (byte 32 96) seed))))
     (dotimes (i 16 state) (random 65536 state))))
+
+(defun running-functions (count)
+  "The names of the COUNT innermost functions on the stack."
+  #+sbcl
+  (let ((names nil))
+    (sb-debug:map-backtrace (lambda (frame) (push (sb-di:debug-fun-name (sb-di:frame-debug-fun frame)) names)) :count count)
+    (nreverse names))
+  #+miser
+  (miser-debug:call-with-debugging-environment
+   (lambda () (mapcar #'miser-debug:frame-name (miser-debug:compute-backtrace 0 count)))))
 
 (defun global-value (symbol)
   "Read a publisher installed outside the current application."

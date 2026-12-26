@@ -189,6 +189,7 @@
   program))
 
 (defun run-to-end (program)
+  "Run PROGRAM on this thread and return when it is over."
   (let ((status :failed))
     (unwind-protect
          (setf status

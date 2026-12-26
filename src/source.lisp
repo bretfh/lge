@@ -2,7 +2,7 @@
   (:use #:cl)
   (:local-nicknames (#:ed #:lisp-graphics/editor))
   (:export #:form #:list-form #:string-form #:atom-form #:prefixed-form #:conditional-form #:vector-form #:form-start #:form-end #:form-items #:form-prefix
-           #:read-tree #:form-text #:token #:contents #:head #:active-items #:option #:unreadable
+           #:read-tree #:form-text #:token #:plain #:contents #:head #:active-items #:option #:unreadable
            #:definitions #:definition #:definition-name #:definition-operator
            #:definition-start #:definition-end #:definition-form #:definition-signature
            #:line-at #:splice #:set-option #:insert-before #:outdent #:form-at #:compile-form #:compile-definition #:package-before #:column-of #:compile-failed #:comment-after #:same-form #:insert-item #:remove-item #:replace-form))

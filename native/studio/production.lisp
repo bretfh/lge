@@ -74,7 +74,7 @@
     (publish-new (merge-pathnames "system.sexp" dir)
                  (with-standard-io-syntax (setf *print-readably* nil)
                    (prin1-to-string (list :file (namestring (studio:project-file project)) :system system-name :entry entry
-                                          :directories (mapcar #'namestring (studio:dependency-directories project system-name))))))
+                                          :revision (or (written-revision) "") :directories (mapcar #'namestring (studio:dependency-directories project system-name))))))
     (launch-build name dir
                   (if *bundled-canvas*
                       (list (namestring sb-ext:*runtime-pathname*) "--bake-application" (namestring dir) name "system")

@@ -21,18 +21,22 @@
    (answers :initform (make-hash-table) :reader image-answers))
   (:documentation "A Lisp process that Studio started."))
 
-(defvar *child-command* nil)
-(defun child-command ()
-  (or *child-command*
-      #+sbcl
-      (list* (namestring sb-ext:*runtime-pathname*) "--core" (namestring sb-ext:*core-pathname*) "--noinform" "--no-sysinit" "--no-userinit" "--disable-debugger"
-             (loop for form in '("(require :asdf)" "(require :sb-posix)" "(progn (defvar cl-user::*messages* (sb-posix:dup 1)) (sb-posix:dup2 2 1))"
-                                 "(asdf:load-system :lisp-graphics/project)" "(asdf:load-system :lisp-graphics/app-sdl)" "(lisp-graphics/studio::serve cl-user::*messages*)")
-                   append (list "--eval" form)))))
+(defvar *own-command* nil)
+(defgeneric lisp-command (task &rest arguments)
+  (:documentation "The program and arguments that start another Lisp with this engine for TASK.")
+  (:method :around (task &rest arguments) (if *own-command* (apply *own-command* task arguments) (call-next-method)))
+  (:method ((task (eql :process)) &rest arguments)
+    (declare (ignore arguments))
+    (fresh-lisp "(require :sb-posix)" "(progn (defvar cl-user::*messages* (sb-posix:dup 1)) (sb-posix:dup2 2 1))"
+                "(asdf:load-system :lisp-graphics/project)" "(asdf:load-system :lisp-graphics/app-sdl)" "(lisp-graphics/studio::serve cl-user::*messages*)")))
+(defun fresh-lisp (&rest forms)
+  #+sbcl
+  (list* (namestring sb-ext:*runtime-pathname*) "--core" (namestring sb-ext:*core-pathname*) "--noinform" "--no-sysinit" "--no-userinit" "--disable-debugger"
+         (loop for form in (cons "(require :asdf)" forms) append (list "--eval" form))))
 
 (defun start-image ()
   (let* ((log (uiop:with-temporary-file (:pathname path :keep t :prefix "lge-process") path))
-         (process (uiop:launch-program (child-command) :input :stream :output :stream :error-output log :if-error-output-exists :supersede :external-format :utf-8))
+         (process (uiop:launch-program (lisp-command :process) :input :stream :output :stream :error-output log :if-error-output-exists :supersede :external-format :utf-8))
          (image (make-instance 'image :process process :log log :in (uiop:process-info-output process) :out (uiop:process-info-input process))))
     (impl:make-thread (lambda () (listen-to image)) :name "Project process")
     image))
