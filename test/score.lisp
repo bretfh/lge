@@ -64,6 +64,13 @@
                (resource:poll) (resource:as :song :sound) (settle)
                (assert (not (equal before (resource:as :song :sound)))) (assert (< (loudest (score:read-wav (resource:as :song :sound)) 0 10) .001)))
              (assert (equal '("hit") (score:passed :theme 1.5 2.1))) (assert (equal '("turn") (score:passed :theme 7.4 7.6))) (assert (null (score:passed :theme 2.1 3)))
+             (let ((show (score:make-score)))
+               (setf (score:score-bpm show) 60 (score:score-beats show) 8 (score:score-loop show) nil
+                     (score:part-clips (first (score:score-parts show))) (list (make-instance 'score:clip :start 1 :sound :song :length 2) (make-instance 'score:clip :start 4 :sound nil :length 2 :text "The end" :fade-in 1)))
+               (put (file "show.score") (score:score-form show)) (resource:register :show (file "show.score") :system nil)
+               (assert (null (score:showing (resource:value :show) 1/2))) (assert (= 1/2 (second (first (score:showing (resource:value :show) 3/2)))))
+               (destructuring-bind (clip into level) (first (score:showing (resource:value :show) 9/2)) (assert (equal "The end" (score:clip-text clip))) (assert (= 1/2 into level)))
+               (assert (score:read-wav (resource:as :show :sound))))
              (assert (search "has no image" (handler-case (resource:as :theme :image) (error (e) (princ-to-string e)))))
              (format t "~&PASS scores play notes and clips, follow the scores they use and tell their cues~%"))
         (uiop:delete-directory-tree dir :validate t :if-does-not-exist :ignore)))))

@@ -76,7 +76,7 @@
 (register-guide :assets "Assets" "The drawings, maps, scores, sounds and files that the system names."
   '("Bring a file in" "Write its path in Import. It is copied into the project and named in a Lisp file.")
   '("Make something" "Write a name and press Drawing, Map or Score.")
-  '("Edit it" "Press Edit. In a score, press to add a note and drag to make it longer. Freeze part turns a part into a sound and keeps its notes.")
+  '("Edit it" "Press Edit. In a score, press to add a note and drag to make it longer. Freeze part turns a part into a sound and keeps its notes. A score can also hold pictures, drawings and captions, for a scene that plays by itself.")
   '("See where it is used" "The uses are listed beside it. Rename changes all of them. An earlier version can be compared and restored."))
 (register-guide :art "Art library" "The drawings in the project's windows." '("Open one" "Press it to go on drawing it."))
 (register-guide :actions "Actions" "Everything that can be done to what is selected."

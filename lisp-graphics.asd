@@ -145,6 +145,11 @@
   :depends-on (#:lisp-graphics/resource)
   :pathname "src/" :components ((:file "score")))
 
+(asdf:defsystem #:lisp-graphics/film
+  :description "Pictures and captions in time with a score"
+  :depends-on (#:lisp-graphics/canvas #:lisp-graphics/score)
+  :pathname "src/" :components ((:file "film")))
+
 (asdf:defsystem #:lisp-graphics/window
   :description "SDL host for scenes"
   :depends-on (#:lisp-graphics/ui #:lisp-graphics/gpu)
@@ -344,7 +349,7 @@
 (asdf:defsystem #:lisp-graphics/handoff
   :description "Give a person or a program one thing to change, for review"
   :depends-on (#:lisp-graphics/team #:lisp-graphics/studio-mcp #:alexandria)
-  :pathname "src/studio/" :components ((:file "handoff") (:file "handoff-files" :depends-on ("handoff"))))
+  :pathname "src/studio/" :components ((:file "handoff") (:file "handoff/files" :depends-on ("handoff"))))
 
 (asdf:defsystem #:lisp-graphics/studio-pipeline
   :description "Optional local provider client for Studio"
@@ -367,7 +372,7 @@
   :depends-on (#:lisp-graphics/source #:lisp-graphics/builder #:lisp-graphics/app #:lisp-graphics/files #:lisp-graphics/draft
                #:lisp-graphics/editor #:trivial-gray-streams #:sb-introspect)
   :pathname "src/studio/" :serial t
-  :components ((:file "project") (:file "templates") (:file "changes") (:file "windows") (:file "values") (:file "program") (:file "process") (:file "code") (:file "edits") (:file "history") (:file "properties") (:file "resources") (:file "guide")))
+  :components ((:file "project") (:file "templates") (:file "changes") (:file "windows") (:file "values") (:file "program") (:file "process") (:file "code") (:file "edits") (:file "history") (:file "properties") (:file "resources") (:file "documentation") (:file "guide")))
 
 (asdf:defsystem #:lisp-graphics/builder
   :description "Edit windows and artwork in their Lisp source"
@@ -377,7 +382,7 @@
 
 (asdf:defsystem #:lisp-graphics/studio
   :description "Studio on the main-thread SDL application runtime"
-  :depends-on (#:lisp-graphics/app-sdl #:lisp-graphics/canvas #:lisp-graphics/score #:lisp-graphics/project #:lisp-graphics/editor
+  :depends-on (#:lisp-graphics/app-sdl #:lisp-graphics/canvas #:lisp-graphics/score #:lisp-graphics/film #:lisp-graphics/project #:lisp-graphics/editor
                #:lisp-graphics/workspace #:lisp-graphics/team #:lisp-graphics/handoff #:lisp-graphics/build-paths #:cl-ppcre #:sb-sprof)
   :pathname "native/studio/" :serial t
   :components ((:file "workspace")

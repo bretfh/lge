@@ -1,0 +1,40 @@
+(defpackage #:lisp-graphics/film
+  (:use #:cl)
+  (:local-nicknames (#:score #:lisp-graphics/score) (#:canvas #:lisp-graphics/canvas) (#:p #:lisp-graphics/paint) (#:resource #:lisp-graphics/resource) (#:sprite #:lisp-graphics/sprite))
+  (:documentation "Pictures, animated drawings and captions placed in a score, shown in time with its sound.")
+  (:export #:draw #:draw-clip #:draw-picture))
+(in-package #:lisp-graphics/film)
+
+(defun fitted (wide high width height)
+  (let* ((scale (min (/ width wide) (/ height high))) (w (* wide scale)) (h (* high scale))) (values (/ (- width w) 2) (/ (- height h) 2) w h)))
+
+(defgeneric draw-picture (kind name seconds width height alpha)
+  (:documentation "Show the resource NAME as it is SECONDS into its clip. Write a method on a kind of resource to place it in a score.")
+  (:method (kind name seconds width height alpha)
+    (declare (ignore kind seconds))
+    (multiple-value-bind (x y w h) (multiple-value-call #'fitted (p:picture-size name) width height) (canvas:image name x y :width w :height h :alpha alpha)))
+  (:method ((kind (eql :sprite)) name seconds width height alpha)
+    (let* ((sprite (resource:value name)) (wide (sprite:sprite-width sprite)) (high (sprite:sprite-height sprite)) (frame (sprite:frame-at sprite (floor (* 60 seconds)))))
+      (multiple-value-bind (x y w h) (fitted wide high width height)
+        (canvas:image name x y :width w :height h :region (list (* frame wide) 0 wide high) :nearest t :alpha alpha))))
+  (:method ((kind (eql :score)) name seconds width height alpha)
+    (canvas:with-transform (:alpha alpha) (draw name seconds 0 0 width height)))
+  (:method ((kind (eql :sound)) name seconds width height alpha) (declare (ignore name seconds width height alpha)) nil))
+
+(defgeneric draw-clip (clip seconds width height alpha)
+  (:documentation "Show CLIP as it is SECONDS after its start, its picture first and its caption over it.")
+  (:method ((clip score:clip) seconds width height alpha)
+    (let ((name (score:clip-sound clip)) (text (score:clip-text clip)))
+      (when name (draw-picture (resource:kind (resource:named name)) name (+ seconds (score:clip-from clip)) width height alpha))
+      (when text
+        (let ((scale (/ height 160)))
+          (multiple-value-bind (w h) (p:extent p:*surface* text (* 8 scale) "Monospace" (* 9/10 width))
+            (canvas:box 0 (- height (* 3/2 h)) width (* 3/2 h) 0 (round (* 1/2 alpha)))
+            (p:text p:*surface* text (/ (- width w) 2) (- height (* 5/4 h)) #xffffff :size (* 8 scale) :face "Monospace" :width (* 9/10 width) :alpha (/ alpha 255))))))))
+
+(defun draw (score seconds x y width height)
+  "Show what a score or a resource holds SECONDS into its play, later parts on top, in a rectangle of the surface being painted."
+  (let ((score (if (typep score 'score:score) score (resource:value score))))
+    (canvas:with-clip (x y width height)
+      (canvas:with-transform (:x x :y y)
+        (loop for (clip into level) in (score:showing score seconds) do (draw-clip clip into width height (round (* 255 level))))))))

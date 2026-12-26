@@ -4,7 +4,7 @@
   (:documentation "Music and effects as notes and clips in a file, played by instruments made here.")
   (:export #:score #:part #:note #:clip #:make-score #:read-score #:score-form #:score-bpm #:score-beats #:score-parts #:score-room #:score-echo #:score-loop #:score-cues
            #:part-name #:part-voice #:part-gain #:part-pan #:part-mute #:part-solo #:part-notes #:part-clips
-           #:note-start #:note-length #:note-pitch #:note-gain #:clip-start #:clip-sound #:clip-from #:clip-length #:clip-gain #:clip-fade-in #:clip-fade-out
+           #:note-start #:note-length #:note-pitch #:note-gain #:clip-start #:clip-sound #:clip-from #:clip-length #:clip-gain #:clip-fade-in #:clip-fade-out #:clip-text #:heard-p #:showing
            #:play-voice #:*voices* #:voice-wave #:render #:freeze #:write-wav #:read-wav #:write-score #:passed #:peaks #:seconds #:+rate+))
 (in-package #:lisp-graphics/score)
 
@@ -22,8 +22,11 @@
   ((start :initarg :start :accessor clip-start) (sound :initarg :sound :accessor clip-sound)
    (from :initarg :from :initform 0 :accessor clip-from) (length :initarg :length :initform nil :accessor clip-length)
    (gain :initarg :gain :initform 1 :accessor clip-gain)
-   (fade-in :initarg :fade-in :initform 0 :accessor clip-fade-in) (fade-out :initarg :fade-out :initform 0 :accessor clip-fade-out))
-  (:documentation "A sound or another score placed at the beat START. FROM, LENGTH and the fades are in seconds."))
+   (fade-in :initarg :fade-in :initform 0 :accessor clip-fade-in) (fade-out :initarg :fade-out :initform 0 :accessor clip-fade-out) (text :initarg :text :initform nil :accessor clip-text))
+  (:documentation "A sound, a picture, a drawing or another score placed at the beat START, with a caption. FROM, LENGTH and the fades are in seconds. A caption alone has no SOUND."))
+(defgeneric heard-p (clip)
+  (:documentation "True when CLIP has something to hear.")
+  (:method ((clip clip)) (and (clip-sound clip) (member (resource:kind (resource:named (clip-sound clip))) '(:sound :score)) t)))
 (defclass part ()
   ((name :initarg :name :initform "Part" :accessor part-name) (voice :initarg :voice :initform :glass :accessor part-voice)
    (gain :initarg :gain :initform 0.55 :accessor part-gain) (pan :initarg :pan :initform 0 :accessor part-pan)
@@ -60,7 +63,7 @@
                                    :notes (loop for note in (sort (copy-list (part-notes part)) #'< :key #'note-start) collect (list (note-start note) (note-length note) (note-pitch note) (note-gain note)))
                                    :clips (loop for clip in (part-clips part)
                                                 collect (list (clip-start clip) (clip-sound clip) :from (clip-from clip) :length (clip-length clip) :gain (clip-gain clip)
-                                                              :fade-in (clip-fade-in clip) :fade-out (clip-fade-out clip)))))))
+                                                              :fade-in (clip-fade-in clip) :fade-out (clip-fade-out clip) :text (clip-text clip)))))))
 
 (declaim (inline voice-wave))
 (defun voice-wave (kind age u air noise)
@@ -172,7 +175,7 @@
                 (add-sound out (round (* beat (- (note-start note) from)))
                            (or (gethash key made) (setf (gethash key made) (play-voice (part-voice part) (* 440 (expt 2f0 (/ (- (note-pitch note) 69) 12f0))) length)))
                            1 (* level left) (* level right) wrap))))
-          (dolist (clip (part-clips part))
+          (dolist (clip (remove-if-not #'heard-p (part-clips part)))
             (add-sound out (round (* beat (- (clip-start clip) from))) (clip-samples clip) 2 (* (clip-gain clip) left) (* (clip-gain clip) right) wrap))))
       (when dry (return-from render out))
       (spread out (float (score-room score) 1f0) (float (score-echo score) 1f0) (round (* 3/4 beat)))
@@ -198,5 +201,25 @@
     (loop for (cue beat) in (sort (copy-list (score-cues score)) #'< :key #'second) for at = (seconds score beat)
           when (if (score-loop score) (> (floor (- to at) long) (floor (- from at) long)) (and (< from at) (<= at to))) collect cue)))
 
+(defgeneric showing (score at)
+  (:documentation "The clips to look at, AT seconds into the play of SCORE, as lists of the clip, the seconds since its start and how strongly it shows, 0 to 1.")
+  (:method ((score score) at)
+    (let* ((long (seconds score)) (at (if (score-loop score) (mod at long) at)))
+      (loop for part in (score-parts score)
+            unless (part-mute part)
+              append (loop for clip in (stable-sort (copy-list (part-clips part)) #'< :key #'clip-start)
+                           for start = (seconds score (clip-start clip)) for into = (- at start) for length = (or (clip-length clip) (- long start))
+                           when (and (<= 0 into) (< into length))
+                             collect (list clip into (min 1 (if (plusp (clip-fade-in clip)) (/ into (clip-fade-in clip)) 1) (if (plusp (clip-fade-out clip)) (/ (- length into) (clip-fade-out clip)) 1))))))))
+
 (resource:register-kind :score :types '("score") :read 'read-score :makes '((:sound write-score "wav"))
-                               :needs (lambda (score) (loop for part in (score-parts score) append (mapcar #'clip-sound (part-clips part)))))
+                               :needs (lambda (score) (loop for part in (score-parts score) append (remove nil (mapcar #'clip-sound (part-clips part))))))
+
+(loop for (name text) in '((note-pitch "Its MIDI number.") (note-start "The beat it starts on.") (note-length "How many beats it lasts.") (note-gain "Its loudness, 0 to 1.")
+                           (clip-sound "The resource it plays or shows.") (clip-text "Its caption.") (clip-start "The beat it starts on.") (clip-from "The second of the sound it begins with.") (clip-length "How many seconds it lasts, or NIL for all of it. A picture without one stays until the end.")
+                           (clip-gain "Its loudness.") (clip-fade-in "Seconds it takes to come in.") (clip-fade-out "Seconds it takes to go out.")
+                           (part-name "What it is called.") (part-voice "The instrument, as a keyword.") (part-gain "Its loudness in the mix.") (part-pan "Its place from left, -1, to right, 1.")
+                           (part-mute "True when it is left out.") (part-solo "True when only parts like it are heard.") (part-notes "Its notes.") (part-clips "Its clips.")
+                           (score-beats "How many beats it lasts.") (score-bpm "Beats in a minute.") (score-loop "True when it starts again at the end.") (score-room "How much reverberation it has, 0 to 1.")
+                           (score-echo "How much echo it has, 0 to 1.") (score-parts "Its parts.") (score-cues "Its cues, as names and beats."))
+      do (setf (documentation name 'function) text))
