@@ -5,6 +5,7 @@
 (assert (not (find-package :lisp-graphics/sdl)))
 (assert (not (find-package :lisp-graphics/studio/native)))
 (asdf:load-system :lisp-graphics/studio-mcp)
+(asdf:load-system :lisp-graphics/handoff)
 (load (merge-pathnames "examples.lisp" *load-truename*))
 (defpackage #:lisp-graphics/test/documentation
   (:use #:cl #:lisp-graphics/scene)

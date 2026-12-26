@@ -232,22 +232,18 @@ presentation per surface, with the same component tree and actions on both.
 Do not draw a duplicate DOM and canvas control. Browser-only rules stay
 available on DOM surfaces. Browser viewers must retain independent state.
 
-* Code changes in this checkout
+* Where it lives
 
-| Area | Current implementation | Required change |
-|------+------------------------+-----------------|
-| [[file:../lisp-graphics.asd][ASDF]] | =ui-base= loads metrics, widget and layout. =ui= adds runtime and input. | Put rule data, selector compilation, values and cascade in =ui-base=. Keep the browser compiler with the browser systems. Preserve the dependency assertions in [[file:../test/native-studio.lisp][native-studio]]. |
-| [[file:../src/ui/widget.lisp][Widget registry]] | =defwidget= constructs a closed list of properties. The constructor stores missing values too. | Carry classes, declarations, stylesheet and supplied argument information. Share a property registry with Studio. Keep the unknown-property checks. |
-| [[file:../src/ui.lisp][Public UI]] and [[file:../src/ui/runtime.lisp][runtime]] | A public label is a runtime caption. Buttons and fields carry titles. | Add common style arguments, structured contents, stable parts and accessible names. Make the built-in look overridable through the same rules. |
-| [[file:../src/ui/layout.lisp][Layout]] and [[file:../src/ui/metrics.lisp][metrics]] | =%measure= reads raw props. The dedicated text method specializes on the low-level label. | Resolve styles before measurement. Add control text measurement, box edges and layout algorithms. Keep computed style and used values on placed nodes. |
-| [[file:../src/ui/presentation.lisp][Presentation]] and [[file:../src/ui/input.lisp][input]] | =compose-tree= arranges the root. =paint-tree= arranges virtual rows separately. | Retain ancestor style context for rows, embedded views and overlays. Make input use placed geometry and matching font runs. |
-| [[file:../native/application/application.lisp][SDL controls]] and [[file:../native/application/paint.lisp][paint]] | =paint-control= picks fonts, size, radius and states directly. Cairo/Pango already accept geometry and faces. | Move visual choices to rules. Consume computed paint operations in the existing SDL host. Extend the painter for effects and complex geometry. |
-| [[file:../src/ui/draw.lisp][Atlas]] and [[file:../src/ui/screen.lisp][named screens]] | Runtime controls draw panel and text batches. A screen can reuse a placed tree. | Implement the same visual operations and clipping. Invalidate cached placement on relevant style changes, preserve stacking order and batch adjacent compatible operations. |
-| [[file:../src/app-browser.lisp][Browser application]] | =prepare-controls= sets up an atlas. =input= translates raw browser events. | Add the DOM application adapter and viewer-local action routing. Keep WebGL controls for drawn surfaces. |
-| [[file:../src/serve/page.lisp][Page]], [[file:../src/client/page.lisp][client]], [[file:../src/wire/page.lisp][wire]] | Initial HTML/CSS layers, live layer frames, delegated =data-on= presses and whole-layer updates already exist. | Reuse bootstrapping and extend the Lisp client with keyed updates, form events, focus and geometry reports. |
-| [[file:../src/builder/document.lisp][Design data]] and [[file:../src/builder/source.lisp][generation]] | Layout values are persisted and emitted by hand per control kind. | Persist rule forms, assets and stable component/part references. Migrate existing documents. Round-trip matching LASS forms into generated ordinary Lisp. |
-| [[file:../native/studio/designer.lisp][Designer]] | =editable-view= substitutes selection controls for the live view. | Mount the real component, draw a selection overlay, intercept input only in edit mode. Keep Run and Design on the same layout and style implementation. |
-| [[file:../native/studio/design-project.lisp][Projects]] | Run assumes a generated package, =actions.lisp= and =view.lisp=. | Register arbitrary ASDF application factories, source files, assets and editable views. Retain existing generated projects. Use the real entry point for Run, reload and export. |
+| Area | Code |
+|------+------|
+| Widgets and their properties | [[file:../src/ui/widget.lisp][widget]], [[file:../src/ui/property.lisp][style properties]], [[file:../src/ui.lisp][public calls]] |
+| Rules, cascade and states | [[file:../src/ui/style.lisp][style]], [[file:../src/ui/motion.lisp][transitions]] |
+| Measuring and placing | [[file:../src/ui/layout.lisp][layout]], [[file:../src/ui/metrics.lisp][metrics]] |
+| Input, focus and presentation | [[file:../src/ui/input.lisp][input]], [[file:../src/ui/presentation.lisp][presentation]], [[file:../src/ui/runtime.lisp][runtime]] |
+| Panes, trees, tables, timelines | [[file:../src/ui/components.lisp][components]], [[file:../src/ui/tables.lisp][tables]] |
+| SDL | [[file:../native/application/application.lisp][controls]], [[file:../native/application/paint.lisp][paint]] |
+| Browser | [[file:../src/ui/page.lisp][elements and CSS]], [[file:../src/client/dom.lisp][client]], [[file:../src/app-browser.lisp][application]] |
+| Windows as source | [[file:../src/builder/view.lisp][reader and writer]], [[file:../native/studio/interface.lisp][designer]] |
 
 * What Studio must let us do
 

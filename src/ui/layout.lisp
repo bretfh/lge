@@ -127,7 +127,6 @@ same rectangles in the same order.")
                 lines))))))
 
 (defstruct item placed (main 0) (cross 0) (grow 0) (shrink 0) (outer 0) (low 0) high)
-
 (defun growing (p rowp) (eq :grow (s:value (placed-values p) (if rowp :width :height))))
 (defun alignment (p values)
   (let ((own (s:value (placed-values p) :align-self))) (if (eq own :auto) (s:value values :align-items) own)))
@@ -156,7 +155,6 @@ same rectangles in the same order.")
             finally (return (nreverse (if line (cons (nreverse line) lines) lines))))))
 
 (defun line-main (line gap) (+ (* gap (max 0 (1- (length line)))) (loop for item in line sum (+ (item-main item) (item-outer item)))))
-
 (defun flex-line (line room gap)
   (loop with free-items = line
         for free = (- room (line-main line gap))

@@ -12,6 +12,7 @@
   text original writer (caret 0) (anchor 0) starts past future (revision 0))
 
 (setf (documentation 'text 'function) "Return the current string. Use REPLACE-RANGE to edit it."
+      (documentation 'revision 'function) "A number that grows with every edit."
       (documentation 'anchor 'function) "Fixed character offset of the selection."
       (documentation 'caret 'function) "Moving character offset of the selection.")
 
