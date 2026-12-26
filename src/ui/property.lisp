@@ -368,13 +368,12 @@
     (when (< (length parsed) 2) (error "A gradient needs two colors"))
     (unless (second (first parsed)) (setf (second (first parsed)) 0))
     (unless (second (car (last parsed))) (setf (second (car (last parsed))) 1))
-    (loop for rest on parsed for stop = (first rest)
+    (loop with before = 0 for rest on parsed for stop = (first rest)
           unless (second stop)
             do (let* ((ahead (position-if #'second rest)) (end (second (nth ahead rest))))
                  (loop for n from 0 below ahead for item in rest
                        do (setf (second item) (+ before (* (1+ n) (/ (- end before) (1+ ahead)))))))
-          do (setf before (second stop))
-          with before = 0)
+          do (setf before (second stop)))
     (list :gradient (cond ((not turned) 180) ((equal "to" (first head)) (direction head)) (t (angle (first head)))) parsed)))
 
 (defmethod parse-value ((kind (eql :image)) value &rest options)

@@ -11,12 +11,12 @@
 
 (defun reset-game ()
   (setf *mixer* (make-mixer :muted *muted*))
-  (lisp-graphics/canvas::reset-canvas *seed*)
+  (reset-canvas *seed*)
   (canvas-sound *board*))
 
 (defun step-game (input)
   (when *recording* (write-line (write-to-string input) *recording*))
-  (lisp-graphics/canvas::advance-canvas input)
+  (advance-canvas input)
   (canvas-sound *board*))
 
 (defmethod core:enter ((scene canvas-scene) host)
@@ -56,11 +56,7 @@
 (defmethod a:view ((scene canvas-scene) host)
   (a:control :role :canvas :id "game" :w :grow :h :grow
              :painter (lambda (app x y w h)
-                        (multiple-value-bind (left top scale) (preview-area x y w h)
-                          (let ((s (a:app-surface app)))
-                            (p:rect s x y w h 0)
-                            (p:with-clip (s left top (* 480 scale) (* 270 scale))
-                              (draw-stream s (game-preview scene) left top scale)))))))
+                        (let ((s (a:app-surface app))) (p:rect s x y w h 0) (draw-canvas s x y w h)))))
 
 (defun replay-audio (input stereo)
   "Replay recorded inputs through the editor mixer and stream float32 samples."
@@ -103,7 +99,7 @@
 (defun replay-video (input args)
   "Replay without a window. Tick zero is the first frame after BOOT."
   (reset-game)
-  (let* ((surface (p:make 480 270)) (preview (make-preview :board *board*))
+  (let* ((surface (p:make 480 270))
          (hashes (member "--hashes" args :test #'equal))
          (expected (second (member "--expect" args :test #'equal)))
          (captures (loop for (flag n file) on args when (equal flag "--capture")
@@ -113,7 +109,7 @@
     (unwind-protect
          (loop for tick from 0 do
            (p:rect surface 0 0 480 270 0)
-           (draw-stream surface preview 0 0 1)
+           (draw-canvas surface 0 0 480 270)
            (dolist (item captures)
              (when (= (car item) tick) (p:png (p:pixels surface) 480 270 (cdr item))))
            (let ((bytes (rgba-frame surface)))

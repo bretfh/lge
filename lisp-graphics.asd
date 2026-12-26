@@ -3,7 +3,7 @@
   :author "Bret Horne"
   :license "GPL"
   :version "0.1.0"
-  :depends-on (#:lisp-graphics/ui #:lisp-graphics/world #:lisp-graphics/game)
+  :depends-on (#:lisp-graphics/ui #:lisp-graphics/canvas #:lisp-graphics/world #:lisp-graphics/game)
   :in-order-to ((asdf:test-op (asdf:test-op #:lisp-graphics/test))))
 
 (asdf:defsystem #:lisp-graphics/world
@@ -73,7 +73,7 @@
 
 (asdf:defsystem #:lisp-graphics/resource
   :description "Named artwork, sound and data, and jobs that make them"
-  :depends-on (#:lisp-graphics/implementation #:lisp-graphics/digest)
+  :depends-on (#:lisp-graphics/implementation #:lisp-graphics/digest #:babel)
   :pathname "src/" :serial t
   :components ((:file "provider") (:file "resource")))
 
@@ -107,6 +107,11 @@
                (:file "ui" :depends-on ("controls"))
                (:file "ui/components" :depends-on ("ui"))
                (:file "ui/illustration" :depends-on ("ui"))))
+
+(asdf:defsystem #:lisp-graphics/canvas
+  :description "Drawing calls for surfaces and games"
+  :depends-on (#:lisp-graphics/ui-base)
+  :pathname "src/" :components ((:file "canvas")))
 
 (asdf:defsystem #:lisp-graphics/window
   :description "SDL host for scenes"
@@ -330,13 +335,13 @@
 
 (asdf:defsystem #:lisp-graphics/studio
   :description "Studio on the main-thread SDL application runtime"
-  :depends-on (#:lisp-graphics/app-sdl #:lisp-graphics/project #:lisp-graphics/editor
+  :depends-on (#:lisp-graphics/app-sdl #:lisp-graphics/canvas #:lisp-graphics/project #:lisp-graphics/editor
                #:lisp-graphics/studio-pipeline #:lisp-graphics/build-paths #:cl-ppcre #:sb-sprof)
   :pathname "native/studio/" :serial t
   :components ((:file "workspace")
                (:file "pose") (:file "sidecar") (:file "canvas-data")
                (:file "board") (:file "take")
-               (:file "canvas-api") (:file "canvas-source") (:file "canvas-view")
+               (:file "canvas-source") (:file "canvas-view")
                (:file "projects") (:file "production")
                (:file "tools") (:file "audio") (:file "cue")
                (:file "walk") (:file "material") (:file "scene") (:file "display") (:file "preview")

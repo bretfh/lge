@@ -5,7 +5,7 @@ Coordinates are logical pixels. A color is #xRRGGBB or four numbers from 0 to 1.
   (:export #:surface #:recording #:commands #:*surface* #:picture-file #:picture-size #:resize #:scale #:clear #:rect #:line #:circle #:path #:text #:extent #:picture
            #:drop-shadow #:gradient #:with-clip #:call-with-clip #:with-group #:call-with-group #:surface-metrics
            #:call-with-stage #:with-stage #:color-list
-           #:make #:dispose #:pixels #:png #:png-bytes #:color #:image))
+           #:make #:dispose #:pixels #:png #:png-bytes #:color #:image #:scene))
 (in-package #:lisp-graphics/paint)
 
 (defclass surface () ())
@@ -32,6 +32,9 @@ Coordinates are logical pixels. A color is #xRRGGBB or four numbers from 0 to 1.
   (:documentation "Draw an image. SOURCE is a file or a resource, and REGION is X Y WIDTH HEIGHT in its pixels."))
 (defgeneric image (surface pixels x y width height scale)
   (:documentation "Draw WIDTH by HEIGHT pixels in memory, four bytes each in the order blue, green, red, alpha."))
+(defgeneric scene (surface component x y width height)
+  (:documentation "Draw what COMPONENT, a world or a view of its own, shows. It runs while it is drawn.")
+  (:method (surface component x y width height) (declare (ignore surface x y width height)) (error "Showing ~A here needs a graphics device. Load LISP-GRAPHICS/APP-SDL" component)))
 (defgeneric png-bytes (pixels width height)
   (:documentation "The PNG file for pixels in memory, as octets."))
 (defgeneric picture-file (source)

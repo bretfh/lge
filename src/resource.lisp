@@ -96,7 +96,7 @@ NOTES is a list such as (:LICENSE \"CC0\" :AUTHOR \"Ana\"). With KEEP false it s
 (defun changed (resource) (dolist (function *listeners*) (funcall function resource)))
 
 (defun cache (&rest parts) (ensure-directories-exist (merge-pathnames (format nil "~{~A~^/~}" parts) (uiop:xdg-cache-home "lge" "resources/"))))
-(defun hash (text) (digest:hash-of (sb-ext:string-to-octets text :external-format :utf-8)))
+(defun hash (text) (digest:hash-of (babel:string-to-octets text :encoding :utf-8)))
 (defun full-path (resource)
   (if (or (null (system resource)) (uiop:absolute-pathname-p (path resource))) (merge-pathnames (path resource) (uiop:getcwd))
       (asdf:system-relative-pathname (system resource) (path resource))))

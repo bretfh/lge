@@ -1,11 +1,26 @@
 (in-package #:lisp-graphics/studio/native)
 
+(defpackage #:lisp-graphics/canvas/game (:use #:cl #:lisp-graphics/canvas) (:export #:boot #:update #:draw))
+(declaim (ftype function lisp-graphics/canvas/game:boot lisp-graphics/canvas/game:update lisp-graphics/canvas/game:draw))
+
+(defun reset-canvas (seed)
+  (setf canvas:*tick* 0 canvas:*buttons* 0 canvas:*pressed* 0 canvas:*mx* 0 canvas:*my* 0 canvas:*music* -1 canvas:*notes* nil)
+  (lisp-graphics/canvas/game:boot seed))
+(defun advance-canvas (code)
+  (let ((buttons (ash code -18)))
+    (setf canvas:*pressed* (logandc2 buttons canvas:*buttons*) canvas:*buttons* buttons
+          canvas:*mx* (logand 511 code) canvas:*my* (logand 511 (ash code -9)) canvas:*notes* nil)
+    (incf canvas:*tick*)
+    (lisp-graphics/canvas/game:update)))
+(defun draw-canvas (s x y w h)
+  (let ((p:*surface* s)) (p:with-stage (s x y w h 480 270) (lisp-graphics/canvas/game:draw))))
+
 (defun canvas-bind (doc)
   (destructuring-bind (sheet stages settings effects) (canvas-values doc)
-    (setf lisp-graphics/canvas::*sheet* sheet lisp-graphics/canvas::*stages* stages
-          lisp-graphics/canvas::*settings* settings lisp-graphics/canvas::*effects* effects)))
+    (setf canvas:*sheet* sheet canvas:*stages* stages
+          canvas:*settings* settings canvas:*effects* effects)))
 (defun process-game-source (source name evaluate)
-  (let ((*package* (find-package :lisp-graphics/canvas)) (*read-eval* nil) (n 0))
+  (let ((*package* (find-package :lisp-graphics/canvas/game)) (*read-eval* nil) (n 0))
     (with-input-from-string (in source)
       (loop with stop = (gensym) for start = (file-position in) do
         (incf n)

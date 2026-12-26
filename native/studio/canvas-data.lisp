@@ -63,7 +63,8 @@
         (setf (aref rows i) entry))))
 (defun canvas-values (doc)
   (list
-   (map 'vector (lambda (s) (list (label-of s) (length (field s "frames")) (field s "fps")))
+   (map 'vector (lambda (s) (list (label-of s) (length (field s "frames")) (field s "fps") (field s "frames")
+                                (map 'list (lambda (color) (parse-integer color :start 1 :radix 16)) (field s "palette"))))
         (canvas-list doc "sprites"))
    (map 'vector (lambda (s)
                   (list (label-of s) (field s "size")

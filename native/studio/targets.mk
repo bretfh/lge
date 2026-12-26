@@ -19,7 +19,7 @@ studio-ui-check:
 	$(RUN_TEST) sh native/studio/ui-check
 	$(RUN_TEST) sh -ec 'exec native/studio/session "$$LGE_TEST_DIR/project.json" Sample' <native/studio/workshop-check.lisp
 
-$(CANVAS_KIT)/ready: runtimes $(wildcard native/canvas/*.lisp native/studio/canvas*.lisp native/application/*.lisp src/ui/*.lisp) native/studio/audio.lisp src/ui.lisp lisp-graphics.asd
+$(CANVAS_KIT)/ready: runtimes $(wildcard native/canvas/*.lisp native/studio/canvas*.lisp native/application/*.lisp src/ui/*.lisp) native/studio/audio.lisp src/ui.lisp src/canvas.lisp src/resource.lisp lisp-graphics.asd
 	LGE_LISP=miser sh native/lisp --script native/canvas/bootstrap.lisp
 	touch $@
 
