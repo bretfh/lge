@@ -344,7 +344,7 @@
 (asdf:defsystem #:lisp-graphics/handoff
   :description "Give a person or a program one thing to change, for review"
   :depends-on (#:lisp-graphics/team #:lisp-graphics/studio-mcp #:alexandria)
-  :pathname "src/studio/" :components ((:file "handoff")))
+  :pathname "src/studio/" :components ((:file "handoff") (:file "handoff-files" :depends-on ("handoff"))))
 
 (asdf:defsystem #:lisp-graphics/studio-pipeline
   :description "Optional local provider client for Studio"

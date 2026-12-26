@@ -42,7 +42,7 @@
              (*studio-dir* (merge-pathnames "LGE/" (user-homedir-pathname))))
         (when (equal (first args) "--process")
           (studio::serve (let ((out (sb-posix:dup 1))) (sb-posix:dup2 2 1) out)))
-        (when (equal (first args) "--tools") (handoff:serve (second args)) (return-from studio-main))
+        (when (equal (first args) "--tools") (apply #'handoff:serve (rest args)) (return-from studio-main))
         (when (equal (first args) "--check") (apply #'check:main (rest args)))
         (when (lisp-graphics/run/install:asked (make-instance 'lisp-graphics/run/install:installation :name "lge-studio" :title "LGE Studio" :category "Development;IDE") args) (return-from studio-main))
         (setf studio::*own-command* (lambda (task &rest arguments) (list* (namestring sb-ext:*runtime-pathname*) (title "--~(~A~)" task) arguments)))

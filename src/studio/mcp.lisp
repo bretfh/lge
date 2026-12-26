@@ -58,7 +58,7 @@
          (reply id (object "protocolVersion" (if (member version *versions* :test #'equal) version (first *versions*))
                            "capabilities" (object "tools" (object))
                            "serverInfo" (object "name" "lge-studio" "version" "1.0")
-                           "instructions" "Start with describe_session. Submit a private proposal for human review."))))
+                           "instructions" "Start with describe_session, or with list_documents when that is offered. Your work stays separate until a person has reviewed it."))))
       ((not (eq (car phase) :ready)) (failure id -32002 "Initialize the client first"))
       ((equal method "tools/list") (reply id (tools:catalogue-for session)))
       ((equal method "tools/call")

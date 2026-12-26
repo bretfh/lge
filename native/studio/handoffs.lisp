@@ -20,6 +20,7 @@
         (handoff:draft-handoff (apply #'make-instance 'handoff:draft-handoff :store (or (store) (error "Set LGE_STORE to a folder and start Studio again to keep private drafts")) :permissions (panel-permissions panel) common))
         (handoff:branch-handoff
          (apply #'make-instance 'handoff:branch-handoff :repository (or (git:find-repository (project-directory)) (error "Keep this project in Git first, on the Changes page"))
+                                                        :definition (let ((designer (panel-designer panel))) (when (and designer (designer-project designer)) (enough-namestring (truename (studio:project-file (designer-project designer))) (truename (git:repository-directory (git:find-repository (project-directory)))))))
                                                         :branch (title "~A-~A" (string-trim "-" (cl-ppcre:regex-replace-all "[^a-z0-9]+" (string-downcase (panel-name panel)) "-")) (subseq (string-downcase id) 0 4)) common))))))
 
 (defun state-text (handoff) (ecase (handoff:handoff-state handoff) (:ready "Waiting") (:running "Working") (:finished "Finished") (:failed "Its command failed") (:stopped "Stopped")))
