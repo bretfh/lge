@@ -67,7 +67,7 @@
    (drafts :initform (make-instance 'draft-panel) :reader scene-drafts)
    (operations :initform (make-instance 'operation-panel) :reader scene-operations)
    (poses :initform (make-instance 'pose-panel) :reader scene-poses) (mesh :initform (make-instance 'mesh-panel) :reader scene-mesh)
-   (git :initform (make-instance 'git-panel) :reader scene-git) (notes :initform (make-instance 'note-panel) :reader scene-notes) (checks :initform (make-instance 'check-panel) :reader scene-checks) (handoffs :initform (make-instance 'handoff-panel) :reader scene-handoffs)
+   (git :initform (make-instance 'git-panel) :reader scene-git) (notes :initform (make-instance 'note-panel) :reader scene-notes) (checks :initform (make-instance 'check-panel) :reader scene-checks) (handoffs :initform (make-instance 'handoff-panel) :reader scene-handoffs) (release :initform (make-instance 'release-panel) :reader scene-release)
    (polled :initform 0 :accessor scene-polled) (listener :initform nil :accessor scene-listener)
    (resources :initform (make-instance 'resource-panel) :reader scene-resources)))
 (defun desk (app) (scene-desk (a:app-scene app)))

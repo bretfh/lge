@@ -184,7 +184,8 @@
                     "Project adapters are registered by the local launcher."))
           (info (if *export* (field *export* "log") ""))
           (action "launch-export" "Run completed build" :launch nil
-                  (or busy (not (and *export* (equal "Ready" (field *export* "state")))))))))
+                  (or busy (not (and *export* (equal "Ready" (field *export* "state"))))))
+          (a:embed (scene-release (a:app-scene *editor*)) :h 300))))
 (defun selected-script (desk)
   (let ((v (canvas-list (production-data) "scripts")))
     (when (plusp (length v)) (aref v (setf (desk-script desk) (min (desk-script desk) (1- (length v))))))))

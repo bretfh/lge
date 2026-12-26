@@ -15,6 +15,7 @@
       (sb-alien:load-shared-object (merge-pathnames "libvulkan.so.1" lib))
       (setf gpu::*compiler* (namestring (truename (merge-pathnames "../bin/glslang" lib)))))))
 
+(defparameter *built-from* (or (ignore-errors (uiop:run-program '("git" "rev-parse" "HEAD") :output '(:string :stripped t))) ""))
 (defun render-workshop-cue (path index output)
   (let* ((board (checked-workshop (json:parse (uiop:read-file-string path))))
          (track (aref (field board "tracks") (parse-integer index)))
@@ -34,6 +35,7 @@
           (studio::serve (let ((out (sb-posix:dup 1))) (sb-posix:dup2 2 1) out)))
         (when (equal (first args) "--tools") (handoff:serve (second args)) (return-from studio-main))
         (when (equal (first args) "--check") (apply #'check:main (rest args)))
+        (when (lisp-graphics/run/install:asked (make-instance 'lisp-graphics/run/install:installation :name "lge-studio" :title "LGE Studio" :category "Development;IDE") args) (return-from studio-main))
         (setf studio::*own-command* (lambda (task &rest arguments) (list* (namestring sb-ext:*runtime-pathname*) (title "--~(~A~)" task) arguments)))
         (when (equal (first args) "--ed")
           (return-from studio-main (run-studio args)))
@@ -62,7 +64,7 @@
           (setf *sdl-runtime* nil))
         (cond ((and *cue-renderer* (= 4 (length args)) (equal (car args) "--render-cue"))
                (apply #'render-workshop-cue (cdr args)))
-              (t (run-studio args))))
+              (t (lisp-graphics/run/report:call-with-reports (lambda () (run-studio args)) :application "lge-studio" :revision *built-from*))))
     (error (e) (format *error-output* "~&Studio failed: ~A~%" e) (sb-ext:exit :code 1))))
 
 ;; The browser server brings in TLS. The offline editor opens no sockets.

@@ -88,6 +88,11 @@
   :depends-on (#:lisp-graphics/data #:com.inuoe.jzon)
   :pathname "src/run/" :components ((:file "report")))
 
+(asdf:defsystem #:lisp-graphics/install
+  :description "Put a finished application in a person's menu"
+  :depends-on (#:uiop)
+  :pathname "src/run/" :components ((:file "install")))
+
 (asdf:defsystem #:lisp-graphics/resource
   :description "Named artwork, sound and data, and jobs that make them"
   :depends-on (#:lisp-graphics/implementation #:lisp-graphics/digest #:babel)
@@ -305,7 +310,7 @@
 
 (asdf:defsystem #:lisp-graphics/app-sdl
   :description "Run a portable application locally with SDL3"
-  :depends-on (#:lisp-graphics/window #:lisp-graphics/scene #:lisp-graphics/audio #:lisp-graphics/canvas #:lisp-graphics/report)
+  :depends-on (#:lisp-graphics/window #:lisp-graphics/scene #:lisp-graphics/audio #:lisp-graphics/canvas #:lisp-graphics/report #:lisp-graphics/install)
   :pathname "native/application/" :serial t
   :components ((:file "graph") (:file "audio") (:file "app-sdl") (:file "embed") (:file "music")))
 
@@ -385,7 +390,7 @@
                (:file "recording")
                (:file "art") (:file "references") (:file "editor") (:file "panels")
                (:file "designer") (:file "interface") (:file "illustration") (:file "code") (:file "running") (:file "dock") (:file "measure")
-               (:file "drafts") (:file "operations") (:file "poses") (:file "mesh") (:file "resources") (:file "resource-editor") (:file "score-editor") (:file "compare") (:file "git") (:file "notes") (:file "checks") (:file "handoffs") (:file "view") (:file "studio")
+               (:file "drafts") (:file "operations") (:file "poses") (:file "mesh") (:file "resources") (:file "resource-editor") (:file "score-editor") (:file "compare") (:file "git") (:file "notes") (:file "checks") (:file "handoffs") (:file "release") (:file "view") (:file "studio")
                (:file "launcher") (:file "api")))
 
 (asdf:defsystem #:lisp-graphics/studio-app-tools
