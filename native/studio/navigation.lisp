@@ -1,18 +1,5 @@
 (in-package #:lisp-graphics/studio/native)
 
-(defparameter *workspaces*
-  '((:project "studio" "Project" :group :projects :assets :changes :checks :actions :notes :handoff :build)
-    (:interface "Design" "Interface" :interface :interface :running-page)
-    (:scene "Scene" "Scene" :cube :scene :walk :takes :drafts :mesh)
-    (:art "Art" "Art" :art :art-page :sprite :map)
-    (:audio "Audio" "Audio" :audio :voice :score)
-    (:code "Code" "Code" :code :lisp-page :lisp :help)))
-
-(defparameter *workspace-editors*
-  '((:interface "Windows" interface-page) (:running-page "Running" running-page)
-    (:art-page "Drawings" art-page) (:lisp-page "Lisp" lisp-page)
-    (:scene "Edit") (:walk "Walk") (:sprite "Sprites") (:map "Tile maps") (:voice "Sounds") (:score "Scores")))
-
 (defun workspace-tool (desk)
   (case (desk-page desk)
     (:studio (or (and (eq :assets (desk-panel desk)) (find (asset-kind (scene-resources (app:root *editor*))) '(:sprite :map :voice :score)))
@@ -32,6 +19,7 @@
   (let* ((desk (scene-desk scene)) (tool (ui:event-value event))
          (class (third (assoc tool *workspace-editors*)))
          (current (workspace-tool desk)) (area (first (tool-workspace current))))
+    (note-place desk)
     (when (member area '(:art :audio :code))
       (setf (getf (desk-last-tools desk) area) current))
     (when (and (eq tool current) (not (eq tool :interface)))
@@ -43,7 +31,7 @@
           ((member tool '(:sprite :map :voice :score)) (act scene :asset-kind tool))
           ((assoc tool *panels*)
            (unless (eq :studio (desk-page desk)) (act scene :page :studio))
-           (when (eq tool :assets) (setf (asset-kind (scene-resources scene)) nil))
+           (when (eq tool :assets) (show-kind (scene-resources scene) nil))
            (act (scene-production scene) :select tool))
           (t (act scene :page tool)))))
 
@@ -69,6 +57,8 @@
     (ui:row
      (append
       (list (studio-icon :logo nil 26)
+            (ui:button (ui:row (list (studio-icon :back (if (desk-trail desk) :text :subtle) 17)) :align :center :justify :center :height 34) :id "go-back" :accessible-name "Go back" :on-activate :back
+                       :style :quiet :class "clean" :width 30 :height 34 :disabled (or locked (null (desk-trail desk))))
             (when (>= width 960)
               (ui:column (list (studio-text (or system (label-of (document *work*))) "strong body" :grow 20)
                                (studio-text (if system "Lisp project" "Scene file") "tiny subtle" :grow 18))

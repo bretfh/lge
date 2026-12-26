@@ -148,20 +148,28 @@
 
 ;;; Inspector
 
-(defclass inspector-tab (dock-tab) ((trail :initform nil :accessor inspector-trail)))
+(defclass inspector-tab (dock-tab)
+  ((trail :initform nil :accessor inspector-trail) (runs :initform nil :accessor inspector-runs)))
+(defun expired-p (tab designer)
+  "Whether the object shown belongs to a run that is over or was replaced."
+  (let ((run (first (inspector-runs tab)))) (and run (not (and (eq run (designer-program designer)) (running-p designer))))))
 
 (defmethod tab-title ((tab inspector-tab)) "Inspector")
 (defmethod tab-prompt ((tab inspector-tab) designer) (declare (ignore designer)) (when (inspector-trail tab) "* is this object"))
 
 (defmethod perform ((designer designer) (verb (eql :inspect)) value)
   (let ((tab (tab-of designer 'inspector-tab)))
-    (push value (inspector-trail tab))
+    (push value (inspector-trail tab)) (push nil (inspector-runs tab))
     (setf (designer-tab designer) tab)))
 (defmethod perform ((designer designer) (verb (eql :inspect-back)) arg)
   (declare (ignore arg))
-  (pop (inspector-trail (tab-of designer 'inspector-tab))))
+  (let ((tab (tab-of designer 'inspector-tab))) (pop (inspector-runs tab)) (pop (inspector-trail tab))))
+(defmethod perform ((designer designer) (verb (eql :inspect-live)) value)
+  (perform designer :inspect value)
+  (setf (first (inspector-runs (tab-of designer 'inspector-tab))) (designer-program designer)))
 
 (defmethod enter ((tab inspector-tab) designer text)
+  (when (expired-p tab designer) (error "This object is from a run that is over. Pick it again in the running program."))
   (evaluate designer text :object (first (inspector-trail tab)))
   (refresh-running designer))
 
@@ -174,13 +182,16 @@
         (append (tab-prompt-row tab designer)
                 (list (ui:row (list (dock-button "inspect-back" "Back" :inspect-back nil :quiet 60 (null (cdr (inspector-trail tab))))
                                    (ui:label (studio:value-type value) :class "accent" :width 260)
-                                   (ui:label (studio:value-text value) :style :code :width :grow)) :height 26 :gap 8 :width :grow)
+                                   (ui:label (studio:value-text value) :style :code :width :grow)
+                                   (when (expired-p tab designer) (ui:label "From a run that is over" :class "warn" :width 190))) :height 26 :gap 8 :width :grow)
                       (ui:table :id "design-parts" :items (loop for (name . part) in (studio:parts value) for i from 0 collect (list i name part)) :key-of #'first
                                 :columns `((:name "Name" :width 180 :value ,#'second) (:type "Type" :width 160 :value ,(lambda (row) (studio:value-type (third row))))
                                            (:value "Value" :value ,(lambda (row) (studio:value-text (third row)))))
                                 :on-select :inspect-part :width :grow :height :grow))))))
 (defmethod perform ((designer designer) (verb (eql :inspect-part)) n)
-  (perform designer :inspect (cdr (nth n (studio:parts (first (inspector-trail (tab-of designer 'inspector-tab))))))))
+  (let* ((tab (tab-of designer 'inspector-tab)) (run (first (inspector-runs tab))))
+    (perform designer :inspect (cdr (nth n (studio:parts (first (inspector-trail tab))))))
+    (setf (first (inspector-runs tab)) run)))
 
 ;;; Watches
 

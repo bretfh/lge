@@ -225,7 +225,7 @@
     (ui:property-row (title "design-prop-~(~A~)" key)
                      (list* :label (title "~A~:[~; ƒ~]" (property-caption key) computed) description)
                      (if computed text (b:literal-value description text))
-                     :computed computed :on-change :prop :subject key :label-width 114)))
+                     :computed computed :on-change :prop :subject (aimed key) :label-width 114)))
 
 (defmethod control-fields ((control b:call) page)
   (let* ((keys (remove-if (lambda (k) (member k '(:style :stylesheet))) (b:offered-properties control)))
@@ -285,7 +285,7 @@
          (row (ui:property-row (title "design-css-~(~A~)" property)
                                (list* :label (style-caption property)
                                       (lisp-graphics/ui/property:describe-property (lisp-graphics/ui/property:find-style-property property)))
-                               (or local (when computed (shown-value property computed))) :on-change :css :subject property :label-width 118)))
+                               (or local (when computed (shown-value property computed))) :on-change :css :subject (aimed property) :label-width 118)))
     (if local row (ui:styled row :style '(:opacity "86%")))))
 
 (defun style-fields (page)

@@ -1,0 +1,108 @@
+(in-package #:lisp-graphics/studio)
+
+(defclass hunk ()
+  ((from :initarg :from :reader hunk-from) (to :initarg :to :reader hunk-to)
+   (low :initarg :low :reader hunk-low) (high :initarg :high :reader hunk-high)
+   (text :initarg :text :reader hunk-text)))
+
+(defclass overlap ()
+  ((line :initarg :line :reader overlap-line) (base :initarg :base :reader overlap-base)
+   (mine :initarg :mine :reader overlap-mine) (theirs :initarg :theirs :reader overlap-theirs)))
+
+(define-condition edit-conflict (error)
+  ((path :initarg :path :reader conflict-path) (overlaps :initarg :overlaps :reader conflict-overlaps))
+  (:report (lambda (condition stream)
+             (let ((overlap (first (conflict-overlaps condition))))
+               (format stream "Two edits change the same place in ~A, line ~D: ~S and ~S. Nothing was changed."
+                       (file-namestring (conflict-path condition)) (overlap-line overlap)
+                       (overlap-mine overlap) (overlap-theirs overlap))))))
+
+(defun space-char-p (char) (find char '(#\Space #\Tab #\Newline #\Return)))
+(defun char-class (char) (cond ((space-char-p char) :space) ((name-char-p char) :name)))
+(defun words (text)
+  (coerce (loop with start = 0 while (< start (length text))
+                collect (let* ((class (char-class (char text start)))
+                               (end (or (and class (position class text :start start :key #'char-class :test-not #'eq))
+                                        (if class (length text) (1+ start)))))
+                          (prog1 (subseq text start end) (setf start end))))
+          'vector))
+
+(defparameter *most-edits* 1500)
+(defun same-runs (a b)
+  "Where the vectors A and B agree, as lists of a start in A, a start in B and a length. NIL when they differ too much."
+  (let* ((n (length a)) (m (length b)) (limit (min *most-edits* (+ n m)))
+         (reach (make-array (+ 3 (* 2 limit)) :initial-element 0)) (rounds nil))
+    (labels ((at (reach k) (aref reach (+ k limit 1)))
+             (down-p (reach k d) (or (= k (- d)) (and (/= k d) (< (at reach (1- k)) (at reach (1+ k))))))
+             (step-from (reach k d) (if (down-p reach k d) (at reach (1+ k)) (1+ (at reach (1- k)))))
+             (runs ()
+               (loop with x = n with y = m with runs = nil
+                     for reach in rounds for d downfrom (1- (length rounds))
+                     do (let* ((k (- x y)) (start (if (zerop d) 0 (step-from reach k d))))
+                          (when (> x start) (push (list start (- start k) (- x start)) runs))
+                          (unless (zerop d)
+                            (setf y (if (down-p reach k d) (- start k 1) (- start k))
+                                  x (if (down-p reach k d) start (1- start)))))
+                     finally (return runs))))
+      (loop for d from 0 to limit
+            do (push (copy-seq reach) rounds)
+               (loop for k from (- d) to d by 2
+                     do (let* ((x (if (zerop d) 0 (step-from reach k d))) (y (- x k)))
+                          (loop while (and (< x n) (< y m) (string= (aref a x) (aref b y))) do (incf x) (incf y))
+                          (setf (aref reach (+ k limit 1)) x)
+                          (when (and (>= x n) (>= y m)) (return-from same-runs (values (runs) t)))))))
+    (values nil nil)))
+
+(defun slide (words from to)
+  (values (loop while (and (plusp from) (string= (aref words (1- from)) (aref words (1- to)))) do (decf from) (decf to) finally (return from))
+          (loop while (and (< to (length words)) (string= (aref words from) (aref words to))) do (incf from) (incf to) finally (return to))))
+
+(defun hunks (base text)
+  "How the vector of words TEXT differs from BASE."
+  (let ((a 0) (b 0) (hunks nil))
+    (flet ((note (to end)
+             (when (or (< a to) (< b end))
+               (multiple-value-bind (low high) (if (and (= b end) (< a to)) (slide base a to) (values a to))
+                 (push (make-instance 'hunk :from a :to to :low (min a low) :high (max to high) :text (format nil "~{~A~}" (coerce (subseq text b end) 'list))) hunks)))))
+      (multiple-value-bind (runs known) (same-runs base text)
+        (unless known
+          (let* ((head (or (mismatch base text :test #'string=) (length base)))
+                 (tail (min (- (min (length base) (length text)) head) (- (length base) (or (mismatch base text :from-end t :test #'string=) 0)))))
+            (setf runs (list (list 0 0 head) (list (- (length base) tail) (- (length text) tail) tail)))))
+        (loop for (x y length) in runs do (note x y) (setf a (+ x length) b (+ y length))))
+      (note (length base) (length text)))
+    (nreverse hunks)))
+
+(defun insertion-p (hunk) (= (hunk-from hunk) (hunk-to hunk)))
+(defun same-hunk-p (a b)
+  (and (= (hunk-from a) (hunk-from b)) (= (hunk-to a) (hunk-to b)) (string= (hunk-text a) (hunk-text b))))
+(defun fused-p (a b)
+  (let ((a (hunk-text a)) (b (hunk-text b)))
+    (and (plusp (length a)) (plusp (length b)) (name-char-p (char a (1- (length a)))) (name-char-p (char b 0)))))
+(defun hunks-meet-p (a b)
+  (cond ((and (insertion-p a) (insertion-p b)) (and (= (hunk-from a) (hunk-from b)) (fused-p a b)))
+        ((insertion-p a) (< (hunk-low b) (hunk-from a) (hunk-high b)))
+        ((insertion-p b) (hunks-meet-p b a))
+        (t (and (< (hunk-low a) (hunk-high b)) (< (hunk-low b) (hunk-high a))))))
+
+(defun words-text (words from to) (format nil "~{~A~}" (coerce (subseq words from to) 'list)))
+(defun overlap-of (words a b)
+  (let ((from (min (hunk-from a) (hunk-from b))) (to (max (hunk-to a) (hunk-to b))))
+    (flet ((side (hunk) (concatenate 'string (words-text words from (hunk-from hunk)) (hunk-text hunk) (words-text words (hunk-to hunk) to))))
+      (make-instance 'overlap :line (1+ (count #\Newline (words-text words 0 from)))
+                              :base (words-text words from to) :mine (side a) :theirs (side b)))))
+
+(defgeneric merge-text (base mine theirs)
+  (:documentation "BASE with the edits of MINE and THEIRS. When both change one place, NIL and a list of those places.")
+  (:method ((base string) (mine string) (theirs string))
+    (if (string= mine theirs) mine
+        (let* ((words (words base)) (ours (hunks words (words mine))) (others (hunks words (words theirs)))
+               (overlaps (loop for a in ours
+                               append (loop for b in others when (and (hunks-meet-p a b) (not (same-hunk-p a b))) collect (overlap-of words a b)))))
+          (if overlaps (values nil overlaps)
+              (with-output-to-string (out)
+                (loop with at = 0
+                      for hunk in (stable-sort (append ours (remove-if (lambda (b) (some (lambda (a) (same-hunk-p a b)) ours)) others))
+                                               (lambda (a b) (or (< (hunk-from a) (hunk-from b)) (and (= (hunk-from a) (hunk-from b)) (< (hunk-to a) (hunk-to b))))))
+                      do (write-string (words-text words at (hunk-from hunk)) out) (write-string (hunk-text hunk) out) (setf at (hunk-to hunk))
+                      finally (write-string (words-text words at (length words)) out))))))))

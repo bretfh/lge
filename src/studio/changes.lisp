@@ -7,6 +7,10 @@
 (defgeneric change-label (change))
 (defgeneric changes (change))
 
+(defgeneric reference-after (change reference backward)
+  (:documentation "What REFERENCE names once CHANGE is made, or undone when BACKWARD.")
+  (:method (change reference backward) (declare (ignore change backward)) reference))
+
 (defmethod initialize-instance :after ((change change) &key)
   (setf (change-files change)
         (remove-if (lambda (file) (equal (second file) (third file))) (changes change))))
@@ -66,8 +70,10 @@
 (defun work-file (project) (merge-pathnames ".lge-work" (project-directory project)))
 (defgeneric checkpoint (project)
   (:method ((project project))
-    (let ((work (loop for path in (unsaved-files project) for buffer = (buffer project path)
-                      collect (list (namestring path) (ed::original buffer) (ed:text buffer)))))
+    (let ((work (append (loop for (path before after) in (project-undecided project) collect (list (namestring path) before after))
+                        (loop for path in (unsaved-files project) for buffer = (buffer project path)
+                              unless (find path (project-undecided project) :key #'first :test #'uiop:pathname-equal)
+                                collect (list (namestring path) (ed::original buffer) (ed:text buffer))))))
       (unless (equal work (unsaved-work project))
         (if work (data-file (work-file project) work)
             (uiop:delete-file-if-exists (work-file project)))))))
@@ -76,9 +82,25 @@
   (:method ((project project))
     (loop for (name before after) in (unsaved-work project) for path = (uiop:parse-native-namestring name)
           for buffer = (and (uiop:file-exists-p path) (buffer project path))
-          when (and buffer (not (ed:modified-p buffer)) (string/= after (ed:text buffer)))
-            do (ed:replace-range buffer 0 (length (ed:text buffer)) (or (merge-text before after (ed:text buffer)) after))
-            and collect path)))
+          for merged = (and buffer (merge-text before after (ed:text buffer)))
+          if (null merged) collect (list path before after) into undecided
+            else if (string/= merged (ed:text buffer))
+                   do (ed:replace-range buffer 0 (length (ed:text buffer)) merged)
+                   and collect path into restored
+          finally (setf (project-undecided project) undecided)
+                  (return (values restored undecided)))))
+(defgeneric decide-work (project path way)
+  (:method ((project project) path way)
+    (destructuring-bind (path before after) (or (find path (project-undecided project) :key #'first :test #'uiop:pathname-equal) (error "~A has nothing to decide" path))
+      (declare (ignore before))
+      (ecase way
+        (:file)
+        (:mine (if (uiop:file-exists-p path)
+                   (let ((buffer (buffer project path))) (ed:replace-range buffer 0 (length (ed:text buffer)) after))
+                   (save-file project path after))))
+      (setf (project-undecided project) (remove path (project-undecided project) :key #'first :test #'uiop:pathname-equal))
+      (checkpoint project)
+      path)))
 
 (defgeneric write-change (project change)
   (:method ((project project) (change change)) (write-files project (change-files change)) change))
@@ -95,7 +117,8 @@
     (when (change-files change)
       (write-change project change)
       (push change (project-past project))
-      (setf (project-future project) nil))
+      (setf (project-future project) nil)
+      (carry-selection project change nil))
     change))
 
 (defgeneric can-undo-p (history) (:method ((project project)) (and (project-past project) t)))
@@ -113,6 +136,7 @@
         (check-saved project change)
         (travel project change t)
         (push (pop (project-past project)) (project-future project))
+        (carry-selection project change t)
         change))))
 
 (defgeneric redo (history)
@@ -122,6 +146,7 @@
         (check-saved project change)
         (travel project change nil)
         (push (pop (project-future project)) (project-past project))
+        (carry-selection project change nil)
         change))))
 
 (defun change (project class preview &rest initargs)
@@ -249,6 +274,12 @@
 
 (defmethod change-label ((change rename-file)) (format nil "Rename ~A to ~A" (change-name change) (change-new change)))
 
+(defmethod reference-after ((change rename-file) reference backward)
+  (let* ((project (change-project change)) (old (first (find nil (change-files change) :key #'third))) (new (first (find nil (change-files change) :key #'second))))
+    (if (and old new (d:reference-document reference)
+             (uiop:pathname-equal (if backward new old) (merge-pathnames (d:reference-document reference) (project-directory project))))
+        (renamed-reference reference :document (project-path project (if backward old new)))
+        reference)))
 (defmethod definition-after ((change rename-file))
   (let* ((text (system-text (change-system change))) (form (source-file-form (change-file change))))
     (when (source:option text (items-of text form) ":pathname")

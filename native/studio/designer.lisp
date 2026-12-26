@@ -30,6 +30,7 @@
    (bottom :initform 246 :accessor dock-bottom)))
 
 (defclass design-page (studio-view) ())
+(defvar *aimed* nil)
 
 (defgeneric page-title (page))
 (defgeneric page-shown-p (page) (:method ((page design-page)) t))
@@ -51,9 +52,10 @@
 (defun show-page (designer class) (setf (designer-page designer) (page-of designer class)))
 
 (defun answer (page verb event)
-  (let ((host (ui:host page)) (key (ui:event-subject event)) (value (ui:event-value event)))
+  (let* ((host (ui:host page)) (aim (aim-of event)) (key (unaimed (ui:event-subject event))) (value (unaimed (ui:event-value event))) (arg (if key (list key value) value)))
     (when (ui:dialog-open-p host) (ui:close-dialog host))
-    (perform page verb (if key (list key value) value))
+    (if aim (call-on-choice page (aim-choice aim) (lambda () (perform page verb arg)))
+        (perform page verb arg))
     (when (eq :design (desk-page (desk host))) (publish-choice (designer (desk host))))))
 (defmethod ui:handle-action ((page design-page) verb event) (answer page verb event))
 (defmethod ui:handle-action ((designer designer) verb event) (answer (designer-page designer) verb event))
@@ -181,10 +183,10 @@
                                                                         (trusted-projects))
                                                                   'vector))))))
 
-(defun ask (view question verb arg)
+(defun ask (view question verb arg &aux (confirmed (let ((*aimed* (and (typep view 'design-page) (page-choice view)))) (aimed arg))))
   (ui:dialog view (lambda () (ui:column (list (ui:label question :width :grow :height 48)
                               (ui:row (list (ui:gap) (ui:button "Cancel" :id "keep" :on-activate :cancel :width 96)
-                                           (ui:button "Continue" :id "confirm" :on-activate verb :value arg :width 110 :style :primary)) :height 36 :gap 8)) :width :grow :height :grow :padding 18 :gap 10 :class "bar"))
+                                           (ui:button "Continue" :id "confirm" :on-activate verb :value confirmed :width 110 :style :primary)) :height 36 :gap 8)) :width :grow :height :grow :padding 18 :gap 10 :class "bar"))
               :id "ask" :width 640 :height 140))
 
 ;;; Opening
@@ -278,7 +280,7 @@
   (ui:button label :id (title "design-~A" id) :on-activate op :value arg :style style :width width :height height :disabled disabled))
 (defun db-field (id label op text &optional key)
   (ui:row (list (studio-text label "body subtle" 86 34)
-               (ui:text-field (princ-to-string text) :id (title "design-~A" id) :on-commit op :subject key :width :grow)) :gap 4 :height 34 :width :grow))
+               (ui:text-field (princ-to-string text) :id (title "design-~A" id) :on-commit op :subject (aimed key) :width :grow)) :gap 4 :height 34 :width :grow))
 (defun db-row (&rest widgets) (ui:row widgets :height 34 :width :grow :gap 5))
 (defun db-heading (label) (studio-section (string-capitalize label)))
 (defun mode-button (name label op value active &optional disabled)
@@ -322,7 +324,7 @@
 
 (defmethod ui:view ((page design-page))
   (let* ((designer (page-designer page)) (left (panel-views designer :left)) (right (panel-views designer :right))
-         (rail (with-panels (rail page) left)) (fields (with-panels (fields page) right)) (view (middle page)))
+         (rail (with-panels (rail page) left)) (fields (with-panels (let ((*aimed* (page-choice page))) (fields page)) right)) (view (middle page)))
     (when (and fields (or (typep page 'running-page) (not (member :right (collapsed-sides designer)))))
       (setf view (ui:split :id "design-right" :sized :second :start (min (dock-right designer) (max 284 (round (ui:size (page-app page)) 4))) :minimum 260 :on-change :dock-right
                            :sides (list view (page-rail page "right" fields)) :width :grow :height :grow)))
@@ -361,7 +363,7 @@
 (defmethod ui:view ((designer designer))
   (let* ((page (designer-page designer)) (tab (designer-tab designer))
          (main (if (designer-project designer) (ui:embed page) (window-prompt designer)))
-         (forced (or (designer-conflicts designer) (designer-consequences designer)
+         (forced (or (designer-conflicts designer) (undecided-files designer) (designer-consequences designer)
                      (and (typep tab 'console-tab) (paused-evaluation tab))))
          (expanded (or forced (drawer-open-p designer) (not (typep tab 'console-tab))))
          (pages (loop for item in (designer-tabs designer)

@@ -43,7 +43,8 @@
           (emit app (w:widget-on node) (w:widget-arg node) item)))))
 (defun focus (app item)
   (unless (equal (id item) (app-focus app))
-    (setf (app-focus app) (id item) (app-composition app) "" (app-offset app) 0)
+    (setf (app-focus app) (id item) (app-composition app) "" (app-offset app) 0
+          (lisp-graphics/ui/runtime::app-edit-text app) (when (eq :field (role item)) (control-title (entry-node item))))
     (setf (app-edit-binding app) (and item (w:widget-arg (entry-node item)))
           (app-edit-owner app) (and item (entry-scene item))
           (app-edit-action app) (and item (w:widget-on (entry-node item))))

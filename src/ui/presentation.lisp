@@ -226,7 +226,10 @@
           (progn
             (setf (app-controls app) nil)
             (present (app-backend app) app)
-            (unless (target app (app-focus app)) (focus app nil))
+            (unless (target app (app-focus app))
+              (let ((text (shiftf (lisp-graphics/ui/runtime::app-edit-text app) nil)))
+                (when (and text (app-focus app) (string/= text (lisp-graphics/ui/runtime::app-editing app))) (lisp-graphics/ui/runtime::typing-lost (app-scene app) app (lisp-graphics/ui/runtime::app-editing app))))
+              (focus app nil))
             (unless (target app (app-active app))
               (setf (app-active app) nil (app-drag app) nil))
             (let ((next (id (inspect-at app (app-mx app) (app-my app)))))

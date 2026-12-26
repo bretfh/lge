@@ -108,7 +108,7 @@
 (defun axis-input (id axis operation object key)
   (ui:row (list (studio-text axis "subtle body" 22 34)
                 (ui:text-field (princ-to-string (getf object key)) :id (title "design-~A" id)
-                               :on-commit operation :subject key :width :grow))
+                               :on-commit operation :subject (aimed key) :width :grow))
           :width :grow :height 34 :gap 4))
 
 (defmethod fields ((page art-page))

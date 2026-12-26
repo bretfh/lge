@@ -176,7 +176,7 @@
   (destructuring-bind (id object) (page-picked page)
     (list (db-heading "PICKED")
           (ui:label (title "~A~@[  ~A~]" (type-of object) id) :width :grow)
-          (db-button "inspect-picked" "Inspect" :inspect object)
+          (db-button "inspect-picked" "Inspect" :inspect-live object)
           (db-button "open-picked" "Open in the designer" :open-picked nil :button :grow
                      (not (or (page-under page) (window-of-object (page-designer page) object)))))))
 
@@ -243,7 +243,7 @@
                            (loop for (name . value) in (studio:frame-variables frame) for v from 0
                                  collect (db-row (ui:label (string-downcase name) :width 72 :style :small)
                                                  (db-button (title "variable-~D-~D" f v)
-                                                            (studio:value-text value) :inspect value :item)))))))))
+                                                            (studio:value-text value) (if (typep program 'studio:evaluation) :inspect :inspect-live) value :item)))))))))
 
 (defmethod fields ((page running-page))
   (append (when (page-program page) (debugger-rows (page-program page)))

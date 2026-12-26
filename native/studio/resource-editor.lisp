@@ -30,7 +30,7 @@
 
 (defmethod ui:view ((editor resource-editor))
   (contents editor)
-  (ui:column (list (ui:row (list (ui:button "Back" :id "editor-back" :on-activate :back :width 70 :style :quiet)
+  (ui:column (list (ui:row (list (ui:button "Library" :id "editor-back" :on-activate :back :width 76 :style :quiet)
                                  (ui:text-field (editor-name editor) :id "editor-name" :on-commit :rename :width :grow)
                                  (tools-view editor))
                            :height 34 :gap 6)
@@ -47,7 +47,7 @@
 (defmethod ui:handle-action ((editor resource-editor) (verb (eql :back)) event) (declare (ignore event)) (close-editor (editor-panel editor)))
 (defmethod ui:handle-action ((editor resource-editor) (verb (eql :rename)) event)
   (let ((name (file-name (ui:event-value event))))
-    (unless (or (equal name "") (equal name (editor-name editor))) (act (editor-panel editor) :rename name) (setf (editor-name editor) (panel-picked (editor-panel editor))) (refresh-resources (editor-panel editor)))))
+    (unless (or (equal name "") (equal name (editor-name editor))) (act (editor-panel editor) :rename name (editor-name editor)) (refresh-resources (editor-panel editor)))))
 
 (defun numbered (items test) (loop for item in items for i from 0 when (funcall test item) return i))
 (defun without (items n) (append (subseq items 0 n) (nthcdr (1+ n) items)))

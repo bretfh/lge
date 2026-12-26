@@ -77,6 +77,13 @@
                     (source:splice text (source:form-start form) (if (and (< end (length text)) (char= #\Newline (char text end))) (1+ end) end) ""))))
 
 (defclass rename-resource (change) ((old :initarg :old) (new :initarg :new)))
+(defmethod reference-after ((change rename-resource) reference backward)
+  (with-slots (old new) change
+    (let ((from (if backward new old)) (to (string-downcase (if backward old new))))
+      (cond ((and (eq :resource (d:reference-kind reference)) (string-equal from (d:reference-id reference))) (renamed-reference reference :id to))
+            ((and (d:reference-within reference) (string-equal from (d:reference-within reference))
+                  (not (equal "lisp" (pathname-type (or (d:reference-document reference) ""))))) (renamed-reference reference :within to))
+            (t reference)))))
 (defmethod change-label ((change rename-resource)) (format nil "Rename ~A to ~A" (slot-value change 'old) (slot-value change 'new)))
 (defmethod changes ((change rename-resource))
   (with-slots (project old new) change

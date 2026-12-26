@@ -46,7 +46,7 @@
      (install (s:live-world *game*))
      ,@body))
 (defstruct desk
-  designer code last-tools
+  designer code last-tools place trail
   (page :scene) problem rotation orbit (walk (vector 0.0 2.0 6.0 0.0 -.18)) held
   (panel :projects) (project-name "") project-folder (find-system "")
   walker blocks faces meshes pictures atlas sampler (sounds (lisp-graphics/sdl/audio:make-mixer)) last-data (accumulator 0.0) (changed 0) pressed)
@@ -85,3 +85,15 @@
 (defun title (fmt &rest args) (apply #'format nil fmt args))
 (defun running () (run-id *work*))
 (defun recording () (lisp-graphics/studio/model::replay *work*))
+(defparameter *workspaces*
+  '((:project "studio" "Project" :group :projects :assets :changes :checks :actions :notes :handoff :build)
+    (:interface "Design" "Interface" :interface :interface :running-page)
+    (:scene "Scene" "Scene" :cube :scene :walk :takes :drafts :mesh)
+    (:art "Art" "Art" :art :art-page :sprite :map)
+    (:audio "Audio" "Audio" :audio :voice :score)
+    (:code "Code" "Code" :code :lisp-page :lisp :help)))
+
+(defparameter *workspace-editors*
+  '((:interface "Windows" interface-page) (:running-page "Running" running-page)
+    (:art-page "Drawings" art-page) (:lisp-page "Lisp" lisp-page)
+    (:scene "Edit") (:walk "Walk") (:sprite "Sprites") (:map "Tile maps") (:voice "Sounds") (:score "Scores")))

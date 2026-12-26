@@ -33,18 +33,6 @@
         when (and text (ed:modified-p buffer) (not (equal text (ed::original buffer)))) collect path into conflicts
         finally (return (values conflicts changed))))
 
-(defun merge-text (base mine theirs)
-  (flet ((edit (text)
-           (let* ((head (or (mismatch base text) (length base)))
-                  (tail (min (- (min (length base) (length text)) head)
-                             (- (length base) (or (mismatch base text :from-end t) 0)))))
-             (list head (- (length base) tail) (subseq text head (- (length text) tail))))))
-    (destructuring-bind (first second) (sort (list (edit mine) (edit theirs)) #'< :key #'first)
-      (cond ((equal first second) mine)
-            ((<= (second first) (first second))
-             (source:splice (source:splice base (first second) (second second) (third second))
-                            (first first) (second first) (third first)))))))
-
 (defun name-char-p (char) (not (find char '(#\Space #\Newline #\Tab #\Return #\( #\) #\" #\' #\` #\, #\;))))
 
 (defun name-at (text position)
@@ -269,6 +257,13 @@
 (defclass rename-definition (change)
   ((old :initarg :old) (new :initarg :new)))
 
+(defmethod reference-after ((change rename-definition) reference backward)
+  (with-slots (old new) change
+    (let* ((from (bare-name (if backward new old))) (to (string-downcase (bare-name (if backward old new)))) (id (d:reference-id reference)) (within (d:reference-within reference)))
+      (cond ((and (eq :definition (d:reference-kind reference)) (stringp id) (name-ranges id from))
+             (destructuring-bind (start . end) (first (last (name-ranges id from))) (renamed-reference reference :id (source:splice id start end to))))
+            ((and (eq :control (d:reference-kind reference)) (stringp within) (string-equal from within)) (renamed-reference reference :within to))
+            (t reference)))))
 (defmethod change-label ((change rename-definition))
   (format nil "Rename ~A to ~A" (slot-value change 'old) (slot-value change 'new)))
 

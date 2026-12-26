@@ -65,6 +65,7 @@
            (:stop (p:rect s 3 3 14 14 color 2))
            (:search (p:rect s 2 2 12 12 color 6 1.8) (stroke 12 12 18 18))
            (:right (stroke 7 4 13 10 7 16))
+           (:back (stroke 9 4 3 10 9 16) (stroke 3 10 17 10))
            (:down (stroke 4 7 10 13 16 7))
            (:dot (dot 10 10 4))))))
    :width size :height size :columns 20 :rows 20))

@@ -39,7 +39,7 @@
   wheel-target (wheel-remainder 0) pointer-shape cursors
   (frame 0) controls hover active focus overlay overlay-id inspect inspecting
   (scrolls (make-hash-table :test 'equal)) (mx 0) (my 0) drag
-  edit-binding edit-owner edit-action (editing "") (caret 0) (anchor 0) (composition "") (offset 0)
+  edit-binding edit-owner edit-action edit-text (editing "") (caret 0) (anchor 0) (composition "") (offset 0)
   events recording (log nil) (last-time 0)
   (clock 0) (motions (make-hash-table :test 'equal)) hovered pointed reduced-motion (playing -1)
   (mods 0) (states (make-hash-table :test 'equal)))
@@ -76,6 +76,9 @@ Supply a UI-SCENE with a VIEW method or a :VIEW callback. RUN opens the window."
 (defgeneric blur (scene host)
   (:method ((scene ui-scene) (host application))
     (when (app-blur host) (funcall (app-blur host) host))))
+(defgeneric typing-lost (scene host text)
+  (:documentation "Called when a field with TEXT typed in it is no longer shown.")
+  (:method (scene host text) (declare (ignore scene host text))))
 (defgeneric request-close (scene host)
   (:method ((scene ui-scene) (host application))
     (if (app-request-close host) (funcall (app-request-close host) host)

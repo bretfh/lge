@@ -373,7 +373,7 @@
   :depends-on (#:lisp-graphics/source #:lisp-graphics/builder #:lisp-graphics/app #:lisp-graphics/files #:lisp-graphics/draft
                #:lisp-graphics/editor #:trivial-gray-streams #:sb-introspect)
   :pathname "src/studio/" :serial t
-  :components ((:file "project") (:file "templates") (:file "changes") (:file "windows") (:file "values") (:file "selection") (:file "program") (:file "process") (:file "code") (:file "edits") (:file "history") (:file "properties") (:file "resources") (:file "jobs") (:file "panel") (:file "documentation") (:file "guide")))
+  :components ((:file "project") (:file "templates") (:file "merge") (:file "changes") (:file "windows") (:file "values") (:file "selection") (:file "program") (:file "process") (:file "code") (:file "edits") (:file "history") (:file "properties") (:file "resources") (:file "jobs") (:file "panel") (:file "documentation") (:file "guide")))
 
 (asdf:defsystem #:lisp-graphics/builder
   :description "Edit windows and artwork in their Lisp source"
@@ -392,7 +392,7 @@
                (:file "designer") (:file "choice") (:file "interface") (:file "illustration") (:file "code") (:file "running") (:file "dock") (:file "panel-tabs") (:file "measure")
                (:file "drafts") (:file "operations") (:file "poses") (:file "mesh") (:file "resources") (:file "resource-editor") (:file "score-editor") (:file "beat") (:file "voice-editor") (:file "compare") (:file "git") (:file "notes") (:file "checks") (:file "handoffs") (:file "release") (:file "help")
                (:file "inspector") (:file "monitor") (:file "links") (:file "scene-layout")
-               (:file "navigation") (:file "view") (:file "studio")
+               (:file "navigation") (:file "places") (:file "view") (:file "studio")
                (:file "launcher") (:file "api")))
 
 (asdf:defsystem #:lisp-graphics/collider

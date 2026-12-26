@@ -5,6 +5,12 @@
 (defgeneric selection (project)
   (:method ((project project)) (values (first (project-selection project)) (project-selection project))))
 
+(defun carry-selection (project change backward)
+  (let* ((old (project-selection project)) (new (mapcar (lambda (reference) (reference-after change reference backward)) old)))
+    (unless (every #'eq old new) (setf (project-selection project) new (project-carried project) new))))
+(defun renamed-reference (reference &key (document (d:reference-document reference)) (id (d:reference-id reference)) (within (d:reference-within reference)))
+  (d:reference document (d:reference-kind reference) id :within within :image (d:reference-image reference)))
+
 (defgeneric window-of (project class)
   (:method ((project project) (class class)) (window-of project (class-name class)))
   (:method ((project project) (name symbol))

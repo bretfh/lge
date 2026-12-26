@@ -211,7 +211,7 @@ property and value. Keep one Studio implementation across both hosts.
 :CUSTOM_ID: editors
 :END:
 
-** TODO 1.1 · Share selection and navigation
+** ACTIVE 1.1 · Share selection and navigation
 :PROPERTIES:
 :CUSTOM_ID: selection
 :END:
@@ -238,12 +238,12 @@ either direction from Lisp or Studio. Follow Used by into source, return,
 rename, undo and reopen. Selection must agree across the views. Repeated
 navigation produces no project edits or recurring selection events.
 
-** TODO 1.2 · Stop edits from overwriting each other
+** DONE 1.2 · Stop edits from overwriting each other
 
-- [ ] In [[file:../src/studio/history.lisp][grouped history]], =merged-text= keeps the second of two edits to
+- [X] In [[file:../src/studio/history.lisp][grouped history]], =merged-text= keeps the second of two edits to
   the same place and drops the first without a word. Refuse the group and show
   both values.
-- [ ] In [[file:../src/studio/changes.lisp][save recovery]], =restore-work= does the same to a file that changed on
+- [X] In [[file:../src/studio/changes.lisp][save recovery]], =restore-work= does the same to a file that changed on
   disk after a crash. Offer both versions and change neither until one is chosen.
 
 *Verify* in [[file:../test/documents.lisp][documents]] and [[file:../test/revisions.lisp][revisions]] with two edits to one value, two edits to

@@ -29,7 +29,7 @@
                     (d:reference (enough-namestring (studio:window-path (designer-window designer)) (project-directory)) :control (selected-key page) :within (studio:window-class (designer-window designer))) nil)))))
   (:method ((designer designer)) (append (subjects (page-of designer 'interface-page)) (subjects (page-of designer 'lisp-page))))
   (:method ((work lisp-graphics/studio/model:workspace)) (list (list (label-of (node)) (scene-reference) nil)))
-  (:method ((panel resource-panel)) (when (panel-picked panel) (list (list (title "~A" (panel-picked panel)) (d:reference nil :resource (panel-picked panel)) nil))))
+  (:method ((panel resource-panel)) (when (panel-choice panel) (list (list (title "~A" (panel-picked panel)) (first (panel-choice panel)) nil))))
   (:method ((panel note-panel))
     (append (when (panel-moment panel) (list (list (title "The moment ~A" (moment:moment-name (panel-moment panel))) (d:reference nil :moment (moment:moment-name (panel-moment panel))) nil)))
             (when (panel-designer panel) (subjects (panel-designer panel))) (subjects *work*) (subjects (scene-resources (core:parent panel))))))
