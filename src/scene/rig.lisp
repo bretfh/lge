@@ -3,109 +3,186 @@
   (:local-nicknames (#:glb #:lisp-graphics/gl/gltf) (#:skin #:lisp-graphics/gl/skin)
                     (#:pose #:lisp-graphics/wire/pose) (#:sam #:lisp-graphics/gl/sample)
                     (#:anim #:lisp-graphics/scene/animation) (#:motion #:lisp-graphics/gl/motion)
-                    (#:view #:lisp-graphics/wire/view))
-  (:export #:load-rig #:rig-info #:figure-palette #:figure-pose #:figures #:rig-data-model))
+                    (#:rt #:lisp-graphics/app/runtime) (#:resource #:lisp-graphics/resource) (#:view #:lisp-graphics/wire/view))
+  (:export #:rig #:rigs #:load-rig #:rig-info #:rig-of #:find-rig #:rig-kind #:rig-model #:rig-clips #:rig-skeleton
+           #:rig-parts #:part #:part-name #:part-index #:part-prim #:part-mesh #:part-material #:find-part
+           #:figure-palette #:figure-pose #:figures #:figures-palette #:split-palette #:rigs-in #:rig-stream #:declare-figures))
 (in-package #:lisp-graphics/scene/rig)
 
-(defstruct rig-data model clips info)
-(setf (documentation 'rig-data-model 'function) "Return the registered GLB model used for skinning and triangle picking.")
-(defparameter *slots* '("figure-a" "figure-b"))
+(defclass part ()
+  ((name :initarg :name :reader part-name) (index :initarg :index :reader part-index)
+   (mesh :initarg :mesh :reader part-mesh) (material :initarg :material :reader part-material)
+   (prim :initarg :prim :reader part-prim))
+  (:documentation "One piece of a model that can be picked. Its name stays the same when the model is packed or reordered."))
+(defclass rig ()
+  ((kind :initarg :kind :reader rig-kind) (name :initarg :name :reader rig-name) (revision :initarg :revision :reader rig-revision)
+   (model :initarg :model :reader rig-model) (parts :initarg :parts :reader rig-parts)
+   (skeleton :initarg :skeleton :reader rig-skeleton) (clips :initarg :clips :reader rig-clips) (info :reader rig-data))
+  (:documentation "One animated model. Any number of figures in a scene can use it."))
+(loop for (name text) in '((part-name "What a part is called, the same in every packing of the model.") (part-index "Its place among the parts of this revision, as shaders count them.")
+                          (part-mesh "The mesh in the file it came from.") (part-material "The name of its material.") (part-prim "Its vertices and triangles.")
+                          (rig-kind "The node kind that shows this model.") (rig-model "What was read from the file.") (rig-parts "Its parts in the order they are drawn.")
+                          (rig-skeleton "The joints every clip moves.") (rig-clips "Its clips in file order."))
+      do (setf (documentation name 'function) text))
+(defmethod print-object ((rig rig) stream) (print-unreadable-object (rig stream :type t) (princ (rig-name rig) stream)))
+(defmethod initialize-instance :after ((rig rig) &key)
+  (let ((model (rig-model rig)))
+    (setf (slot-value rig 'info)
+          (object "kind" (rig-kind rig) "name" (rig-name rig) "revision" (rig-revision rig)
+                  "parts" (map 'vector #'part-name (rig-parts rig)) "joints" (glb:model-joints model)
+                  "parents" (glb:model-parents model) "clips" (map 'vector #'glb:anim-name (glb:model-anims model))
+                  "durations" (map 'vector #'glb:anim-duration (glb:model-anims model))))))
 
-(defun rig-info ()
-  "Return NIL or the active GLB's metadata, including its revision, kind,
-primitive labels, skeleton parents, joint names, clip names and durations
+(defun rigs () "The loaded models, first loaded first." *rigs*)
+(defun find-rig (kind) "The model that node KIND shows, or NIL." (find kind *rigs* :key #'rig-kind :test #'equal))
+(defun rig-info (&optional (kind nil given))
+  "Return NIL or the metadata of the model KIND shows, by default the first loaded. It has
+the revision, kind, part names, skeleton parents, joint names, clip names and durations
 in seconds. Array indices are specific to this revision."
-  (when *rig* (rig-data-info *rig*)))
-(defun figure-p (a) (and *rig* (equal (actor-kind a) (field (rig-info) "kind"))))
-(defun figures (world)
-  "Return the actors in WORLD that use the registered rig, in draw order."
-  (remove-if-not #'figure-p (world-actors world)))
+  (let ((rig (if given (find-rig kind) (first *rigs*)))) (when rig (rig-data rig))))
+(defgeneric rig-of (figure)
+  (:documentation "The model that FIGURE, an actor or a node kind, shows. NIL for anything else.")
+  (:method ((actor actor)) (find-rig (actor-kind actor)))
+  (:method ((kind string)) (find-rig kind)))
+(defun figure-p (a) (and (rig-of a) t))
+(defun figures (world &optional rig)
+  "Return the actors in WORLD that show RIG, or any model, in draw order."
+  (remove-if-not (lambda (actor) (let ((mine (rig-of actor))) (and mine (or (null rig) (eq rig mine))))) (world-actors world)))
+(defun rigs-in (world) "The models WORLD shows." (remove-if-not (lambda (rig) (some (lambda (actor) (eq rig (rig-of actor))) (world-actors world))) *rigs*))
+(defun find-part (rig name) "The part of RIG called NAME, or NIL." (find name (rig-parts rig) :key #'part-name :test #'equal))
 
 (defun channel-keys (channel)
   (let ((width (sam:channel-width channel)) (v (sam:channel-values channel)))
     (loop for t0 across (sam:channel-times channel) for at from 0 by width
           collect (cons t0 (coerce (subseq v at (+ at width)) 'list)))))
 
-(defun rig-clip (anim index)
-  (skin:clip (format nil "source-~D" index) :skeleton (first *slots*)
-             :duration (glb:anim-duration anim)
-             :joints (loop for track across (glb:anim-tracks anim) for joint from 0
-                           collect (list joint
-                                         :translate (channel-keys (glb:track-translate track))
-                                         :rotate (channel-keys (glb:track-rotate track))
-                                         :scale (channel-keys (glb:track-scale track)))))
-  (skin:clip-named (format nil "source-~D" index)))
+(defun rig-clip (anim kind index)
+  (let ((name (format nil "~A/~D" kind index)))
+    (skin:clip name :skeleton kind
+               :duration (glb:anim-duration anim)
+               :joints (loop for track across (glb:anim-tracks anim) for joint from 0
+                             collect (list joint
+                                           :translate (channel-keys (glb:track-translate track))
+                                           :rotate (channel-keys (glb:track-rotate track))
+                                           :scale (channel-keys (glb:track-scale track)))))
+    (skin:clip-named name)))
+
+(defun prim-range (prim start count)
+  "The triangles of PRIM from index START, with only the vertices they use."
+  (let ((seen (make-hash-table)) (order nil) (indices (make-array count)))
+    (dotimes (i count)
+      (let ((old (aref (glb:prim-indices prim) (+ start i))))
+        (setf (aref indices i) (or (gethash old seen)
+                                   (prog1 (setf (gethash old seen) (hash-table-count seen)) (push old order))))))
+    (setf order (nreverse order))
+    (flet ((taken (data width)
+             (when data
+               (let ((out (make-array (* width (length order)) :element-type (array-element-type data))))
+                 (loop for old in order for at from 0 by width do (replace out data :start1 at :start2 (* width old) :end2 (* width (1+ old))))
+                 out))))
+      (glb::make-prim :material (glb:prim-material prim) :positions (taken (glb:prim-positions prim) 3) :normals (taken (glb:prim-normals prim) 3)
+                      :uvs (taken (glb:prim-uvs prim) 2) :joints (taken (glb:prim-joints prim) 4) :weights (taken (glb:prim-weights prim) 4)
+                      :indices indices :count (length order)))))
+(defun model-parts (doc model)
+  "Name every part. A primitive can list the parts packed into it under extras, each with a
+name and its first index and index count. Without that a primitive is one part."
+  (let ((parts nil) (prims (glb:model-prims model)) (names (make-hash-table :test 'equal)))
+    (flet ((add (name mesh prim)
+             (let ((times (incf (gethash name names 0))))
+               (push (make-instance 'part :name (if (= times 1) name (format nil "~A (~D)" name times)) :index (length parts)
+                                          :mesh mesh :material (glb:prim-material prim) :prim prim)
+                     parts))))
+      (loop for mesh across (field doc "meshes")
+            for name = (field mesh "name" "Mesh")
+            do (loop for raw across (field mesh "primitives") for j from 0
+                     for prim = (pop prims) for packed = (field (field raw "extras" (object)) "parts")
+                     do (if packed
+                            (loop for row across packed do (add (field row "name") name (prim-range prim (field row "start") (field row "count"))))
+                            (add (if (= 1 (length (field mesh "primitives"))) name (format nil "~A / ~A" name (or (glb:prim-material prim) j))) name prim)))))
+    (coerce (nreverse parts) 'vector)))
+
+(defun register-figure (kind clips joints)
+  (register-kind kind
+    `(("scale" 1 .01 100) ("colour" "#8badcc")
+      ("clip" 0 0 ,(1- clips) "integer") ("phase" 0 0 1)
+      ("rate" 1 0 8)
+      ("moveClip" -1 -1 ,(1- clips) "integer")
+      ("speed" 4 .1d0 15)
+      ("keys" #() ,clips ,joints "joint-keys"))
+    :limit (max 1 (floor 16384 joints))
+    :documentation "An animated figure. Frame it with F, choose a clip and use Pose to edit individual joints."
+    :field-help '(("clip" . "Choose a source animation. Each clip has its own correction keys.")
+                  ("moveClip" . "Choose a movement clip for WASD control. Clip plays at rest. None disables control.")
+                  ("speed" . "Travel distance per second when Move clip is set.")
+                  ("phase" . "Start position from 0 to 1 along the source clip. The timeline shows seconds.")
+                  ("rate" . "Playback multiplier. Use 0 to hold this pose or 1 for source speed.")
+                  ("scale" . "Uniform display size. Wrist offsets stay in the model's original units."))))
 
 (defun load-rig (path)
-  "Register one trusted indexed, single-skin animated GLB before starting a game.
+  "Register an indexed GLB with one skin and animation, and return its node kind.
+Load as many as a project needs. Loading the same file again does nothing.
 The kind includes the file revision to prevent silent retargeting of saved indices."
-  (when (or *rig* (lisp-graphics/game/protocol:current)) (error "Register one GLB before starting the scene"))
   (let* ((bytes (glb::%slurp path))
          (hash (lisp-graphics/serve/digest:hash-of bytes))
-         (doc (glb::%chunks bytes))
-         (model (glb:read-glb path))
-         (kind (concatenate 'string "Rig-" hash))
-         (anims (glb:model-anims model))
-         (names (loop for mesh across (field doc "meshes") for i from 0
-                      append (loop for prim across (field mesh "primitives") for j from 0
-                                   collect (format nil "~A / ~D.~D"
-                                                   (field mesh "name" "Mesh") i j)))))
-    (unless (equal hash (lisp-graphics/serve/digest:hash-of (glb::%slurp path)))
-      (error "Rig changed during import"))
-    (unless (and (= 1 (length (field doc "skins"))) anims names
-                 (every (lambda (p) (and (glb:prim-joints p) (glb:prim-weights p)))
-                        (glb:model-prims model)))
-      (error "Expected indexed meshes with one skin, four weights and animation"))
-    (dolist (name *slots*)
-      (skin:skeleton name :joints (glb:model-joints model) :parents (glb:model-parents model)
-                          :inverses (glb:model-inverses model)))
-    (let ((clips (loop for anim in anims for i from 0 collect (rig-clip anim i))))
-      (register-kind kind
-        `(("scale" 1 .01 100) ("colour" "#8badcc")
-          ("clip" 0 0 ,(1- (length clips)) "integer") ("phase" 0 0 1)
-          ("rate" 1 0 8)
-          ("moveClip" -1 -1 ,(1- (length clips)) "integer")
-          ("speed" 4 .1d0 15)
-          ("keys" #() ,(length clips) ,(length (glb:model-joints model)) "joint-keys"))
-        :limit (length *slots*)
-        :documentation "An animated figure. Frame it with F, choose a clip and use Pose to edit individual joints."
-        :field-help '(("clip" . "Choose a source animation. Each clip has its own correction keys.")
-                      ("moveClip" . "Choose a movement clip for WASD control. Clip plays at rest. None disables control.")
-                      ("speed" . "Travel distance per second when Move clip is set.")
-                      ("phase" . "Start position from 0 to 1 along the source clip. The timeline shows seconds.")
-                      ("rate" . "Playback multiplier. Use 0 to hold this pose or 1 for source speed.")
-                      ("scale" . "Uniform display size. Wrist offsets stay in the model's original units.")))
-      (setf *rig*
-            (make-rig-data :model model :clips (coerce clips 'vector)
-              :info (object "kind" kind "name" (file-namestring path) "revision" hash
-                            "parts" (coerce names 'vector) "joints" (glb:model-joints model)
-                            "parents" (glb:model-parents model)
-                            "clips" (map 'vector #'glb:anim-name anims)
-                            "durations" (map 'vector #'glb:anim-duration anims)))))
-    (format t "~&~A ~A / ~D parts, ~D joints, ~D clips~%" path hash (length names)
-            (length (glb:model-joints model)) (length anims))
+         (kind (concatenate 'string "Rig-" hash)))
+    (unless (find-rig kind)
+      (let* ((doc (glb::%chunks bytes)) (model (glb:read-glb path)) (anims (glb:model-anims model)) (joints (glb:model-joints model)))
+        (unless (equal hash (lisp-graphics/serve/digest:hash-of (glb::%slurp path)))
+          (error "Rig changed during import"))
+        (unless (and (= 1 (length (field doc "skins"))) anims (glb:model-prims model)
+                     (every (lambda (p) (and (glb:prim-joints p) (glb:prim-weights p)))
+                            (glb:model-prims model)))
+          (error "Expected indexed meshes with one skin, four weights and animation"))
+        (skin:skeleton kind :joints joints :parents (glb:model-parents model) :inverses (glb:model-inverses model))
+        (let ((rig (make-instance 'rig :kind kind :name (file-namestring path) :revision hash :model model
+                                       :parts (model-parts doc model) :skeleton (skin:skeleton-named kind)
+                                       :clips (coerce (loop for anim in anims for i from 0 collect (rig-clip anim kind i)) 'vector))))
+          (register-figure kind (length anims) (length joints))
+          (setf *rigs* (append *rigs* (list rig)))
+          (format t "~&~A ~A / ~D parts, ~D joints, ~D clips~%" path hash (length (rig-parts rig)) (length joints) (length anims)))))
     kind))
 
-(defun figure-mesh ()
+(defun find-model (kind)
+  (let ((resource (find-if (lambda (resource) (and (eq :mesh (resource:kind resource)) (equal kind (concatenate 'string "Rig-" (resource:revision resource))))) (resource:resources))))
+    (when resource (load-rig (resource:file resource)))))
+(setf *find-kind* 'find-model)
+
+(defun figure-mesh (rig)
   (let ((data (octets)) (index (make-array 0 :adjustable t :fill-pointer 0)) (base 0))
-    (loop for p in (glb:model-prims (rig-data-model *rig*)) for part from 0 do
+    (loop for part across (rig-parts rig) for p = (part-prim part) do
       (dotimes (v (glb:prim-count p))
         (dotimes (k 3) (floats data (aref (glb:prim-positions p) (+ (* 3 v) k))))
         (dolist (stream (list (glb:prim-joints p) (glb:prim-weights p)))
           (dotimes (k 4) (floats data (aref stream (+ (* 4 v) k)))))
-        (floats data part))
+        (floats data (part-index part)))
       (loop for i across (glb:prim-indices p) do (vector-push-extend (+ base i) index))
       (incf base (glb:prim-count p)))
-    (lisp-graphics/gl/mesh:mesh "figure" :layout "weighted" :verts (packed data)
+    (lisp-graphics/gl/mesh:mesh (rig-kind rig) :layout "weighted" :verts (packed data)
                        :indices (copy-seq index) :bounds '(-100 -100 -100 100 100 100))))
 
+(defun rig-stream (rig) "The name one palette for every figure of RIG travels under." (concatenate 'string (rig-kind rig) "/figures"))
+(defvar *figures* (make-hash-table :test 'equal))
+(rt:register-local '*figures* (lambda (backend symbol) (declare (ignore backend symbol)) (make-hash-table :test 'equal)))
+(defun declare-figures (rig count)
+  "Declare what COUNT figures of RIG draw with. Return true when the number of them changed."
+  (let* ((kind (rig-kind rig)) (stream (rig-stream rig)) (had (gethash kind *figures*)) (rows (* (max 1 count) (skin:joint-count (rig-skeleton rig)))))
+    (unless (eql had (max 1 count))
+      (lisp-graphics/gl/texture:texture (pose:palette-texture stream) :width pose:+palette-columns+ :height rows
+        :levels (list (make-array (* 12 rows) :element-type '(unsigned-byte 8) :initial-element 0))
+        :min-filter :nearest :mag-filter :nearest)
+      (unless had
+        (figure-mesh rig)
+        (lisp-graphics/gl/pass:pass kind :target "screen" :program "skin-preview" :priority 2
+          :textures (list (cons (pose:palette-texture stream) "u_pose")) :depth-test t :depth-write t :cull nil))
+      (setf (gethash kind *figures*) (max 1 count))
+      t)))
+
 (defun setup-rig ()
-  "Register the figure mesh, skin shader, palette textures and render passes
-during scene setup. LOAD-RIG must already have registered the source GLB."
+  "Register the skin shader for figures. DECLARE-FIGURES adds each model when a scene shows it."
+  (clrhash *figures*)
   (lisp-graphics/gl/layout:deflayout "weighted" (point 3 :f32) (bones 4 :f32) (influence 4 :f32) (part 1 :f32))
   (lisp-graphics/gl/layout:deflayout "figures" (base 3 :f32) (angle 1 :f32) (factor 1 :f32)
-                            (tint 3 :f32) (review 3 :f32))
-  (figure-mesh)
+                            (tint 3 :f32) (review 3 :f32) (row 1 :f32))
   (lisp-graphics/gl/program:program "skin-preview" :uniforms '("u_projection" "u_camera" "u_pose")
     :vertex "layout(location=0) in vec3 point;
 layout(location=1) in vec4 bones;
@@ -116,6 +193,7 @@ layout(location=5) in float angle;
 layout(location=6) in float factor;
 layout(location=7) in vec3 tint;
 layout(location=8) in vec3 review;
+layout(location=9) in float row;
 uniform mat4 u_camera,u_projection;
 uniform highp sampler2D u_pose;
 out vec3 p,rgb;
@@ -126,7 +204,7 @@ void main(){
   for(int i=0;i<4;i++){
     int j=int(bones[i]);
     for(int k=0;k<3;k++)
-      p[k]+=influence[i]*dot(texelFetch(u_pose,ivec2(k,j),0),v);
+      p[k]+=influence[i]*dot(texelFetch(u_pose,ivec2(k,j+int(row)),0),v);
     if(j==int(review.y)) weight+=influence[i];
   }
   float s=sin(angle),c=cos(angle);
@@ -142,15 +220,9 @@ out vec4 frag;
 void main(){
  vec3 n=normalize(cross(dFdx(p),dFdy(p)));
  frag=vec4(rgb*(.56+.54*max(0.,dot(n,normalize(vec3(-.5,.8,.4))))),1.);
-}")
-  (dolist (name *slots*)
-    (let ((texture (pose:palette-texture name)) (count (skin:joint-count (skin:skeleton-named name))))
-      (lisp-graphics/gl/texture:texture texture :width pose:+palette-columns+ :height count
-        :levels (list (make-array (* 12 count) :element-type '(unsigned-byte 8) :initial-element 0))
-        :min-filter :nearest :mag-filter :nearest)
-      (lisp-graphics/gl/pass:pass name :target "screen" :program "skin-preview" :priority 2
-        :textures (list (cons texture "u_pose")) :depth-test t :depth-write t :cull nil))))
+}"))
 
+(defun clip-of (actor index) (aref (rig-clips (rig-of actor)) index))
 (defun corrected-pose (actor clip time &optional (index (property actor "clip")) original)
   (let* ((skeleton (skin:clip-skeleton clip))
          (pose (motion:sample-pose clip time (motion:pose-buffer skeleton)))
@@ -163,7 +235,7 @@ void main(){
 
 (defun figure-pose (actor &optional original)
   "Sample the editable phase, before instance placement and uniform scale."
-  (let* ((clip (aref (rig-data-clips *rig*) (property actor "clip")))
+  (let* ((clip (clip-of actor (property actor "clip")))
          (time (* (skin:duration clip) (property actor "phase")))
          (skeleton (skin:clip-skeleton clip)))
     (values (if original (motion:sample-pose clip time (motion:pose-buffer skeleton))
@@ -175,14 +247,14 @@ the normalized starting point and rate scales elapsed seconds. Pass a true
 ORIGINAL to skip correction keys, or a function of ACTOR that answers its matrices. Copy the result before retaining it
 across subsequent samples of the same clip."
   (when (functionp original) (return-from figure-palette (funcall original actor)))
-  (let* ((clip (aref (rig-data-clips *rig*) (property actor "clip")))
+  (let* ((clip (clip-of actor (property actor "clip")))
          (duration (skin:duration clip))
          (time (anim:clip-time actor world duration))
          (weight (state actor "moveWeight")))
     (cond
       ((plusp weight)
        (let* ((index (property actor "moveClip"))
-              (move (aref (rig-data-clips *rig*) index))
+              (move (clip-of actor index))
               (at (anim:move-time actor (skin:duration move)))
               (moving (corrected-pose actor move at index original))
               (pose (if (= weight 1) moving
@@ -196,15 +268,29 @@ across subsequent samples of the same clip."
       (t (motion:pose-palette (skin:clip-skeleton clip) (corrected-pose actor clip time)
                               (skin:palette-buffer clip))))))
 
-(defun placement (a selection review)
+(defun figures-palette (rig world &optional original)
+  "The skin matrices of every figure of RIG in WORLD, one after another in FIGURES order."
+  (let* ((actors (figures world rig)) (size (* 16 (skin:joint-count (rig-skeleton rig))))
+         (out (make-array (* size (length actors)) :element-type 'single-float)))
+    (loop for actor in actors for at from 0 by size do (replace out (figure-palette actor world original) :start1 at))
+    out))
+(defun split-palette (rig world palette)
+  "Pair each figure's path with its own matrices in PALETTE from FIGURES-PALETTE."
+  (loop with size = (* 16 (skin:joint-count (rig-skeleton rig)))
+        for actor in (figures world rig) for at from 0 by size
+        collect (cons (actor-path actor) (subseq palette at (+ at size)))))
+
+(defun placement (rig world selection review)
   (let ((out (octets)))
-    (when a
-      (anim:emit-placement a (lambda (&rest row) (apply #'floats out row)))
-      (if (equal (actor-path a) selection)
-          (apply #'floats out (coerce review 'list))
-          (floats out -1 -1 0)))
+    (loop for actor in (figures world rig) for at from 0 by (skin:joint-count (rig-skeleton rig))
+          do (anim:emit-placement actor (lambda (&rest row) (apply #'floats out row)))
+             (if (equal (actor-path actor) selection)
+                 (apply #'floats out (coerce review 'list))
+                 (floats out -1 -1 0))
+             (floats out at))
     (packed out)))
 
-(defun figure-frame (g a slot)
-  (view:draws :pass slot :mesh "figure" :instances (if a 1 0) :layout "figures"
-              :data (placement a (selection g) (review g))))
+(defun figure-frame (g rig)
+  (let ((world (live-world g)))
+    (view:draws :pass (rig-kind rig) :mesh (rig-kind rig) :instances (length (figures world rig)) :layout "figures"
+                :data (placement rig world (selection g) (review g)))))

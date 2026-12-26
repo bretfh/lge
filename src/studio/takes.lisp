@@ -19,12 +19,13 @@
   "Return registered capture names paired with their takes in registration order."
   *takes*)
 
+(defun revision-info (revision) (find revision (figure-infos) :key (lambda (info) (field info "revision")) :test #'equal))
 (defun register-take (run frames revision &key (scale 1) (height 0) joint)
   "Register a finished recording before opening Studio. FRAMES supplies an
 ordered alist of (stage-name . local-TRS-buffer) per tick. Buffers contain
 ten single floats per joint in the loaded rig's order, quaternion XYZW.
 Pass the rig REVISION from RIG-INFO. SCALE and HEIGHT frame the isolated pose."
-  (let* ((info (rig-info)) (name (field (r:describe-run run) "scenario"))
+  (let* ((info (revision-info revision)) (name (field (r:describe-run run) "scenario"))
          (joints (field info "joints")) (size (* motion:+joint-floats+ (length joints))))
     (unless (and info (equal revision (field info "revision")) (<= 1 (length frames))
                  (= (length frames) (r:duration run)) (not (assoc name (take-list) :test #'equal))
@@ -49,7 +50,7 @@ Pass the rig REVISION from RIG-INFO. SCALE and HEIGHT frame the isolated pose."
 
 (defun preview-world (player)
   (let* ((take (player-take player)) (pair (player-reference player))
-         (kind (field (rig-info) "kind")) (yaw (aref (s:camera *game*) 3)))
+         (kind (field (revision-info (take-rig take)) "kind")) (yaw (aref (s:camera *game*) 3)))
     (flet ((figure (name side tint)
              (let ((props (object "scale" (take-scale take) "y" (take-height take) "colour" tint
                                   "x" (* side (cos yaw)) "z" (* (- side) (sin yaw)))))
@@ -62,7 +63,7 @@ Pass the rig REVISION from RIG-INFO. SCALE and HEIGHT frame the isolated pose."
 
 (defun refresh (player)
   (let* ((stage (active-stage player))
-         (skeleton (skin:skeleton-named (first lisp-graphics/scene/rig::*slots*)))
+         (skeleton (skin:skeleton-named (field (revision-info (take-rig (player-take player))) "kind")))
          (other (assoc (player-reference player) (poses player) :test #'equal)))
     (unless other (setf (player-reference player) nil))
     (flet ((palette (pose)
@@ -77,8 +78,8 @@ Pass the rig REVISION from RIG-INFO. SCALE and HEIGHT frame the isolated pose."
 (defun show (&optional name)
   "Enter pose inspection. Use the registered take NAME, defaulting to the first."
   (let* ((take (cdr (if name (assoc name (take-list) :test #'equal) (first (take-list)))))
-         (id "performer") (info (rig-info)))
-    (unless (and take (equal (take-rig take) (field info "revision"))) (error "Recording unavailable"))
+         (id "performer"))
+    (unless (and take (revision-info (take-rig take))) (error "Recording unavailable"))
     (let ((player (make-player :take take :joint (take-joint take) :tick (length (take-poses take)))))
       (setf (s:playing *game*) nil (s:held-keys *game*) nil (s:review *game*) (vector -1 -1 0)
             (s:selection *game*) id (s:camera *game*) (vector 0 0 5.4 -1.2 .16)
@@ -99,7 +100,7 @@ Pass the rig REVISION from RIG-INFO. SCALE and HEIGHT frame the isolated pose."
        (setf (player-stage player) value))
       ((equal op "watch-joint")
        (let ((j (num value)))
-         (unless (and (integerp j) (<= 0 j) (< j (length (field (rig-info) "joints")))) (error "No such joint"))
+         (unless (and (integerp j) (<= 0 j) (< j (length (field (figure-info) "joints")))) (error "No such joint"))
          (setf (player-joint player) j)))
       ((equal op "zoom")
        (let ((cam (s:camera *game*)))

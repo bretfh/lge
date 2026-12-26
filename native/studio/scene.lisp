@@ -143,9 +143,9 @@ void main(){
              (push (list x y z) points))))
     (dolist (actor (rig:figures world))
       (let ((palette (rig:figure-palette actor world (s:original *game*))) (review (s:review *game*)))
-        (loop for prim in (glb:model-prims (rig:rig-data-model s:*rig*)) for i from 0
+        (loop for part across (rig:rig-parts (rig:rig-of actor)) for i = (rig:part-index part)
               when (or (zerop (aref review 2)) (= i (aref review 0)))
-              do (skin prim palette actor faces indices i))))
+              do (skin (rig:part-prim part) palette actor faces indices i))))
     (pic:emit-pictures world selected
                        (lambda (&rest row)
                          (dotimes (i 3) (apply #'emit-values pictures (append (subseq row (* 3 i) (+ 3 (* 3 i))) (subseq row (+ 9 (* 2 i)) (+ 11 (* 2 i))) (nthcdr 15 row))))))

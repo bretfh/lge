@@ -11,6 +11,9 @@
   ((entries :initarg :entries :reader atlas-entries) (size :initarg :size :reader atlas-size) (layers :initarg :layers :reader atlas-layers)
    (bytes :initarg :bytes :reader atlas-bytes) (image :initform nil :accessor atlas-image))
   (:documentation "Square pictures of one size, each frame a layer. An entry is a name, its revision, first layer, frame count and frames per second."))
+(setf (documentation 'atlas-size 'function) "How many pixels wide and high every layer is."
+      (documentation 'atlas-layers 'function) "How many layers there are, one a frame."
+      (documentation 'atlas-bytes 'function) "The RGBA bytes of every layer, one after another.")
 (defvar *atlas* (make-instance 'atlas :entries nil :size 1 :layers 1 :bytes (make-array 4 :element-type '(unsigned-byte 8) :initial-element 255)))
 (defvar *atlas-lock* (lisp-graphics/implementation:make-mutex :name "pictures"))
 
@@ -105,6 +108,7 @@ corners, three UV pairs, a tint, the selection mark and a texture layer. Return 
                         (dolist (box (or boxes (setf boxes (shapes world)))) (when (equal (aref box 0) (actor-path actor)) (box-faces box repeat #'face))))))))))))))
 
 (defun declare-pictures ()
+  "Declare the shader, layout and pass that draw boxes and meshes with a picture."
   (lisp-graphics/gl/layout:deflayout "picture-data" (a 3 :f32) (b 3 :f32) (c 3 :f32) (ua 2 :f32) (ub 2 :f32) (uc 2 :f32) (tint 3 :f32) (mark 1 :f32) (layer 1 :f32))
   (setf *sent* nil)
   (send-image *atlas*)

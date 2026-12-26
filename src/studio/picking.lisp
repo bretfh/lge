@@ -43,8 +43,8 @@ Fit only the isolated primitive when mesh isolation is active."
   (let* ((palette (figure-palette actor (s:live-world g) (s:original g)))
          (review (s:review g)) (only (and (plusp (aref review 2)) (aref review 0)))
          (left most-positive-double-float) (bottom left) (right (- left)) (top right))
-    (loop for prim in (lisp-graphics/gl/gltf:model-prims (rig:rig-data-model s:*rig*))
-          for part from 0 when (or (null only) (= part only)) do
+    (loop for piece across (rig:rig-parts (rig:rig-of actor)) for prim = (rig:part-prim piece)
+          when (or (null only) (= (rig:part-index piece) only)) do
       (let ((points (project-primitive prim palette actor (s:camera g) 0 0)))
         (loop for index across (lisp-graphics/gl/gltf:prim-indices prim) for i = (* 3 index)
               for x = (aref points i) for y = (aref points (1+ i)) do
@@ -86,7 +86,7 @@ below LIMIT, or LIMIT if no triangle is closer."
 (defun pick-figure (g request)
   "Skin and test visible rig triangles against the current camera. REQUEST
 supplies projected u, v and the closest existing depth limit. Return a
-path, primitive index and depth, or an empty object when occluded."
+path, part index and name and depth, or an empty object when occluded."
   (let* ((world (s::live-world g)) (review (s::review g)) (answer (object))
          (u (field request "u")) (v (field request "v")) (best (field request "limit")))
     (unless (and (<= -250 u 250) (<= -250 v 250) (<= 0 best 400))
@@ -96,10 +96,10 @@ path, primitive index and depth, or an empty object when occluded."
                          (figure-palette a world (s::original g))))
             (only (and (plusp (aref review 2)) (equal (actor-path a) (s::selection g))
                        (aref review 0))))
-        (loop for prim in (lisp-graphics/gl/gltf:model-prims (rig:rig-data-model s:*rig*))
-              for part from 0 when (or (null only) (= part only)) do
+        (loop for piece across (rig:rig-parts (rig:rig-of a)) for part = (rig:part-index piece) for prim = (rig:part-prim piece)
+              when (or (null only) (= part only)) do
           (let ((hit (triangle-depth (lisp-graphics/gl/gltf:prim-indices prim)
                                      (project-primitive prim palette a (s::camera g) u v) best)))
             (when (< hit best)
-              (setf best hit answer (object "path" (actor-path a) "part" part "depth" hit)))))))
+              (setf best hit answer (object "path" (actor-path a) "part" part "name" (rig:part-name piece) "depth" hit)))))))
     answer))

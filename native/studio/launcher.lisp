@@ -42,7 +42,7 @@ CHECK runs with the same window and project lifetime as interactive use."
   (let ((rig (uiop:getenv "LGE_RIG")) (*store* store))
     (when (and rig (plusp (length rig)))
       (setf *rig-file* (truename rig))
-      (unless (rig-info) (load-rig rig)))
+      (load-rig rig))
     (with-project (path)
       (if check
           (let ((*editor* (editor :width width :height height)))

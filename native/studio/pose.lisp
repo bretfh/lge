@@ -41,7 +41,7 @@
 
 (defun advance-clip (dt)
   (let* ((a (actor-at)) (i (property a "clip"))
-         (duration (aref (field (rig-info) "durations") i)))
+         (duration (aref (field (figure-info) "durations") i)))
     (when (and (plusp duration) (plusp (tempo)))
       (setf (gethash "phase" (actor-properties a))
             (mod (+ (property a "phase") (/ (* dt (tempo)) duration)) 1))

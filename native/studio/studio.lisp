@@ -27,7 +27,7 @@
                                           (cons (+ cx (* (- (car pt) 500) w .001))
                                                 (+ cy (* (- (cdr pt) 312.5) w .001))))
                                 (pose:projected-joints (actor-at)))))
-                  (loop for pt across pts for parent across (field (rig-info) "parents")
+                  (loop for pt across pts for parent across (field (figure-info) "parents")
                         when (>= parent 0) do
                           (let ((q (aref pts parent)))
                             (p:line s (car q) (cdr q) (car pt) (cdr pt) #x182238 3)
@@ -242,10 +242,14 @@
                     "value" (if (realp arg) (json:stringify (if (integerp arg) arg (float arg 1d0))) arg)))
           (:add (a:menu app "add"
                         (loop for kind in (append '("Group" "Box" "Player" "Switch" "Gate" "Counter")
-                                                   (when (rig-info) (list (field (rig-info) "kind"))))
-                              collect (a:button (title "new-~A" kind) kind :child :arg kind))))
+                                                   (mapcar (lambda (info) (field info "kind")) (figure-infos)))
+                              collect (a:button (title "new-~A" kind) (kind-name kind) :child :arg kind) into buttons
+                              finally (return (append buttons
+                                                      (loop for resource in (resource:resources) for name = (string-downcase (resource:name resource))
+                                                            when (eq :mesh (resource:kind resource)) collect (a:button (title "new-~A" name) name :child :arg resource)))))))
           (:child (a:dialog app nil nil 0 0)
-                  (if (and (rig-info) (equal arg (field (rig-info) "kind"))) (command "figure")
+                  (when (typep arg 'resource:resource) (setf arg (load-rig (resource:file arg))))
+                  (if (figure-info arg) (command "figure" "kind" arg)
                       (command "child" "kind" arg "name" arg)))
           ((:scrub :seek) (scrub arg (eq action :seek)))
           (:view (view-input app arg))

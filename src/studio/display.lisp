@@ -4,7 +4,7 @@
                     (#:model #:lisp-graphics/studio/model)))
 (in-package #:lisp-graphics/studio/display)
 
-(setf model::*rig-info* 'lisp-graphics/scene/rig:rig-info)
+(setf model::*figure-infos* (lambda () (mapcar #'lisp-graphics/scene/rig::rig-data (lisp-graphics/scene/rig:rigs))))
 
 (defmethod model::preview-world ((game s:world-scene))
   (s:live-world game))

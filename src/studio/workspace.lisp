@@ -71,7 +71,7 @@ the LGE checkout. Set an explicit project path for long-lived work."
        (multiple-value-bind (hit part) (view::displayed-hit req (num (field req "x")) (num (field req "y")))
          (when hit
            (setf (subject w) hit)
-           (when part (note (aref (field (rig-info) "parts") part))))))
+           (when part (note part)))))
       ((and (paused w) (member-of op '("release" "drag" "cancel"))) nil)
       ((and (paused w) (equal op "seek")) (tr:go-to (num (or (field req "value") key))))
       ((and (paused w) (equal op "previous")) (tr:go-to (max 0 (1- (r:cursor run)))))
@@ -87,7 +87,7 @@ the LGE checkout. Set an explicit project path for long-lived work."
 
 (defun rig-command (op value)
   (unless (pose:available-p) (error "Select a rig first"))
-  (let* ((params (review *work*)) (info (rig-info))
+  (let* ((params (review *work*)) (info (figure-info))
          (part (equal op "part")) (id (and value (num value))))
     (when id
       (unless (and (integerp id) (<= (if (equal op "joint") 0 -1) id)

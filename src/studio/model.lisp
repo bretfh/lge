@@ -5,7 +5,7 @@
            #:original #:joint #:elbows #:tool #:snapping #:folded #:tabs #:past #:future
            #:run-id #:subject #:paused #:panel #:topic #:messages #:revision #:saved #:gesture
            #:start-work #:open-scene #:select-node #:nodes #:node #:root #:source #:active
-           #:identity-of #:label-of #:kind #:kind-name #:props #:value #:branch #:actor-at
+           #:identity-of #:figure-info #:figure-infos #:label-of #:kind #:kind-name #:props #:value #:branch #:actor-at
            #:note #:refresh-view #:undo #:redo #:edit #:dirty-p #:num #:edit-world #:install
            #:add-instance #:add-mesh #:initial #:choice #:member-of #:*work* #:*game* #:*path*))
 (in-package #:lisp-graphics/studio/model)
@@ -80,12 +80,17 @@
 (defun kind (n)
   "Return the effective kind of node N, following its shared scene reference if present."
   (field (if (field n "source") (root (field n "source")) n) "type"))
-(defvar *rig-info* (constantly nil))
-(defun rig-info () (funcall *rig-info*))
+(defvar *figure-infos* (constantly nil))
+(defun figure-infos () "The metadata of every loaded animated model." (funcall *figure-infos*))
 (defgeneric preview-world (game))
+(defun figure-info (&optional (type (shown-kind)))
+  "The metadata of the model TYPE names, by default the one selected or being played."
+  (find type (figure-infos) :key (lambda (info) (field info "kind")) :test #'equal))
+(defun shown-kind ()
+  (let ((actor (and *game* (run-id *work*) (actor-at (subject *work*))))) (if actor (actor-kind actor) (kind (node)))))
 (defun kind-name (type)
   "Turn a kind ID into the user-facing name, including the registered GLB filename."
-  (if (and (rig-info) (equal type (field (rig-info) "kind"))) (field (rig-info) "name") type))
+  (let ((info (figure-info type))) (if info (field info "name") type)))
 (defun actor-at (&optional (key (selected *work*)))
   "Find the live actor at KEY, defaulting to the selected node. Preview actors change during a drag."
   (locate (preview-world *game*) key))
@@ -294,8 +299,9 @@ and REQUEST supplies its JSON fields. Play and navigation use separate commands.
            (add-instance (subseq type 1) (identity-of n) (object) name)
            (add-child (make-node type name) (identity-of n))))
       ((equal op "figure")
-       (add-child (make-node (field (rig-info) "kind") (field (rig-info) "name"))
-                  (identity-of (aref (nodes) 0))))
+       (let ((info (if type (figure-info type) (first (figure-infos)))))
+         (unless info (error "No such animated model"))
+         (add-child (make-node (field info "kind") (field info "name")) (identity-of (aref (nodes) 0)))))
       ((equal op "copy") (copy-branch))
       ((equal op "remove") (delete-branch))
       ((equal op "parent") (reparent (identity-of n) v))

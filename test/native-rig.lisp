@@ -8,7 +8,7 @@
              (win:click app id)
              (when (desk-problem (desk app)) (error "~A" (desk-problem (desk app))))))
       (press "add")
-      (press (title "new-~A" (field (rig-info) "kind")))
+      (press (title "new-~A" (field (first (figure-infos)) "kind")))
       (assert (pose:available-p))
       (press "frame")
       (press "pose")

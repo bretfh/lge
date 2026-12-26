@@ -7,7 +7,7 @@
 
 (defun path-to (joint)
   "List the registered joint indices from the skeleton root through JOINT. Reject cycles."
-  (let ((parents (field (rig-info) "parents")) (chain nil))
+  (let ((parents (field (figure-info) "parents")) (chain nil))
     (loop for k = joint then (aref parents k) until (minusp k) do
       (when (member k chain) (error "Cyclic joint hierarchy"))
       (push k chain))
@@ -15,7 +15,7 @@
 
 (defun bends (joint)
   "List valid elbow candidates for JOINT as index and label pairs. Each needs an upper-arm parent."
-  (let ((names (field (rig-info) "joints")))
+  (let ((names (field (figure-info) "joints")))
     (loop for (upper bend next) on (path-to joint) while next
           collect (cons bend (format nil "~A / ~A" (aref names bend) (aref names upper))))))
 
@@ -38,7 +38,7 @@
 (defun recipe (req &optional (actor (actor-at)))
   "Encode the sampled rigid chain and model-space target displacement.
 Include every helper between elbow and wrist so the provider can preserve twist."
-  (unless (and (rig-info) (equal (actor-kind actor) (field (rig-info) "kind")))
+  (unless (rig-of actor)
     (error "Choose a rig first"))
   (when (original *work*) (error "Switch to the corrected pose before solving"))
   (let* ((chain (path-to (joint *work*))) (pose (rig:figure-pose actor))
@@ -66,7 +66,7 @@ Include every helper between elbow and wrist so the provider can preserve twist.
 (defun solved-keys (req result actor preview)
   "Convert the provider's three rotations to local corrections against ACTOR's source clip.
 Apply them to PREVIEW and check wrist position and orientation in engine playback."
-  (let* ((wrist (joint *work*)) (bend (elbow req)) (upper (aref (field (rig-info) "parents") bend))
+  (let* ((wrist (joint *work*)) (bend (elbow req)) (upper (aref (field (figure-info) "parents") bend))
          (base (rig:figure-pose actor t))
          (clip (property actor "clip")) (phase (property actor "phase")) (keys (property actor "keys"))
          (rotations (field (field result "artifact") "rotations"))

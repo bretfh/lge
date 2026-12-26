@@ -5,10 +5,10 @@
                     (#:geo #:lisp-graphics/scene/geometry) (#:pic #:lisp-graphics/scene/picture))
   (:export #:world-scene #:scene-game
            #:live-world #:playing #:held-keys #:camera #:selection #:dirty #:scene-lock
-           #:review #:original #:octets #:floats #:packed #:*rig* #:setup-rig))
+           #:review #:original #:octets #:floats #:packed #:*rigs* #:setup-rig))
 (in-package #:lisp-graphics/scene/display)
 
-(defvar *rig* nil)
+(defvar *rigs* nil)
 (declaim (ftype function setup-rig))
 
 (defclass world-scene (lisp-graphics/core:scene)
@@ -191,7 +191,7 @@ void main(){
   }
   frag=vec4(col,1.);
 }")
-  (when *rig* (setup-rig))
+  (setup-rig)
   (lisp-graphics/gl/pass:pass "objects" :program "blocks" :target "screen"
                      :clear '(.093 .112 .15 1) :clear-mask '(:colour :depth)
                      :depth-test t :depth-write t :cull nil))

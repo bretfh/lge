@@ -6,7 +6,7 @@
 (defun recorded-poses (ticks)
   (let* ((project (parse-project (uiop:read-file-string (lisp-graphics/studio/workspace:example))))
          (run (r:start (tr:scene-adapter project "main") (objects:content-id project)))
-         (clip (aref (rig::rig-data-clips rig::*rig*) 0)) (poses (make-array 0 :adjustable t :fill-pointer 0)))
+         (clip (aref (rig:rig-clips (first (rig:rigs))) 0)) (poses (make-array 0 :adjustable t :fill-pointer 0)))
     (loop for i below ticks
           for source = (lisp-graphics/gl/motion:sample-pose clip (/ i 60) (lisp-graphics/gl/motion:pose-buffer (lisp-graphics/gl/skin:clip-skeleton clip)))
           for turned = (copy-seq source)

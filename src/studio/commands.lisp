@@ -124,7 +124,7 @@
 (bind-command "import" "import" "Replace the draft from validated project JSON." '(("value" :string)) :reads nil)
 (bind-command "drop" "place" "Place an @scene or move a node under a parent."
               '(("key" :string) ("value" :string) ("props" :object :optional)))
-(bind-command "figure" "add-figure" "Add a registered rig to the scene root." nil)
+(bind-command "figure" "add-figure" "Add an animated model to the scene root. Leave out the kind for the first one loaded." '(("kind" :string :optional)))
 (bind-command "jump" "set-phase" "Set a figure's normalized clip phase." '(("key" :number)) :reads #'reads-timing)
 (bind-command "key" "key-joint" "Key a local joint rotation in degrees at the current phase."
               '(("joint" :integer) ("x" :number) ("y" :number) ("z" :number)) :reads #'reads-timing)

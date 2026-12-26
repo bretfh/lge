@@ -8,7 +8,7 @@
 
 (defun available-p ()
   "True when an editable figure is selected outside play mode."
-  (and (not (run-id *work*)) (rig-info) (equal (kind (node)) (field (rig-info) "kind"))))
+  (and (not (run-id *work*)) (figure-info) t))
 
 (defun active-p ()
   "True when the Pose tool can display a skeleton over the selected actor."
@@ -140,4 +140,4 @@
 The origin is top left. Scale offsets from the center by viewport width."
   (multiple-value-bind (pose skeleton) (rig:figure-pose actor (original *work*))
     (map 'vector (lambda (k) (project actor pose skeleton k))
-         (loop for i below (length (field (rig-info) "joints")) collect i))))
+         (loop for i below (length (field (figure-info) "joints")) collect i))))

@@ -9,7 +9,7 @@ Use ADVANCE to simulate that world or load lisp-graphics/browser-scene to serve 
            #:actor-target #:actor-asset #:property #:locate #:position-of #:shapes #:block-shape
            #:mesh-points #:mesh-indices #:collision-shapes
            #:advance #:trigger #:signal-target #:world-scene #:scene-game
-           #:load-rig #:rig-info #:figure-palette))
+           #:load-rig #:rigs #:rig-info #:rig-of #:figure-palette))
 
 (in-package #:lisp-graphics/scene)
 

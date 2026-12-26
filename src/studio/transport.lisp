@@ -32,10 +32,10 @@
     (dolist (a (world-actors world))
       (let ((row (object "state" (snapshot (actor-state a))
                          "transform" (coerce (multiple-value-list (position-of a)) 'vector))))
-        (when (rig::figure-p a)
-          (let* ((clip (property a "clip")) (length (aref (field (rig-info) "durations") clip))
+        (when (rig-of a)
+          (let* ((info (rig-info (actor-kind a))) (clip (property a "clip")) (length (aref (field info "durations") clip))
                  (time (lisp-graphics/scene/animation:clip-time a world length)))
-            (setf (gethash "clip" row) (aref (field (rig-info) "clips") clip)
+            (setf (gethash "clip" row) (aref (field info "clips") clip)
                   (gethash "seconds" row) time (gethash "phase" row) (/ time length))))
         (setf (gethash (actor-path a) actors) row)))
     (object "clock" (doc:world-clock world) "actors" actors)))
@@ -44,7 +44,7 @@
   "Capture the draft and drive the same WORLD-SCENE as a standalone application.
 The editor borrows its world while keeping selection and camera on the presenter."
   (let ((factory (project-factory project :scene scene)))
-    (r:make-adapter scene (concatenate 'string "scene/2/" (if (rig-info) (field (rig-info) "revision") "plain"))
+    (r:make-adapter scene (format nil "scene/2/~:[plain~;~:*~{~A~^+~}~]" (mapcar #'rig::rig-revision (rigs)))
       (lambda (seed) (declare (ignore seed)) (funcall factory))
       (lambda (root dt input)
         (let ((path (field input "trigger")))
@@ -86,7 +86,7 @@ The editor borrows its world while keeping selection and camera on the presenter
           (when (>= (r:duration run) (r::run-limit run))
             (setf (s:playing game) nil (paused work) t (s:dirty game) t))))))
 
-(defstruct receipt id world run tick head camera original selection review rig palettes)
+(defstruct receipt id world run tick head camera original selection review rigs palettes)
 (defvar *palettes* nil "Displayed skin matrices by actor path during a validated pick.")
 
 (defun capture (work game)
@@ -95,7 +95,7 @@ The editor borrows its world while keeping selection and camera on the presenter
                             :run (and run (r::run-id run)) :tick (and run (r:cursor run))
                             :head (c:head (writer work)) :camera (copy-seq (s:camera game))
                             :original (s:original game) :selection (s:selection game)
-                            :review (copy-seq (s:review game)) :rig s:*rig*)))
+                            :review (copy-seq (s:review game)) :rigs s:*rigs*)))
     (push row (m::samples work))
     (let ((last (nthcdr 31 (m::samples work)))) (when last (setf (cdr last) nil)))
     (receipt-id row)))
@@ -129,20 +129,20 @@ the exact Float32 palette pair displayed by each actor. Never guess on expiry."
                  (equalp (receipt-camera row) (s:camera game))
                  (equalp (receipt-review row) (s:review game))
                  (equal (receipt-selection row) (s:selection game))
-                 (eql (receipt-original row) (s:original game)) (eq s:*rig* (receipt-rig row)))
+                 (eql (receipt-original row) (s:original game)) (equal s:*rigs* (receipt-rigs row)))
       (expired))
-    (loop for actor in (rig:figures world) for slot in rig::*slots*
-          for pair = (field frame (concatenate 'string "pose/" slot))
+    (loop for rig in (rig:rigs-in world) for kind = (rig:rig-kind rig)
+          for pair = (field frame (concatenate 'string "pose/" kind))
           for mix = (and (hash-table-p pair) (field pair "mix"))
-          for new = (cdr (assoc slot (receipt-palettes row) :test #'equal))
-          do (unless (and new (equal id (field frame slot)) (realp mix) (<= 0 mix 1)
+          for new = (cdr (assoc kind (receipt-palettes row) :test #'equal))
+          do (unless (and new (equal id (field frame kind)) (realp mix) (<= 0 mix 1)
                           (equal id (field pair "to"))) (expired))
-          collect
-          (cons (actor-path actor)
+          append
+          (rig:split-palette rig world
                 (if (= mix 1) new
                     (let* ((prior (recover work (field pair "from")))
-                           (old (cdr (assoc slot (receipt-palettes prior) :test #'equal))))
-                      (unless (and old (eq (receipt-rig prior) s:*rig*) (= (length old) (length new))) (expired))
+                           (old (cdr (assoc kind (receipt-palettes prior) :test #'equal))))
+                      (unless (and old (equal (receipt-rigs prior) s:*rigs*) (= (length old) (length new))) (expired))
                       (let ((out (copy-seq old)))
                         (loop for i below (length out) do
                           (setf (aref out i)

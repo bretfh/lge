@@ -1,11 +1,11 @@
 (defpackage #:lisp-graphics/scene/presentation
   (:use #:cl #:lisp-graphics/scene/document #:lisp-graphics/scene/play #:lisp-graphics/scene/display)
-  (:local-nicknames (#:geo #:lisp-graphics/scene/geometry) (#:pic #:lisp-graphics/scene/picture) (#:sound #:lisp-graphics/scene/sound) (#:resource #:lisp-graphics/resource))
+  (:local-nicknames (#:geo #:lisp-graphics/scene/geometry) (#:pic #:lisp-graphics/scene/picture) (#:sound #:lisp-graphics/scene/sound) (#:rig #:lisp-graphics/scene/rig) (#:resource #:lisp-graphics/resource))
   (:export #:declared-sound)
   (:import-from #:lisp-graphics/scene/display #:declare-world))
 (in-package #:lisp-graphics/scene/presentation)
 
-(lisp-graphics/app/runtime:register-local '*rig* (lambda (backend symbol)
+(lisp-graphics/app/runtime:register-local '*rigs* (lambda (backend symbol)
                                                   (declare (ignore backend)) (symbol-value symbol)))
 
 (defun fitted-camera (world)
@@ -50,14 +50,12 @@
     (when (some #'pic:picture-of (world-actors world))
       (lisp-graphics/render:use-image host (pic:current-image (pic:atlas-for world)))
       (batch "pictures" "facet" "picture-data" (lambda (emit) (pic:emit-pictures world selection emit)))))
-  (when *rig*
-    (loop with actors = (lisp-graphics/scene/rig:figures world)
-          for slot in lisp-graphics/scene/rig::*slots* for actor = (pop actors) do
-      (when actor
-        (lisp-graphics/render:pose host slot (lisp-graphics/scene/rig:figure-palette actor world original)))
-      (lisp-graphics/render:draw host slot :pass slot :mesh "figure" :layout "figures"
-                                :instances (if actor 1 0)
-                                :data (lisp-graphics/scene/rig::placement actor selection review)))))
+  (dolist (rig (rig:rigs-in world))
+    (let ((count (length (rig:figures world rig))) (stream (rig:rig-stream rig)) (kind (rig:rig-kind rig)))
+      (rig:declare-figures rig count)
+      (lisp-graphics/render:pose host stream (lisp-graphics/wire/pose:pack-palette (rig:figures-palette rig world original) (* count (length (field (rig:rig-info kind) "joints")))) :packed t)
+      (lisp-graphics/render:draw host kind :pass kind :mesh kind :layout "figures" :instances count
+                                :data (rig::placement rig world selection review)))))
 
 (defvar *declared* (make-hash-table :test 'equal))
 (lisp-graphics/app/runtime:register-local '*declared* (lambda (backend symbol) (declare (ignore backend symbol)) (make-hash-table :test 'equal)))

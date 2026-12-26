@@ -99,7 +99,7 @@
   (when (pose:available-p)
     (list (tool-button "pose" "Pose joints" :grow)
           (property-control "joint" (princ-to-string (joint *work*)) :joint)
-          (a:caption (aref (field (rig-info) "joints") (joint *work*)) :fg :accent :w :grow)
+          (a:caption (aref (field (figure-info) "joints") (joint *work*)) :fg :accent :w :grow)
           (property-control "key XYZ" (format nil "~{~A~^ ~}" (mapcar #'json:stringify (current-rotation)))
                             :key-joint)
           (tool-button "unkey" "Remove key" :grow)

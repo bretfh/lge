@@ -28,8 +28,8 @@
 
 (defmethod game:greet :after ((g id-game) id)
   "Freeze a known presentation sample in the client while the server holds the latest pose."
-  (loop for palette in (palettes g) for slot in '("figure-a" "figure-b")
-        for n = (/ (length palette) 16) do
+  (let* ((palette (apply #'concatenate '(simple-array single-float (*)) (palettes g)))
+         (slot (rig:rig-stream (first (rig:rigs)))) (n (/ (length palette) 16)))
     (lisp-graphics/serve/socket:send-to id (pose:pose :skeleton slot :clip "source" :joints n
                                             :palette (pose:pack-palette palette n))
                               :key (concatenate 'string "pose/" slot))))
@@ -55,7 +55,7 @@
 
 (defun verify-buffer (file model)
   "Check every packed joint against the original GLB joint name, including remapped slots."
-  (let* ((bytes (glb::%slurp file)) (mesh (mesh:named "figure"))
+  (let* ((bytes (glb::%slurp file)) (mesh (mesh:named (rig:rig-kind (first (rig:rigs)))))
          (verts (mesh:verts mesh)) (indices (mesh:indices mesh))
          (base 0) (cursor 0) (part 0) (remapped 0) (prims (glb:model-prims model)))
     (multiple-value-bind (doc bin) (glb::%chunks bytes)
@@ -84,7 +84,7 @@
 
 (defun displayed-hit (g u v)
   "Test the existing triangle routines against the retained frame instead of the live world."
-  (let ((model (rig:rig-data-model s:*rig*)) (best 400d0) (hit nil))
+  (let ((model (rig:rig-model (first (rig:rigs)))) (best 400d0) (hit nil))
     (loop for a in (rig:figures (s:live-world g)) for frame in (palettes g) do
       (loop for prim in (glb:model-prims model) for i from 0
             for p = (pick::project-primitive prim frame a (s:camera g) u v)
@@ -152,7 +152,7 @@
     (serve:start 'id-game :name "Studio A01" :port port :world world :playing nil :palettes frames)
     (unwind-protect
          (progn
-           (verify-buffer file (rig:rig-data-model s:*rig*))
+           (verify-buffer file (rig:rig-model (first (rig:rigs))))
            (browser::launch (format nil "http://127.0.0.1:~D/" port) debug)
            (browser::connect (browser::page-socket debug))
            (browser::ask "Runtime.enable")

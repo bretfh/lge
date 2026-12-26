@@ -5,7 +5,7 @@
            #:catalogue #:kind-help #:object #:field #:find-scene #:world #:world-actors
            #:actor #:actor-path #:actor-kind #:actor-properties #:actor-state
            #:actor-target #:property #:locate #:world-clock #:actor-parent #:actor-asset
-           #:kind-receive #:kind-of #:kind-step #:kind-draw #:*kinds*))
+           #:kind-receive #:kind-of #:kind-step #:kind-draw #:*kinds* #:*find-kind*))
 (in-package #:lisp-graphics/scene/document)
 
 (defun object (&rest fields)
@@ -88,9 +88,10 @@ Use the stable ID stored in the project even after renaming the scene."
   (or (find id (items project "scenes" 128) :key #'identifier :test #'equal)
       (error "Missing scene ~S" id)))
 
+(defvar *find-kind* (constantly nil) "Called with a type nobody registered, to register it.")
 (defun kind-of (type)
   "Resolve a registered type name to its schema and callbacks, or signal an error."
-  (or (gethash type *kinds*) (error "Unregistered node type ~S" type)))
+  (or (gethash type *kinds*) (progn (funcall *find-kind* type) (gethash type *kinds*)) (error "Unregistered node type ~S" type)))
 
 (defun kind-help (name &optional field)
   "Return the registered description for kind NAME or one FIELD.

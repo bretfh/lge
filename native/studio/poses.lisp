@@ -3,7 +3,7 @@
 (defclass pose-panel (ui:component) ())
 (defun pose-player () (lisp-graphics/studio/model::motion *work*))
 (defun pose-names (player) (map 'list #'first (takes::poses player)))
-(defun joint-names () (loop for name across (field (rig-info) "joints") for i from 0 collect (list i name)))
+(defun joint-names () (loop for name across (field (figure-info) "joints") for i from 0 collect (list i name)))
 
 (defun joint-lines (player)
   (let* ((at (* 10 (takes::player-joint player))) (stage (takes::active-stage player)) (pose (rest stage))

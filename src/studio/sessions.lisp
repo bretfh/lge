@@ -113,7 +113,7 @@ Previously created drafts and evidence remain available to the developer."
                         "No draft permission")
                        ((not allowed) "Operation outside this grant")
                        ((not (equal allowed signature)) "Schema changed since authorization")
-                       ((and (equal id "scene/add-figure") (not (rig-info))) "No loaded rig"))))
+                       ((and (equal id "scene/add-figure") (not (lisp-graphics/scene:rigs))) "No loaded rig"))))
     (setf (gethash "schema" op) signature)
     (when reason (setf (gethash "blocked" op) reason))
     op))
