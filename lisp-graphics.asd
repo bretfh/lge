@@ -290,9 +290,9 @@
 
 (asdf:defsystem #:lisp-graphics/app-sdl
   :description "Run a portable application locally with SDL3"
-  :depends-on (#:lisp-graphics/window #:lisp-graphics/scene #:lisp-graphics/audio)
+  :depends-on (#:lisp-graphics/window #:lisp-graphics/scene #:lisp-graphics/audio #:lisp-graphics/canvas)
   :pathname "native/application/" :serial t
-  :components ((:file "graph") (:file "audio") (:file "app-sdl") (:file "embed")))
+  :components ((:file "graph") (:file "audio") (:file "app-sdl") (:file "embed") (:file "music")))
 
 (asdf:defsystem #:lisp-graphics/studio-core
   :description "Headless authoring, durable Studio drafts and three-way review"

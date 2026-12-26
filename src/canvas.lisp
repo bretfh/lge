@@ -5,7 +5,7 @@
 A color is #xRRGGBB and an alpha is from 0 to 255.")
   (:export #:box #:line #:text #:sprite #:stage #:stage-rows #:cell #:setting #:music #:tone #:effect #:held #:pressed
            #:path #:image #:scene #:with-clip #:with-transform #:with-part #:part-at #:find-sprite #:find-stage
-           #:*sheet* #:*stages* #:*settings* #:*effects* #:*tick* #:*buttons* #:*pressed* #:*mx* #:*my* #:*music* #:*notes*))
+           #:*sheet* #:*stages* #:*settings* #:*effects* #:*tick* #:*buttons* #:*pressed* #:*mx* #:*my* #:*music* #:*notes* #:*played* #:play))
 (in-package #:lisp-graphics/canvas)
 
 (defvar *sheet* #() "The sprites that can be drawn by name, each (NAME COUNT FPS FRAMES PALETTE).")
@@ -19,6 +19,7 @@ A color is #xRRGGBB and an alpha is from 0 to 255.")
 (defvar *my* 0)
 (defvar *music* -1)
 (defvar *notes* nil)
+(defvar *played* nil)
 (defvar *part* nil)
 
 (defun surface () (or p:*surface* (error "Draw inside UI:SURFACE")))
@@ -117,10 +118,12 @@ A color is #xRRGGBB and an alpha is from 0 to 255.")
   (let ((row (assoc name *settings* :test #'equal))) (if row (second row) fallback)))
 (defun held (mask) "True while a button in MASK is down." (logtest *buttons* mask))
 (defun pressed (mask) "True in the update a button in MASK went down." (logtest *pressed* mask))
-(defun music (index) "Play a track, or -1 for silence." (setf *music* index))
+(defun music (name) "Keep a sound or a score playing. NIL or -1 is silence, and a number is one of the game's tracks." (setf *music* name))
+(defun play (name &optional (gain 1)) "Play a sound or a score once." (push (list name gain) *played*))
 (defun tone (voice midi &optional (gain 80))
-  "Play one note. An update can start 64."
-  (when (< (length *notes*) 64) (push (list voice midi gain) *notes*)))
+  "Play a note on one of a score's instruments, such as :GLASS, or a voice of the game by its number. An update can start 64."
+  (cond ((keywordp voice) (push (list (list voice midi) gain) *played*))
+        ((< (length *notes*) 64) (push (list voice midi gain) *notes*))))
 (defun effect (name)
   "Play a named effect."
   (let ((entry (assoc name *effects* :test #'equal))) (when entry (apply #'tone (cdr entry)))))

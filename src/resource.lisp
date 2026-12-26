@@ -4,7 +4,7 @@
   (:documentation "Artwork, sound and data a program uses, each known by a name that stays when its file moves.")
   (:export #:register #:register-kind #:from #:forget #:resource #:resources #:named #:kinds
            #:name #:kind #:system #:path #:options #:notes #:source #:recipe #:state #:problem
-           #:file #:read-data #:frames #:as #:makes #:needs #:value #:revision #:uses #:rebuild #:poll #:subscribe #:unsubscribe #:versions #:*keep-versions* #:pack))
+           #:file #:read-data #:frames #:cache #:as #:makes #:needs #:value #:revision #:uses #:rebuild #:poll #:subscribe #:unsubscribe #:versions #:*keep-versions* #:pack))
 (in-package #:lisp-graphics/resource)
 
 (defvar *kinds* nil)
