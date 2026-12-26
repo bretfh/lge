@@ -115,6 +115,22 @@
                    (list (ui:label (title "~A ~(~A~)" (studio:program-label program) (studio:program-status program)) :style :small :width :grow))))))
      (loop for (package run) in (console-entries tab) for n from 0 append (evaluation-rows run package n)))))
 
+(defun paused-evaluation (tab)
+  (loop for (nil run) in (reverse (console-entries tab))
+        when (eq (studio:program-status run) :paused) return run))
+
+(defmethod tab-view ((tab console-tab) designer)
+  (let ((run (paused-evaluation tab)))
+    (if run
+        (list (ui:row (list (studio-icon :dot :warn 16)
+                            (studio-text "Debugger paused" "strong warn" 158)
+                            (studio-text (title "~D frame~:P    /    ~D restart~:P" (length (studio:program-frames run))
+                                                (length (available-restarts run))) "tiny subtle")
+                            (dock-button "stop-evaluation" "Stop" :stop-run run :button 74))
+                      :gap 6 :align :center :height 30 :class "well")
+              (rows "design-debugger" (debugger-rows run) 34))
+        (call-next-method))))
+
 (defmethod advance-tab ((tab console-tab) designer seconds)
   (declare (ignore seconds))
   (keep-package tab)
@@ -122,7 +138,7 @@
                     collect (list (length (studio:program-output program)) (studio:program-status program)))))
     (unless (equal seen (console-seen tab))
       (setf (console-seen tab) seen)
-      (show-end designer tab)
+      (if (paused-evaluation tab) (ui:scroll-to designer "design-debugger" 0) (show-end designer tab))
       t)))
 
 ;;; Inspector

@@ -1,6 +1,6 @@
 (in-package #:lisp-graphics/studio/native)
 
-(defun pixel-open () (win:click *editor* "Pixels") (frame))
+(defun pixel-open () (win:click *editor* "Art") (frame) (win:click *editor* "Pixels") (frame))
 (defun pixel-submit (name palette frames fps replace)
   (let* ((items (canvas-list (production-data) "sprites"))
          (found (position name items :test #'equal :key #'label-of))

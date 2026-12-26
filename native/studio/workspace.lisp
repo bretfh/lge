@@ -55,7 +55,7 @@
      (install (s:live-world *game*))
      ,@body))
 (defstruct desk
-  designer code
+  designer code last-tools
   (page :scene) problem rotation orbit (walk (vector 0.0 2.0 6.0 0.0 -.18)) held
   (sprite 0) (stage 0) (layer 0) (frame 0) (swatch 0) stroke stroke-origin (brush :pencil) solo (seed 1)
   (panel :projects) (project-name "") project-folder (find-system "") (export-name "my-game") (script 0) (track 0) (pitch 72)

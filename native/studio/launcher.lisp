@@ -58,7 +58,7 @@ CHECK runs with the same window and project lifetime as interactive use."
              (win:click app id)
              (win:frame app)
              (when (desk-problem (desk app)) (error "~A" (desk-problem (desk app))))))
-      (press "studio") (press "lisp")
+      (press "Code") (press "lisp")
       (evaluate-form "(+ 40 2)")
       (assert (search "42" *console*))
       (press "help") (search-help "instantiate")

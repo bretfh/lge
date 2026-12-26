@@ -23,7 +23,7 @@
         (flet ((press (id) (win:click *editor* id) (win:frame *editor*) (when (desk-problem (desk *editor*)) (error "~A: ~A" id (desk-problem (desk *editor*)))))
                (shot (name) (when (uiop:getenvp "LGE_TEST_ROOT") (capture (merge-pathnames name (uiop:ensure-directory-pathname (uiop:getenv "LGE_TEST_ROOT"))))))
                (tick () (takes::player-tick (pose-player))))
-          (press "studio") (press "takes") (press "poses-0")
+          (press "Scene") (press "takes") (press "poses-0")
           (assert (and (equal name (takes::take-name (takes::player-take (pose-player)))) (= 8 (tick))))
           (press "previous") (assert (= 7 (tick)))
           (press "step") (assert (= 8 (tick)))

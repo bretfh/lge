@@ -46,7 +46,7 @@
                (class (find-if (lambda (class) (not (equal (view-text text class) (view-text was class)))) (ignore-errors (b:view-classes text)))) (package (and class (studio::text-package text))) (symbol (and class (find-package (string-upcase package)) (find-symbol (string-upcase class) (string-upcase package)))))
           (cond (art (let ((data (b:artwork-data art))) (ui:surface (let ((spans (b:composite data))) (lambda () (draw-composite p:*surface* spans 0 0 1))) :columns (getf data :width) :rows (getf data :height) :width :grow :height 260 :accessible-name (b:artwork-name art))))
                 ((and class designer symbol (find-class symbol nil)) (ui:surface (window-painter text class symbol) :id (title "version-~A" (version-label version)) :width :grow :height 260))
-                (class (ui:label (title "Load ~A in Design to see ~A here." package class) :style :small :width :grow :height 30))))))))
+                (class (ui:label (title "Load ~A in Interface to see ~A here." package class) :style :small :width :grow :height 30))))))))
 
 (defun view-text (text class) (ignore-errors (subseq text (lisp-graphics/source:definition-start #1=(lisp-graphics/source:definition text (list "view" (list class)))) (lisp-graphics/source:definition-end #1#))))
 (defun changed-scene (project other)

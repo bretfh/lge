@@ -386,7 +386,7 @@
   :depends-on (#:lisp-graphics/app-sdl #:lisp-graphics/canvas #:lisp-graphics/score #:lisp-graphics/film #:lisp-graphics/project #:lisp-graphics/editor
                #:lisp-graphics/workspace #:lisp-graphics/team #:lisp-graphics/handoff #:lisp-graphics/build-paths #:cl-ppcre #:sb-sprof)
   :pathname "native/studio/" :serial t
-  :components ((:file "workspace") (:file "style")
+  :components ((:file "workspace") (:file "style") (:file "controls")
                (:file "pose") (:file "sidecar") (:file "canvas-data")
                (:file "board") (:file "take")
                (:file "canvas-source") (:file "canvas-view")
@@ -396,7 +396,9 @@
                (:file "recording")
                (:file "art") (:file "references") (:file "editor") (:file "panels")
                (:file "designer") (:file "choice") (:file "interface") (:file "illustration") (:file "code") (:file "running") (:file "dock") (:file "panel-tabs") (:file "measure")
-               (:file "drafts") (:file "operations") (:file "poses") (:file "mesh") (:file "resources") (:file "resource-editor") (:file "score-editor") (:file "compare") (:file "git") (:file "notes") (:file "checks") (:file "handoffs") (:file "release") (:file "help") (:file "view") (:file "studio")
+               (:file "drafts") (:file "operations") (:file "poses") (:file "mesh") (:file "resources") (:file "resource-editor") (:file "score-editor") (:file "compare") (:file "git") (:file "notes") (:file "checks") (:file "handoffs") (:file "release") (:file "help")
+               (:file "inspector") (:file "monitor") (:file "links") (:file "scene-layout")
+               (:file "navigation") (:file "view") (:file "studio")
                (:file "launcher") (:file "api")))
 
 (asdf:defsystem #:lisp-graphics/studio-app-tools

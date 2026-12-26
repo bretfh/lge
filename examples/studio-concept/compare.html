@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LGE Studio · Courtyard comparison</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101217;color:#ecf0fc;font:15px/1.5 system-ui,sans-serif}
+main{max-width:1488px;margin:auto;padding:16px 24px}
+header,nav,label{display:flex;align-items:center}
+header{gap:12px;flex-wrap:wrap;margin:0 0 14px}
+h1{margin:0 auto 0 0;font-size:18px;letter-spacing:-.4px}
+small{color:#a1acbf;font-size:14px;font-weight:400;margin-left:8px;letter-spacing:0}
+nav{gap:3px;background:#222732;padding:4px;border-radius:8px}
+input{position:absolute;width:1px;height:1px;opacity:0}
+label{padding:5px 17px;cursor:pointer;border-radius:5px;color:#bcc5d9;font-size:14px}
+label:hover{background:#323b4c}
+#edit:checked~header [for=edit],#play:checked~header [for=play],
+#current:checked~header [for=current],#proposal:checked~header [for=proposal]{color:#f1f4ff;background:#405585}
+#edit:focus-visible~header [for=edit],#play:focus-visible~header [for=play],
+#current:focus-visible~header [for=current],#proposal:focus-visible~header [for=proposal]{outline:2px solid #aabfff}
+figure{margin:0}
+img{display:block;width:100%;max-height:calc(100vh - 170px);object-fit:contain;background:#0c0d11}
+figcaption{margin:14px auto 0;max-width:88ch;color:#bdc7da;text-align:center;text-wrap:balance}
+b{color:#ffcf83}
+#edit:checked~.play,#play:checked~.edit,#current:checked~.proposal,#proposal:checked~.current{display:none}
+@media(max-width:780px){main{padding:12px}h1{width:100%}label{padding:4px 9px}header{gap:6px}}
+</style>
+<main>
+<input type="radio" id="edit" name="mode" checked>
+<input type="radio" id="play" name="mode">
+<input type="radio" id="current" name="layout">
+<input type="radio" id="proposal" name="layout" checked>
+<header>
+<h1>LGE Studio <small>Courtyard · Native captures</small></h1>
+<nav aria-label="Workspace"><label for="edit">Scene</label><label for="play">Playtest</label></nav>
+<nav aria-label="Layout"><label for="current">Compact</label><label for="proposal">Expanded</label></nav>
+</header>
+<figure class="edit current">
+<img src="before.png" alt="Compact Courtyard workspace with Gate A selected. The inspector lists speed 1.6 and an Open source button.">
+<figcaption><b>Where does 1.6 come from?</b> The compact inspector lists the gate’s values and the systems that use them. It leaves the source of each value and the switch that controls this gate implicit.</figcaption>
+</figure>
+<figure class="edit proposal">
+<img src="scene.png" alt="Pins mark Switch A, Gate A and the Open events counter. The inspector shows local speed, inherited color and clickable connections.">
+<figcaption><b>Switch A → Gate A → Open events.</b> Follow the pins, then use the inspector links to select either end. Gate A overrides speed locally and inherits its color. At 1.6, full travel takes about 0.63 seconds.</figcaption>
+</figure>
+<figure class="play current">
+<img src="play-before.png" alt="Compact paused Studio replay at tick 81 with two gates at different heights.">
+<figcaption><b>Which gate opened first?</b> The compact layout gives the scene more space. Its scrubber shows tick 81, but finding the instant a counter changed takes further inspection.</figcaption>
+</figure>
+<figure class="play proposal">
+<img src="play.png" alt="A paused replay with Gate A fully open, Gate B at 37 percent, and a timestamped event list and gate traces.">
+<figcaption><b>Gate A opened at tick 32.</b> After changing only its speed to 2, the test triggered Switch A at tick 2 and Switch B at tick 47. The playtest panel shows the counter increment at tick 32. In Studio, select that event or click a trace to seek.</figcaption>
+</figure>
+</main>
+</html>

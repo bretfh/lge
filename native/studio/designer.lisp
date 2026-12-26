@@ -282,7 +282,7 @@
   (ui:row (list (ui:label label :width 78 :height 34 :style :small)
                (ui:text-field (princ-to-string text) :id (title "design-~A" id) :on-commit op :subject key :width :grow)) :gap 4 :height 34 :width :grow))
 (defun db-row (&rest widgets) (ui:row widgets :height 34 :width :grow :gap 5))
-(defun db-heading (label) (ui:label label :style :section :class "subtle" :height 24 :width :grow))
+(defun db-heading (label) (studio-text (string-capitalize label) "strong body" :grow 26))
 (defun mode-button (name label op value active &optional disabled)
   (db-button name label op value (if (eq value active) :active :quiet) :grow disabled))
 
@@ -296,7 +296,10 @@
 (defun window-prompt (designer)
   (cond ((null (designer-project designer))
          (message-pane (db-heading "NO PROJECT HERE")
-                       (ui:label "Create or open one to design windows and write Lisp." :width :grow)
+                       (ui:label (typecase (designer-page designer)
+                                   (art-page "Layered drawings live in a project window. Choose Illustration in Projects to start one.")
+                                   (lisp-page "Open a Lisp system in Projects, or use Game scripts for this scene.")
+                                   (t "Create or open a Lisp project to design its windows.")) :width :grow)
                        (ui:button "Projects" :id "studio-open" :on-activate :projects :width 120 :style :primary)))
         ((null (designer-window designer))
          (message-pane (db-heading "NO WINDOWS YET")
@@ -316,7 +319,8 @@
 ;;; Layout
 
 (defun page-rail (page side items)
-  (ui:column (list (if (listp items) (rows (title "design-rail-~A-~A" (page-name page) side) (remove nil items) 38) items)) :class "panel" :height :grow :width :grow :padding 10))
+  (ui:column (list (if (listp items) (rows (title "design-rail-~A-~A" (page-name page) side) (remove nil items) 38) items))
+             :class "panel" :height :grow :width :grow :padding 10))
 
 (defmethod ui:view ((page design-page))
   (let* ((designer (page-designer page)) (left (panel-views designer :left)) (right (panel-views designer :right))
@@ -331,28 +335,30 @@
 
 (defun toolbar (designer)
   (let* ((project (designer-project designer)) (page (designer-page designer)) (live (running-p designer)))
-    (ui:row (append
-      (loop for p in (design-pages designer)
-            when (page-shown-p p)
-              collect (db-button (page-name p) (page-title p) :page p (if (eq p page) :active :tab) 86))
-      (list (ui:gap)
+    (ui:row (list (let ((run (page-of designer 'running-page)))
+                    (when (and (page-shown-p run) (not (typep page 'interface-page)) (not (eq run page)))
+                      (db-button "running" "View running app" :page run :button 140)))
+            (studio-text (case (type-of page)
+                           (interface-page "Window editor") (art-page "Layered drawing")
+                           (lisp-page "Lisp editor") (t "Live program")) "strong body" :grow 34)
             (db-button "reload" "Reload" :reload nil :quiet 70)
             (db-button "export" "Export" :export nil :button 70 (null project))
             (db-button "apart" "Own process" :apart nil (if (designer-apart designer) :selected :quiet) 104 (or live (null project)))
             (db-button "test" "Test" :start 'studio:test-run :button 58 (or live (null project)))
-            (db-button "view" "Show" :start 'studio:window-run :button 62 (or live (null (designer-window designer))))
-            (if live (db-button "stop" "Stop" :stop nil :primary 70)
-                (db-button "run" "Run" :start 'studio:entry-run :primary 70 (null project))))) :gap 4 :height 46 :padding 6 :class "bar")))
+            (db-button "view" "Run window" :start 'studio:window-run :button 100 (or live (null (designer-window designer))))
+            (if live (studio-button "design-stop" "Stop" :stop nil 84 :class "stop" :icon :stop :ink :dark)
+                (ui:button "Run app" :id "design-run" :on-activate :start :value 'studio:entry-run
+                           :class (when project "go") :style :primary :width 84 :disabled (null project)))) :gap 4 :height 46 :padding 6 :class "bar")))
 
 (defmethod ui:view ((designer designer))
   (let ((page (designer-page designer)))
     (ui:column (list (toolbar designer)
-           (ui:dock "design-dock" (ui:embed page)
+           (ui:dock "design-dock" (if (designer-project designer) (ui:embed page) (window-prompt designer))
                     (loop for tab in (designer-tabs designer)
                           collect (let ((tab tab)) (list (tab-key tab) (tab-title tab) (lambda () (dock-view tab designer)))))
                     :size (dock-bottom designer) :minimum 72 :selected (tab-key (designer-tab designer))
                     :on-select :tab :on-size :dock-bottom
-                    :after (ui:label (if (designer-project designer) (title "~A   ~A" (designer-system designer) (hint page)) "") :style :small :width :grow :height 32))) :height :grow :width :grow :gap 2)))
+                    :after (ui:label (if (designer-project designer) (hint page) "") :style :small :width :grow :height 32))) :height :grow :width :grow :gap 2)))
 
 (defun dock-view (tab designer)
   (ui:column (append (conflict-controls designer) (consequence-controls designer)

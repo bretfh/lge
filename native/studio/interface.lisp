@@ -137,7 +137,16 @@
 (defmethod middle ((page interface-page))
   (let ((designer (page-designer page)))
     (if (and (page-design page) (loaded-p designer) (null (designer-trouble designer)) (null (designer-loader designer)))
-        (ui:column (list (design-canvas :id "design-surface" :role :canvas :page page :width :grow :height :grow)) :padding 14 :width :grow :height :grow :class "bar")
+        (ui:column
+         (list (ui:row (list (studio-icon :scene :accent)
+                             (studio-text (studio:window-class (designer-window designer)) "body strong")
+                             (studio-text (file-namestring (studio:window-path (designer-window designer))) "tiny subtle")
+                             (studio-text (title "Line ~D" (lisp-graphics/source:line-at (window-text designer)
+                                                            (lisp-graphics/source:form-start (b:control-form (selected-control page)))))
+                                          "tiny accent" 82))
+                       :height 32 :align :center :gap 6)
+               (design-canvas :id "design-surface" :role :canvas :page page :width :grow :height :grow))
+         :padding 14 :width :grow :height :grow :class "bar" :gap 8)
         (window-prompt designer))))
 
 ;;; Tree and palette
@@ -152,8 +161,8 @@
 
 (defmethod rail ((page interface-page))
   (if (page-design page)
-      (ui:split :id "design-palette-split" :direction :column :sized :second :start 170 :width :grow :height :grow
-                :sides (list (ui:column (append (window-list (page-designer page)) (list (db-heading "VIEW") (control-tree page))) :width :grow :height :grow :gap 4)
+      (ui:split :id "design-palette-split" :direction :column :sized :second :start 170 :minimum 90 :width :grow :height :grow
+                :sides (list (ui:column (append (window-list (page-designer page)) (list (studio-heading "Controls" (studio-text (princ-to-string (length (control-keys page))) "subtle tiny" 34)) (control-tree page))) :width :grow :height :grow :gap 4)
                              (ui:column (list (db-heading "ADD CONTROL")
                                              (rows "design-palette" (loop for (a b) on (design-palette page) by #'cddr
                                                              collect (apply #'db-row
@@ -274,8 +283,8 @@
 (defmethod fields ((page interface-page))
   (when (page-design page)
     (let ((control (selected-control page)) (mode (page-mode page)))
-      (list* (db-row (ui:label (string-upcase (b:control-label control)) :style :section :class "subtle" :width :grow)
-                     (db-button "source" "Edit source" :source nil :quiet 94))
+      (list* (db-row (studio-text (b:control-label control) "strong warn" :grow 32)
+                     (db-button "source" "Edit source" :source nil :button 101))
              (db-row (mode-button "layout-tab" "Layout" :mode :layout mode)
                      (mode-button "style-tab" "Style" :mode :style mode (not (typep control 'b:call))))
              (if (and (eq mode :style) (typep control 'b:call)) (style-fields page) (control-fields control page))))))

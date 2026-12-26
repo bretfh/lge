@@ -7,7 +7,7 @@
           do (edit-workshop data (object "key" "note" "value" note "step" i)))
     (draft:revise *workshop* (make-instance 'workshop :data data))
     (flet ((press (id) (win:click *editor* id) (frame)))
-      (press "studio") (press "sound") (frame "sound.png")
+      (press "Audio") (press "sound") (frame "sound.png")
       (press "audition")
       (loop repeat 500 while *cue-task* do (sleep .02) (frame))
       (frame "audition.png")

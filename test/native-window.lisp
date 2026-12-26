@@ -81,8 +81,8 @@
       (resize-test app window 820 520)
       (wait-for app (lambda () (target app "outline")))
       (save-frame app "studio-")
-      (loop for (id next) in '(("studio" "project-open") ("sound" "track")
-                                ("projects" "project-open") ("Scene" "outline"))
+      (loop for (id next) in '(("studio" "project-open") ("Audio" "track")
+                                ("studio" "project-open") ("Scene" "outline"))
             do (press-control app window id)
                (wait-for app (lambda () (target app next))))
       (format t "PASS ~A Studio selection, F6, F8, compact layout, production navigation and second window lifetime~%"

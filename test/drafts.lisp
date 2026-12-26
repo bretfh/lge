@@ -17,7 +17,7 @@
            (studio
             (lambda ()
               (set-speed "east" 1)
-              (press "studio") (press "drafts")
+              (press "Scene") (press "drafts")
               (press "draft-name") (win:inject *editor* '(:text "Faster gates")) (win:inject *editor* '(:key 40 0)) (win:frame *editor*)
               (assert (= 2 (length (drafts:drafts))))
               (set-speed "east" 3) (set-speed "west" 2)

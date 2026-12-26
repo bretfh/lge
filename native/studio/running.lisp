@@ -211,20 +211,28 @@
               (ui:text-field "" :id (title "design-restart-~D" i) :on-commit :restart :subject (list program restart) :width :grow))
         (list (db-button (title "restart-~D" i) label :restart (list (list program restart) "") :item)))))
 
+(defun available-restarts (program)
+  (remove-duplicates (remove "ABORT" (studio:program-restarts program) :key #'studio:restart-kind :test #'equal)
+                     :key #'studio:restart-kind :test #'equal :from-end t))
+
 (defgeneric debugger-rows (program)
   (:method ((program studio:program))
     (when (eq :paused (studio:program-status program))
       (append
-       (list (db-heading "PAUSED"))
+       (when (typep program 'studio:evaluation)
+         (list (studio-text (studio:evaluation-text program) "accent body")))
+       (unless (typep program 'studio:evaluation) (list (studio-text "Paused in debugger" "warn strong")))
        (lines-of (princ-to-string (studio:program-problem program)))
-       (list (db-heading "RESTARTS"))
-       (loop for restart in (remove-duplicates (remove "ABORT" (studio:program-restarts program) :key #'studio:restart-kind :test #'equal)
-                                               :key #'studio:restart-kind :test #'equal :from-end t)
+       (when (available-restarts program) (list (db-heading "Restarts")))
+       (loop for restart in (available-restarts program)
              for i from 0
              append (restart-row program restart i))
        (loop for frame in (studio:program-frames program) for f from 0
-             append (list* (db-heading "FRAME")
-                           (db-button (title "frame-~D" f) (studio:frame-label frame) :place (first (studio:frame-places frame)) :item)
+             for place = (first (studio:frame-places frame))
+             append (list* (studio-text (title "Frame ~D~@[   /   ~A~]~@[:~D~]" f (and place (file-namestring (car place))) (cdr place)) "accent tiny strong")
+                           (if place
+                               (db-button (title "frame-~D" f) (studio:frame-label frame) :place place :item)
+                               (studio-text (studio:frame-label frame) "body"))
                            (loop for (name . value) in (studio:frame-variables frame) for v from 0
                                  collect (db-row (ui:label (string-downcase name) :width 72 :style :small)
                                                  (db-button (title "variable-~D-~D" f v)

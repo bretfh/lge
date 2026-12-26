@@ -13,7 +13,7 @@
   (sprite \"Brick\" *x* 76 nil 12) (text \"GO!\" 103 100 #xFFA566 4))")
 (win:click *editor* "Canvas")
 (capture (merge-pathnames "stage.png" *studio-dir*))
-(win:click *editor* "Workshop")
+(win:click *editor* "Code") (frame) (win:click *editor* "Workshop")
 (frame)
 (canvas-command (object "key" "run" "value" 13))
 (advance-preview (ash 16 18))

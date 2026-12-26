@@ -6,7 +6,7 @@
   (:documentation "The project's tests and kept moments, and crash reports from finished applications."))
 (defmethod panel-designer ((panel check-panel)) (desk-designer (scene-desk (core:parent panel))))
 (defgeneric opened-project (panel)
-  (:method ((panel ui:component)) (let ((designer (panel-designer panel))) (or (and designer (designer-project designer)) (error "Open this project's system in Design first")))))
+  (:method ((panel ui:component)) (let ((designer (panel-designer panel))) (or (and designer (designer-project designer)) (error "Open this project's system in Project first")))))
 (defgeneric check-file (panel type)
   (:method ((panel check-panel) type)
     (uiop:xdg-cache-home "lge" "checks/" (title "~A.~A" (lisp-graphics/serve/digest:hash-of (objects:octets (namestring (panel-folder panel)))) type))))

@@ -2,9 +2,9 @@
 
 (defclass production-page (studio-view) ())
 (defparameter *panels*
-  '((:projects "Projects") (:build "Play & export") (:scripts "Game code")
-    (:sound "Sound") (:assets "Assets") (:art "Art library") (:actions "Actions") (:changes "Changes") (:checks "Checks") (:notes "Notes") (:handoff "Hand over") (:drafts "Drafts") (:recovery "Recovery")
-    (:takes "Takes") (:mesh "Generators") (:lisp "Lisp console") (:help "API search")))
+  '((:projects "Projects") (:build "Release") (:scripts "Game scripts")
+    (:sound "Mixer") (:assets "Assets") (:art "References") (:actions "Actions") (:changes "Changes") (:checks "Checks") (:notes "Notes") (:handoff "Hand over") (:drafts "Drafts") (:recovery "Recovery")
+    (:takes "Takes") (:mesh "Generators") (:lisp "Studio console") (:help "API search")))
 (defun action (id label op &optional arg disabled)
   (ui:button label :id id :on-activate op :value arg :disabled disabled :width :grow))
 (defun input (id label text op &rest args)
@@ -95,7 +95,7 @@
     (flet ((card (id kind label hint &optional (verb :new) (value kind))
              (template-card id kind label hint verb :value value :height card)))
       (ui:column (list
-        (ui:row (list (ui:label "Projects" :width :grow
+        (ui:row (list (ui:label "Projects" :width :grow :height 40
                                :style '(:font-size 26 :font-weight "bold"))
                      (ui:label "Find a system" :style :small :width 90)
                      (ui:text-field wanted :id "find-system" :on-commit :find :width 260)
@@ -153,7 +153,7 @@
           (input "game-name" "Output name" (desk-export-name desk) :game-name)
           (button-row (action "scene-export" "Export scene" :export :scene
                               (or busy (not (or (and *bundled-canvas* (null *rig-file*)) (export-ready-p)))))
-                      (action "canvas-export" "Export Canvas" :export :canvas
+                      (action "canvas-export" "Export 2D game" :export :canvas
                               (or busy (not (or *bundled-canvas* *engine-root*))
                                   (zerop (length (canvas-list (production-data) "scripts"))))))
           (button-row (action "project-play" "Play project" :play nil (or busy (not (production-hook :play))))
@@ -195,7 +195,7 @@
     (append
      (list (button-row (action "track" "New cue" :track) (action "audio-stop" "Stop sound" :silence))
            (info (or (and (mixer-failed *mixer*) "Audio device unavailable")
-                     "Choose a cue to mix. Edit its 32 steps in Workshop.")))
+                     "Choose a cue to mix. Edit its steps in Patterns.")))
      (loop for tr across (field (production-data) "tracks") for i from 0
            collect (action (title "cue-~D" i) (label-of tr) :track-select i))
      (when track
@@ -281,7 +281,7 @@
     (:takes (take-controls))
     (:mesh (generator-controls))
     (:recovery
-     (cons (action "refresh-backups" "Check for saved Workshop versions" :recover)
+     (cons (action "refresh-backups" "Check for saved versions" :recover)
            (when *recovery*
              (loop for row across (field *recovery* "options") for i from 0
                    collect (action (title "backup-~D" i) (field row "label") :backup (field row "id"))))))
@@ -305,20 +305,11 @@
   (:method ((panel (eql :actions)) (page production-page)) (ui:embed (scene-operations (app:root (ui:host page))))))
 (defmethod ui:view ((page production-page))
   (let* ((desk (desk page)) (panel (desk-panel desk)))
-    (ui:row
-     (list
-      (ui:column (list (ui:label "Studio" :style :heading :height 42)
-                       (rows "panel-nav"
-                             (loop for (key label) in *panels*
-                                   collect (ui:button label :id (string-downcase key) :on-activate :select :value key :width :grow
-                                                            :style (if (eq key panel) :selected :item) :height 32))
-                             34))
-                 :padding 14 :width 210 :class "panel" :height :grow)
-      (if (eq panel :projects)
-          (project-hub (ui:host page) desk)
-          (ui:column (list (ui:label (second (assoc panel *panels*)) :style :heading :height 42) (panel-view panel page))
-                     :padding 20 :width :grow :class "panel" :height :grow)))
-     :gap 2 :height :grow)))
+    (if (eq panel :projects)
+        (project-hub (ui:host page) desk)
+        (ui:column (list (ui:label (second (assoc panel *panels*)) :style :heading :height 38)
+                         (panel-view panel page))
+                   :padding 16 :width :grow :class "panel" :height :grow))))
 (defun cue (desk key &rest args) (apply #'board-edit key "index" (desk-track desk) args))
 (defun confirm-panel (page message op arg)
   (ui:dialog page (lambda () (ui:column (list (ui:label message :height 38)
@@ -454,8 +445,7 @@
   (cue (desk page) (ui:event-subject event) "value" (num (ui:event-value event))))
 (defmethod ui:handle-action ((page production-page) (verb (eql :pattern)) event)
   (declare (ignore event))
-  (let ((desk (desk page)))
-    (setf (desk-page desk) :workshop)))
+  (act (app:root (ui:host page)) :page :patterns))
 (defmethod ui:handle-action ((page production-page) (verb (eql :add-part)) event)
   (declare (ignore event))
   (cue (desk page) "add-part" "value" "Part"))
@@ -500,7 +490,7 @@
   (review-recovery))
 (defmethod ui:handle-action ((page production-page) (verb (eql :backup)) event)
   (let ((arg (ui:event-value event)))
-    (confirm-panel page "Replace the current Workshop with this revision?" :recover-confirmed arg)))
+    (confirm-panel page "Restore parameters, sprites, stages, scripts and audio cues?" :recover-confirmed arg)))
 (defmethod ui:handle-action ((page production-page) (verb (eql :recover-confirmed)) event)
   (let ((app (ui:host page)) (desk (desk page)) (arg (ui:event-value event)))
     (ui:close-dialog app)

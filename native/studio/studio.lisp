@@ -204,7 +204,7 @@
     (case page
       (:design (designer desk))
       (:studio (setf *recent* (read-recent)))
-      ((:workshop :pixels :canvas) (production-data)))
+      ((:workshop :patterns :pixels :canvas) (production-data)))
     (when (desk-walker desk)
       (when (walker-captured (desk-walker desk)) (capture-mouse (win:native-window app) nil))
       (release-walk desk (win:device app)))
@@ -212,7 +212,7 @@
       (init-walk desk (win:device app))
       (when (presenting-p (desk-walker desk)) (presentation-pause app (desk-walker desk) nil)))
     (setf (desk-page desk) page (desk-orbit desk) nil (desk-held desk) nil (desk-stroke desk) nil)))
-(defmethod ui:handle-action ((scene editor-scene) (verb (eql :projects)) event) (declare (ignore event)) (act scene :page :studio))
+(defmethod ui:handle-action ((scene editor-scene) (verb (eql :projects)) event) (declare (ignore event)) (act scene :navigate :projects))
 (defmethod ui:handle-action ((scene editor-scene) (verb (eql :outline)) event)
   (declare (ignore event))
   (ui:dialog scene (lambda () (hierarchy (desk scene))) :id "outline" :width 220 :height (min 600 (- (nth-value 1 (ui:size scene)) 32)) :x 8 :y 8))

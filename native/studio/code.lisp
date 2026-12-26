@@ -46,7 +46,7 @@
           (loop for code in (open-pages page) for i from 0 for path = (page-path code)
                 collect (db-button (title "open-~D" i)
                                    (title "~A~:[~; •~]" (file-namestring path) (ed:modified-p (code-page-buffer code)))
-                                   :file path (if (eq code current) :active :tab) nil))
+                                   :file path (if (eq code current) :selected :tab) nil))
           (list (db-button "close-file" "×" :close-file nil :quiet 30 (null (cdr (open-pages page))))
                 (ui:gap)
                 (db-button "split" (if (page-beside page) "One pane" "Split") :split nil :quiet 80))) :height 34 :gap 4 :class "bar"))
