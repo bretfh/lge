@@ -2,7 +2,7 @@
 
 (defparameter *panels*
   '((:projects "Projects") (:build "Play & export") (:scripts "Game code")
-    (:sound "Sound") (:art "Art library") (:actions "Actions") (:drafts "Drafts") (:recovery "Recovery")
+    (:sound "Sound") (:assets "Assets") (:art "Art library") (:actions "Actions") (:drafts "Drafts") (:recovery "Recovery")
     (:takes "Takes") (:mesh "Generators") (:lisp "Lisp console") (:help "API search")))
 (defun action (id label op &optional arg disabled)
   (a:button id label (list :panel op) :arg arg :disabled disabled :w :grow))
@@ -284,7 +284,7 @@
   (case (desk-panel desk)
     (:projects nil)
     (:build (build-controls desk))
-    ((:scripts :drafts :actions) nil)
+    ((:scripts :drafts :actions :assets) nil)
     (:sound (sound-controls desk))
     (:takes (take-controls))
     (:mesh (generator-controls))
@@ -317,6 +317,7 @@
                         (:art (reference-view desk))
                         (:scripts (script-editor desk))
                         (:drafts (a:embed (scene-drafts (a:app-scene app))))
+                        (:assets (a:embed (scene-resources (a:app-scene app))))
                         (:actions (a:embed (scene-operations (a:app-scene app))))
                         (otherwise (a:scroll (title "page-~A" panel) content 44))))
                 :pad 20 :w :grow :bg :panel :h :grow)))

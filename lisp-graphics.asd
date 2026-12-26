@@ -71,9 +71,15 @@
   :pathname "src/" :serial t
   :components ((:file "data") (:file "run/fault") (:file "gl/registry")))
 
+(asdf:defsystem #:lisp-graphics/resource
+  :description "Named artwork, sound and data, and jobs that make them"
+  :depends-on (#:lisp-graphics/implementation #:lisp-graphics/digest)
+  :pathname "src/" :serial t
+  :components ((:file "provider") (:file "resource")))
+
 (asdf:defsystem #:lisp-graphics/ui-base
   :description "Widget declarations and layout for games and applications"
-  :depends-on (#:lisp-graphics/core #:lisp-graphics/data)
+  :depends-on (#:lisp-graphics/core #:lisp-graphics/data #:lisp-graphics/resource)
   :pathname "src/ui/" :serial t
   :components ((:file "metrics") (:file "paint") (:file "property") (:file "properties") (:file "widget") (:file "layout")))
 
@@ -138,7 +144,7 @@
 
 (asdf:defsystem #:lisp-graphics/audio
   :description "Clips, emitters, spatial audio and mixing without a renderer"
-  :depends-on (#:lisp-graphics/media)
+  :depends-on (#:lisp-graphics/media #:lisp-graphics/resource)
   :pathname "src/" :serial t
   :components ((:module "audio"
                 :serial t
@@ -314,7 +320,7 @@
   :depends-on (#:lisp-graphics/source #:lisp-graphics/builder #:lisp-graphics/app #:lisp-graphics/files #:lisp-graphics/draft
                #:lisp-graphics/editor #:trivial-gray-streams #:sb-introspect)
   :pathname "src/studio/" :serial t
-  :components ((:file "project") (:file "templates") (:file "changes") (:file "windows") (:file "program") (:file "code") (:file "edits")))
+  :components ((:file "project") (:file "templates") (:file "changes") (:file "windows") (:file "program") (:file "code") (:file "edits") (:file "resources")))
 
 (asdf:defsystem #:lisp-graphics/builder
   :description "Edit windows and artwork in their Lisp source"
@@ -337,7 +343,7 @@
                (:file "recording")
                (:file "art") (:file "references") (:file "editor") (:file "panels")
                (:file "designer") (:file "interface") (:file "illustration") (:file "code") (:file "running") (:file "dock")
-               (:file "drafts") (:file "operations") (:file "poses") (:file "view") (:file "studio")
+               (:file "drafts") (:file "operations") (:file "poses") (:file "resources") (:file "view") (:file "studio")
                (:file "launcher") (:file "api")))
 
 (asdf:defsystem #:lisp-graphics/studio-app-tools

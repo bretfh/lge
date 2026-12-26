@@ -2,7 +2,7 @@
   (:use #:cl)
   (:documentation "Draw on a surface. A window's surface draws at once and a page's surface is sent to the browser.
 Coordinates are logical pixels. A color is #xRRGGBB or four numbers from 0 to 1.")
-  (:export #:surface #:recording #:commands #:*surface* #:picture-file #:picture-size #:scale #:clear #:rect #:line #:circle #:path #:text #:extent #:picture
+  (:export #:surface #:recording #:commands #:*surface* #:picture-file #:picture-size #:resize #:scale #:clear #:rect #:line #:circle #:path #:text #:extent #:picture
            #:drop-shadow #:gradient #:with-clip #:call-with-clip #:with-group #:call-with-group #:surface-metrics
            #:call-with-stage #:with-stage #:color-list
            #:make #:dispose #:pixels #:png #:png-bytes #:color #:image))
@@ -37,7 +37,8 @@ Coordinates are logical pixels. A color is #xRRGGBB or four numbers from 0 to 1.
 (defgeneric picture-file (source)
   (:documentation "The PNG file that holds SOURCE.")
   (:method ((source string)) source)
-  (:method ((source pathname)) (uiop:native-namestring source)))
+  (:method ((source pathname)) (uiop:native-namestring source))
+  (:method ((source symbol)) (uiop:native-namestring (lisp-graphics/resource:file source))))
 (defun picture-size (source)
   "The width and height of an image in its own pixels."
   (with-open-file (in (picture-file source) :element-type '(unsigned-byte 8))
@@ -45,6 +46,12 @@ Coordinates are logical pixels. A color is #xRRGGBB or four numbers from 0 to 1.
       (unless (and (= 24 (read-sequence head in)) (equalp #(137 80 78 71) (subseq head 0 4))) (error "~A is not a PNG image" source))
       (flet ((word (at) (loop with n = 0 for i from at below (+ at 4) do (setf n (+ (* 256 n) (aref head i))) finally (return n))))
         (values (word 16) (word 20))))))
+(defun resize (source file &key width height nearest)
+  "Write the image SOURCE to FILE at another size. Give one of WIDTH and HEIGHT to keep its shape."
+  (multiple-value-bind (w h) (picture-size source)
+    (let* ((width (or width (max 1 (round (* w height) h)))) (height (or height (max 1 (round (* h width) w)))) (surface (make width height)))
+      (unwind-protect (progn (clear surface) (picture surface source 0 0 width height :nearest nearest) (png (pixels surface) width height file))
+        (dispose surface)))))
 (defgeneric drop-shadow (surface x y width height radius color &key dx dy blur spread inset))
 (defgeneric gradient (surface x y width height angle stops &optional radius)
   (:documentation "Fill a rectangle with STOPS, each (COLOR POSITION), along ANGLE in degrees from the bottom up."))

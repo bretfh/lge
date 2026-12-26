@@ -123,14 +123,14 @@ sound called floor from taking a texture called floor's octets down with it."
   (format nil "~a/~d" name index))
 
 (defun file-octets (path)
-  "The file at PATH as octets.
+  "The file at PATH, or the resource with that name, as octets.
 
 Here for the same reason PNG-OCTETS is in src/gl/texture.lisp: reading a file is
 not what declaring is, and the declaration takes bytes whether they were read or
 made. No decoding and no inspection -- what the browser is handed is what was on
 the disk, and whether the browser can decode it is a question only the browser
 can answer."
-  (with-open-file (in path :element-type '(unsigned-byte 8))
+  (with-open-file (in (if (symbolp path) (lisp-graphics/resource:file path) path) :element-type '(unsigned-byte 8))
     (let ((out (make-array (file-length in) :element-type '(unsigned-byte 8))))
       (read-sequence out in)
       out)))
