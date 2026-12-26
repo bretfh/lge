@@ -241,6 +241,8 @@ available on DOM surfaces. Browser viewers must retain independent state.
 | Measuring and placing | [[file:../src/ui/layout.lisp][layout]], [[file:../src/ui/metrics.lisp][metrics]] |
 | Input, focus and presentation | [[file:../src/ui/input.lisp][input]], [[file:../src/ui/presentation.lisp][presentation]], [[file:../src/ui/runtime.lisp][runtime]] |
 | Panes, trees, tables, timelines | [[file:../src/ui/components.lisp][components]], [[file:../src/ui/tables.lisp][tables]] |
+| Dialogs, focus, clipboard, bounds and drawing a view inside a widget | [[file:../src/ui/host.lisp][host]] |
+| Studio's own look | [[file:../native/studio/style.lisp][stylesheet]] |
 | SDL | [[file:../native/application/application.lisp][controls]], [[file:../native/application/paint.lisp][paint]] |
 | Browser | [[file:../src/ui/page.lisp][elements and CSS]], [[file:../src/client/dom.lisp][client]], [[file:../src/app-browser.lisp][application]] |
 | Windows as source | [[file:../src/builder/view.lisp][reader and writer]], [[file:../native/studio/interface.lisp][designer]] |
@@ -441,7 +443,7 @@ mount a DOM application, or show a completed styled control.
 
 (let ((menu (make-instance 'menu)))
   (ui:with-view (host menu)
-    (let ((bounds (rt:bounds (rt:target host "play"))))
+    (let ((bounds (ui:bounds host "play")))
       (assert (equalp bounds '(0 0 224 56)))
       (ui:click host "play")
       (assert (equal (last-action menu) '(:start "play")))

@@ -1,16 +1,7 @@
 ;; Run with make studio-ui-check.
 (require :asdf)
-(asdf:load-system :lisp-graphics/workspace)
-(asdf:load-system :lisp-graphics/build-paths)
-(defpackage #:lisp-graphics/studio/native
-  (:use #:cl #:lisp-graphics/scene #:lisp-graphics/studio/model)
-  (:local-nicknames (#:json #:com.inuoe.jzon)))
+(asdf:load-system :lisp-graphics/studio)
 (in-package #:lisp-graphics/studio/native)
-(defvar *refresh* nil)
-(defvar *problem* nil)
-(defun flag (x) (if x 1 0))
-(load "native/studio/projects.lisp")
-(load "native/studio/production.lisp")
 (defun must-fail (fn)
   (assert (handler-case (progn (funcall fn) nil) (error () t))))
 (let* ((*studio-dir* (merge-pathnames

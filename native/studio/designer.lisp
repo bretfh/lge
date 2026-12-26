@@ -1,6 +1,6 @@
 (in-package #:lisp-graphics/studio/native)
 
-(defclass designer (a:ui-scene)
+(defclass designer (studio-view)
   ((path :initarg :path :reader designer-path)
    (project :initarg :project :accessor designer-project)
    (system :initform nil :accessor designer-system)
@@ -26,7 +26,7 @@
    (right :initform 284 :accessor dock-right)
    (bottom :initform 210 :accessor dock-bottom)))
 
-(defclass design-page (a:ui-scene) ())
+(defclass design-page (studio-view) ())
 
 (defgeneric page-title (page))
 (defgeneric page-shown-p (page) (:method ((page design-page)) t))
@@ -40,22 +40,21 @@
 
 (defun page-designer (page) (core:parent page))
 (defun page-design (page) (designer-design (page-designer page)))
-(defun page-app (page) (a:viewer-context page))
+(defun page-app (page) (ui:host page))
 (defun page-name (page) (string-downcase (page-title page)))
 (defun design-pages (designer) (remove-if-not (lambda (child) (typep child 'design-page)) (core:children designer)))
 (defun page-of (designer class) (find-if (lambda (page) (typep page class)) (design-pages designer)))
 
 (defun show-page (designer class) (setf (designer-page designer) (page-of designer class)))
 
-(defmethod a:action ((page design-page) app verb arg) (handle-action app verb arg))
-(defmethod a:action ((designer designer) app verb arg) (handle-action app verb arg))
-
-(defun design-action (app action arg subject)
-  (destructuring-bind (verb &optional (key subject)) (rest action)
-    (when (a:app-overlay app) (a:dialog app nil nil 0 0))
-    (perform (designer-page (designer (desk app))) verb (if key (list key arg) arg))
-    (publish-choice (designer (desk app)))))
-
+(defun answer (page verb event)
+  (let ((host (ui:host page)) (key (ui:event-subject event)) (value (ui:event-value event)))
+    (when (ui:dialog-open-p host) (ui:close-dialog host))
+    (perform page verb (if key (list key value) value))
+    (when (eq :design (desk-page (desk host))) (publish-choice (designer (desk host))))))
+(defmethod ui:handle-action ((page design-page) verb event) (answer page verb event))
+(defmethod ui:handle-action ((designer designer) verb event) (answer (designer-page designer) verb event))
+(defmethod perform ((designer designer) verb arg) (act (core:parent designer) verb arg))
 (defmethod perform ((page design-page) verb arg) (perform (page-designer page) verb arg))
 
 ;;; Files and history
@@ -184,16 +183,11 @@
                                                                         (trusted-projects))
                                                                   'vector))))))
 
-(defun ask (app question verb arg)
-  (a:dialog app "ask"
-            (lambda (a)
-              (declare (ignore a))
-              (a:column (list (a:caption question :w :grow :h 48)
-                              (a:row (list (a:gap) (a:button "keep" "Cancel" '(:panel :cancel) :w 96)
-                                           (a:button "confirm" "Continue" (list :design verb) :arg arg :w 110 :style :primary))
-                                     :h 36 :gap 8))
-                        :w :grow :h :grow :pad 18 :gap 10 :bg :bar))
-            640 140))
+(defun ask (view question verb arg)
+  (ui:dialog view (lambda () (ui:column (list (ui:label question :width :grow :height 48)
+                              (ui:row (list (ui:gap) (ui:button "Cancel" :id "keep" :on-activate :cancel :width 96)
+                                           (ui:button "Continue" :id "confirm" :on-activate verb :value arg :width 110 :style :primary)) :height 36 :gap 8)) :width :grow :height :grow :padding 18 :gap 10 :class "bar"))
+              :id "ask" :width 640 :height 140))
 
 ;;; Opening
 
@@ -235,7 +229,7 @@
       (if (and designer (equal *path* (designer-path designer))) designer
           (let ((new (open-design *path*)))
             (when designer (core:detach designer))
-            (core:attach (a:app-scene *editor*) new)
+            (core:attach (app:root *editor*) new)
             (setf (desk-designer desk) new)
             (attach-work new)
             new)))))
@@ -260,7 +254,7 @@
              (take-changes designer)
              (look-for-changes designer seconds)
              (when (advance-tab (designer-tab designer) designer seconds) (core:invalidate designer)))
-    (error (e) (setf (desk-problem (desk (a:viewer-context designer))) (princ-to-string e)) (core:invalidate designer)))
+    (error (e) (setf (desk-problem (desk (ui:host designer))) (princ-to-string e)) (core:invalidate designer)))
   (let ((loader (designer-loader designer)))
     (when (and loader (not (eq :running (studio:program-status loader))))
       (setf (designer-loader designer) nil
@@ -281,95 +275,87 @@
 ;;; Controls shared by the pages
 
 (defun db-button (id label op &optional arg (style :button) (width :grow) disabled (height 34))
-  (a:button (title "design-~A" id) label (list :design op) :arg arg :style style :w width :h height :disabled disabled))
+  (ui:button label :id (title "design-~A" id) :on-activate op :value arg :style style :width width :height height :disabled disabled))
 (defun db-field (id label op text &optional key)
-  (a:row (list (a:caption label :w 78 :h 34 :style :small)
-               (a:field (title "design-~A" id) (princ-to-string text) (list :design op key) :w :grow)) :gap 4 :h 34 :w :grow))
-(defun db-row (&rest widgets) (a:row widgets :h 34 :w :grow :gap 5))
-(defun db-heading (label) (a:caption label :style :section :fg :subtle :h 24 :w :grow))
+  (ui:row (list (ui:label label :width 78 :height 34 :style :small)
+               (ui:text-field (princ-to-string text) :id (title "design-~A" id) :on-commit op :subject key :width :grow)) :gap 4 :height 34 :width :grow))
+(defun db-row (&rest widgets) (ui:row widgets :height 34 :width :grow :gap 5))
+(defun db-heading (label) (ui:label label :style :section :class "subtle" :height 24 :width :grow))
 (defun mode-button (name label op value active &optional disabled)
   (db-button name label op value (if (eq value active) :active :quiet) :grow disabled))
 
 (defun window-list (designer)
   (when (cdr (designer-windows designer))
     (list (ui:choice (loop for window in (designer-windows designer) collect (list window (studio:window-class window)))
-                     (designer-window designer) :id "design-windows" :on-change '(:design :window) :width :grow))))
+                     (designer-window designer) :id "design-windows" :on-change :window :width :grow))))
 
-(defun message-pane (&rest widgets) (a:column widgets :pad 24 :gap 10 :w :grow :h :grow :bg :panel))
+(defun message-pane (&rest widgets) (ui:column widgets :padding 24 :gap 10 :width :grow :height :grow :class "panel"))
 
 (defun window-prompt (designer)
   (cond ((null (designer-project designer))
          (message-pane (db-heading "NO PROJECT HERE")
-                       (a:caption "Create or open one to design windows and write Lisp." :w :grow)
-                       (a:button "studio-open" "Projects" :page :arg :studio :w 120 :style :primary)))
+                       (ui:label "Create or open one to design windows and write Lisp." :width :grow)
+                       (ui:button "Projects" :id "studio-open" :on-activate :projects :width 120 :style :primary)))
         ((null (designer-window designer))
          (message-pane (db-heading "NO WINDOWS YET")
-                       (a:caption (title "Name one to add it to ~A." (designer-system designer)) :w :grow)
+                       (ui:label (title "Name one to add it to ~A." (designer-system designer)) :width :grow)
                        (db-field "new-window" "New window" :project "" 'window)))
         ((designer-loader designer)
-         (message-pane (db-heading "LOADING") (a:caption (title "Compiling ~A" (designer-system designer)) :w :grow)))
+         (message-pane (db-heading "LOADING") (ui:label (title "Compiling ~A" (designer-system designer)) :width :grow)))
         ((designer-trouble designer)
          (message-pane (db-heading (string-upcase (studio:window-class (designer-window designer))))
-                       (a:column (lines-of (designer-trouble designer)) :w :grow)
+                       (ui:column (lines-of (designer-trouble designer)) :width :grow)
                        (db-row (db-button "edit-code" "Edit as code" :file (studio:window-path (designer-window designer)) :primary 130)
-                               (db-button "load" "Load again" :load nil :button 110) (a:gap))))
+                               (db-button "load" "Load again" :load nil :button 110) (ui:gap))))
         (t (message-pane (db-heading (string-upcase (studio:window-class (designer-window designer))))
-                         (a:caption "Showing this window loads the project. Its code gets your permissions." :w :grow)
+                         (ui:label "Showing this window loads the project. Its code gets your permissions." :width :grow)
                          (db-button "load" "Load and show" :load nil :primary 140)))))
 
 ;;; Layout
 
 (defun page-rail (page side items)
-  (a:column (list (if (listp items) (a:scroll (title "design-rail-~A-~A" (page-name page) side) (remove nil items) 38) items))
-            :bg :panel :h :grow :w :grow :pad 10))
+  (ui:column (list (if (listp items) (rows (title "design-rail-~A-~A" (page-name page) side) (remove nil items) 38) items)) :class "panel" :height :grow :width :grow :padding 10))
 
-(defmethod a:view ((page design-page) app)
+(defmethod ui:view ((page design-page))
   (let* ((designer (page-designer page)) (left (panel-views designer :left)) (right (panel-views designer :right))
          (rail (with-panels (rail page) left)) (fields (with-panels (fields page) right)) (view (middle page)))
     (when fields
-      (setf view (ui:split :id "design-right" :sized :second :start (dock-right designer) :minimum 190 :on-change '(:design :dock :right)
+      (setf view (ui:split :id "design-right" :sized :second :start (dock-right designer) :minimum 190 :on-change :dock-right
                            :sides (list view (page-rail page "right" fields)) :width :grow :height :grow)))
     (when rail
-      (setf view (ui:split :id "design-left" :start (dock-left designer) :minimum 160 :on-change '(:design :dock :left)
+      (setf view (ui:split :id "design-left" :start (dock-left designer) :minimum 160 :on-change :dock-left
                            :sides (list (page-rail page "left" rail) view) :width :grow :height :grow)))
     view))
 
 (defun toolbar (designer)
   (let* ((project (designer-project designer)) (page (designer-page designer)) (live (running-p designer)))
-    (a:row
-     (append
+    (ui:row (append
       (loop for p in (design-pages designer)
             when (page-shown-p p)
               collect (db-button (page-name p) (page-title p) :page p (if (eq p page) :active :tab) 86))
-      (list (a:gap)
+      (list (ui:gap)
             (db-button "reload" "Reload" :reload nil :quiet 70)
             (db-button "export" "Export" :export nil :button 70 (null project))
             (db-button "apart" "Own process" :apart nil (if (designer-apart designer) :selected :quiet) 104 (or live (null project)))
             (db-button "test" "Test" :start 'studio:test-run :button 58 (or live (null project)))
             (db-button "view" "Show" :start 'studio:window-run :button 62 (or live (null (designer-window designer))))
             (if live (db-button "stop" "Stop" :stop nil :primary 70)
-                (db-button "run" "Run" :start 'studio:entry-run :primary 70 (null project)))))
-     :gap 4 :h 46 :pad 6 :bg :bar)))
+                (db-button "run" "Run" :start 'studio:entry-run :primary 70 (null project))))) :gap 4 :height 46 :padding 6 :class "bar")))
 
-(defmethod a:view ((designer designer) app)
+(defmethod ui:view ((designer designer))
   (let ((page (designer-page designer)))
-    (a:column
-     (list (toolbar designer)
-           (ui:dock "design-dock" (a:embed page)
+    (ui:column (list (toolbar designer)
+           (ui:dock "design-dock" (ui:embed page)
                     (loop for tab in (designer-tabs designer)
                           collect (let ((tab tab)) (list (tab-key tab) (tab-title tab) (lambda () (dock-view tab designer)))))
                     :size (dock-bottom designer) :minimum 72 :selected (tab-key (designer-tab designer))
-                    :on-select '(:design :tab) :on-size '(:design :dock :bottom)
-                    :after (a:caption (if (designer-project designer) (title "~A   ~A" (designer-system designer) (hint page)) "") :style :small :w :grow :h 32)))
-     :h :grow :w :grow :gap 2)))
+                    :on-select :tab :on-size :dock-bottom
+                    :after (ui:label (if (designer-project designer) (title "~A   ~A" (designer-system designer) (hint page)) "") :style :small :width :grow :height 32))) :height :grow :width :grow :gap 2)))
 
 (defun dock-view (tab designer)
-  (a:column (append (conflict-controls designer) (consequence-controls designer)
+  (ui:column (append (conflict-controls designer) (consequence-controls designer)
                     (when (typep tab 'console-tab) (problem-controls designer))
-                    (tab-view tab designer))
-            :h :grow :w :grow :gap 2 :bg :panel :pad 6))
-
-(defun design-workspace (app) (a:embed (designer (desk app))))
+                    (tab-view tab designer)) :height :grow :width :grow :gap 2 :class "panel" :padding 6))
 
 ;;; Verbs every page understands
 
@@ -402,12 +388,13 @@
         (when window (open-window designer window))))))
 (defmethod perform ((designer designer) (verb (eql :export)) arg)
   (declare (ignore arg))
-  (ask (a:viewer-context designer) "Build a program from this system? Building runs its code." :build nil))
+  (ask designer "Build a program from this system? Building runs its code." :build nil))
 (defmethod perform ((designer designer) (verb (eql :build)) arg)
   (declare (ignore arg))
   (build-system (designer-project designer) (designer-system designer)))
-(defmethod perform ((designer designer) (verb (eql :dock)) change)
-  (destructuring-bind (side size) change
-    (setf (slot-value designer (ecase side (:left 'left) (:right 'right) (:bottom 'bottom))) (round size))
-    (objects:replace-file (ensure-directories-exist (layout-file))
-                          (objects:octets (title "~D ~D ~D" (dock-left designer) (dock-right designer) (dock-bottom designer))))))
+(defmethod perform ((designer designer) (verb (eql :dock-left)) size) (setf (dock-left designer) (round size)) (remember-layout designer))
+(defmethod perform ((designer designer) (verb (eql :dock-right)) size) (setf (dock-right designer) (round size)) (remember-layout designer))
+(defmethod perform ((designer designer) (verb (eql :dock-bottom)) size) (setf (dock-bottom designer) (round size)) (remember-layout designer))
+(defun remember-layout (designer)
+  (objects:replace-file (ensure-directories-exist (layout-file))
+                          (objects:octets (title "~D ~D ~D" (dock-left designer) (dock-right designer) (dock-bottom designer)))))

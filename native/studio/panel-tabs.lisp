@@ -16,10 +16,10 @@
 (defun panel-views (designer dock)
   (loop for panel in (shown-panels designer dock)
         collect (db-heading (string-upcase (studio:panel-title panel)))
-        collect (a:embed (panel-component designer panel) :h 220)))
+        collect (ui:embed (panel-component designer panel) :h 220)))
 (defgeneric with-panels (items views)
   (:method ((items list) views) (append items views))
-  (:method (items views) (if views (a:column (list items (a:column views :w :grow :gap 4)) :w :grow :h :grow :gap 6) items)))
+  (:method (items views) (if views (ui:column (list items (ui:column views :width :grow :gap 4)) :width :grow :height :grow :gap 6) items)))
 
 (defmethod designer-tabs :around ((designer designer))
   (append (call-next-method)

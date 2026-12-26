@@ -50,31 +50,28 @@
         for a = (round (* scale u)) for b = (round (* scale v))
         do (p:rect s (+ x a) (+ y b) (- (round (* (+ u w) scale)) a) (- (round (* (+ v h) scale)) b) color)))
 
-(defun paint-illustration (app x y width height)
-  (let* ((page (designer-page (designer (desk app)))) (surface (a:app-surface app))
+(defun paint-illustration (page x y width height)
+  (let* ((surface p:*surface*)
          (data (or (art-scratch page) (art-data page))) (layer (art-layer page data)))
     (multiple-value-bind (left top scale) (art-bounds page data x y width height)
-      (p:rect surface left top (* scale (getf data :width)) (* scale (getf data :height)) #x2a3241)
+      (p:rect surface left top (* scale (getf data :width)) (* scale (getf data :height)) (ui:ink :raised))
       (draw-composite surface (or (art-spans page) (setf (art-spans page) (b:composite data))) left top scale)
       (when (and layer (getf layer :visible) (member (getf layer :kind) '(:rectangle :ellipse)))
         (let ((u (+ left (* scale (getf layer :x)))) (v (+ top (* scale (getf layer :y))))
               (w (* scale (getf layer :width))) (h (* scale (getf layer :height))))
-          (p:rect surface u v w h (a:ink app :accent) 0 1)
-          (p:rect surface (+ u w -4) (+ v h -4) 8 8 (a:ink app :accent)))))))
+          (p:rect surface u v w h (ui:ink :accent) 0 1)
+          (p:rect surface (+ u w -4) (+ v h -4) 8 8 (ui:ink :accent)))))))
 
 (defmethod middle ((page art-page))
   (cond ((null (page-design page)) (window-prompt (page-designer page)))
         ((null (art-data page))
-         (message-pane (db-heading "NO ARTWORK HERE") (a:caption "Artwork is drawn in layers and used by any window in this file." :w :grow)
+         (message-pane (db-heading "NO ARTWORK HERE") (ui:label "Artwork is drawn in layers and used by any window in this file." :width :grow)
                        (db-button "new-art" "New artwork" :new-art nil :primary 140)))
-        (t (a:column
-            (list (a:row (loop for tool in '(:move :resize :brush :line :erase)
+        (t (ui:column (list (ui:row (loop for tool in '(:move :resize :brush :line :erase)
                                collect (db-button (string-downcase tool) (string-capitalize tool) :tool tool
-                                                  (if (eq tool (art-tool page)) :selected :button)))
-                         :gap 4 :h 36)
-                  (a:control :id "design-artboard" :role :canvas :painter #'paint-illustration
-                             :drag '(:design :stroke) :w :grow :h :grow :bg :base))
-            :w :grow :h :grow :gap 6 :pad 10 :bg :bar))))
+                                                  (if (eq tool (art-tool page)) :selected :button))) :gap 4 :height 36)
+                  (ui:surface (lambda () (multiple-value-call #'paint-illustration page 0 0 (ui:drawing-size))) :id "design-artboard"
+                             :on-pointer :stroke :on-wheel :stroke :width :grow :height :grow :class "base")) :width :grow :height :grow :gap 6 :padding 10 :class "bar"))))
 
 (defmethod rail ((page art-page))
   (append
@@ -196,13 +193,13 @@
     (setf (getf layer :width) (max 1 (- x (getf layer :x))) (getf layer :height) (max 1 (- y (getf layer :y))))))
 
 (defmethod perform ((page art-page) (verb (eql :stroke)) drag)
-  (destructuring-bind (kind mx my &optional delta) drag
+  (destructuring-bind (kind mx my . more) drag
     (let ((data (art-data page)))
       (multiple-value-bind (left top scale)
-          (multiple-value-call #'art-bounds page data (values-list (a:bounds (a:target (page-app page) "design-artboard"))))
+          (destructuring-bind (u v width height) (ui:bounds page "design-artboard") (declare (ignore u v)) (art-bounds page data 0 0 width height))
         (let ((x (round (- mx left) scale)) (y (round (- my top) scale)) (layer (art-layer page data)))
           (if (eq kind :wheel)
-              (setf (art-zoom page) (min 4 (max 1/2 (+ (art-zoom page) (if (plusp delta) 1/4 -1/4)))))
+              (setf (art-zoom page) (min 4 (max 1/2 (+ (art-zoom page) (if (plusp (first more)) 1/4 -1/4)))))
               (progn
                 (when (eq kind :down)
                   (unless layer (error "Add a layer first"))

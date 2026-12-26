@@ -1,6 +1,7 @@
 (require :asdf)
 (unless (find-package :lisp-graphics/studio/native) (asdf:load-system :lisp-graphics/studio))
 (in-package #:lisp-graphics/studio/native)
+(sb-ext:add-package-local-nickname "A" "LISP-GRAPHICS/UI/RUNTIME")
 
 (defun paint-file (file color)
   (let ((surface (p:make 96 64)))

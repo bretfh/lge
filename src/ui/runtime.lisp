@@ -46,9 +46,17 @@
 (defmethod print-object ((host application) stream)
   (print-unreadable-object (host stream :type t :identity t)
     (format stream "~A ~Dx~D" (app-title host) (app-width host) (app-height host))))
+(defvar *variables* nil "The style variables of the widget being drawn.")
+(defvar *read-inks* (make-hash-table :test 'equal))
+(defun read-ink (value)
+  (or (gethash value *read-inks*) (setf (gethash value *read-inks*) (p:read-value (p:find-style-property :color) value))))
+(defun variable-ink (key)
+  (when *variables* (cdr (assoc (concatenate 'string "--" (string-downcase key)) *variables* :test #'equal))))
 (defun ink (app key)
   (if (or (integerp key) (and (typep key 'sequence) (= 4 (length key)))) key
-      (or (getf (app-theme app) key) (error "Unknown theme color ~S" key))))
+      (let ((own (variable-ink key)))
+        (if own (let ((color (read-ink own))) (if (and (keywordp color) (not (eq key color))) (ink app color) color)) (or (getf (app-theme app) key) (error "Unknown theme color ~S" key))))))
+(setf (documentation 'w:widget-id 'function) "The id NODE was given.")
 (setf (documentation 'make-app 'function)
       "Create an application around :SCENE with optional :TITLE, :WIDTH, :HEIGHT and :THEME.
 Supply a UI-SCENE with a VIEW method or a :VIEW callback. RUN opens the window.")
@@ -73,6 +81,7 @@ Supply a UI-SCENE with a VIEW method or a :VIEW callback. RUN opens the window."
     (if (app-request-close host) (funcall (app-request-close host) host)
         (setf (app-quit host) t))))
 (defgeneric render-content (scene host device command)
+  (:documentation "Draw what SCENE shows under its controls, with DEVICE into COMMAND.")
   (:method ((scene ui-scene) (host application) device command)
     (when (app-render host) (funcall (app-render host) host device command))))
 (defgeneric decorate (scene host)
@@ -85,6 +94,7 @@ Supply a UI-SCENE with a VIEW method or a :VIEW callback. RUN opens the window."
     (funcall (app-on-close host) host)))
 
 (w:defwidget control
+  "The widget every control is made from. Add to it with DEFWIDGET."
   (role :type symbol :help "What it is to someone who cannot see it, and which rules match it.")
   (title :help "What it says, or its name when it draws something else.")
   (style :type symbol :help "The built-in look to start from.")
@@ -103,9 +113,11 @@ Supply a UI-SCENE with a VIEW method or a :VIEW callback. RUN opens the window."
         ((and (eq :grow (p:value (w:node-values node) :width)) (null (w:node-children node)))
          (multiple-value-bind (w h lines) (call-next-method) (declare (ignore w)) (values 0 h lines)))
         (t (call-next-method))))
-(defun viewer-context (scene)
-  (let ((viewer (lisp-graphics/app/runtime:controls lisp-graphics/app/runtime:*viewer*)))
-    (if (typep viewer 'application) viewer (core:context scene))))
+(defgeneric viewer-context (scene)
+  (:method ((host application)) host)
+  (:method (scene)
+    (let ((viewer (lisp-graphics/app/runtime:controls lisp-graphics/app/runtime:*viewer*)))
+      (if (typep viewer 'application) viewer (core:context scene)))))
 (defun embed (scene &key (w :grow) (h :grow))
   "Compose a mounted child view in the current layout. Its controls keep their owner."
   (let ((host (viewer-context scene)))
@@ -129,7 +141,9 @@ Supply a UI-SCENE with a VIEW method or a :VIEW callback. RUN opens the window."
 (defgeneric contents (node host)
   (:documentation "The children a widget has for this viewer. Specialize it for a widget made of other widgets.")
   (:method ((node w:node) host) (declare (ignore host)) (w:node-children node)))
-(defun gap () (w:box :h :grow :w :grow))
+(defun gap ()
+  "Empty space that takes whatever room is left."
+  (w:box :h :grow :w :grow))
 (defun button (id title action &key (style :button) (h 34) w disabled arg)
   "Create a button with a unique string ID. Activation sends ACTION and ARG to its scene."
   (control :id id :role :button :title title :on action :style style :disabled disabled
@@ -198,6 +212,7 @@ Supply a UI-SCENE with a VIEW method or a :VIEW callback. RUN opens the window."
   (if (entry-inverse entry) (multiple-value-call #'within (entry-local entry) (local-point entry x y)) (within (bounds entry) x y)))
 (defun id (entry) (when entry (w:widget-id (entry-node entry))))
 (defgeneric widget-role (node)
+  (:documentation "What kind of control NODE is, such as :BUTTON or :FIELD.")
   (:method ((node w:node))
     (or (control-role node) (and (w:widget-on node) :button)
         (and (w:widget-id node) (eq :scroll (p:value (w:node-values node) :overflow)) :scroll) :group)))
@@ -227,10 +242,10 @@ Supply a UI-SCENE with a VIEW method or a :VIEW callback. RUN opens the window."
       (when (plusp limit)
         (list (+ x width -9) (+ y (round (* (scroll-at app entry) (- height len)) limit)) 8 len)))))
 (declaim (ftype function focus))
-(defun dialog (app id view width height &optional x y)
+(defun dialog (app id view width height &optional x y owner)
   (focus app nil)
   (setf (app-drag app) nil)
-  (setf (app-overlay app) (and view (list view width height x y))
+  (setf (app-overlay app) (and view (list view width height x y owner))
         (app-overlay-id app) id (app-active app) nil (app-focus app) nil)
   (invalidate app))
 (defun menu (app id choices)

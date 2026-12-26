@@ -3,7 +3,7 @@
   (:local-nicknames (#:core #:lisp-graphics/core) (#:w #:lisp-graphics/ui/widget) (#:l #:lisp-graphics/ui/layout)
                     (#:s #:lisp-graphics/ui/property) (#:css #:lisp-graphics/ui/style) (#:p #:lisp-graphics/paint) (#:motion #:lisp-graphics/ui/motion))
   (:import-from #:lisp-graphics/ui/runtime #:app-drag #:entry #:entry-rect #:control-build #:control-row-height
-                #:control-rows #:region-owner #:scroll-at #:scroll-to #:thumb #:control-title #:control-painter
+                #:control-rows #:region #:region-owner #:*variables* #:scroll-at #:scroll-to #:thumb #:control-title #:control-painter
                 #:app-editing #:app-caret #:app-anchor #:app-composition #:app-offset)
   (:export #:*painting* #:paint-box #:paint-words #:paint-outline #:paint-content #:clipped-text #:finish-paint #:paint-thumb #:walk-tree))
 (in-package #:lisp-graphics/ui/presentation)
@@ -114,6 +114,9 @@
 
 (defgeneric paint-content (node app surface placed visible)
   (:documentation "Draw what a widget shows between its background and its children.")
+  (:method :around (node app surface placed visible)
+    (declare (ignore node app placed visible))
+    (let ((p:*surface* surface)) (call-next-method)))
   (:method ((node w:node) app surface placed visible)
     (declare (ignore visible))
     (when (l:placed-lines placed) (paint-words app surface placed)))
@@ -147,7 +150,7 @@
               (scope (or (region-owner node) (and owner (entry-scene owner)) (app-scene app)))
               (item (entry-at p visible owner scope))
               (live (and (l:takes-input-p node) (or (id item) (w:widget-on node))))
-              (*painting* item))
+              (*painting* item) (*variables* (css:variables-of node)))
          (when live
            (when (target app (id item)) (error "Duplicate visible control ID ~S" (id item)))
            (push item (app-controls app)))
@@ -169,7 +172,8 @@
      (lambda (p visible)
        (declare (ignore visible))
        (let ((*painting* (when (or (eq :scroll (s:value (l:placed-values p) :overflow)) (eq :scroll (widget-role (l:placed-node p))))
-                           (find p (app-controls app) :key #'entry-placed))))
+                           (find p (app-controls app) :key #'entry-placed)))
+             (*variables* (css:variables-of (l:placed-node p))))
          (finish-paint (l:placed-node p) backend p))))))
 
 (defgeneric finish-paint (node backend placed)
@@ -184,26 +188,33 @@
                 (max 0 (min (gethash id (lisp-graphics/ui/runtime::app-scrolls app) 0) (- (l:placed-extent p) (l:placed-h p)))))
           0))))
 
-(defun arrange-tree (app tree x y w h)
-  (l:arrange (css:resolve-tree app tree) :font (app-surface app) :width w :height h :x x :y y :scroll (scroller app)))
+(defun arrange-tree (app tree x y w h &optional parent)
+  (l:arrange (css:resolve-tree app tree parent) :font (app-surface app) :width w :height h :x x :y y :scroll (scroller app)))
 (defun walk-tree (app tree place function)
   "Lay TREE out in PLACE without drawing it, and call FUNCTION with each entry in paint order."
   (let ((l:*font* (app-surface app)))
     (l:walk-visible (apply #'arrange-tree app tree place)
                     (lambda (p visible owner) (declare (ignore owner)) (funcall function (entry-at p visible nil (app-scene app))) nil)
                     place)))
-(defun compose-tree (app tree &optional (x 0) (y 0) (w (app-width app)) (h (app-height app)))
-  (let* ((l:*font* (app-surface app)) (placed (arrange-tree app tree x y w h)))
+(defun compose-tree (app tree &optional (x 0) (y 0) (w (app-width app)) (h (app-height app)) parent)
+  (let* ((l:*font* (app-surface app)) (placed (arrange-tree app tree x y w h parent)))
     (paint-tree app placed (list x y w h) nil)
     placed))
+(defun view-of (app scene)
+  "The outermost widget SCENE shows, which a dialog it opens takes its style from."
+  (let ((item (or (find scene (app-controls app) :key #'entry-scene) (first (app-controls app)))))
+    (when item
+      (let* ((chain (cons (entry-node item) (css:ancestors-of (entry-node item))))
+             (at (position-if (lambda (node) (and (typep node 'region) (eq scene (region-owner node)))) chain)))
+        (if at (nth (max 0 (1- at)) chain) (car (last chain)))))))
 (defun compose-overlay (app)
-  (destructuring-bind (view w h x y) (app-overlay app)
-    (let ((width (app-width app)) (height (app-height app)))
+  (destructuring-bind (view w h x y owner) (app-overlay app)
+    (let ((width (app-width app)) (height (app-height app)) (parent (view-of app owner)))
       (setf w (min width w) h (min height h)
             x (min (- width w) (or x (floor (- width w) 2)))
             y (min (- height h) (or y (floor (- height h) 2)))
             (app-controls app) nil)
-      (compose-tree app (funcall view app) x y w h))))
+      (compose-tree app (region :owner (or owner (app-scene app)) :children (list (funcall view app)) :align :stretch :w :grow :h :grow) x y w h parent))))
 (defmethod present (backend (app application))
   (compose-tree app (core:observed ((app-scene app) :view) (view (app-scene app) app)))
   (when (app-overlay app) (compose-overlay app)))

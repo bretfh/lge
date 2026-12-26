@@ -3,6 +3,7 @@
 (require :asdf)
 (asdf:load-system :lisp-graphics/studio)
 (in-package #:lisp-graphics/studio/native)
+(sb-ext:add-package-local-nickname "A" "LISP-GRAPHICS/UI/RUNTIME")
 
 (defun set-speed (node value) (command "choose" "key" node) (command "property" "key" "speed" "value" value))
 (uiop:with-temporary-file (:pathname path :type "json")

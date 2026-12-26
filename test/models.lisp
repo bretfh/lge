@@ -1,6 +1,7 @@
 (require :asdf)
 (unless (find-package :lisp-graphics/studio/native) (asdf:load-system :lisp-graphics/studio))
 (in-package #:lisp-graphics/studio/native)
+(sb-ext:add-package-local-nickname "A" "LISP-GRAPHICS/UI/RUNTIME")
 
 (defvar *models* (uiop:ensure-directory-pathname (or (uiop:getenv "LGE_MODELS") (error "Set LGE_MODELS to a folder with jester-rig.glb and warrior-rig.glb"))))
 (defun figure (id kind x) (object "id" id "name" id "type" kind "parent" "root" "props" (object "x" x "scale" 2 "phase" .3)))
@@ -53,7 +54,7 @@
             (destructuring-bind (x y w h) (a:bounds (a:target app "viewport"))
               (win:inject app (list :down (+ x (/ w 2)) (+ y (/ h 2)) 1)) (win:inject app (list :up (+ x (/ w 2)) (+ y (/ h 2)) 1)) (win:frame app))
             (assert (and (equal "d" (selected *work*)) (<= 0 (aref (review *work*) 0))))
-            (win:click app "add") (win:click app "new-soldier") (win:frame app)
+            (win:click app "add") (win:click app (title "add/~D" (position "soldier" (child-choices) :key #'first :test #'equal))) (win:frame app)
             (assert (null (desk-problem (desk app))) () "~A" (desk-problem (desk app)))
             (assert (= 7 (length (rig:figures (s:live-world *game*)))))))))
     (format t "~&PASS a click finds the part of the figure under it and models are added from resources~%")))

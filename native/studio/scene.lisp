@@ -151,7 +151,7 @@ void main(){
                          (dotimes (i 3) (apply #'emit-values pictures (append (subseq row (* 3 i) (+ 3 (* 3 i))) (subseq row (+ 9 (* 2 i)) (+ 11 (* 2 i))) (nthcdr 15 row))))))
     (list blocks faces indices pictures (and (plusp (length pictures)) (pic:atlas-for world)))))
 (defun release-scene (app)
-  (let ((desk (desk app)) (d (a:app-device app)))
+  (let ((desk (desk app)) (d (win:device app)))
     (release-walk desk d)
     (dolist (mesh (desk-meshes desk)) (gpu:release-mesh d mesh))
     (dolist (pipeline (list (desk-blocks desk) (desk-faces desk) (desk-pictures desk)))
@@ -206,7 +206,7 @@ void main(){
                (gpu:draw device cmd (desk-meshes desk) rect matrix (rest (desk-atlas desk)) (desk-sampler desk))))))
 
 (defun render-scene (app d cmd)
-  (let ((view (a:target app "viewport")))
+  (let ((view (ui:bounds app "viewport")))
     (when view
       (render-viewport (desk app) d cmd
-                       (mapcar (lambda (v) (floor (* v (a:app-scale app)))) (a:bounds view))))))
+                       (mapcar (lambda (v) (floor (* v (win:scale app)))) view)))))

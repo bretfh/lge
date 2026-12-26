@@ -1,6 +1,7 @@
 (require :asdf)
 (unless (find-package :lisp-graphics/studio/native) (asdf:load-system :lisp-graphics/studio))
 (in-package #:lisp-graphics/studio/native)
+(sb-ext:add-package-local-nickname "A" "LISP-GRAPHICS/UI/RUNTIME")
 
 (uiop:with-temporary-file (:pathname path :type "json")
   (delete-file path)

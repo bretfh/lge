@@ -1,6 +1,7 @@
 (require :asdf)
 (asdf:load-system :lisp-graphics/studio)
 (in-package #:lisp-graphics/studio/native)
+(sb-ext:add-package-local-nickname "A" "LISP-GRAPHICS/UI/RUNTIME")
 
 (dolist (place (append (mapcar #'first *panels*) '(:first :interface :art-page :lisp-page :running-page :scene :workshop :pixels :canvas :walk)))
   (assert (guide:find-guide place) () "No guide for ~A" place))

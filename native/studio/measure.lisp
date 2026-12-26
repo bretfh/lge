@@ -100,7 +100,7 @@
             (loop for (path . line) in (remove-duplicates (append (studio::output-places (designer-project designer) text) (when (designer-program designer) (studio:program-places (designer-program designer)))) :test #'equal)
                   collect (make-instance 'finding :title (title "~A~@[:~D~]" (file-namestring path) line) :cost "named" :detail "in the build log or the last run" :verb :place :argument (cons path line))))))
 (defmethod perform ((designer designer) (verb (eql :asset)) name)
-  (let ((desk (desk (a:viewer-context designer)))) (setf (panel-picked (scene-resources (core:parent designer))) name (desk-page desk) :studio (desk-panel desk) :assets)))
+  (let ((desk (desk (ui:host designer)))) (setf (panel-picked (scene-resources (core:parent designer))) name (desk-page desk) :studio (desk-panel desk) :assets)))
 
 (defparameter *topics* '((:frame "Frames") (:memory "Memory") (:assets "Assets") (:sound "Sound") (:network "Network") (:build "Build")))
 (defgeneric nothing-found (topic)
@@ -109,9 +109,9 @@
   (:method ((topic (eql :network))) "Nothing was sent to a browser from this Lisp.")
   (:method ((topic (eql :assets))) "This project has no resources with a file."))
 (defmethod tab-rows ((tab measure-tab) designer)
-  (cons (a:row (append (list (dock-button "measure" (if (measuring-p tab) "Stop" "Measure") :measure nil :button 100 (not (running-p designer))))
-                       (loop for (topic label) in *topics* collect (dock-button (title "topic-~(~A~)" topic) label :topic topic (if (eq topic (measured-topic tab)) :active :tab) 84)) (list (a:gap))) :h 26 :gap 4)
+  (cons (ui:row (append (list (dock-button "measure" (if (measuring-p tab) "Stop" "Measure") :measure nil :button 100 (not (running-p designer))))
+                       (loop for (topic label) in *topics* collect (dock-button (title "topic-~(~A~)" topic) label :topic topic (if (eq topic (measured-topic tab)) :active :tab) 84)) (list (ui:gap))) :height 26 :gap 4)
         (or (loop for finding in (let ((all (lisp-graphics/implementation:with-mutex ((measure-lock tab)) (findings (measured-topic tab) tab designer)))) (subseq all 0 (min 60 (length all)))) for i from 0
-                  collect (a:row (list (if (finding-verb finding) (dock-button (title "finding-~D" i) (finding-title finding) (finding-verb finding) (finding-argument finding) :item 280) (a:caption (finding-title finding) :w 280))
-                                       (a:caption (finding-cost finding) :w 110 :style :code) (a:caption (finding-detail finding) :style :small :w :grow)) :h 26 :gap 8 :w :grow))
-            (list (a:caption (nothing-found (measured-topic tab)) :style :small :w :grow)))))
+                  collect (ui:row (list (if (finding-verb finding) (dock-button (title "finding-~D" i) (finding-title finding) (finding-verb finding) (finding-argument finding) :item 280) (ui:label (finding-title finding) :width 280))
+                                       (ui:label (finding-cost finding) :width 110 :style :code) (ui:label (finding-detail finding) :style :small :width :grow)) :height 26 :gap 8 :width :grow))
+            (list (ui:label (nothing-found (measured-topic tab)) :style :small :width :grow)))))

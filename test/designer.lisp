@@ -1,5 +1,6 @@
 (asdf:load-system :lisp-graphics/studio)
 (in-package #:lisp-graphics/studio/native)
+(sb-ext:add-package-local-nickname "A" "LISP-GRAPHICS/UI/RUNTIME")
 
 (defun expect-rejection (fn)
   (assert (handler-case (progn (funcall fn) nil) (error () t))))
@@ -180,7 +181,7 @@
           (press "design-pick-start"))
         (type-in "design-prop-label" "Set sail")
         (assert (has "(ui:button \"Set sail\" :id \"start\"" "main.lisp"))
-        (assert (search "Set sail" (prin1-to-string (w:node-props (shown-target (interface))))))
+        (assert (search "Set sail" (prin1-to-string (lisp-graphics/ui/widget:node-props (shown-target (interface))))))
         (press "design-style-tab") (press "design-by-class") (press "design-fill-2")
         (assert (has "#147769" "main.lisp"))
         (press "undo")

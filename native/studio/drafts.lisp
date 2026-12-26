@@ -63,15 +63,13 @@
     (ui:column
      (list (ui:label (title "Changes from ~A" (field review "owner")) :style :heading :height 38)
            (ui:row (append (list (ui:label "Subject" :width :grow :style :section)) (loop for text in '("Before" "Working" "Theirs") collect (ui:label text :width 130 :style :section)) (list (ui:label "Decision" :width 240 :style :section))) :gap 8 :height 24)
-           (a:scroll "review-changes"
-                  (or (loop for group in groups append
+           (rows "review-changes" (or (loop for group in groups append
                         (loop for row in (rest group) for first = t then nil
                               collect (ui:row (append (list (ui:label (change-name row) :width :grow :height 34 :foreground (when (equal "conflict" (field row "status")) :warn)))
                                                       (loop for key in '("base" "current" "proposed") collect (ui:label (change-value (field row key)) :width 130 :height 34 :style :small))
                                                       (list (ui:column (list (when first (decision-control panel group))) :width 240)))
                                               :gap 8 :height 36)))
-                      (list (ui:label "Nothing changed.")))
-                  38)
+                      (list (ui:label "Nothing changed."))) 38)
            (checks review)
            (when ready (ui:label "Every scene is sound with these choices. Accepting is one change, so Undo takes it back." :style :small))
            (ui:row (list (ui:button "Back" :id "review-back" :on-activate :back :width 90) (ui:button "Reject" :id "review-reject" :on-activate :reject :width 90) (ui:box nil :width :grow)

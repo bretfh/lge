@@ -47,7 +47,9 @@
 
 (defmacro define-reader (name slot doc)
   `(defun ,name (host) ,doc (,slot (context-session host))))
-(define-reader root session-root "Return the mounted application root.")
+(defgeneric root (host)
+  (:documentation "Return the mounted application root.")
+  (:method ((host context)) (session-root (context-session host))))
 (defun width (target)
   "Return the host's logical width or a viewer's current window width in pixels."
   (etypecase target (context (session-width (context-session target))) (viewer (viewer-width target))))

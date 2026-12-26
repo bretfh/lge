@@ -1,6 +1,7 @@
 (require :asdf)
 (unless (find-package :lisp-graphics/studio/native) (asdf:load-system :lisp-graphics/studio))
 (in-package #:lisp-graphics/studio/native)
+(sb-ext:add-package-local-nickname "A" "LISP-GRAPHICS/UI/RUNTIME")
 
 (defun node-of (id type &rest props)
   (let ((node (object "id" id "name" id "type" type "props" (apply #'object props)))) (unless (equal id "root") (setf (gethash "parent" node) "root")) node))

@@ -7,7 +7,7 @@
            #:computed-style #:explain-style #:*preview* #:*inspect* #:properties #:default-style
            #:sheet #:sheet-rules #:rule #:rule-selector #:rule-declarations #:rule-index #:rule-host #:rule-path
            #:declaration #:declaration-property #:declaration-text #:declaration-value #:declaration-rule
-           #:declaration-shorthand #:declaration-important #:matched #:scoped-rules #:variables-of
+           #:declaration-shorthand #:declaration-important #:matched #:scoped-rules #:variables-of #:own-variables #:ancestors-of
            #:parse-declarations #:selector-parts #:extra-declarations #:+states+ #:unsupported))
 (in-package #:lisp-graphics/ui/style)
 
@@ -145,6 +145,10 @@ to a widget without changing its control ID, event binding or children."
 (defun classes-of (node) (when (w:node-appearance node) (appearance-classes (w:node-appearance node))))
 (defun states-of (node) (when (w:node-appearance node) (appearance-states (w:node-appearance node))))
 (defun scoped-rules (node) (when (w:node-appearance node) (appearance-rules (w:node-appearance node))))
+(defun ancestors-of (node) (when (w:node-appearance node) (appearance-ancestors (w:node-appearance node))))
+(defun own-variables (node)
+  "The style variables NODE sets or changes, without those it only inherits."
+  (let ((above (first (ancestors-of node)))) (ldiff (variables-of node) (and above (variables-of above)))))
 (defun variables-of (node) (when (w:node-appearance node) (appearance-variables (w:node-appearance node))))
 
 (defgeneric default-style (node)
@@ -271,7 +275,7 @@ KEY names a node that has no ID of its own between frames."
   (let* ((p:*viewport* (list (rt:app-width app) (rt:app-height app)))
          (out (resolve-one app node parent))
          (key (or (w:widget-id node) (list key (when parent (w:widget-id parent))))))
-    (motion:move app key (w:node-values out))
+    (let ((rt::*variables* (variables-of out))) (motion:move app key (w:node-values out)))
     (setf (slot-value out 'w::children)
           (loop for child in (rt:contents node app) for i from 0 when child collect (resolve-tree app child out (list i key))))
     out))

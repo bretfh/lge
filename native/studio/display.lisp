@@ -24,8 +24,8 @@ The caller advances the simulation to SECONDS before requesting the frame."
   (let ((surface (p:make width height)))
     (unwind-protect
          (progn
-           (p:rect surface 0 0 width height (a:ink app :base))
-           (gpu:present (a:app-device app) width height (p:pixels surface)
+           (p:rect surface 0 0 width height (ui:ink :base app))
+           (gpu:present (win:device app) width height (p:pixels surface)
                         :display nil
                         :render (lambda (d cmd)
                                   (render-viewport (desk app) d cmd (list 0 0 width height)))

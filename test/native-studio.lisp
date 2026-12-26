@@ -15,6 +15,7 @@
 (check-native-dependencies)
 (assert (equal "unloaded" (gethash "status" (lisp-graphics/help:lookup "browser-scene:run-project"))))
 (in-package #:lisp-graphics/studio/native)
+(sb-ext:add-package-local-nickname "A" "LISP-GRAPHICS/UI/RUNTIME")
 
 (defun press (app id)
   (win:click app id)

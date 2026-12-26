@@ -6,7 +6,7 @@
 (defpackage #:lisp-graphics/studio/native
   (:use #:cl #:lisp-graphics/scene)
   (:local-nicknames (#:json #:com.inuoe.jzon) (#:p #:lisp-graphics/paint)
-                    (#:a #:lisp-graphics/ui/runtime) (#:app #:lisp-graphics/app)
+                    (#:ui #:lisp-graphics/ui) (#:win #:lisp-graphics/window/host) (#:app #:lisp-graphics/app)
                     (#:core #:lisp-graphics/core) (#:canvas #:lisp-graphics/canvas)))
 (in-package #:lisp-graphics/studio/native)
 (defun label-of (entry) (field entry "name"))

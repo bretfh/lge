@@ -1,6 +1,7 @@
 (require :asdf)
 (unless (find-package :lisp-graphics/studio/native) (asdf:load-system :lisp-graphics/studio))
 (in-package #:lisp-graphics/studio/native)
+(sb-ext:add-package-local-nickname "A" "LISP-GRAPHICS/UI/RUNTIME")
 
 (uiop:with-temporary-file (:pathname mark)
   (let* ((dir (uiop:ensure-directory-pathname (concatenate 'string (namestring mark) "-studio"))) (*studio-dir* dir) (shots (uiop:getenv "LGE_TEST_ROOT")))

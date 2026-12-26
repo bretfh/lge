@@ -8,7 +8,7 @@ Use WITH-VIEW to exercise the same input routing without a window.")
                     (#:core #:lisp-graphics/core)
                     (#:widget #:lisp-graphics/ui/widget) (#:l #:lisp-graphics/ui/layout) (#:p #:lisp-graphics/paint)
                     (#:style #:lisp-graphics/ui/property) (#:presentation #:lisp-graphics/ui/presentation))
-  (:import-from #:lisp-graphics/ui/widget #:defwidget)
+  (:import-from #:lisp-graphics/ui/widget #:defwidget #:widget-id)
   (:import-from #:lisp-graphics/ui/property #:properties #:register-style-property)
   (:export #:defwidget #:properties #:register-style-property #:box #:surface #:image)
   (:export #:split #:tabs #:dock #:menu #:tree #:table #:finder #:property-grid #:property-row #:thumbnails #:timeline
@@ -18,6 +18,13 @@ Use WITH-VIEW to exercise the same input routing without a window.")
   (:import-from #:lisp-graphics/ui/runtime #:embed #:control-state)
   (:import-from #:lisp-graphics/ui/style #:styled #:stylesheet #:computed-style #:explain-style)
   (:export #:styled #:stylesheet #:computed-style #:explain-style)
+  (:import-from #:lisp-graphics/ui/runtime #:gap #:control #:contents #:widget-role #:accepts-text-p #:focusable-p #:accessible)
+  (:import-from #:lisp-graphics/ui/layout #:deliver #:measure-content)
+  (:import-from #:lisp-graphics/ui/presentation #:paint-content)
+  (:export #:gap #:control #:contents #:widget-role #:accepts-text-p #:focusable-p #:accessible #:deliver #:measure-content #:paint-content #:content-box)
+  (:export #:host #:dialog #:close-dialog #:dialog-open-p #:focus #:focused #:clipboard #:modifiers #:bounds #:size #:quit #:quit-p
+           #:ink #:drawing-size #:paint-view #:place-control #:open-view #:close-view #:shortcut #:blur #:request-close
+           #:decorate #:make-event #:editing #:scroll-to #:control-at #:pressed #:pointer #:widget-id)
   (:export #:component #:view #:handle-action #:event #:event-id #:event-value #:event-subject
            #:row #:column #:label #:button #:text-field #:attach #:detach #:embed #:invalidate
            #:with-view #:send-input #:click #:control-info #:list-view #:picture #:composite))
@@ -39,7 +46,21 @@ subject and value. After dispatch the component is invalidated for rendering."))
 
 (defmethod rt:action ((self component) host verb event)
   (declare (ignore host))
-  (handle-action self verb event))
+  (handle-action self verb (if (typep event 'event) event (make-event nil nil event))))
+
+(defgeneric shortcut (component event)
+  (:documentation "Answer a key no control took, as (:KEY CODE MODIFIERS) or (:KEY-UP CODE MODIFIERS). Only the root is asked.")
+  (:method ((component component) event) (declare (ignore event)) nil))
+(defmethod rt:shortcut ((self component) host event) (declare (ignore host)) (shortcut self event))
+(defgeneric blur (component)
+  (:documentation "Called on the root when its window loses the keyboard.")
+  (:method ((component component)) nil))
+(defmethod rt:blur ((self component) host) (declare (ignore host)) (blur self))
+(defgeneric request-close (component)
+  (:documentation "Called on the root when someone closes its window. The method here calls QUIT. Ask first in your own.")
+  (:method ((component component)) (setf (rt:app-quit (rt:viewer-context component)) t)))
+(defmethod rt:request-close ((self component) host)
+  (if (rt::app-request-close host) (call-next-method) (request-close self)))
 
 (defun label (text &key (height 24) width (style :caption) foreground class stylesheet)
   "Display TEXT without handling input. Sizes are logical pixels."
@@ -87,16 +108,19 @@ Useful for diagrams, tile maps and the spans of a flattened illustration."
                 when (and (< left right) (< top bottom))
                   do (funcall emit left top (- right left) (- bottom top) rgb)))))))
 
-(defun button (label &key id on-activate value subject disabled accessible-name
+(defun button (label &key id on-activate on-drop value subject disabled accessible-name
                           (height 34) width (style :button) class stylesheet)
   "Create a button with string ID. Click, Enter or Space sends ON-ACTIVATE
 to its owner with VALUE and SUBJECT. Disabled controls ignore activation.
-LABEL is a string, or a view with an ACCESSIBLE-NAME."
+LABEL is a string, or a view with an ACCESSIBLE-NAME. ON-DROP is sent when
+something is dropped on it, with the ID of what was dropped."
   (check-type id string)
   (check-type on-activate (and keyword (not null)))
   (unless (or (stringp label) accessible-name) (error "Button ~S holds a view and needs an ACCESSIBLE-NAME" id))
   (styled (rt:control :id id :role :button :title (if (stringp label) label accessible-name) :on on-activate
-                      :arg (make-event id subject value) :children (unless (stringp label) (list label))
+                      :arg (make-event id subject value)
+                      :drop (when on-drop (lambda (host item from) (rt:action (rt:entry-scene item) host on-drop (make-event id subject from))))
+                      :children (unless (stringp label) (list label))
                       :disabled disabled :h height :w width :style (if (consp style) :button style))
           :class class :stylesheet stylesheet :style (when (consp style) style)))
 
@@ -133,16 +157,22 @@ pixels. Use :GROW for WIDTH or HEIGHT to share the available space."
   (columns :type (or null (real 1)) :help "How many units wide the drawing is.")
   (rows-high :type (or null (real 1)) :help "How many units high the drawing is.")
   (sampling :type (member :linear :nearest) :default :linear :help "How it is scaled.")
-  (on-pointer :help "The message sent for each pointer press, move and release."))
+  (on-pointer :help "The message sent for each pointer press, move and release.")
+  (on-wheel :help "The message sent when the wheel turns over it."))
+(defvar *drawing-size* nil)
+(defun drawing-size ()
+  "The width and height of the surface being drawn, in its own units."
+  (values-list *drawing-size*))
 
-(defun surface (draw &key id columns rows (width :grow) (height :grow) (sampling :linear) on-pointer subject accessible-name class stylesheet style)
+(defun surface (draw &key id columns rows (width :grow) (height :grow) (sampling :linear) on-pointer on-wheel subject accessible-name class stylesheet style)
   "Show what the function DRAW draws. COLUMNS and ROWS are the size of its own
 units, or leave them out for logical pixels. ON-POINTER is sent (:DOWN X Y
-:BUTTON 1 :PRESSURE 1.0), then :MOVE and :UP, in those units."
+:BUTTON 1 :PRESSURE 1.0), then :MOVE and :UP, in those units. ON-WHEEL is sent
+(:WHEEL X Y AMOUNT)."
   (check-type draw (or function symbol))
-  (when on-pointer (check-type id string))
+  (when (or on-pointer on-wheel) (check-type id string))
   (styled (drawing :id id :role :canvas :title accessible-name :draw draw :columns columns :rows-high rows :sampling sampling
-                   :on-pointer on-pointer :arg subject :w width :h height)
+                   :on-pointer on-pointer :on-wheel on-wheel :arg subject :w width :h height)
           :class class :stylesheet stylesheet :style style))
 
 (defun drawing-frame (node placed)
@@ -152,13 +182,20 @@ units, or leave them out for logical pixels. ON-POINTER is sent (:DOWN X Y
       (values (+ x (/ (- w (* columns scale)) 2)) (+ y (/ (- h (* rows scale)) 2)) scale))))
 (defmethod presentation:paint-content ((node drawing) app surface placed visible)
   (declare (ignore visible))
-  (let ((p:*surface* surface) (draw (drawing-draw node)))
+  (let ((draw (drawing-draw node)))
     (multiple-value-bind (x y w h) (l:content-box placed)
       (when (and (plusp w) (plusp h))
-        (if (drawing-columns node)
-            (p:with-stage (surface x y w h (drawing-columns node) (drawing-rows-high node) :nearest (eq :nearest (drawing-sampling node))) (funcall draw))
-            (p:with-group (surface :matrix (list 1 0 0 1 x y)) (funcall draw)))))))
+        (let ((*drawing-size* (list (or (drawing-columns node) w) (or (drawing-rows-high node) h))))
+          (if (drawing-columns node)
+              (p:with-stage (surface x y w h (drawing-columns node) (drawing-rows-high node) :nearest (eq :nearest (drawing-sampling node))) (funcall draw))
+              (p:with-group (surface :matrix (list 1 0 0 1 x y)) (funcall draw))))))))
 (defmethod l:deliver ((node drawing) scene placed event)
+  (when (and (drawing-on-wheel node) (eq :wheel (first event)))
+    (destructuring-bind (x y amount) (rest event)
+      (multiple-value-bind (left top scale) (drawing-frame node placed)
+        (rt:action scene (rt:viewer-context scene) (drawing-on-wheel node)
+                   (make-event (widget:widget-id node) (widget:widget-arg node) (list :wheel (/ (- x left) scale) (/ (- y top) scale) amount)))))
+    (return-from l:deliver t))
   (when (and (drawing-on-pointer node) (member (first event) '(:down :move :up)))
     (destructuring-bind (kind x y &optional (button 1) (pressure 1.0)) event
       (multiple-value-bind (left top scale) (drawing-frame node placed)
@@ -201,13 +238,8 @@ units, or leave them out for logical pixels. ON-POINTER is sent (:DOWN X Y
 
 (defmacro with-view ((host component &key (width 640) (height 480)) &body body)
   "Mount COMPONENT on a headless HOST. Draw once, run BODY and always unmount."
-  (let ((root (gensym "ROOT")))
-    `(let* ((,root ,component)
-            (,host (rt:make-app :scene ,root :width ,width :height ,height)))
-       (core:mount ,root ,host)
-       (unwind-protect
-            (progn (send-input ,host) ,@body)
-         (core:unmount ,root)))))
+  `(let ((,host (open-view ,component :width ,width :height ,height)))
+     (unwind-protect (progn (send-input ,host) ,@body) (close-view ,host))))
 
 (defun click (host id)
   "Press and release the center of visible control ID. Signal if it is absent."

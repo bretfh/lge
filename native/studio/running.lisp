@@ -46,7 +46,7 @@
 
 (defmethod perform ((designer designer) (verb (eql :start)) kind)
   (if (trusted-p (designer-project designer)) (perform designer :run kind)
-      (ask (a:viewer-context designer) "Running this project gives its code your permissions. Continue?" :run kind)))
+      (ask designer "Running this project gives its code your permissions. Continue?" :run kind)))
 
 (defmethod perform ((designer designer) (verb (eql :run)) kind)
   (trust-project (designer-project designer))
@@ -103,13 +103,13 @@
     (when (and size (eq :running (studio:program-status (page-program page)))
                (studio:with-program ((page-program page)) (apply #'embed:resize-screen screen size)))
       (embed:update-screen screen)
-      (a:invalidate app))
-    (when (and (pane-focused pane) (not (equal "running" (a:app-focus app))))
+      (ui:invalidate (app:root app)))
+    (when (and (pane-focused pane) (not (equal "running" (ui:focused app))))
       (setf (pane-focused pane) nil)
       (drive-pane page pane '((:blur))))
     (when (and size (not (pane-halted pane)) (or (rt:pending-p host) (and delay (<= delay (pane-elapsed pane)))))
       (drive-pane page pane nil (pane-elapsed pane))
-      (a:invalidate app))))
+      (ui:invalidate (app:root app)))))
 
 (defmethod core:advance ((page running-page) seconds)
   (let ((program (page-program page)) (app (page-app page)))
@@ -117,23 +117,23 @@
       (dolist (pane (page-panes page))
         (unless (member (pane-host pane) (studio:program-hosts program))
           (release-pane page pane)
-          (a:invalidate app)))
+          (ui:invalidate (app:root app))))
       (dolist (host (studio:program-hosts program))
         (when (rt:running-p host) (tick-pane page (or (find-pane page host) (adopt-host page host)) seconds))))))
 
 ;;; The window inside Studio
 
-(w:defwidget running-view)
-(defmethod a:widget-role ((node running-view)) :application)
-(defmethod a:accepts-text-p ((node running-view)) t)
+(ui:defwidget (running-view ui:control) (page :help "The running page."))
+(defmethod ui:widget-role ((node running-view)) :application)
+(defmethod ui:accepts-text-p ((node running-view)) t)
 
-(defmethod show:paint-content ((node running-view) app surface placed bounds)
-  (declare (ignore bounds))
-  (destructuring-bind (x y w h) (layout:rectangle placed)
-    (let* ((page (w:widget-arg node)) (pane (find-pane page (page-shown page))))
-      (p:rect (a:app-surface app) x y w h (a:ink app :base))
+(defmethod ui:paint-content ((node running-view) app surface placed bounds)
+  (declare (ignore app bounds))
+  (multiple-value-bind (x y w h) (ui:content-box placed)
+    (let* ((page (running-view-page node)) (pane (find-pane page (page-shown page))))
+      (p:rect surface x y w h (ui:ink :base))
       (when (and pane (plusp (min w h)))
-        (setf (pane-size pane) (list (floor w) (floor h) (a:app-scale app)))
+        (setf (pane-size pane) (list (floor w) (floor h) (p:scale surface)))
         (embed:draw-screen (pane-screen pane) surface x y)))))
 
 (defgeneric local-event (kind event placed)
@@ -144,26 +144,27 @@
   (:method ((kind (eql :up)) event placed) (moved-event event placed)))
 (defun moved-event (event placed)
   (destructuring-bind (kind x y &rest more) event
-    (list* kind (- x (layout:placed-x placed)) (- y (layout:placed-y placed)) more)))
+    (multiple-value-bind (left top) (ui:content-box placed) (list* kind (- x left) (- y top) more))))
 
-(defmethod layout:deliver ((node running-view) scene placed event)
+(defmethod ui:deliver ((node running-view) scene placed event)
   (declare (ignore scene))
-  (let* ((page (w:widget-arg node)) (pane (find-pane page (page-shown page))))
+  (let* ((page (running-view-page node)) (pane (find-pane page (page-shown page))))
     (when (and pane (page-picking page) (member (first event) '(:down :up :move)))
       (when (eq :down (first event)) (pick-running page pane (local-event :down event placed)))
-      (return-from layout:deliver t))
+      (return-from ui:deliver t))
     (when (and pane (eq :running (studio:program-status (page-program page))))
       (unless (member (first event) '(:move :wheel)) (setf (pane-focused pane) t))
       (drive-pane page pane (list (local-event (first event) event placed)))
-      (a:invalidate (page-app page))
+      (ui:invalidate (app:root (page-app page)))
       t)))
 
 (defun pick-running (page pane event)
-  (let* ((host (pane-host pane)) (item (when (typep host 'a:application) (a::inspect-at host (second event) (third event)))))
-    (setf (page-picking page) nil
-          (page-picked page) (when item (list (a:id item) (a::entry-scene item)))
-          (page-under page) (when (typep host 'a:application) (studio:pick host (second event) (third event))))
-    (a:invalidate (page-app page))))
+  (let ((host (pane-host pane)))
+    (multiple-value-bind (id component) (when (typep (app:root host) 'ui:component) (ui:control-at host (second event) (third event)))
+      (setf (page-picking page) nil
+            (page-picked page) (when component (list id component))
+            (page-under page) (when (typep (app:root host) 'ui:component) (studio:pick host (second event) (third event)))))
+    (ui:invalidate (app:root (page-app page)))))
 
 (defun window-of-object (designer object)
   (find-if (lambda (window)
@@ -174,7 +175,7 @@
 (defun picked-fields (page)
   (destructuring-bind (id object) (page-picked page)
     (list (db-heading "PICKED")
-          (a:caption (title "~A~@[  ~A~]" (type-of object) id) :w :grow)
+          (ui:label (title "~A~@[  ~A~]" (type-of object) id) :width :grow)
           (db-button "inspect-picked" "Inspect" :inspect object)
           (db-button "open-picked" "Open in the designer" :open-picked nil :button :grow
                      (not (or (page-under page) (window-of-object (page-designer page) object)))))))
@@ -191,26 +192,23 @@
 
 (defmethod middle ((page running-page))
   (let ((panes (page-panes page)) (program (page-program page)))
-    (a:column
-     (list
+    (ui:column (list
       (when panes
-        (a:row (append (loop for host in (mapcar #'pane-host panes) for i from 0
+        (ui:row (append (loop for host in (mapcar #'pane-host panes) for i from 0
                              collect (db-button (title "screen-~D" i) (or (studio:host-title program host) "Window") :screen host
                                                 (if (eq host (page-shown page)) :active :tab) 130))
-                       (list (a:gap) (db-button "pick" "Pick a control" :pick nil (if (page-picking page) :selected :quiet) 120)))
-               :h 36))
-      (if panes (running-view :id "running" :arg page :w :grow :h :grow)
+                       (list (ui:gap) (db-button "pick" "Pick a control" :pick nil (if (page-picking page) :selected :quiet) 120))) :height 36))
+      (if panes (running-view :id "running" :page page :width :grow :height :grow)
           (message-pane (db-heading (string-upcase (studio:program-status program)))
-                        (a:caption (if (and (typep program 'studio:process-run) (running-p (page-designer page))) "It has its own process and window. Its output is in the console." "Its output is in the console.") :w :grow))))
-     :w :grow :h :grow)))
+                        (ui:label (if (and (typep program 'studio:process-run) (running-p (page-designer page))) "It has its own process and window. Its output is in the console." "Its output is in the console.") :width :grow)))) :width :grow :height :grow)))
 
 ;;; Problems
 
 (defun restart-row (program restart i)
   (let ((label (studio:restart-title restart)))
     (if (member (studio:restart-kind restart) '("USE-VALUE" "STORE-VALUE") :test #'equal)
-        (list (a:caption label :w :grow :style :small)
-              (a:field (title "design-restart-~D" i) "" (list :design :restart (list program restart)) :w :grow))
+        (list (ui:label label :width :grow :style :small)
+              (ui:text-field "" :id (title "design-restart-~D" i) :on-commit :restart :subject (list program restart) :width :grow))
         (list (db-button (title "restart-~D" i) label :restart (list (list program restart) "") :item)))))
 
 (defgeneric debugger-rows (program)
@@ -228,7 +226,7 @@
              append (list* (db-heading "FRAME")
                            (db-button (title "frame-~D" f) (studio:frame-label frame) :place (first (studio:frame-places frame)) :item)
                            (loop for (name . value) in (studio:frame-variables frame) for v from 0
-                                 collect (db-row (a:caption (string-downcase name) :w 72 :style :small)
+                                 collect (db-row (ui:label (string-downcase name) :width 72 :style :small)
                                                  (db-button (title "variable-~D-~D" f v)
                                                             (studio:value-text value) :inspect value :item)))))))))
 
@@ -241,8 +239,7 @@
     (when (and program (or (studio:program-problem program) (eq :failed (studio:program-status program))))
       (let ((places (studio:program-places program)))
         (when places
-          (list (a:row (loop for (path . line) in places for i below 5
+          (list (ui:row (loop for (path . line) in places for i below 5
                              collect (db-button (title "place-~D" i) (title "~A~@[:~D~]" (file-namestring path) line)
-                                                :place (cons path line) :button 170))
-                       :h 34 :gap 6 :w :grow)))))))
+                                                :place (cons path line) :button 170)) :height 34 :gap 6 :width :grow)))))))
 

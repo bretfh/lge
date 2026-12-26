@@ -14,14 +14,14 @@
 (defun tab-prompt-row (tab designer)
   (let ((prompt (tab-prompt tab designer)))
     (when prompt
-      (list (a:row (list (a:caption prompt :h 34 :style :small) (a:field "design-repl" "" '(:design :enter) :w :grow)) :h 34 :w :grow)))))
+      (list (ui:row (list (ui:label prompt :height 34 :style :small) (ui:text-field "" :id "design-repl" :on-commit :enter :width :grow)) :height 34 :width :grow)))))
 (defgeneric tab-view (tab designer)
   (:method (tab designer)
     (append (tab-prompt-row tab designer)
-            (list (a:scroll (title "design-dock-~A" (tab-key tab)) (tab-rows tab designer) 26)))))
+            (list (rows (title "design-dock-~A" (tab-key tab)) (tab-rows tab designer) 26)))))
 
 (defun show-end (designer tab)
-  (setf (gethash (title "design-dock-~(~A~)" (tab-title tab)) (a::app-scrolls (a:viewer-context designer))) 1000000))
+  (ui:scroll-to designer (title "design-dock-~(~A~)" (tab-title tab)) :end))
 
 (defmethod perform ((designer designer) (verb (eql :tab)) key)
   (setf (designer-tab designer) (find key (designer-tabs designer) :key #'tab-key :test #'equal)))
@@ -31,7 +31,7 @@
   (db-button id label op arg style width disabled 26))
 (defun value-button (id value) (dock-button id (studio:value-text value) :inspect value :item))
 (defun text-rows (text) (loop for line in (uiop:split-string (string-right-trim '(#\Newline) text) :separator '(#\Newline))
-                              collect (a:caption line :style :code :w :grow)))
+                              collect (ui:label line :style :code :width :grow)))
 
 ;;; History
 
@@ -41,12 +41,12 @@
   (let ((project (designer-project designer)))
     (flet ((row (change id verb count style)
              (db-row (dock-button id (studio:change-label change) verb count style)
-                     (a:caption (title "~{~A~^, ~}" (mapcar #'file-namestring (remove nil (studio:change-paths change)))) :fg :subtle :w 260))))
+                     (ui:label (title "~{~A~^, ~}" (mapcar #'file-namestring (remove nil (studio:change-paths change)))) :class "subtle" :width 260))))
       (append (loop for change in (reverse (studio:project-future project)) for n downfrom (length (studio:project-future project))
                     collect (row change (title "again-~D" n) :forward-to n :quiet))
               (loop for change in (studio:project-past project) for n from 0
                     collect (row change (title "past-~D" n) :back-to n (if (zerop n) :selected :item)))
-              (unless (or (studio:project-past project) (studio:project-future project)) (list (a:caption "Nothing has changed yet.")))))))
+              (unless (or (studio:project-past project) (studio:project-future project)) (list (ui:label "Nothing has changed yet.")))))))
 (defmethod perform ((designer designer) (verb (eql :back-to)) count) (loop repeat count do (step-history designer t)))
 (defmethod perform ((designer designer) (verb (eql :forward-to)) count) (loop repeat count do (step-history designer nil)))
 
@@ -97,7 +97,7 @@
       (setf (console-package tab) (studio:evaluation-package run)))))
 
 (defun evaluation-rows (run package n)
-  (append (list (a:caption (title "~(~A~)> ~A" package (studio:evaluation-text run)) :style :code :fg :subtle :w :grow))
+  (append (list (ui:label (title "~(~A~)> ~A" package (studio:evaluation-text run)) :style :code :class "subtle" :width :grow))
           (unless (equal "" (studio:program-output run)) (text-rows (studio:program-output run)))
           (loop for value in (studio:evaluation-values run) for i from 0 collect (value-button (title "value-~D-~D" n i) value))
           (debugger-rows run)
@@ -112,8 +112,7 @@
        (let* ((text (studio:program-output program)) (at (max 0 (- (length text) 12000))))
          (append (unless (equal "" text) (text-rows (subseq text at)))
                  (unless (eq :running (studio:program-status program))
-                   (list (a:caption (title "~A ~(~A~)" (studio:program-label program) (studio:program-status program))
-                                    :style :small :w :grow))))))
+                   (list (ui:label (title "~A ~(~A~)" (studio:program-label program) (studio:program-status program)) :style :small :width :grow))))))
      (loop for (package run) in (console-entries tab) for n from 0 append (evaluation-rows run package n)))))
 
 (defmethod advance-tab ((tab console-tab) designer seconds)
@@ -147,18 +146,18 @@
 
 (defmethod tab-rows ((tab inspector-tab) designer)
   (declare (ignore designer))
-  (list (a:caption "Choose a value in the console, a paused frame or a picked control." :style :small :w :grow)))
+  (list (ui:label "Choose a value in the console, a paused frame or a picked control." :style :small :width :grow)))
 (defmethod tab-view ((tab inspector-tab) designer)
   (if (null (inspector-trail tab)) (call-next-method)
       (let ((value (first (inspector-trail tab))))
         (append (tab-prompt-row tab designer)
-                (list (a:row (list (dock-button "inspect-back" "Back" :inspect-back nil :quiet 60 (null (cdr (inspector-trail tab))))
-                                   (a:caption (studio:value-type value) :fg :accent :w 260)
-                                   (a:caption (studio:value-text value) :style :code :w :grow)) :h 26 :gap 8 :w :grow)
+                (list (ui:row (list (dock-button "inspect-back" "Back" :inspect-back nil :quiet 60 (null (cdr (inspector-trail tab))))
+                                   (ui:label (studio:value-type value) :class "accent" :width 260)
+                                   (ui:label (studio:value-text value) :style :code :width :grow)) :height 26 :gap 8 :width :grow)
                       (ui:table :id "design-parts" :items (loop for (name . part) in (studio:parts value) for i from 0 collect (list i name part)) :key-of #'first
                                 :columns `((:name "Name" :width 180 :value ,#'second) (:type "Type" :width 160 :value ,(lambda (row) (studio:value-type (third row))))
                                            (:value "Value" :value ,(lambda (row) (studio:value-text (third row)))))
-                                :on-select '(:design :inspect-part) :width :grow :height :grow))))))
+                                :on-select :inspect-part :width :grow :height :grow))))))
 (defmethod perform ((designer designer) (verb (eql :inspect-part)) n)
   (perform designer :inspect (cdr (nth n (studio:parts (first (inspector-trail (tab-of designer 'inspector-tab))))))))
 
@@ -184,8 +183,8 @@
 (defmethod tab-rows ((tab watch-tab) designer)
   (declare (ignore designer))
   (loop for watch in (watch-forms tab) for (text nil value) = watch for i from 0
-        collect (a:row (list (dock-button (title "unwatch-~D" i) "×" :unwatch watch :quiet 30) (a:caption text :style :code :w 340)
-                             (value-button (title "watch-~D" i) value)) :h 26 :w :grow)))
+        collect (ui:row (list (dock-button (title "unwatch-~D" i) "×" :unwatch watch :quiet 30) (ui:label text :style :code :width 340)
+                             (value-button (title "watch-~D" i) value)) :height 26 :width :grow)))
 
 (defmethod perform ((designer designer) (verb (eql :unwatch)) watch)
   (let ((tab (tab-of designer 'watch-tab))) (setf (watch-forms tab) (remove watch (watch-forms tab)))))
@@ -225,7 +224,7 @@
                   :sides (list (ui:table :id "design-threads" :items (sb-thread:list-all-threads) :key-of #'thread-name
                                          :columns `((:name "Thread" :value ,#'thread-name)
                                                     (:state "State" :width 90 :value ,(lambda (thread) (if (sb-thread:thread-alive-p thread) "running" "finished"))))
-                                         :selected (when (shown-stack tab) (thread-name (car (shown-stack tab)))) :on-select '(:design :stack) :width :grow :height :grow)
+                                         :selected (when (shown-stack tab) (thread-name (car (shown-stack tab)))) :on-select :stack :width :grow :height :grow)
                                (call-next-method)))))
 (defun thread-name (thread) (title "~A~@[ ~A~]" (or (sb-thread:thread-name thread) "Thread")
                                    (let ((same (remove (sb-thread:thread-name thread) (sb-thread:list-all-threads) :key #'sb-thread:thread-name :test-not #'equal)))
@@ -253,7 +252,7 @@
 
 (defmethod tab-rows ((tab profile-tab) designer)
   (declare (ignore designer))
-  (cons (a:row (list (dock-button "profile" (if (profiling-p tab) "Stop and report" "Start") :profile nil :button 140) (a:gap)) :h 26)
+  (cons (ui:row (list (dock-button "profile" (if (profiling-p tab) "Stop and report" "Start") :profile nil :button 140) (ui:gap)) :height 26)
         (when (profile-report tab) (text-rows (profile-report tab)))))
 
 ;;; Packages
@@ -289,12 +288,12 @@
      (if package
          (progn
            (do-external-symbols (symbol package) (push symbol own))
-           (list (a:row (list (dock-button "packages" "All" :package nil :quiet 50) (a:caption (string-downcase (package-name package)) :fg :accent)) :h 26)
-                 (ui:table :id "design-symbols" :items (sort own #'string<) :key-of #'identity :on-select '(:design :definition) :width :grow :height :grow
+           (list (ui:row (list (dock-button "packages" "All" :package nil :quiet 50) (ui:label (string-downcase (package-name package)) :class "accent")) :height 26)
+                 (ui:table :id "design-symbols" :items (sort own #'string<) :key-of #'identity :on-select :definition :width :grow :height :grow
                            :columns `((:name "Name" :width 280 :value ,#'string-downcase)
                                       (:kind "Kind" :width 160 :value ,(lambda (symbol) (title "~{~A~^, ~}" (symbol-kinds symbol))))
                                       (:call "Call" :value ,(lambda (symbol) (if (fboundp symbol) (studio:call-text symbol) "")))))))
-         (list (ui:finder :id "design-packages" :prompt "Find a package" :label-of #'string-downcase :on-choose '(:design :package) :width :grow :height :grow
+         (list (ui:finder :id "design-packages" :prompt "Find a package" :label-of #'string-downcase :on-choose :package :width :grow :height :grow
                           :items (remove-duplicates (append (when (designer-project designer) (project-packages designer))
                                                             (sort (mapcar #'package-name (list-all-packages)) #'string<))
                                                     :test #'equal :from-end t)))))))
@@ -320,6 +319,6 @@
   (declare (ignore designer))
   (if (help-entries tab)
       (loop for entry in (help-entries tab)
-            append (list* (a:caption (title "~A   ~A ~A" (field entry "name") (field entry "type") (field entry "signature")) :fg :accent :w :grow)
+            append (list* (ui:label (title "~A   ~A ~A" (field entry "name") (field entry "type") (field entry "signature")) :class "accent" :width :grow)
                           (text-rows (field entry "doc"))))
       (loop for (task) in (lisp-graphics/help:tasks) for i from 0 collect (dock-button (title "task-~D" i) task :help task :item))))

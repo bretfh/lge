@@ -1,21 +1,11 @@
 ;; From the engine root: native/sbcl --script native/studio/take-check.lisp
 ;; Exercise the trusted project boundary without opening SDL or writing a project.
 (require :asdf)
-(asdf:load-system :lisp-graphics/workspace)
-(asdf:load-system :lisp-graphics/build-paths)
-(defpackage #:lisp-graphics/studio/native
-  (:use #:cl #:lisp-graphics/scene #:lisp-graphics/studio/model)
-  (:local-nicknames (#:json #:com.inuoe.jzon) (#:r #:lisp-graphics/studio/replay)))
+(asdf:load-system :lisp-graphics/studio)
 (in-package #:lisp-graphics/studio/native)
-(defvar *refresh* nil)
-(defvar *problem* nil)
-(load "native/studio/projects.lisp")
-(defun flag (x) (if x 1 0))
-(load "native/studio/production.lisp")
-(load "native/studio/take.lisp")
 
 (defun haul (price)
-  (let* ((adapter (r:make-adapter "Haul" "1" (lambda (seed) (vector seed))
+  (let* ((adapter (lisp-graphics/studio/replay:make-adapter "Haul" "1" (lambda (seed) (vector seed))
                                  (lambda (world seconds input)
                                    (declare (ignore seconds))
                                    (incf (aref world 0)
@@ -25,13 +15,13 @@
                                  (lambda (world)
                                    (object "coins" (aref world 0) "rich" (> (aref world 0) 10)
                                            "choices" #("sell" "eat")))))
-         (run (r:start adapter (princ-to-string price) :seed 9)))
-    (dolist (input '("eat" "sell" "eat")) (r:append-step run .1 input))
+         (run (lisp-graphics/studio/replay:start adapter (princ-to-string price) :seed 9)))
+    (dolist (input '("eat" "sell" "eat")) (lisp-graphics/studio/replay:append-step run .1 input))
     (values run #("eat" "sell"))))
 
 (defun captured ()
-  (let ((run (r:start (r:make-adapter "Capture" "1" nil nil nil) "1")))
-    (r:append-step run 0 nil)
+  (let ((run (lisp-graphics/studio/replay:start (lisp-graphics/studio/replay:make-adapter "Capture" "1" nil nil nil) "1")))
+    (lisp-graphics/studio/replay:append-step run 0 nil)
     run))
 
 (let ((*path* (truename "examples/courtyard/project.json")) (price 2) (calls 0))

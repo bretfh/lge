@@ -1,6 +1,7 @@
 (require :asdf)
 (unless (find-package :lisp-graphics/studio/native) (asdf:load-system :lisp-graphics/studio))
 (in-package #:lisp-graphics/studio/native)
+(sb-ext:add-package-local-nickname "A" "LISP-GRAPHICS/UI/RUNTIME")
 
 (defparameter *team-folder* (uiop:ensure-directory-pathname (merge-pathnames (title "lge-team-~36R/" (random (expt 36 8) (make-random-state t))) (uiop:temporary-directory))))
 (defun put-text (path text) (alexandria:write-string-into-file text (ensure-directories-exist path) :if-exists :supersede))
@@ -18,7 +19,7 @@
          (lambda ()
            (let* ((app *editor*) (panel (scene-git (a:app-scene app))) (notes (scene-notes (a:app-scene app))))
              (labels ((show () (a:invalidate app) (win:frame app) (when (desk-problem (desk app)) (error "~A" (desk-problem (desk app)))))
-                      (go-to (key) (handle-action app :page :studio) (setf (desk-panel (desk app)) key) (show))
+                      (go-to (key) (act app :page :studio) (setf (desk-panel (desk app)) key) (show))
                       (press (id) (win:click app id) (show))
                       (write-in (id text) (press id) (win:inject app (list :key 4 64)) (win:inject app (list :text text)) (win:inject app (list :key 40 0)) (show))
                       (picture (name) (let ((root (uiop:getenv "LGE_TEST_ROOT"))) (when root (capture (concatenate (quote string) root name))))))

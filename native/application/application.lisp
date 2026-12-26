@@ -12,9 +12,15 @@
                 #:app-pointer-shape #:app-pw #:app-title
                 #:entry-rect #:thumb)
   (:export #:run #:with-app #:frame #:poll #:inject #:click
-           #:record-actions #:replay #:capture))
+           #:record-actions #:replay #:capture #:window #:render-content #:device #:native-window #:scale))
 (in-package #:lisp-graphics/window/host)
 
+(defun window (component &key (title "LGE") (width 1180) (height 740) minimum)
+  "A host that shows COMPONENT in its own window once RUN or WITH-APP opens it. MINIMUM is the least (WIDTH HEIGHT)."
+  (make-app :scene component :title title :width width :height height :minimum minimum))
+(defun device (host) "The GPU device that draws HOST's window." (app-device host))
+(defun scale (host) "How many pixels HOST's window has for each logical one." (app-scale host))
+(defun native-window (host) "The SDL window of HOST." (app-window host))
 (defun start (app &key (mount t))
   (setf (app-window app) (sdl:open-window (app-title app) (app-width app) (app-height app)))
   (when (app-minimum app)

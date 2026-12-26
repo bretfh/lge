@@ -84,7 +84,7 @@
     (ui:surface (lambda () (destructuring-bind (x y) (editor-corner editor) (canvas:with-transform (:x (- x) :y (- y)) (paint-page editor (contents editor))))) :id "grid" :columns (/ (length (aref rows 0)) (editor-zoom editor)) :rows (/ (length rows) (editor-zoom editor)) :on-pointer :draw
                 :accessible-name (title "~A, ~A" (editor-name editor) (sprite:layer-name (grid-layer editor))))))
 (defun paint-checks (columns rows)
-  (dotimes (y rows) (dotimes (x columns) (canvas:box x y 1 1 (if (oddp (+ x y)) #x2b313d #x232833)))))
+  (dotimes (y rows) (dotimes (x columns) (canvas:box x y 1 1 (ui:ink (if (oddp (+ x y)) :raised :bar))))))
 (defun paint-lines (columns rows)
   (loop for x from 0 to columns do (canvas:line x 0 x rows #x000000 60 1/24)) (loop for y from 0 to rows do (canvas:line 0 y columns y #x000000 60 1/24)))
 

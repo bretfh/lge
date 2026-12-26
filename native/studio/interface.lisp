@@ -48,16 +48,14 @@
 
 (defun release-shown (page)
   (let ((host (shiftf (shown-host page) nil)))
-    (when host (ignore-errors (core:unmount (a:app-scene host))))))
+    (when host (ignore-errors (ui:close-view host)))))
 
 (defun shown-component (page)
   (let ((class (loaded-p (page-designer page))))
     (unless (and (shown-host page) (eq class (shown-class page)))
       (release-shown page)
-      (let* ((component (make-instance class)) (host (a:make-app :scene component)))
-        (core:mount component host)
-        (setf (shown-host page) host (shown-class page) class)))
-    (a:app-scene (shown-host page))))
+      (setf (shown-host page) (ui:open-view (make-instance class)) (shown-class page) class))
+    (app:root (shown-host page))))
 
 (defun shown-view (page)
   (or (shown-tree page)
@@ -65,47 +63,44 @@
         (setf (shown-marks page) marks
               (shown-tree page) (b:with-marks (marks) (b:draw-view (page-design page) (shown-component page)))))))
 
-(defun pick-control (key prefix label &key (style :item) (w :grow) (h 32))
-  (a:control :role :button :id (title "design-~A-~A" prefix key) :on '(:design :select) :arg key :title label
-             :drop (list :design :drop key) :style style :w w :h h))
+(defun pick-control (key prefix label &key (style :item) (width :grow) (height 32))
+  (ui:button label :id (title "design-~A-~A" prefix key) :on-activate :select :on-drop :drop :subject key :accessible-name label :style style :width width :height height))
 
-(defun paint-shown (app x y width height)
-  (let* ((page (designer-page (designer (desk app)))) (design (page-design page)) (surface (a:app-surface app))
-         (selection (selected-key page)) (state (style-state page)) (controls (a:app-controls app)) (focus (a:app-focus app))
-         (tree (shown-view page)) (placed nil)
-         (css:*preview* (lambda (name)
-                          (when (and (equal name selection) (not (eq state :normal))) (list (string-downcase state))))))
+(ui:defwidget (design-canvas ui:control) (page :help "The Interface page whose window it shows."))
+(defmethod ui:paint-content ((node design-canvas) app surface placed visible)
+  (declare (ignore app surface visible))
+  (let* ((page (design-canvas-page node)) (designer (page-designer page)))
+    (multiple-value-bind (x y width height) (ui:content-box placed)
+      (handler-case (paint-shown page x y width height)
+        (error (e)
+          (setf (designer-trouble designer) (princ-to-string e))
+          (ui:invalidate page))))))
+
+(defun paint-shown (page x y width height)
+  (let* ((design (page-design page)) (selection (selected-key page)) (state (style-state page)) (surface p:*surface*) (tree (shown-view page))
+         (shown (b:with-marks ((shown-marks page))
+                  (ui:paint-view tree x y width height
+                                 :states (lambda (name) (when (and (equal name selection) (not (eq state :normal))) (list (string-downcase state))))))))
     (setf (shown-target page) nil (shown-outline page) nil (shown-places page) nil)
-    (unwind-protect
-         (progn (setf (a:app-controls app) nil (a:app-focus app) nil)
-                (setf placed (b:with-marks ((shown-marks page)) (a:compose-tree app tree x y width height))))
-      (setf (a:app-controls app) controls (a:app-focus app) focus))
-    (layout:walk-visible
-     placed
-     (lambda (p bounds parent)
-       (let* ((node (layout:placed-node p)) (control (b:control-of design (shown-marks page) node)))
-         (if (null control) parent
-             (let ((item (a::entry (pick-control (b:control-key control) "pick" "") bounds (layout:rectangle p) parent p (a:app-scene app))))
-               (push item (a:app-controls app))
-               (push (cons (b:control-key control) (layout:rectangle p)) (shown-places page))
-               (when (member (b:control-key control) (other-keys page) :test #'equal)
-                 (destructuring-bind (u v w h) bounds (p:rect surface u v w h (a:ink app :accent) 0 1)))
-               (when (equal selection (b:control-key control))
-                 (push bounds (shown-outline page))
-                 (unless (shown-target page) (setf (shown-target page) node)))
-               item))))
-     (list x y width height))
+    (loop for (node visible place) in shown for control = (b:control-of design (shown-marks page) node)
+          when control
+            do (let ((key (b:control-key control)))
+                 (apply #'ui:place-control (pick-control key "pick" "") visible)
+                 (push (cons key place) (shown-places page))
+                 (when (member key (other-keys page) :test #'equal)
+                   (destructuring-bind (u v w h) visible (p:rect surface u v w h (ui:ink :accent) 0 1)))
+                 (when (equal selection key)
+                   (push visible (shown-outline page))
+                   (unless (shown-target page) (setf (shown-target page) node)))))
     (dolist (bounds (shown-outline page))
       (destructuring-bind (u v w h) bounds
         (when (resize-gesture page) (destructuring-bind (width height) (resize-gesture page) (setf w (or width w) h (or height h))))
-        (p:rect surface u v w h #x1575e2 0 2)))
-    (loop for (u v w h) in (shown-guides page) do (p:rect surface u v w h (a:ink app :warn)))
+        (p:rect surface u v w h (ui:ink :outline) 0 2)))
+    (loop for (u v w h) in (shown-guides page) do (p:rect surface u v w h (ui:ink :warn)))
     (when (and (typep (selected-control page) 'b:call) (= 1 (length (shown-outline page))))
       (loop for (id verb u v w h) in (selection-handles page (selected-control page))
-            for area = (list u v w h)
-            do (p:rect surface (+ u 2) (+ v 2) (- w 4) (- h 4) (a:ink app :accent) 2)
-               (push (a::entry (a:control :id (title "design-~A" id) :role :separator :drag (list :design verb) :w w :h h) area area nil nil (a:app-scene app))
-                     (a:app-controls app))))))
+            do (p:rect surface (+ u 2) (+ v 2) (- w 4) (- h 4) (ui:ink :accent) 2)
+               (ui:place-control (ui:control :id (title "design-~A" id) :role :separator :drag verb :w w :h h) u v w h)))))
 
 (defun shown-place (page control) (rest (assoc (b:control-key control) (shown-places page) :test #'equal)))
 (defgeneric selection-handles (page control)
@@ -130,7 +125,7 @@
   (:documentation "LENGTH from START, moved to an edge or a size that another control already has, and the line to show for it.")
   (:method ((page interface-page) length start axis)
     (let ((best nil))
-      (unless (a:control-key-p (page-app page))
+      (unless (member :control (ui:modifiers (page-app page)))
         (loop for (key . place) in (shown-places page)
               unless (equal key (selected-key page))
                 do (destructuring-bind (u v w h) place
@@ -139,18 +134,10 @@
                              when (and (< far 6) (< start at) (or (null best) (< far (first best)))) do (setf best (list far at (funcall line at))))))))
       (if best (values (round (- (second best) start)) (third best)) (values length nil)))))
 
-(defun paint-safely (app x y width height)
-  (let ((designer (designer (desk app))))
-    (handler-case (paint-shown app x y width height)
-      (error (e)
-        (setf (designer-trouble designer) (princ-to-string e))
-        (a:invalidate app)))))
-
 (defmethod middle ((page interface-page))
   (let ((designer (page-designer page)))
     (if (and (page-design page) (loaded-p designer) (null (designer-trouble designer)) (null (designer-loader designer)))
-        (a:column (list (a:control :role :canvas :id "design-surface" :painter #'paint-safely :w :grow :h :grow))
-                  :pad 14 :w :grow :h :grow :bg :bar)
+        (ui:column (list (design-canvas :id "design-surface" :role :canvas :page page :width :grow :height :grow)) :padding 14 :width :grow :height :grow :class "bar")
         (window-prompt designer))))
 
 ;;; Tree and palette
@@ -158,7 +145,7 @@
 (defun control-tree (page)
   (ui:tree :id "design-tree" :roots (list (b:design-root (page-design page))) :opened t :width :grow :height :grow
            :children-of #'b:control-children :key-of #'b:control-key :label-of #'b:control-label
-           :selected (selected-key page) :on-select '(:design :select) :on-drop '(:design :drop)))
+           :selected (selected-key page) :on-select :select :on-drop :drop))
 
 (defun design-palette (page)
   (b:palette (find-package (string-upcase (b:design-package (page-design page))))))
@@ -166,15 +153,12 @@
 (defmethod rail ((page interface-page))
   (if (page-design page)
       (ui:split :id "design-palette-split" :direction :column :sized :second :start 170 :width :grow :height :grow
-                :sides (list (a:column (append (window-list (page-designer page)) (list (db-heading "VIEW") (control-tree page))) :w :grow :h :grow :gap 4)
-                             (a:column (list (db-heading "ADD CONTROL")
-                                             (a:scroll "design-palette"
-                                                       (loop for (a b) on (design-palette page) by #'cddr
+                :sides (list (ui:column (append (window-list (page-designer page)) (list (db-heading "VIEW") (control-tree page))) :width :grow :height :grow :gap 4)
+                             (ui:column (list (db-heading "ADD CONTROL")
+                                             (rows "design-palette" (loop for (a b) on (design-palette page) by #'cddr
                                                              collect (apply #'db-row
                                                                             (loop for (operator) in (remove nil (list a b)) for name = (string-downcase operator)
-                                                                                  collect (db-button (title "add-~A" name) (title "+ ~A" name) :add operator))))
-                                                       36))
-                                       :w :grow :h :grow :gap 4)))
+                                                                                  collect (db-button (title "add-~A" name) (title "+ ~A" name) :add operator)))) 36)) :width :grow :height :grow :gap 4)))
       (window-list (page-designer page))))
 
 (defmethod page-choice ((page interface-page))
@@ -200,7 +184,7 @@
    (event-fields control)
    (list (db-row (db-button "parent" "Container" :outward nil :button :grow (null (b:control-parent control))) (db-button "beside" "All beside" :beside nil :button :grow (null (b:control-parent control)))
                  (db-button "alike" "Same kind" :alike)))
-   (when (other-controls page) (list (a:caption (title "~D controls selected. A change applies to all of them." (1+ (length (other-keys page)))) :style :small :fg :accent :w :grow)))
+   (when (other-controls page) (list (ui:label (title "~D controls selected. A change applies to all of them." (1+ (length (other-keys page)))) :style :small :class "accent" :width :grow)))
    (when (b:control-parent control)
      (list (db-heading "ARRANGE")
            (db-row (db-button "earlier" "Earlier" :shift -1) (db-button "later" "Later" :shift 1))
@@ -209,9 +193,9 @@
            (db-button "delete" "Delete" :delete)))))
 
 (defmethod control-fields ((control b:block-control) page)
-  (append (list (a:caption "Computed by this code. Move it whole, or edit it." :style :small :w :grow))
+  (append (list (ui:label "Computed by this code. Move it whole, or edit it." :style :small :width :grow))
           (loop for line in (uiop:split-string (b:control-text control) :separator '(#\Newline)) repeat 12
-                collect (a:caption line :style :code :w :grow))
+                collect (ui:label line :style :code :width :grow))
           (call-next-method)))
 
 (defmethod control-fields ((control b:call) page)
@@ -222,7 +206,7 @@
                      (ui:property-row (title "design-prop-~(~A~)" property)
                                       (list* :label (title "~A~:[~; ƒ~]" (substitute #\Space #\- (string-capitalize property)) computed) description)
                                       (if computed text (b:literal-value description text))
-                                      :computed computed :on-change '(:design :prop) :subject property :label-width 104)))
+                                      :computed computed :on-change :prop :subject property :label-width 104)))
    (call-next-method)))
 
 (defun event-fields (control)
@@ -263,7 +247,7 @@
 (defun style-field (page property)
   (let* ((local (style-value page property)) (target (shown-target page)) (computed (when target (getf (css:values-of target) property)))
          (row (ui:property-row (title "design-css-~(~A~)" property) (lisp-graphics/ui/property:describe-property (lisp-graphics/ui/property:find-style-property property))
-                               (or local (when computed (shown-value property computed))) :on-change '(:design :css) :subject property :label-width 118)))
+                               (or local (when computed (shown-value property computed))) :on-change :css :subject property :label-width 118)))
     (if local row (ui:styled row :style '(:opacity "65%")))))
 
 (defun style-fields (page)
@@ -276,7 +260,7 @@
            (apply #'db-row (loop for k in '(:normal :hover :active :focus) for label in '("Base" "Hover" "Down" "Focus")
                                  collect (mode-button (title "state-~(~A~)" k) label :state k state
                                                       (and (not (eq k :normal)) (null (style-selector page))))))
-           (a:caption (or (style-selector page) ":style on this control") :style :code :fg :accent :w :grow)
+           (ui:label (or (style-selector page) ":style on this control") :style :code :class "accent" :width :grow)
            (apply #'db-row (loop for hex in '("#272a43" "#475cba" "#147769" "#da6446" "#ffb55c" "#fff3de") for i from 0
                                  collect (ui:styled (db-button (title "fill-~D" i) "" :swatch hex)
                                                     :style (list :background-color hex :border-radius 5)))))
@@ -285,12 +269,12 @@
      (when target
        (cons (db-heading "COMPUTED STYLE")
              (loop for (k v) on (css:values-of target) by #'cddr
-                   collect (a:caption (title "~(~A~)  ~A   ~A" k (shown-value k v) (css:source-of target k)) :style :small :w :grow)))))))
+                   collect (ui:label (title "~(~A~)  ~A   ~A" k (shown-value k v) (css:source-of target k)) :style :small :width :grow)))))))
 
 (defmethod fields ((page interface-page))
   (when (page-design page)
     (let ((control (selected-control page)) (mode (page-mode page)))
-      (list* (db-row (a:caption (string-upcase (b:control-label control)) :style :section :fg :subtle :w :grow)
+      (list* (db-row (ui:label (string-upcase (b:control-label control)) :style :section :class "subtle" :width :grow)
                      (db-button "source" "Edit source" :source nil :quiet 94))
              (db-row (mode-button "layout-tab" "Layout" :mode :layout mode)
                      (mode-button "style-tab" "Style" :mode :style mode (not (typep control 'b:call))))
@@ -299,7 +283,8 @@
 ;;; Verbs
 
 (defmethod perform ((page interface-page) (verb (eql :select)) key)
-  (if (a:shift-p (page-app page))
+  (when (consp key) (setf key (first key)))
+  (if (member :shift (ui:modifiers (page-app page)))
       (let ((old (selected-key page)))
         (cond ((equal key old) (when (other-keys page) (setf (selected-key page) (pop (other-keys page)))))
               ((member key (other-keys page) :test #'equal) (setf (other-keys page) (remove key (other-keys page) :test #'equal)))
@@ -308,7 +293,7 @@
 (defun show-pages (page control)
   (loop for inner = control then outer for outer = (and inner (b:control-parent inner)) while outer
         do (let ((key (b:page-key inner)))
-             (when key (setf (a:control-state (page-app page) (b:control-key outer)) key)))))
+             (when key (setf (ui:control-state (page-app page) (b:control-key outer)) key)))))
 (defun choose-control (page key)
   (let ((control (and (page-design page) (b:find-control (page-design page) key)))) (when control (show-pages page control)))
   (setf (selected-key page) key (style-state page) :normal (style-scope page) :id))
@@ -340,7 +325,7 @@
   (destructuring-bind (property value) change
     (let* ((control (selected-control page)) (text (if (stringp value) value (string-downcase (prin1-to-string value)))) (change (list property text)))
       (if (and (b:computed-property-p control property) (string/= text (b:property-text control property)))
-          (ask (page-app page) (title "Replace ~A with ~A?" (b:property-text control property) text) :replace (list property text))
+          (ask page (title "Replace ~A with ~A?" (b:property-text control property) text) :replace (list property text))
           (perform page :replace change)))))
 
 (defmethod perform ((page interface-page) (verb (eql :replace)) change)
@@ -446,10 +431,10 @@
       (note (title ":~A in ~A" action (file-namestring path))))))
 
 (defmethod page-key ((page interface-page) code command)
-  (let* ((shift (a:shift-p (page-app page)))
+  (let* ((shift (member :shift (ui:modifiers (page-app page))))
          (verb (cond (command (case code (6 '(:copy)) (25 '(:paste)) (4 '(:beside))))
                      (shift (case code (79 '(:nudge (8 nil))) (80 '(:nudge (-8 nil))) (81 '(:nudge (nil 8))) (82 '(:nudge (nil -8)))))
                      (t (case code ((82 80) '(:shift -1)) ((81 79) '(:shift 1)) ((76 42) '(:delete)) (41 '(:outward)) (40 '(:inward)))))))
     (when (and verb (page-design page))
-      (handle-action (page-app page) (list :design (first verb)) (second verb))
+      (act page (first verb) (second verb))
       t)))

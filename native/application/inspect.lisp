@@ -23,6 +23,7 @@
   (dolist (event events) (inject app event))
   (snapshot app))
 (defun record-actions (app events)
+  "Replay EVENTS in APP and return what was recorded."
   (begin-recording app)
   (unwind-protect (replay app events) (stop-recording app))
   (event-log app))

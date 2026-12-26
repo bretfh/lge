@@ -97,13 +97,11 @@
       (rt:dialog host (rt:id item)
                  (lambda (host)
                    (declare (ignore host))
-                   (rt::region :owner scene :align :stretch :w :grow :h :grow
-                               :children
-                               (list (column (loop for choice in choices for n from 0
+                   (column (loop for choice in choices for n from 0
                                                    collect (if (eq choice :line) (box nil :height 1 :width :grow :style '(:background-color "theme(edge)" :margin "4px 0"))
                                                                (menu-row (part (rt:id item) n) choice)))
-                                             :padding 6 :gap 2 :height :grow :background :bar))))
-                 (max w 200) (+ 12 (loop for choice in choices sum (if (eq choice :line) 11 32))) x (+ y h 4)))))
+                                             :padding 6 :gap 2 :height :grow :background :bar :class "menu"))
+                 (max w 200) (+ 12 (loop for choice in choices sum (if (eq choice :line) 11 32))) x (+ y h 4) scene))))
 (defun menu-row (id choice)
   (destructuring-bind (label verb &optional value &key keys disabled checked) choice
     (rt:control :id id :role :button :title label :h 30 :style :item :disabled disabled :checked checked :w :grow
@@ -147,8 +145,8 @@
                                                                 (lambda (host item) (declare (ignore item))
                                                                   (rt:dialog host nil nil 0 0) (when verb (rt:action scene host verb (make-event id subject key))))
                                                                 :h 30 :w :grow :style (if (equal key value) :selected :item))))))
-                           :padding 6 :height :grow :background :bar))
-                 (max w 160) (+ 12 (* 32 (min 10 (length choices)))) x (+ y h 4)))))
+                           :padding 6 :height :grow :background :bar :class "menu"))
+                 (max w 160) (+ 12 (* 32 (min 10 (length choices)))) x (+ y h 4) scene))))
 
 (defwidget (slider rt:control)
   "A number to drag between two limits."

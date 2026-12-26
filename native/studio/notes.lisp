@@ -8,7 +8,7 @@
 (defun person () (let ((folder (project-directory))) (or (ignore-errors (git:git folder '("config" "user.name") :missing t)) (uiop:getenv "USER") "")))
 (defun written-revision (&optional (directory (project-directory))) (let ((repository (git:find-repository directory))) (when repository (let ((revision (first (git:history repository :limit 1)))) (when revision (git:revision-id revision))))))
 (defun project-notes ()
-  (let ((panel (scene-notes (a:app-scene *editor*))) (folder (project-directory)))
+  (let ((panel (scene-notes (app:root *editor*))) (folder (project-directory)))
     (unless (and (panel-notes panel) (equal folder (notes:notes-directory (panel-notes panel)))) (setf (panel-notes panel) (notes:read-notes folder)))
     (panel-notes panel)))
 (defun notes-about (path) (remove-if-not (lambda (note) (let ((document (d:reference-document (notes:note-reference note)))) (and document (uiop:string-suffix-p path (princ-to-string document))))) (notes:notes-list (project-notes))))
