@@ -263,7 +263,18 @@ one after it moves, is renamed or has its neighbors removed.
 *Verify* in [[file:../test/score.lisp][score]] and [[file:../test/studio-editors.lisp][editor tests]]. Select a note, sort and remove others,
 undo, save and reopen. The same note is selected throughout.
 
-** TODO 1.4 · Make every authored change inspectable and recoverable
+** ACTIVE 1.4 · Make every authored change inspectable and recoverable
+
+- [X] Change a note, clip, part, layer or asset setting with a typed operation, from
+  Lisp or Studio. Only the changed value is rewritten in the file. Tested in
+  [[file:../test/assets.lisp][assets]].
+- [X] Compare two versions of an asset by part and refuse a stale edit.
+- [ ] Keep an edit made elsewhere during a drag, and let Escape cancel the drag.
+- [ ] Put new, imported, recorded and frozen files in the history with their name, so
+  one Undo takes back both.
+- [ ] Show what Undo will take back.
+- [ ] Interrupt a grouped save at every write in a test.
+- [ ] Say when a failed build is showing an older version, and why.
 
 Keep [[file:../src/studio/edits.lisp][source edits]], [[file:../src/studio/history.lisp][grouped history]] and [[file:../src/studio/changes.lisp][save recovery]] as the integration
 points. Resource editing currently sends serialized contents through
