@@ -3,14 +3,14 @@
 #+date: 2026-12-25
 #+options: toc:2 num:nil
 
-* Studio implementation status
+* What this is
 
-The native Projects page, Design preview, Layout and Style inspectors,
-Lisp editor, Run and Review use the same =view.lisp=. The supported style
-properties and selectors live in [[file:../src/ui/style.lisp][ui/style]]. See [[file:../README.md][the Studio walkthrough]]
-for the working path. The editor recognizes built-in view forms. Opening
-arbitrary ASDF applications, DOM stylesheet integration and retaining a
-running component while editing remain planned.
+The design that =ui:= was built from, kept for its reasons. Stylesheets,
+classes, states, transitions, elements in the browser, the designer and
+opening any ASDF system are done. The sections below still speak of them as
+plans, and some names changed. For what a call does now, run
+=sh native/lisp --script tools/help.lisp ui:button=. To write an application,
+start with [[file:../.agents/skills/lge/SKILL.md][the lge skill]] and [[file:../examples/egg/main.lisp][the egg timer]].
 
 * What the author does
 

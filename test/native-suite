@@ -10,7 +10,7 @@ run() {
 export SDL_VIDEO_DRIVER="${SDL_VIDEO_DRIVER:-offscreen}" SDL_AUDIO_DRIVER=dummy MESA_SHADER_CACHE_DISABLE=true
 for test in implementation editor project code documents builder native-gpu native-ui style native-api app-sdl embed app-examples native-studio designer native-tools \
     studio-editors studio-team studio-resources studio-mesh studio-panels guide drafts operations score canvas git \
-    checks process release handoff frames moments shape consumers scene-resources export packed; do
+    checks process release handoff frames moments shape consumers scene-resources export packed skills; do
     case "$test${LGE_LOCAL:-}" in export1|packed1) echo "== $test skipped: it needs guix"; continue;; esac
     run "$test"
 done

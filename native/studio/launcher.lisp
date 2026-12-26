@@ -36,14 +36,14 @@
 
 (defun start (&key (path (or (uiop:getenv "LGE_PROJECT") (merge-pathnames "project.json" *studio-dir*)))
                    check (width 1180) (height 740) (backend :sdl) (port 8391) (store (uiop:getenv "LGE_STORE")))
-  "Open Studio on PATH in a window, or with :BACKEND :BROWSER on a local web page at PORT.
+  "Open Studio on PATH, a saved scene or an .asd, in a window, or with :BACKEND :BROWSER on a local web page at PORT.
 STORE is a folder that keeps private drafts and proposals.
 CHECK runs with the same window and project lifetime as interactive use."
   (let ((rig (uiop:getenv "LGE_RIG")) (*store* store))
     (when (and rig (plusp (length rig)))
       (setf *rig-file* (truename rig))
       (load-rig rig))
-    (with-project (path)
+    (with-project ((if (equal "asd" (pathname-type path)) (make-pathname :type "json" :defaults path) path))
       (if check
           (let ((*editor* (editor :width width :height height)))
             (win:with-app (app *editor*) (win:frame app) (funcall check)))

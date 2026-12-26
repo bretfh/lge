@@ -94,3 +94,8 @@ A provider names its operations and performs them on a thread of its own.")
       (:running (error "~A has not finished" (job-operation job)))
       (:cancelled (error 'cancelled))
       (:failed (error "~A failed: ~A" (job-operation job) (job-message job))))))
+
+(loop for (name text) in
+      '((provider-name "What PROVIDER is registered as.") (job-operation "The operation JOB performs.") (job-inputs "What JOB was given.")
+        (job-mode "Whether JOB is a :PREVIEW or for good.") (job-provider "Who performs JOB."))
+      do (setf (documentation name 'function) text))

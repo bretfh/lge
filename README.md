@@ -4,6 +4,8 @@ LGE is a Common Lisp toolkit for applications, games and editors. Run the
 same scene in an SDL3 window, in a browser or headlessly. Studio uses the
 same controls and scene lifecycle as your application.
 
+Working with a coding agent? [AGENTS.md](AGENTS.md) points it at the skills.
+
 ## Try it on Linux
 
 From a checkout with GNU Guix, choose a command. The first run compiles

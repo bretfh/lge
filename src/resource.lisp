@@ -263,3 +263,9 @@ Returns the names packed."
                     (setf (packed resource) (list (or (first (made-of resource)) (revision resource)) (type-of-file file) (file-bytes file)))
                     (name resource))))
 (defgeneric made-of (resource) (:method ((resource resource)) nil) (:method ((resource product)) (made resource)))
+
+(loop for (name text) in
+      '((name "What RESOURCE is called.") (kind "What its contents are, such as :IMAGE or :SOUND.") (path "Its file, as it was registered.") (system "The system that brings it.")
+        (notes "Its license, author and whatever else was noted.") (problem "Why it could not be made or read, or NIL.") (recipe "How a made resource is made.") (source "What a recipe starts from.")
+        (options "What a recipe passes to its function.") (cache "A file named by PARTS in the folder where made resources are kept."))
+      do (setf (documentation name 'function) text))

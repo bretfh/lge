@@ -141,7 +141,7 @@
     (with-foreign-object (e :uint64 16)
       (dotimes (i 16) (setf (mem-aref e :uint64 i) 0))
       (setf (mem-ref e :uint32) (ecase kind
-                                  (:move #x400) (:down #x401) (:up #x402) (:wheel #x403)
+                                  (:quit #x100) (:move #x400) (:down #x401) (:up #x402) (:wheel #x403)
                                   (:blur #x20f) (:key #x300) (:key-up #x301))
             (mem-ref e :uint32 16) (window-id window))
       (case kind

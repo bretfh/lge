@@ -1,0 +1,33 @@
+(require :asdf)
+(asdf:load-system :lisp-graphics/help)
+(asdf:load-system :lisp-graphics/studio)
+(in-package #:lisp-graphics/help)
+
+(defun line (text) (let ((text (or text ""))) (subseq text 0 (position #\Newline text))))
+(defun unqualified (text) (ppcre:regex-replace-all "[a-z][a-z0-9/-]*::?(?=[a-z*])" text ""))
+(defun options-of (name)
+  "What can be given to a control, with the arguments that say something about themselves."
+  (let ((tag (string-downcase (subseq name (1+ (position #\: name))))))
+    (when (and (uiop:string-prefix-p "ui:" name) (member tag (lisp-graphics/ui/widget:widgets) :test #'equal))
+      (loop for prop in (set-difference (lisp-graphics/ui/widget:own-props-of tag) (lisp-graphics/ui/widget:own-props-of "control")) for property = (lisp-graphics/ui/widget:property-of tag prop)
+            when (lisp-graphics/ui/property:property-help property)
+              collect (list prop (lisp-graphics/ui/property:property-help property) (lisp-graphics/ui/property:property-default property))))))
+(defun describe-call (name)
+  (let ((found (lookup name)))
+    (if (equal "available" (gethash "status" found))
+        (let ((options (options-of name)))
+          (format t "~&~A~%~A~%~:{  :~(~A~)~18T~A~@[ Default ~(~S~).~]~%~}~A~2%"
+                  (if options (format nil "~A &key (:width :height :class :id :disabled :stylesheet :style and these)" name) (unqualified (or (gethash "signature" found) name))) (gethash "doc" found) options (gethash "source" found)))
+        (format t "~&~A is not a public call. Try ~A: for the calls of its package.~2%" name (subseq name 0 (position #\: name))))))
+(defun list-calls (prefix)
+  (let ((package (find-package (string-upcase (format nil "lisp-graphics/~A" prefix)))) (names nil))
+    (unless package (error "There is no package ~A" prefix))
+    (format t "~&~@[~A~2%~]" (documentation package t))
+    (do-external-symbols (symbol package) (push symbol names))
+    (dolist (symbol (sort names #'string<))
+      (format t "~(~A:~A~)~32T~A~%" prefix symbol (line (or (documentation symbol 'function) (documentation symbol 'type) (documentation symbol 'variable)))))))
+
+(let ((names (uiop:command-line-arguments)))
+  (if names
+      (dolist (name names) (if (uiop:string-suffix-p name ":") (list-calls (string-right-trim ":" name)) (describe-call name)))
+      (loop for (task name) in (tasks) do (format t "~&~A~36T~A~%" task name))))

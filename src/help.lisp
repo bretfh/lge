@@ -78,7 +78,7 @@ Use LOOKUP for one structured result, or TASKS to choose an entry point.")
   (let* ((root "lisp-graphics/")
          (short (if (uiop:string-prefix-p root prefix) (subseq prefix (length root)) prefix)))
     (when (member short '("ui" "window" "render" "game" "world" "draft" "studio" "core" "help"
-                          "scene" "browser-scene" "app" "audio" "editor" "builder" "canvas" "score" "source"
+                          "scene" "browser-scene" "app" "audio" "editor" "builder" "canvas" "score" "source" "resource" "provider"
                           "studio/documents" "studio/git" "studio/notes" "studio/check" "studio/moment" "studio/handoff")
                   :test #'equal)
       (concatenate 'string root short))))
