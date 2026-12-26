@@ -53,8 +53,6 @@ same rectangles in the same order.")
                    for placed = (build child)
                    unless (eq :none (s:value (placed-values placed) :display)) collect placed))))
 
-;;; Boxes
-
 (defmacro with-edges ((values whole) &body body)
   `(let* ((edge-left (+ (s:used-or (s:value ,values :padding-left) ,whole 0) (s:used-or (s:value ,values :border-left-width) ,whole 0)))
           (edge-right (+ (s:used-or (s:value ,values :padding-right) ,whole 0) (s:used-or (s:value ,values :border-right-width) ,whole 0)))
@@ -126,8 +124,6 @@ same rectangles in the same order.")
           (list (or w (limited (+ wide sides) v :min-width :max-width width))
                 (or h (limited (+ high ends) v :min-height :max-height height))
                 lines))))))
-
-;;; Flex
 
 (defstruct item placed (main 0) (cross 0) (grow 0) (shrink 0) (outer 0) (low 0) high)
 
@@ -259,8 +255,6 @@ same rectangles in the same order.")
                   (incf at (+ size gap extra (margin kid after width) (if (automatic-p kid after) share 0)))))))
           (incf at-across (+ depth between)))))))
 
-;;; Grid
-
 (defun grid-cells (kids columns)
   "Give each child a column, a row and spans, filling rows in order."
   (let ((taken (make-hash-table :test 'equal)) (row 0) (column 0))
@@ -349,8 +343,6 @@ same rectangles in the same order.")
 (defmethod measure-children ((display (eql :none)) p width) (declare (ignore p width)) (values 0 0))
 (defmethod arrange-content ((display (eql :none)) p x y width height) (declare (ignore p x y width height)))
 
-;;; Placement
-
 (defun whole (n) (floor (+ n 1/2)))
 (defun content-box (p &optional (x (placed-x p)) (y (placed-y p)) (w (placed-w p)) (h (placed-h p)))
   (with-edges ((placed-values p) w)
@@ -408,8 +400,6 @@ FONT measures text. SCROLL answers how far a scrolling widget has moved."
                      :down (when (eq :grow (s:value (placed-values p) :height)) height))
     (place-child p x y (placed-w p) (placed-h p))))
 
-;;; Rectangles
-
 (defun insidep (p x y)
   (and (<= (placed-x p) x) (< x (+ (placed-x p) (placed-w p)))
        (<= (placed-y p) y) (< y (+ (placed-y p) (placed-h p)))))
@@ -421,8 +411,6 @@ FONT measures text. SCROLL answers how far a scrolling widget has moved."
         (when (and (< l r) (< top bot)) (list l top (- r l) (- bot top)))))))
 (defun contains-point-p (rect x y)
   (destructuring-bind (a b w h) rect (and (<= a x) (< x (+ a w)) (<= b y) (< y (+ b h)))))
-
-;;; Transforms. A matrix is the six numbers A B C D E F of CSS.
 
 (defvar *matrix* nil)
 (defvar *clip* nil)

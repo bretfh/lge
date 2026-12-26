@@ -371,8 +371,7 @@ the actual rendered results and tests a full edit, save, run, reopen cycle.
 
 The original LGE page uses LASS in [[file:../src/serve/page.lisp][serve/page]] since =76d0da2=.
 =4de720b= introduced live HTML layers and presses, =6525c40= initial page
-layers, and =593c456= the browser Studio stylesheet in
-[[file:../src/studio/style.lisp][studio/style]]. =c6fbf89= introduced server-laid-out GL widgets.
+layers. =c6fbf89= introduced server-laid-out GL widgets.
 The current browser application path renders shared controls through the
 atlas. The HTML layer press protocol needs an explicit bridge to application
 events. See [[file:../test/page.lisp][page tests]], [[file:../test/widget.lisp][widget tests]] and [[file:../test/widget-live.lisp][browser input tests]].

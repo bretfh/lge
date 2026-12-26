@@ -33,8 +33,6 @@
 (defun tell (name action x y &key down) (send (act :name name :action action :down down :x x :y y)))
 (defun node-count () (alen (#j:Object:keys *nodes*)))
 
-;;; Showing what LGE sends
-
 (defun part (node tag)
   "The text or canvas of NODE, which comes before the widgets inside it."
   (let ((found (oget node (concatenate 'string "lge" tag))))
@@ -144,8 +142,6 @@
 (defun accept-copy (frame)
   (let ((clipboard (oget #j:navigator "clipboard"))) (unless (missing-p clipboard) ((oget clipboard "writeText") (oget frame "text")))))
 
-;;; Telling LGE what happened
-
 (defun listen (kind function) ((oget *top* "addEventListener") (jsstring kind) (lambda (event) ((oget event "stopPropagation")) (funcall function event))))
 (defun spot (event) (values (oget event "clientX") (oget event "clientY")))
 (defun mods (event)
@@ -221,7 +217,7 @@
     ((oget *top* "addEventListener") "wheel"
      (lambda (event)
        ((oget event "stopPropagation")) ((oget event "preventDefault"))
-       (let ((step (case (oget event "deltaMode") (0 (/ 1 52)) (1 1/2) (t 8))))
+       (let* ((mode (oget event "deltaMode")) (step (cond ((= mode 0) (/ 1 52)) ((= mode 1) 1/2) (t 8))))
          (multiple-value-bind (x y) (spot event) (tell "roll" (princ-to-string (round (* -1000 step (oget event "deltaY")))) x y))))
      how))
   (listen "keydown" #'key-down)

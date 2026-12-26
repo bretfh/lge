@@ -30,8 +30,6 @@
 (defgeneric control-text (control)
   (:method ((control control)) (source:form-text (source-of control) (control-form control))))
 
-;;; Reading
-
 (defun view-classes (text)
   (loop for definition in (source:definitions text)
         for (name parameters) = (source:definition-signature definition)
@@ -121,8 +119,6 @@
 
 (defun find-control (design key)
   (find key (controls design) :key #'control-key :test #'equal))
-
-;;; Properties
 
 (defgeneric properties (control)
   (:method ((control control)) nil)
@@ -227,8 +223,6 @@
         ((every #'digit-char-p text) text)
         (t (readable text))))
 
-;;; Editing
-
 (defgeneric set-property (control property text)
   (:method ((control call) property text)
     (let* ((source (source-of control)) (old (property-form control property))
@@ -316,8 +310,6 @@
   (source:replace-form (source-of control) (control-form control)
                        (format nil "(~A (list ~A) :gap 6)" operator (copy-control control))))
 
-;;; Styles
-
 (defclass rule ()
   ((design :initarg :design :reader rule-design)
    (text :initarg :text :reader rule-text)
@@ -375,8 +367,6 @@
                                     :start (1+ (length (call-positional control)))))
           (t (source-of control)))))
 
-;;; Drawing the component itself
-
 (defvar *marks* nil)
 (defmacro with-marks ((table) &body body) `(let ((*marks* ,table)) ,@body))
 
@@ -412,8 +402,6 @@
 (defun control-of (design table node)
   (let ((index (gethash (w:node-origin node) table)))
     (when index (nth index (controls design)))))
-
-;;; What can be added
 
 (defvar *palette* nil)
 (defun register-control (operator text)

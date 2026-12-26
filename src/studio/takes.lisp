@@ -71,7 +71,7 @@ Pass the rig REVISION from RIG-INFO. SCALE and HEIGHT frame the isolated pose."
       (let ((left (palette (cdr stage))) (right (when other (palette (cdr other)))))
         (setf (player-stage player) (car stage)
               (s:live-world *game*) (preview-world player)
-              (s::fixed-palette *game*) (lambda (a) (if (equal "reference" (actor-path a)) right left))
+              (s:original *game*) (lambda (a) (if (equal "reference" (actor-path a)) right left))
               (s:dirty *game*) t)))))
 
 (defun show (&optional name)

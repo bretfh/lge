@@ -59,8 +59,6 @@
                                               :help (when direct (documentation direct t))))))
   (:method ((instance standard-object)) (properties (class-of instance))))
 
-;;; Reading CSS values
-
 (defun number-end (text start)
   (let ((at start) (digits nil))
     (when (and (< at (length text)) (find (char text at) "+-")) (incf at))
@@ -112,8 +110,6 @@
     (if (and (null (rest groups)) (first groups) (null (rest (first groups)))) (first (first groups))
         (error "Expected one value"))))
 (defun words-of (value) (let ((groups (terms value))) (when (rest groups) (error "Unexpected comma")) (first groups)))
-
-;;; Value kinds
 
 (defgeneric parse-value (kind value &rest options)
   (:documentation "Read authored VALUE as KIND, or signal why it is not one."))
@@ -243,8 +239,6 @@
         (error "Expected ~{~(~A~)~^, ~}" choices))))
 (defmethod value-text ((kind (eql :choice)) value &rest choices) (declare (ignore choices)) (lower value))
 
-;;; Colors
-
 (defun hex (text)
   (let* ((digits (subseq text 1)) (size (length digits)))
     (unless (and (member size '(3 4 6 8)) (every (lambda (c) (digit-char-p c 16)) digits)) (error "Expected #RRGGBB"))
@@ -288,8 +282,6 @@
                (mapcar (lambda (x y) (+ x (* at (- y x)))) a b))
         (call-next-method))))
 
-;;; Type
-
 (defmethod parse-value ((kind (eql :family)) value &rest options)
   (declare (ignore options))
   (unless (and (stringp value) (<= 1 (length value) 160)) (error "Expected a font name"))
@@ -317,8 +309,6 @@
       (if (realp value) (list :em value) value)))
 (defmethod value-text ((kind (eql :leading)) value &rest options) (declare (ignore options)) (value-text :length value))
 (defmethod compute-value ((kind (eql :leading)) value &rest options) (declare (ignore options)) (compute-value :length value))
-
-;;; Paint
 
 (defun split-color (terms)
   (loop with color = nil for term in terms
@@ -411,8 +401,6 @@
                   (:file (format nil "url(\"~A\")" (second image))))))
       "none"))
 
-;;; Motion
-
 (defmethod parse-value ((kind (eql :transform)) value &rest options)
   (declare (ignore options))
   (cond ((or (null value) (equal value "none")) nil)
@@ -468,8 +456,6 @@
                                            collect (format nil "~(~A~) ~As ~(~A~) ~As" name (decimal time) easing (decimal delay))))
       "none"))
 
-;;; Grid
-
 (defun track (term)
   (cond ((and (consp term) (eq :call (first term)) (equal "minmax" (second term)))
          (list :minmax (track (first (third term))) (track (first (fourth term)))))
@@ -516,8 +502,6 @@
 
 (defmethod parse-value ((kind (eql :raw)) value &rest options) (declare (ignore options)) (princ-to-string value))
 (defmethod value-text ((kind (eql :raw)) value &rest options) (declare (ignore options)) value)
-
-;;; Style properties
 
 (defclass style-property (property)
   ((inherit :initarg :inherit :initform nil :reader property-inherit)

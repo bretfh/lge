@@ -85,8 +85,6 @@
       (error "~S cannot name a system. Use letters, digits and - _ . +" name))
     name))
 
-;;; Finding a system
-
 (defun available-systems ()
   (asdf:ensure-source-registry)
   (let ((found (make-hash-table :test #'equal)))
@@ -141,8 +139,6 @@
       (unless file (error "~A does not belong to a system" path))
       (source:read-tree (read-text file))
       (make-instance 'project :name (pathname-name file) :file (truename file)))))
-
-;;; Reading a definition
 
 (defun relative (text form default)
   (if form (source:contents text (if (source:form-items form) (first (source:form-items form)) form)) default))

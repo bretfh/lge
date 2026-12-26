@@ -8,9 +8,8 @@
 (defun shown-width (host id &optional (default 0))
   (let ((entry (rt:target host id))) (if entry (third (rt::entry-rect entry)) default)))
 
-;;; Panes
-
 (defwidget (split rt:control)
+  "Two views with a divider to drag between them."
   (sides :help "The two views.")
   (direction :type (member :row :column) :default :row :help "Side by side or one above the other.")
   (start :type (real 0) :default 240 :unit :px :help "How large the sized pane starts.")
@@ -50,6 +49,7 @@
         (:key (let ((step (case (second event) ((79 81) 16) ((80 82) -16)))) (when step (move (+ (split-size split host) (* sign step))) t)))))))
 
 (defwidget (tabs rt:control)
+  "One view at a time, chosen from a row of names."
   (pages :help "A list of (KEY TITLE VIEW). VIEW may be a function, called only while it shows.")
   (selected :help "The key of the page to show. Left out, the control remembers.")
   (on-select :help "The message sent with the key of a tab.")
@@ -72,9 +72,8 @@
   (split :id id :direction :column :sized :second :start size :minimum minimum :on-change on-size :w :grow :h :grow
          :sides (list main (tabs :id (part id "tabs") :pages pages :selected selected :on-select on-select :after after :w :grow :h :grow))))
 
-;;; Scenes
-
 (defwidget (viewport rt:control)
+  "A part of the view that shows a scene."
   (draw :help "Called with the host, a width and a height to submit a camera and draws, as in APP:RENDER-VIEW."))
 (defmethod rt:widget-role ((node viewport)) :viewport)
 (defmethod rt:accessible ((node viewport)) (list* :role :img (call-next-method)))
@@ -90,8 +89,6 @@
   (declare (ignore surface visible))
   (let ((id (part (widget:widget-id node) "shown")) (size (list (l:placed-w placed) (l:placed-h placed))))
     (unless (equal size (rt:control-state app id)) (setf (rt:control-state app id) size) (rt:invalidate app))))
-
-;;; Menus
 
 (defun open-menu (host item choices)
   (let ((scene (rt:entry-scene item)))
@@ -117,8 +114,6 @@
   "A button that opens a list. A choice is (LABEL VERB &OPTIONAL VALUE &KEY KEYS DISABLED CHECKED) or :LINE."
   (styled (rt:control :id id :role :button :title label :act (lambda (host item) (open-menu host item choices)) :disabled disabled :h height :w width :style style)
           :class class :stylesheet stylesheet))
-
-;;; Choices and amounts
 
 (defwidget (tick rt:control))
 (defmethod rt:accessible ((node tick)) (list* :role :checkbox :checked (rt::control-checked node) (call-next-method)))
@@ -155,6 +150,7 @@
                  (max w 160) (+ 12 (* 32 (min 10 (length choices)))) x (+ y h 4)))))
 
 (defwidget (slider rt:control)
+  "A number to drag between two limits."
   (value :type real :default 0 :help "Where it is.") (low :type real :default 0) (high :type real :default 1) (step :type (or null real) :help "The least it moves.")
   (on-change :help "The message sent with each new value.") (on-commit :help "The message sent with the value when it is let go.") (subject))
 (defun slider-shown (node host) (rt:control-state host (widget:widget-id node) (slider-value node)))
@@ -223,9 +219,8 @@
              (unless (= value (third held)) (rt:action scene host (number-box-on-change box) (make-event (number-box-field box) (number-box-subject box) (number-text (third held)))))
              t)))))
 
-;;; Trees, tables and finders
-
 (defwidget (tree rt:control)
+  "Rows that fold, from ROOTS and a function that answers what each one holds."
   (roots :help "The things at the top.") (children-of :help "Answers what is inside one.") (label-of :help "Answers what one is called.")
   (key-of :help "Answers a string that stays the same for one.") (selected :help "The key, or keys, chosen.") (on-select :help "The message sent with a key.")
   (on-open :help "The message sent when the chosen row is pressed again or Enter is.")
@@ -278,6 +273,7 @@
           (40 (when (and row (tree-on-open node)) (rt:action scene host (tree-on-open node) (make-event id nil selected)) t)))))))
 
 (defwidget (table rt:control)
+  "Rows of ITEMS under columns that sort and resize."
   (columns :help "A list of (KEY TITLE &KEY WIDTH VALUE SORT ALIGN VIEW). VALUE reads it from an item, SORT compares two values and VIEW draws it.")
   (items :type sequence :help "What the rows are.") (key-of :default identity :help "Answers something that stays the same for one item.")
   (selected :help "The key, or keys, chosen.") (many :type boolean :help "Let Shift and Ctrl choose more than one.")
@@ -338,6 +334,7 @@
       (:up (setf (rt:control-state host id) nil) t))))
 
 (defwidget (finder rt:control)
+  "A field that narrows ITEMS as you type."
   (items :help "What can be found.") (label-of :default princ-to-string :help "Answers what to look in.") (hint-of :help "Answers what to show at the end of the row.")
   (on-choose :help "The message sent with an item.") (prompt :default "Find" :help "Shown before anything is typed.") (tall :type (real 1) :default 30 :unit :px))
 (defun matching (words text) (every (lambda (word) (search word text :test #'char-equal)) words))
@@ -366,8 +363,6 @@
         (case (second event)
           (81 (go-to (1+ at))) (82 (go-to (1- at)))
           (40 (when (nth at items) (rt:action scene host (finder-on-choose node) (make-event id nil (nth at items)))) t))))))
-
-;;; Properties
 
 (defun typed (id text on-change subject) (rt:control :id id :role :field :title text :on on-change :arg (make-event id subject nil) :h 30 :w :grow))
 (defgeneric property-editor (kind property value &key id on-change subject)
@@ -425,6 +420,7 @@ name. ON-CHANGE is sent with the new value, and the name is the subject."
              :width width :height height))
 
 (defwidget (thumbnails rt:control)
+  "ITEMS as pictures in rows that fill the width."
   (items :help "What to show.") (key-of :default identity) (label-of :default princ-to-string) (picture-of :help "Answers an image source or a view.")
   (selected) (on-select) (on-open) (size :type (real 24) :default 112 :unit :px))
 (defmethod widget:prop-values :after ((node thumbnails) values) (setf (style:value values :align-items) :stretch))
@@ -441,9 +437,8 @@ name. ON-CHANGE is sent with the new value, and the name is the subject."
                                                                                          :height :grow :padding 4)))))
                                      :gap 8 :h (+ size 30) :w :grow))))))
 
-;;; Time
-
 (defwidget (timeline rt:control)
+  "Tracks of clips to move, trim and scrub."
   (tracks :help "A list of (KEY LABEL CLIPS). A clip is (KEY START END LABEL &KEY COLOR POINTS).") (length :type (real 0) :default 1 :unit :seconds) (time :type (real 0) :default 0 :unit :seconds)
   (selected :help "The key of the chosen clip.") (snap :type (real 0) :default 0 :unit :seconds :help "Times stick to multiples of this.") (labels :type (real 0) :default 96 :unit :px) (tall :type (real 8) :default 30 :unit :px)
   (on-seek :help "The message sent with a time.") (on-select :help "The message sent with a clip's key.") (on-move :help "The message sent with (KEY START END) when a clip is let go."))

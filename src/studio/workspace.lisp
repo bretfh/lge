@@ -44,7 +44,7 @@ the LGE checkout. Set an explicit project path for long-lived work."
       (write-string text stream)
       (finish-output stream)
       (unless (equal expected (disk-revision (disk path)))
-        (error "Project changed on disk. Download your draft before reloading."))
+        (error "Project changed on disk. Write your draft to another file before reloading."))
       (uiop:rename-file-overwriting-target tmp path))
     (object "revision" (disk-revision text))))
 
@@ -56,7 +56,7 @@ the LGE checkout. Set an explicit project path for long-lived work."
        (unless (actor-at key) (error "Unknown actor"))
        (setf (subject w) key))
       ((equal op "stop")
-       (setf (m::motion w) nil (s::fixed-palette g) nil)
+       (setf (m::motion w) nil (s:original g) nil)
        (setf (run-id w) nil (paused w) nil (subject w) nil (m::replay w) nil (m::samples w) nil)
        (install (edit-world))
        (note "Stopped. Play state discarded."))

@@ -172,8 +172,9 @@ void main(){
 (defun figure-palette (actor world &optional original)
   "Sample ACTOR's skin matrices at the current world time. Phase supplies
 the normalized starting point and rate scales elapsed seconds. Pass a true
-ORIGINAL to skip correction keys. Copy the result before retaining it
+ORIGINAL to skip correction keys, or a function of ACTOR that answers its matrices. Copy the result before retaining it
 across subsequent samples of the same clip."
+  (when (functionp original) (return-from figure-palette (funcall original actor)))
   (let* ((clip (aref (rig-data-clips *rig*) (property actor "clip")))
          (duration (skin:duration clip))
          (time (anim:clip-time actor world duration))

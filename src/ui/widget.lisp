@@ -126,10 +126,11 @@ properties of the same meaning. A stylesheet rule overrides them.")
 
 (defmacro defwidget (name &rest own)
   "Declare NAME as a widget with OWN properties, each a name or (NAME :TYPE :DEFAULT :UNIT :CHOICES :HELP).
+A string before them documents its constructor.
 NAME may be (NAME PARENT) to add to the properties and behavior of another widget. Its constructor also takes
 :WIDTH, :HEIGHT, :CLASS, :STYLESHEET, :STYLE and :CHILDREN."
   (destructuring-bind (name &optional (parent 'node)) (if (consp name) name (list name))
-    (let* ((tag (string-downcase (symbol-name name)))
+    (let* ((tag (string-downcase (symbol-name name))) (help (when (stringp (first own)) (pop own)))
            (typed (loop for form in own for (p . options) = (if (consp form) form (list form))
                         collect (list* p :reader (intern (format nil "~A-~A" name p)) options)))
            (names (mapcar #'first typed)) (all (append (get parent 'forms) typed))
@@ -147,6 +148,7 @@ NAME may be (NAME PARENT) to add to the properties and behavior of another widge
                          ,@(loop for (p . options) in all
                                  collect (if (getf options :default) (list p `',(getf options :default)) p))
                          children width height class stylesheet ,@(unless (find style all :key #'first) (list style)))
+           ,@(when help (list help))
            (when width (setf w width))
            (when height (setf h height))
            (let ((declarations (when (consp ,style) (shiftf ,style nil))))

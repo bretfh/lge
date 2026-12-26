@@ -111,7 +111,6 @@ Signal an error in WRITER to keep the buffer dirty when saving fails."
   (when (future b) (push (snapshot b) (past b)) (restore b (pop (future b)))))
 
 (defun last-line (b)
-  ;; A trailing newline creates a caret row, not an extra line for ed.
   (let ((n (length (text b))))
     (if (or (zerop n) (char= (char (text b) (1- n)) #\Newline))
         (1- (line-count b)) (line-count b))))

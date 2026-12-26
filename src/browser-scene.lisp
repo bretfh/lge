@@ -6,7 +6,7 @@
                     (#:pose #:lisp-graphics/wire/pose) (#:skin #:lisp-graphics/gl/skin))
   (:import-from #:lisp-graphics/scene/display #:begin-sample #:*sample-id* #:advance-world
                 #:view-frame #:draw-frame #:surface-frame #:surface-changed-p #:key-change
-                #:fixed-palette #:observer #:observed)
+                #:observer #:observed)
   (:import-from #:lisp-graphics/scene/rig #:*slots* #:figure-frame #:figures)
   (:export #:browser-game #:ensure-client #:run-project))
 (in-package #:lisp-graphics/browser-scene)
@@ -26,8 +26,7 @@ client ID to initialize that viewer, or NIL to broadcast a frame."
           (send (skin:skeleton-frame (skin:skeleton-named slot))
                 (concatenate 'string "skeleton/" slot)))
         (when a
-          (let* ((fixed (fixed-palette g))
-                 (palette (if fixed (funcall fixed a) (figure-palette a world (original g)))))
+          (let ((palette (figure-palette a world (original g))))
             (when (observer g) (funcall (observer g) g :palette (cons slot palette)))
             (send (observed (pose:pose :skeleton slot :clip "source" :joints count
                                   :palette (pose:pack-palette palette count)) slot)

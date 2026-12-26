@@ -1,7 +1,5 @@
 (in-package #:lisp-graphics/studio)
 
-;;; One buffer for each file
-
 (defgeneric buffer (project path)
   (:method ((project project) path)
     (let* ((path (merge-pathnames path (project-directory project))) (key (namestring path)) (buffers (project-buffers project)))
@@ -46,8 +44,6 @@
             ((<= (second first) (first second))
              (source:splice (source:splice base (first second) (second second) (third second))
                             (first first) (second first) (third first)))))))
-
-;;; Reading code as it is typed
 
 (defun name-char-p (char) (not (find char '(#\Space #\Newline #\Tab #\Return #\( #\) #\" #\' #\` #\, #\;))))
 
@@ -144,8 +140,6 @@
                (ed:replace-range buffer start end (make-string column :initial-element #\Space))
                (let ((point (if (<= caret end) (if (< caret start) caret (+ start column)) (+ caret (- column (- end start))))))
                  (ed:select-range buffer point point)))))
-
-;;; Names across the project
 
 (defclass match ()
   ((path :initarg :path :reader match-path)

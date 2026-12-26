@@ -1,4 +1,3 @@
-;;; Illustration rendering is shared by Studio and the standalone application.
 (in-package #:lisp-graphics/ui)
 
 (defun blend-pixel (dst src opacity mode)

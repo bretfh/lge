@@ -2,9 +2,9 @@
   (:use #:cl #:lisp-graphics/scene)
   (:local-nicknames (#:c #:lisp-graphics/studio/core) (#:o #:lisp-graphics/studio/objects) (#:si #:sb-introspect))
   (:documentation "Developer-only Lisp inspection, semantic recordings and live redefinition.
-No source editor or Lisp evaluator is exposed through MCP or the browser.")
+No source editor or Lisp evaluator is exposed through MCP.")
   (:export #:inspect-node #:definition #:callers #:redefine #:image-changes
-           #:record-tool #:install-tool))
+           #:record-tool #:recordable-p #:install-tool))
 (in-package #:lisp-graphics/studio/live)
 
 (defvar *changes* nil)
@@ -61,6 +61,9 @@ restart from saved sources and resume the journaled draft."
   '("scene/set-property" "scene/revert-property" "scene/rename-node"
     "scene/set-phase" "scene/key-joint" "scene/unkey-joint"))
 
+(defun recordable-p (edit)
+  "Whether EDIT, one entry of the history, can be part of a recorded action."
+  (and (member (field edit "operation") *recordable* :test #'equal) t))
 (defun checked-step (step)
   (let ((name (field step "operation")))
     (unless (member name *recordable* :test #'equal)

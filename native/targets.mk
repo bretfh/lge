@@ -49,7 +49,6 @@ miser-jester: miser-jester-project
 	$(MAKE) miser-package GAME=jester PROJECT=output/miser/test/jester-project.json
 miser-jester-check: miser-jester-project
 	$(MAKE) miser-offline-check GAME=jester PROJECT=output/miser/test/jester-project.json
-	native/sbcl --non-interactive --load native/test/jester-inspector.lisp
 
 include native/studio/targets.mk
 

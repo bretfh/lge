@@ -27,8 +27,6 @@
 
 (defun properties () (mapcar #'p:property-name (p:style-properties)))
 
-;;; Declarations
-
 (defun variable-name-p (key) (and (symbolp key) (> (length (symbol-name key)) 2) (string= "--" (symbol-name key) :end2 2)))
 (defun importance (value)
   (if (and (stringp value) (search "!important" value)) (values (string-right-trim " " (subseq value 0 (search "!important" value))) t) (values value nil)))
@@ -51,8 +49,6 @@
         append (multiple-value-bind (value important) (importance value)
                  (handler-case (longhand-declarations key value important nil host)
                    (error (cause) (error 'unsupported :rule rule :property key :value value :cause cause))))))
-
-;;; Selectors
 
 (defun words (text &optional (sep #\Space)) (remove "" (uiop:split-string text :separator (list sep)) :test #'equal))
 
@@ -122,8 +118,6 @@ another stylesheet, or (:BROWSER RULE ...) for rules only web pages can show."
     (setf (sheet-rules sheet) (stable-sort (sheet-rules sheet) #'< :key #'rule-weight))
     sheet))
 
-;;; What a widget says about itself
-
 (defun derive (node appearance &key values (children (w:node-children node)))
   (make-instance (class-of node) :tag (w:node-tag node) :props (w:node-props node) :values values
                                  :children children :appearance appearance :origin (w:node-origin node)))
@@ -184,8 +178,6 @@ to a widget without changing its control ID, event binding or children."
            (if (eq :child (first (first path)))
                (and ancestors (matches (first ancestors) (rest path) (rest ancestors)))
                (loop for (above . rest) on ancestors thereis (matches above (rest path) rest))))))
-
-;;; Cascade
 
 (defun by-weight (rules) (stable-sort rules #'< :key #'rule-weight))
 
@@ -284,8 +276,6 @@ KEY names a node that has no ID of its own between frames."
           (loop for child in (rt:contents node app) for i from 0 when child collect (resolve-tree app child out (list i key))))
     out))
 
-;;; Asking
-
 (defun simulated (host id state)
   (let ((entry (rt:target host id)))
     (when entry
@@ -307,8 +297,6 @@ KEY names a node that has no ID of its own between frames."
                 (loop for d in all collect
                   (list :selector (origin d) :value (declaration-text d) :shorthand (declaration-shorthand d) :important (declaration-important d)
                         :rule (when (declaration-rule d) (rule-index (declaration-rule d))))))))))
-
-;;; How controls look before anyone styles them
 
 (defparameter *control-style*
   (stylesheet

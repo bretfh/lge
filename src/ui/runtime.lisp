@@ -6,7 +6,7 @@
            #:render-content #:decorate #:entry-node #:entry-parent #:role #:enabled #:id
            #:embed #:entry-scene #:focusable-p #:decorated-p #:widget-role
            #:wheel-steps #:visible-range #:rail-width #:pointer-shape #:incremental-p
-           #:host-kind #:accessible #:contents #:control-state #:act #:viewer-context #:app-mods #:shift-p #:control-key-p #:application #:make-app #:app-width #:app-height #:app-theme
+           #:host-kind #:accessible #:contents #:control-state #:viewer-context #:app-mods #:shift-p #:control-key-p #:application #:make-app #:app-width #:app-height #:app-theme
            #:app-frame #:app-focus #:app-hover #:app-window #:app-device #:app-value
            #:app-surface #:app-quit #:app-overlay #:app-inspect #:invalidate
            #:handle #:control #:row #:column #:button #:caption

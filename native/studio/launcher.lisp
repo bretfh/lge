@@ -35,13 +35,14 @@
         (app:stop host)))))
 
 (defun start (&key (path (or (uiop:getenv "LGE_PROJECT") (merge-pathnames "project.json" *studio-dir*)))
-                   check (width 1180) (height 740) (backend :sdl) (port 8391))
+                   check (width 1180) (height 740) (backend :sdl) (port 8391) (store (uiop:getenv "LGE_STORE")))
   "Open Studio on PATH in a window, or with :BACKEND :BROWSER on a local web page at PORT.
+STORE is a folder that keeps private drafts and proposals.
 CHECK runs with the same window and project lifetime as interactive use."
-  (let ((rig (uiop:getenv "LGE_RIG")))
+  (let ((rig (uiop:getenv "LGE_RIG")) (*store* store))
     (when (and rig (plusp (length rig)))
       (setf *rig-file* (truename rig))
-      (load-rig rig))
+      (unless (rig-info) (load-rig rig)))
     (with-project (path)
       (if check
           (let ((*editor* (editor :width width :height height)))
@@ -82,7 +83,8 @@ CHECK runs with the same window and project lifetime as interactive use."
            (cond ((or (equal args '("--check")) (equal args '("--self-test")))
                   (start :path "unused-test-project.json" :check #'smoke-test))
                  ((null args) (start))
-                 (t (error "Usage: Studio [--self-test | --ed FILE]"))))
+                 ((equal args '("--browser")) (start :backend :browser :port (parse-integer (or (uiop:getenv "LGE_PORT") "8390"))))
+                 (t (error "Usage: Studio [--browser | --self-test | --ed FILE]"))))
       (when pipeline (lisp-graphics/studio/pipeline:stop)))))
 
 (defun dispatch (req)

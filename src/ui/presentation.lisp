@@ -13,8 +13,6 @@
 (defmethod l:paint ((node w:node) (backend core:headless) placed bounds) nil)
 (defvar *painting* nil "Entry for the current widget during backend painting.")
 
-;;; Drawing a widget from its style
-
 (defun side (values name) (s:used-or (s:value values name) nil 0))
 (defun radii (values w)
   (let ((radii (loop for name in '(:border-top-left-radius :border-top-right-radius :border-bottom-right-radius :border-bottom-left-radius)
@@ -130,8 +128,6 @@
 
 (defun paint-thumb (app surface item)
   (let ((thumb (thumb app item))) (when thumb (apply #'p:rect surface (append thumb (list (ink app :subtle) 4))))))
-
-;;; Walking a view
 
 (defun scrolling-p (item)
   (and item (or (eq (role item) :scroll) (and (entry-placed item) (eq :scroll (s:value (l:placed-values (entry-placed item)) :overflow))))))

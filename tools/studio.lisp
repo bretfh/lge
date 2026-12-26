@@ -1,17 +1,10 @@
 (require :asdf)
 (defparameter *play* (equal "play" (uiop:getenv "LGE_MODE")))
-(defparameter *pipeline* (and (not *play*) (uiop:getenv "LGE_PIPELINE")))
-(asdf:load-system (if *play* :lisp-graphics/browser-scene :lisp-graphics/browser-studio))
-(when *pipeline* (asdf:load-system :lisp-graphics/studio-pipeline))
-(when (uiop:getenv "LGE_RIG") (lisp-graphics/scene:load-rig (uiop:getenv "LGE_RIG")))
-(unwind-protect
-     (let ((path (or (uiop:getenv "LGE_PROJECT")
-                     (asdf:system-relative-pathname :lisp-graphics "output/studio/project.json"))))
-       (when *pipeline* (uiop:symbol-call :lisp-graphics/studio/pipeline :start-configured))
-       (if *play*
-           (lisp-graphics/browser-scene:run-project path)
-           (uiop:symbol-call :lisp-graphics/studio/server :start :path path :store (uiop:getenv "LGE_STORE")
-                             :port (parse-integer (or (uiop:getenv "LGE_PORT") "8390"))))
-       (loop (sleep 60)))
-  (when (lisp-graphics/game/serve:current) (lisp-graphics/game/serve:stop))
-  (when *pipeline* (uiop:symbol-call :lisp-graphics/studio/pipeline :stop)))
+(asdf:load-system (if *play* :lisp-graphics/browser-scene :lisp-graphics/studio))
+(cond (*play*
+       (when (uiop:getenv "LGE_RIG") (uiop:symbol-call :lisp-graphics/scene :load-rig (uiop:getenv "LGE_RIG")))
+       (unwind-protect (progn (uiop:symbol-call :lisp-graphics/browser-scene :run-project
+                                                (or (uiop:getenv "LGE_PROJECT") (asdf:system-relative-pathname :lisp-graphics "output/studio/project.json")))
+                              (loop (sleep 60)))
+         (when (uiop:symbol-call :lisp-graphics/game/serve :current) (uiop:symbol-call :lisp-graphics/game/serve :stop))))
+      (t (uiop:symbol-call :lisp-graphics/studio/native :run-studio '("--browser"))))

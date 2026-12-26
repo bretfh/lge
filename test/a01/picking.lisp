@@ -1,6 +1,7 @@
 (require :asdf)
 (load (merge-pathnames "common.lisp" *load-truename*))
-(asdf:load-system :lisp-graphics/browser-studio)
+(asdf:load-system :lisp-graphics/workspace)
+(asdf:load-system :lisp-graphics/browser-scene)
 (load (merge-pathnames "../live-harness.lisp" *load-truename*))
 (defpackage #:lisp-graphics/test/baseline/picking
   (:use #:cl #:lisp-graphics/scene #:lisp-graphics/test/baseline)

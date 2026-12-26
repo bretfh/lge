@@ -13,7 +13,7 @@ the required Lisp and shaders.
 | --- | --- |
 | `make application` | Drag a Library row onto the pin target. Press F12 to inspect controls. |
 | `make studio-lisp` | [Create or open any system](#design-an-application), design a window, edit its Lisp and run it. Or choose Scene to play Courtyard with F6. |
-| `make studio` | Visit [Studio](http://127.0.0.1:8390/studio) in a browser. |
+| `make studio` | Visit [Studio](http://127.0.0.1:8390/) in a browser. |
 | `make repl` | Load the [Courtyard example](examples/courtyard/application.lisp) in SBCL. |
 
 Native controls need an SDL GPU driver. Set `LGE_PROJECT` to a JSON file

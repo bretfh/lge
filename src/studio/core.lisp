@@ -295,3 +295,8 @@ A stale generation, invalid edit or reused ID signals OPERATION-ERROR."
 (defun redo (draft &optional context)
   "Restore a recorded result without re-running its provider. Return the change or NIL."
   (travel draft nil context))
+
+(loop for (name text) in
+      '((draft-id "The ID of DRAFT.") (draft-version "The document as DRAFT has it now.") (draft-listener "A function called after each change, or NIL.")
+        (draft-checkpoint "A function that writes each change down before it counts, or NIL.") (entry-record "What the history keeps about one change."))
+      do (setf (documentation name 'function) text))

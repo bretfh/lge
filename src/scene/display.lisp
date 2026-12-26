@@ -22,7 +22,6 @@
    (original :initform nil :accessor original)
    (dirty :initform t :accessor dirty)
    (observer :initarg :observer :initform nil :reader observer)
-   (fixed-palette :initform nil :accessor fixed-palette)
    (lock :initform (lisp-graphics/implementation:make-mutex :name "scene") :reader scene-lock))
   (:documentation "A simulation and its camera. Supply an instantiated WORLD via :WORLD."))
 

@@ -2,7 +2,7 @@
 
 (defparameter *panels*
   '((:projects "Projects") (:build "Play & export") (:scripts "Game code")
-    (:sound "Sound") (:art "Art library") (:recovery "Recovery")
+    (:sound "Sound") (:art "Art library") (:actions "Actions") (:drafts "Drafts") (:recovery "Recovery")
     (:takes "Takes") (:mesh "Generators") (:lisp "Lisp console") (:help "API search")))
 (defun action (id label op &optional arg disabled)
   (a:button id label (list :panel op) :arg arg :disabled disabled :w :grow))
@@ -253,6 +253,7 @@
                           (princ-to-string (field fx k)) :effect-edit k i)))))))
 (defun take-controls ()
   (append
+   (loop for (name) in (takes:take-list) for i from 0 collect (action (title "poses-~D" i) (title "Poses of ~A" name) :poses name))
    (list (action "build-take" "Record scenario" :take "build" (not (production-hook :take))))
    (if *take-session*
        (let ((data (take-state)))
@@ -283,7 +284,7 @@
   (case (desk-panel desk)
     (:projects nil)
     (:build (build-controls desk))
-    (:scripts nil)
+    ((:scripts :drafts :actions) nil)
     (:sound (sound-controls desk))
     (:takes (take-controls))
     (:mesh (generator-controls))
@@ -315,6 +316,8 @@
                       (case panel
                         (:art (reference-view desk))
                         (:scripts (script-editor desk))
+                        (:drafts (a:embed (scene-drafts (a:app-scene app))))
+                        (:actions (a:embed (scene-operations (a:app-scene app))))
                         (otherwise (a:scroll (title "page-~A" panel) content 44))))
                 :pad 20 :w :grow :bg :panel :h :grow)))
      :gap 2 :h :grow)))
@@ -400,6 +403,7 @@
         (:backup (confirm-panel app "Replace the current Workshop with this revision?" :recover-confirmed arg))
         (:recover-confirmed (a:dialog app nil nil 0 0) (restore-workshop arg) (reset-take) (stop-audio)
                             (setf (desk-picture desk) nil (desk-pinned desk) nil))
+        (:poses (command "motion") (command "take" "value" arg) (setf (desk-page (desk app)) :scene))
         (:take (take-command (object "key" arg)))
         (:branch (take-command (object "key" "branch" "value" arg)))
         (:generate (lisp-graphics/studio/recipes:evaluate (object "op" "generate" "key" arg)))

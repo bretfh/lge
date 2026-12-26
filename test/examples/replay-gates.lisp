@@ -1,4 +1,4 @@
-(asdf:load-system :lisp-graphics/browser-studio)
+(asdf:load-system :lisp-graphics/workspace)
 (let* ((project (lisp-graphics/scene:load-project
                  (asdf:system-relative-pathname :lisp-graphics "examples/courtyard/project.json")))
        (adapter (lisp-graphics/studio/transport:scene-adapter project "main"))

@@ -1,5 +1,5 @@
 (require :asdf)
-(asdf:load-system :lisp-graphics/browser-studio)
+(asdf:load-system :lisp-graphics/workspace)
 (defpackage #:lisp-graphics/test/studio-live
   (:use #:cl #:lisp-graphics/scene)
   (:local-nicknames (#:c #:lisp-graphics/studio/core) (#:live #:lisp-graphics/studio/live)

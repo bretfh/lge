@@ -290,18 +290,8 @@
   :pathname "src/studio/"
   :serial t
   :components ((:file "reach") (:file "recipes") (:file "transport") (:file "picking")
-               (:file "pose") (:file "viewport") (:file "reference") (:file "takes")
+               (:file "pose") (:file "viewport") (:file "reference") (:file "takes") (:file "live") (:file "drafts")
                (:file "workspace")))
-
-(asdf:defsystem #:lisp-graphics/browser-studio
-  :description "Render Studio as HTML and SVG and serve the browser editor"
-  :depends-on (#:lisp-graphics/workspace #:lisp-graphics/browser-scene #:spinneret #:lass)
-  :pathname "src/studio/"
-  :serial t
-  :components ((:file "build") (:static-file "browser.lisp")
-               (:file "style") (:file "live") (:file "reference-page") (:file "guide")
-               (:file "palette") (:file "overlays") (:file "page") (:file "inspector-panels")
-               (:file "inspector") (:file "drafts") (:file "server")))
 
 (asdf:defsystem #:lisp-graphics/studio-pipeline
   :description "Optional local provider client for Studio"
@@ -347,7 +337,7 @@
                (:file "recording")
                (:file "art") (:file "references") (:file "editor") (:file "panels")
                (:file "designer") (:file "interface") (:file "illustration") (:file "code") (:file "running") (:file "dock")
-               (:file "view") (:file "studio")
+               (:file "drafts") (:file "operations") (:file "poses") (:file "view") (:file "studio")
                (:file "launcher") (:file "api")))
 
 (asdf:defsystem #:lisp-graphics/studio-app-tools

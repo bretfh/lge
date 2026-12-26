@@ -1,6 +1,7 @@
 (defpackage #:lisp-graphics/client/pen
   (:use #:cl #:jscl/ffi)
   (:import-from #:lisp-graphics/client/js #:aget #:alen #:+true+)
+  (:import-from #:lisp-graphics/shared/scalar #:sin* #:cos*)
   (:export #:draw #:text-size))
 (in-package #:lisp-graphics/client/pen)
 
@@ -70,7 +71,7 @@
              (paint-in pen (jsstring "#000")))))
   ((oget pen "restore")))
 (define-step "gradient" (pen x y w h angle stops radius)
-  (let* ((turn (/ (* angle 3.141592653589793) 180)) (across (sin turn)) (up (- (cos turn)))
+  (let* ((turn (/ (* angle 3.141592653589793) 180)) (across (sin* turn)) (up (- (cos* turn)))
          (half (/ (+ (abs (* w across)) (abs (* h up))) 2)) (cx (+ x (/ w 2))) (cy (+ y (/ h 2)))
          (colors ((oget pen "createLinearGradient") (- cx (* half across)) (- cy (* half up)) (+ cx (* half across)) (+ cy (* half up)))))
     (dotimes (i (alen stops))

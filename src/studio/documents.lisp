@@ -37,7 +37,8 @@
   (reference (field record "document") (intern (string-upcase (field record "kind")) :keyword) (field record "id")
              :within (field record "within")))
 
-(defclass document () ((name :initarg :name :initform nil :accessor document-name)))
+(defclass document () ((name :initarg :name :initform nil :accessor document-name))
+  (:documentation "Something Studio edits. Its methods find subjects, read properties and apply changes."))
 (defclass record-document (document) ((data :initarg :data :reader document-data)))
 (defclass scene-project (record-document) ())
 
@@ -88,8 +89,6 @@
           (when (find-subject document reference) (nth-value 0 (read-property document reference property)))
           (find-subject document reference))
       :absent))
-
-;;; Records addressed by a path of keys and members
 
 (defgeneric subject-path (document reference)
   (:method ((document record-document) reference)
@@ -183,8 +182,6 @@
 (defmethod write-document ((document record-document))
   (format nil "~A~%" (json:stringify (document-data document) :pretty t)))
 
-;;; What changed between two versions, and whether it still fits a third
-
 (defgeneric dependency (document base change)
   (:method (document base change) (declare (ignore document base change)) nil))
 (defgeneric change-group (document change changes)
@@ -243,8 +240,6 @@
   (:method ((change members-change) value)
     (object "present" 1 "value" (if (eq value :absent) #() (map 'vector (lambda (item) (field item "id" (field item "name"))) value)))))
 
-;;; Scenes
-
 (defmethod member-id ((document scene-project) item) (field item "id"))
 (defmethod check-document ((document scene-project)) (validate (document-data document)) document)
 
@@ -298,3 +293,23 @@
           ((timing-p (change-property change))
            (lisp-graphics/studio/objects:content-id (vector (reference-within reference) (reference-id reference) "animation")))
           (t (lisp-graphics/studio/objects:content-id (format nil "~S" (change-steps document change)))))))
+
+(loop for (name text) in
+      '((reference "Name the subject of KIND with ID in DOCUMENT, inside another subject when WITHIN is given.")
+        (reference-record "REFERENCE as data that can be written to a file.") (record-reference "The reference RECORD describes.")
+        (reference-kind "What sort of subject REFERENCE names.") (reference-id "The ID that stays the same while its subject exists.")
+        (reference-within "The subject this one belongs to, or NIL.") (reference-document "The document REFERENCE is about, or NIL.") (reference-image "The Lisp image REFERENCE belongs to, or NIL.")
+        (document-name "What to call DOCUMENT.") (document-data "What DOCUMENT holds.")
+        (find-subject "What REFERENCE names in DOCUMENT, or NIL once it is gone.") (read-property "The value of PROPERTY, or :ABSENT.")
+        (read-subject "A whole subject, or one PROPERTY of it.") (apply-change "DOCUMENT with CHANGE made. The original is untouched.")
+        (apply-changes "DOCUMENT with every one of CHANGES made.") (compare "The changes that carry what OTHER did to BASE over to DOCUMENT.")
+        (write-document "DOCUMENT as text.") (check-document "Answer DOCUMENT, or signal what is wrong with it.") (working-copy "A document that can be altered in place.")
+        (reverse-change "The change that takes CHANGE back.") (same-value "Whether two values read the same.") (detach "CHANGE without what it shares with its document.")
+        (dependency "The change of BASE that CHANGE needs, or NIL.") (change-group "A name shared by the changes that are decided together.")
+        (change-steps "Where in DOCUMENT CHANGE takes place.") (change-reference "The subject CHANGE is about.") (change-property "The property CHANGE is about.")
+        (change-before "The value before CHANGE.") (change-current "The value in the document now.") (change-after "The value CHANGE sets.")
+        (change-status "Whether CHANGE is ready, the same, in conflict or blocked.") (change-reason "Why CHANGE is blocked, or NIL.")
+        (describe-value "A value of CHANGE as data to show.") (divisible-p "Whether two people's edits inside PATH can be combined.") (member-id "What tells ITEM apart from the others in its list.")
+        (subject-path "The steps to the subject of REFERENCE.") (path-reference "The reference for the subject at PATH.") (property-path "The steps to PROPERTY.")
+        (with-data "DOCUMENT holding DATA instead."))
+      do (setf (documentation name 'function) text))

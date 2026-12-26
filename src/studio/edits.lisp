@@ -1,7 +1,5 @@
 (in-package #:lisp-graphics/studio)
 
-;;; A Lisp file as a document
-
 (defclass lisp-file (d:document) ((text :initarg :text :reader file-text-of)))
 (defclass text-change (d:change)
   ((start :initarg :start :reader change-start))
@@ -114,8 +112,6 @@
 (defmethod d:change-group ((document lisp-file) change changes)
   (declare (ignore changes)) (format nil "~A" (d:reference-id (d:change-reference change))))
 
-;;; Operations on Lisp source
-
 (defun edit-operation (id kind inputs help function &key (reads (lambda (document subject inputs) (declare (ignore document inputs)) (list (list subject)))))
   (draft:register-operation id inputs help
                             (lambda (document reference inputs)
@@ -198,8 +194,6 @@
                               (text-changes (file-text-of document) (b:write-artwork (file-text-of document) artwork data))))
                           :target :layer :reads #'reads-named :effect "source" :replace t)
 
-;;; The documents of a project
-
 (defgeneric read-document (type path text)
   (:method (type path text) (make-instance 'lisp-file :name path :text text)))
 
@@ -250,8 +244,6 @@
   (:method ((project project) draft)
     (loop for key being the hash-keys of (project-documents project) using (hash-value known)
           when (eq known draft) return (uiop:parse-native-namestring key))))
-
-;;; Edits, and one history for all of them
 
 (defclass draft-change (change)
   ((draft :initarg :draft :reader change-draft)

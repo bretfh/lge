@@ -15,6 +15,7 @@ check: protocol-check
 
 .PHONY: studio scene-check play-project studio-check documentation-check studio-baseline
 FARREACH ?= ../farreach
+LGE_PIPELINE ?= ../3dpipeline
 studio-baseline:
 	@mkdir -p output/a01
 	@set -e; run=$$(mktemp -d "$(CURDIR)/output/a01/run-XXXXXX"); \
@@ -43,19 +44,12 @@ studio-replay-check:
 	else $(SBCL) --non-interactive --load test/studio-replay.lisp; fi
 
 studio-motion-check:
-	@mkdir -p output/a05
-	@set -e; export LGE_CHECK_OUTPUT=$$(mktemp -d "$(CURDIR)/output/a05/viewer-XXXXXX"); \
-	  echo "Motion review $$LGE_CHECK_OUTPUT"; \
-	  $(SBCL) --non-interactive --load test/studio-motion.lisp
+	LGE_RIG="$(or $(LGE_RIG),$(FARREACH)/assets/jester-rig.glb)" sh native/lisp --script test/studio-motion.lisp
 
 studio-live-check:
 	$(SBCL) --non-interactive --load test/studio-live.lisp
 
-studio-actions-check:
-	@mkdir -p output/a04
-	@set -e; export LGE_CHECK_OUTPUT=$$(mktemp -d "$(CURDIR)/output/a04/actions-XXXXXX"); \
-	  echo "Studio Actions check $$LGE_CHECK_OUTPUT"; \
-	  LGE_TEST_ACTIONS=1 $(SBCL) --non-interactive --load test/studio.lisp
+studio-actions-check: studio-drafts-check
 
 studio-mcp:
 	@./lisp-graphics-sbcl --script tools/studio-agent.lisp serve
@@ -89,21 +83,12 @@ studio-revision-check:
 scene-check: documentation-check studio-operations-check
 	$(SBCL) --non-interactive --load test/scene.lisp
 
-studio-check: scene-check
-	$(SBCL) --non-interactive --load test/studio.lisp
+studio-check: scene-check studio-drafts-check
+	$(SBCL) --non-interactive --load test/studio-page.lisp
 
 .PHONY: studio-drafts-check
 studio-drafts-check:
-	@mkdir -p output/a03
-	@set -e; export LGE_CHECK_OUTPUT=$$(mktemp -d "$(CURDIR)/output/a03/browser-XXXXXX"); \
-	  echo "Studio drafts test $$LGE_CHECK_OUTPUT"; \
-	  LGE_TEST_STORE="$$LGE_CHECK_OUTPUT/store" $(SBCL) --non-interactive --load test/studio.lisp
-
-.PHONY: studio-pipeline-check
-LGE_PIPELINE ?= ../3dpipeline
-studio-pipeline-check: scene-check
-	LGE_PIPELINE="$(LGE_PIPELINE)" LGE_PROVIDERS="$(LGE_PIPELINE)/examples/fin-provider/fin-provider.asd" \
-	  $(SBCL) --non-interactive --load test/studio.lisp
+	sh native/lisp --script test/drafts.lisp
 
 fixes:
 	$(SBCL) --non-interactive --load test/fixes.lisp

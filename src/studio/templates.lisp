@@ -57,8 +57,6 @@
     (asdf:clear-source-registry)
     (open-project directory)))
 
-;;; Blank and console
-
 (defclass blank-template (template) ())
 (defmethod starting-code ((template blank-template) name file)
   (declare (ignore name file))
@@ -70,8 +68,6 @@
   (declare (ignore file))
   (format nil "(defun start ()
   (format t \"Hello from ~A~~%\"))" name))
-
-;;; Windows
 
 (defclass window-template (template)
   ((artwork :initarg :artwork :initform nil :reader template-artwork)))
@@ -125,8 +121,6 @@
         (concatenate 'string (package-definition own '(("ui" "lisp-graphics/ui")) class)
                      (window-text own class title)))))
 
-;;; 2D
-
 (defclass sprite-template (template) ())
 (defmethod starting-code ((template sprite-template) name file)
   (declare (ignore file))
@@ -169,8 +163,6 @@
 (defun start ()
   (app:run (lambda () (make-instance 'world)) :backend :sdl :title ~S
            :width *width* :height *height*))" name))
-
-;;; 3D
 
 (defparameter *starting-scene* "{
   \"version\": 1,

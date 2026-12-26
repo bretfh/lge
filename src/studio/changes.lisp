@@ -128,8 +128,6 @@
   (let ((change (apply #'make-instance class :project project initargs)))
     (if preview change (apply-change project change))))
 
-;;; One file
-
 (defclass save-file (change)
   ((path :initarg :path :reader change-path)
    (before :initarg :before)
@@ -143,8 +141,6 @@
 
 (defun save-file (project path text &key preview)
   (change project 'save-file preview :path path :text text))
-
-;;; The definition, and the files that go with it
 
 (defclass system-change (change)
   ((system :initarg :system :initform nil :reader change-system)))

@@ -11,8 +11,6 @@ draws itself gets a canvas.")
 
 (defvar *picture-url* #'identity "Turns a picture file into an address the page can read.")
 
-;;; Letters
-
 (defclass letters ()
   ((widths :initform (make-hash-table :test 'equal) :reader widths)
    (heights :initform (make-hash-table :test 'equal) :reader heights)
@@ -55,8 +53,6 @@ draws itself gets a canvas.")
     (map nil (lambda (text width) (setf (gethash (cons face text) (widths letters)) (rational (/ width 100)))) texts widths)
     (setf (wanted letters) (remove face (wanted letters) :key #'car :test #'equal))))
 
-;;; The surface
-
 (defclass page (p:recording)
   ((app :accessor page-app :initform nil)
    (letters :reader letters :initform (make-instance 'letters))
@@ -88,8 +84,6 @@ draws itself gets a canvas.")
 (defmethod motion:moves-p ((backend page) property) (member (s:property-changes property) '(:measure :arrange)))
 (defmethod (setf rt:clipboard) (value (backend page)) (setf (copied backend) value))
 (defun clipped (page) (shiftf (copied page) nil))
-
-;;; Elements
 
 (defun key-of (page name) (let ((keys (keys page))) (or (gethash name keys) (setf (gethash name keys) (1+ (hash-table-count keys))))))
 (defun current (page) (first (open-elements page)))
@@ -234,8 +228,6 @@ draws itself gets a canvas.")
              (lambda () (p:clear page) (setf (slot-value page 'p::origin) '(0 0)) (rt:decorate (rt:app-scene app) app) (setf (element-drawing (current page)) (p:commands page)))))
     (when (rt:app-overlay app) (cover "background-color:rgba(5,9,18,.58);" (lambda () (rt:compose-overlay app)))))
   (setf (elements page) (nreverse (elements page))))
-
-;;; Telling the browser
 
 (defun table (&rest pairs) (let ((table (make-hash-table :test 'equal))) (loop for (key value) on pairs by #'cddr do (setf (gethash key table) value)) table))
 (defun commands (drawing)

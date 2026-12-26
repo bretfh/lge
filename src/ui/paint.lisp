@@ -11,6 +11,12 @@ Coordinates are logical pixels. A color is #xRRGGBB or four numbers from 0 to 1.
 (defclass surface () ())
 (defvar *surface* nil "The surface a drawing function called without arguments draws on.")
 
+(defgeneric make (width height &optional scale)
+  (:documentation "A surface to draw on in memory, WIDTH by HEIGHT device pixels with SCALE of them in a logical pixel."))
+(defgeneric dispose (surface) (:documentation "Free what SURFACE holds."))
+(defgeneric pixels (surface) (:documentation "What is drawn on SURFACE, four bytes a pixel in the order blue, green, red, alpha."))
+(defgeneric color (surface color &optional alpha) (:documentation "Draw in COLOR from now on."))
+(defgeneric png (pixels width height path) (:documentation "Write pixels in memory to PATH as a PNG file."))
 (defgeneric scale (surface) (:documentation "Device pixels in a logical pixel.") (:method (surface) (declare (ignore surface)) 1))
 (defgeneric clear (surface))
 (defgeneric rect (surface x y width height color &optional radius outline alpha)
