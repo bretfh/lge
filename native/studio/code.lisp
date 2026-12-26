@@ -194,7 +194,20 @@
 
 ;;; Files changed elsewhere
 
+(defmethod perform ((designer designer) (verb (eql :recover)) way)
+  (studio:recover (designer-project designer) way)
+  (take-changes designer))
 (defun conflict-controls (designer)
+  (append (interrupted-controls designer) (changed-controls designer)))
+(defun interrupted-controls (designer)
+  (let ((files (and (designer-project designer) (studio:pending-save (designer-project designer)))))
+    (when files
+      (list (a:row (list (a:caption (title "Saving ~{~A~^, ~} was interrupted." (mapcar (lambda (file) (file-namestring (first file))) files))
+                                    :fg :warn :w :grow)
+                         (db-button "finish-save" "Finish it" :recover :finish :button 100)
+                         (db-button "restore-save" "Put it back" :recover :restore :button 110))
+                   :h 34 :gap 6 :w :grow)))))
+(defun changed-controls (designer)
   (loop for path in (designer-conflicts designer) for i from 0
         collect (a:row (list (a:caption (title "~A changed on disk while you were editing it" (file-namestring path)) :fg :warn :w :grow)
                              (db-button (title "compare-~D" i) "Compare" :compare path :button 90)

@@ -1,5 +1,6 @@
 (defpackage #:lisp-graphics/studio/recipes
   (:use #:cl #:lisp-graphics/scene #:lisp-graphics/studio/model)
+  (:import-from #:lisp-graphics/studio/commands #:submit-edit)
   (:local-nicknames (#:json #:com.inuoe.jzon) (#:s #:lisp-graphics/scene/display))
   (:export #:connect #:disconnect #:operations #:recipe-command-p #:evaluate
            #:reach-enabled-p #:solve #:reach-label))
@@ -39,7 +40,6 @@
   (setf *operations* #() *evaluate* nil *reach* nil))
 
 (defun lookup (op) (find op (operations) :key #'identity-of :test #'equal))
-(defun source () (if (field (node) "source") (root (field (node) "source")) (node)))
 (defun recipe-command-p (op)
   "True for commands that require a provider call outside the scene lock."
   (member-of op '("generate" "parameter" "rebuild" "reach")))
@@ -90,13 +90,11 @@
   (unless (and (not (run-id *work*)) (not (gesture *work*)) (equal expected (snapshot-id)))
     (error "Discarded stale build. The project or selection changed."))
   (verify-result op result)
-  (commit (if (equal (field req "op") "reach")
-              (reach-label result)
-              (format nil "Build ~A" (field op "label")))
-          (lambda ()
-            (cond ((equal (field req "op") "reach") (lisp-graphics/studio/reach:apply-result req result))
-                  ((equal (field req "op") "generate") (add-mesh (field op "label") result))
-                  (t (setf (gethash "asset" (source)) result))))))
+  (let ((label (format nil "Build ~A" (field op "label"))))
+    (cond ((equal (field req "op") "reach") (lisp-graphics/studio/reach:apply-result (reach-label result) req result))
+          ((equal (field req "op") "generate")
+           (submit-edit (object "op" "mesh" "label" label "name" (field op "label") "asset" result)))
+          (t (submit-edit (object "op" "asset" "label" label "asset" result))))))
 
 (defun evaluate (req)
   "Take a snapshot and publish under the scene lock. Never hold it across a worker call."

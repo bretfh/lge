@@ -1,11 +1,13 @@
 (defpackage #:lisp-graphics/studio/core
   (:use #:cl #:lisp-graphics/scene/document)
-  (:local-nicknames (#:json #:com.inuoe.jzon) (#:bt #:bordeaux-threads))
+  (:local-nicknames (#:json #:com.inuoe.jzon) (#:bt #:bordeaux-threads)
+                    (#:d #:lisp-graphics/studio/documents))
   (:import-from #:lisp-graphics/studio/registry
                 #:operation-error #:error-data #:reject #:copy-data
                 #:operations #:describe-operation #:register-operation #:property-schema
                 #:target-node #:resolved #:number-input #:normalize-inputs #:lookup
                 #:operation-description #:operation-apply)
+  (:import-from #:lisp-graphics/studio/registry #:operation-target #:operation-reads)
   (:documentation "Headless Studio authoring. OPEN-DRAFT copies a project.
 Use OPERATIONS and RESOLVE-PROPERTY to discover edits. MAKE-REQUEST binds
 the edit to a specific subject and draft generation. PREVIEW and COMMIT
@@ -13,7 +15,7 @@ run the same operation. No running game or browser is required.")
   (:export #:open-draft #:project #:generation #:head #:history #:context
            #:operations #:describe-operation #:register-operation #:property-schema
            #:resolve-property #:make-request #:preview #:validate-request #:commit
-           #:undo #:redo #:operation-error #:error-data))
+           #:undo #:redo #:revise #:draft-checkpoint #:draft-version #:draft-id #:draft-listener #:entry-record #:operation-error #:error-data))
 (in-package #:lisp-graphics/studio/core)
 
 (defun fingerprint (text)
@@ -22,38 +24,59 @@ run the same operation. No running game or browser is required.")
 (defun token () (ironclad:byte-array-to-hex-string (ironclad:random-data 16)))
 
 (defstruct (draft (:constructor %draft))
-  "One in-memory project writer. All public snapshots are detached from this state."
-  (id (token)) document head (generation 0) past future checkpoint root
-  (lock (bt:make-lock "Studio writer")) (receipts (object)) receipt-order)
+  "One in-memory writer. History holds the changes that lead back, never a copy of the document."
+  (id (token)) version head (generation 0) past future log checkpoint root listener
+  (lock (bt:make-recursive-lock "Studio writer")) (receipts (object)) receipt-order)
+(defun draft-document (draft) (d:document-data (draft-version draft)))
+
+(defclass entry ()
+  ((record :initarg :record :reader entry-record)
+   (steps :initarg :steps :reader entry-steps)))
+(defclass stored-entry (entry) ((loader :initarg :loader)))
+(defgeneric steps-from (entry document)
+  (:method ((entry entry) document) (declare (ignore document)) (entry-steps entry))
+  (:method ((entry stored-entry) document)
+    (d:compare document document (funcall (slot-value entry 'loader)))))
+
+(defun version-at (draft generation)
+  (let ((back (- (draft-generation draft) generation)) (document (draft-version draft)))
+    (when (<= 0 back (length (draft-log draft)))
+      (loop repeat back for step in (draft-log draft) do (setf document (funcall step document)))
+      document)))
 
 (defun resolve-property (draft scene node key)
   "Read an effective property by stable IDs, including schema and origin.
 An explicit override remains distinguishable even when equal to the default."
-  (bt:with-lock-held ((draft-lock draft))
+  (bt:with-recursive-lock-held ((draft-lock draft))
     (copy-data (resolved (draft-document draft) scene node key))))
 
-(defun open-draft (project)
-  "Start a private, in-memory writer from a validated copy of PROJECT.
-Each draft has an independent identity, generation, history and retry log."
-  (let ((doc (validate (copy-data project))))
-    (%draft :document doc :head (lisp-graphics/studio/objects:content-id doc))))
+(defgeneric open-draft (project)
+  (:documentation "Start a private, in-memory writer from a validated copy of PROJECT, or from any document.
+Each draft has an independent identity, generation, history and retry log.")
+  (:method (project) (open-draft (make-instance 'd:scene-project :data (copy-data project))))
+  (:method ((document d:document))
+    (%draft :version (d:check-document document) :head (head-of document))))
+
+(defgeneric head-of (document)
+  (:method ((document d:document)) (fingerprint (d:write-document document)))
+  (:method ((document d:record-document)) (lisp-graphics/studio/objects:content-id (d:document-data document))))
 
 (defun project (draft)
   "Return a detached project for inspection, simulation or saving."
-  (bt:with-lock-held ((draft-lock draft)) (copy-data (draft-document draft))))
+  (bt:with-recursive-lock-held ((draft-lock draft)) (copy-data (draft-document draft))))
 
 (defun generation (draft)
   "Return the monotonic edit counter. Undo and redo also advance it."
-  (bt:with-lock-held ((draft-lock draft)) (draft-generation draft)))
+  (bt:with-recursive-lock-held ((draft-lock draft)) (draft-generation draft)))
 
 (defun head (draft)
   "Return the canonical content ID. Use GENERATION to reject stale writes."
-  (bt:with-lock-held ((draft-lock draft)) (copy-seq (draft-head draft))))
+  (bt:with-recursive-lock-held ((draft-lock draft)) (copy-seq (draft-head draft))))
 
 (defun history (draft)
   "List the last hundred committed changes, newest first. Redo entries are excluded."
-  (bt:with-lock-held ((draft-lock draft))
-    (map 'vector (lambda (row) (copy-data (third row))) (draft-past draft))))
+  (bt:with-recursive-lock-held ((draft-lock draft))
+    (map 'vector (lambda (entry) (copy-data (entry-record entry))) (draft-past draft))))
 
 (defvar *image-revision* "source")
 
@@ -63,7 +86,7 @@ Each draft has an independent identity, generation, history and retry log."
 
 (defun context (draft)
   "Capture the draft ID, generation and head atomically for an editor view."
-  (bt:with-lock-held ((draft-lock draft)) (copy-data (stamp draft))))
+  (bt:with-recursive-lock-held ((draft-lock draft)) (copy-data (stamp draft))))
 
 (defun check-stamp (draft request)
   (let ((current (stamp draft)))
@@ -73,41 +96,80 @@ Each draft has an independent identity, generation, history and retry log."
                 :expected (copy-data (field current key)) :actual (field request key)
                 :recovery "Resolve the target again before submitting another edit.")))))
 
+(defun request-reference (request)
+  (if (field request "reference") (d:record-reference (field request "reference"))
+      (d:reference nil :scene-node (field request "node") :within (field request "scene"))))
+
+(defun request-scope (draft reference) (request-scope-of (draft-version draft) reference))
+(defgeneric request-scope-of (document reference)
+  (:method ((document d:document) reference)
+    (unless (d:find-subject document reference)
+      (reject "unknown-subject" "subject" (format nil "~A is gone" reference)))
+    "definition")
+  (:method ((document d:scene-project) reference)
+    (cond ((not (eq :scene-node (d:reference-kind reference))) (call-next-method))
+          ((field (target-node (d:document-data document) (d:reference-within reference) (d:reference-id reference)) "source") "instance")
+          (t "node"))))
+
+(defun check-reads (draft request op reference inputs)
+  (let ((current (stamp draft)))
+    (dolist (key '("draft" "image"))
+      (unless (equal (field current key) (field request key)) (check-stamp draft request)))
+    (unless (eql (field current "generation") (field request "generation"))
+      (let ((then (and (integerp (field request "generation")) (version-at draft (field request "generation"))))
+            (now (draft-version draft)))
+        (unless then (check-stamp draft request))
+        (loop for (subject . property) in (operation-reads op then reference inputs)
+              for old = (if subject (d:read-subject then subject property) (check-stamp draft request))
+              for new = (when subject (d:read-subject now subject property))
+              unless (d:same-value old new)
+                do (reject "stale-draft" (if property (string-downcase property) "subject")
+                           (format nil "~A changed. Refresh and review the new value." (or property subject))
+                           :expected (if (eq old :absent) "absent" (copy-data old)) :actual (if (eq new :absent) "absent" (copy-data new))
+                           :reference (d:reference-record subject)
+                           :recovery "Resolve the target again before submitting another edit."))))))
+
 (defun make-request (draft operation scene node inputs &key (id (token)) context)
-  "Address an edit to SCENE and NODE in DRAFT. INPUTS is a string-keyed
-object matching DESCRIBE-OPERATION. Keep the same request for retries.
-Pass CONTEXT from an earlier view to reject a stale Inspector edit."
-  (bt:with-lock-held ((draft-lock draft))
-    (let* ((op (lookup operation)) (doc (draft-document draft))
-           (target (target-node doc scene node))
+  "Address an edit in DRAFT to SCENE and NODE, or to a reference given as SCENE.
+INPUTS is a string-keyed object matching DESCRIBE-OPERATION. Keep the same request
+for retries. Pass CONTEXT from an earlier view to reject an edit whose inputs changed since."
+  (bt:with-recursive-lock-held ((draft-lock draft))
+    (let* ((op (lookup operation)) (given (typep scene 'd:reference))
+           (reference (if given scene (d:reference nil :scene-node node :within scene)))
+           (scope (request-scope draft reference))
            (request (if context (copy-data context) (stamp draft))))
-      (when context (check-stamp draft request))
+      (when context (check-reads draft request op reference inputs))
       (setf (gethash "operation" request) operation
             (gethash "version" request) (field (operation-description op) "version")
             (gethash "schema" request) (lisp-graphics/studio/objects:content-id (operation-description op))
             (gethash "request" request) id
-            (gethash "scene" request) scene (gethash "node" request) node
-            (gethash "scope" request) (if (field target "source") "instance" "node")
+            (gethash "scope" request) scope
             (gethash "inputs" request) inputs)
+      (if (and given (not (eq :scene-node (d:reference-kind reference))))
+          (setf (gethash "reference" request) (d:reference-record reference))
+          (setf (gethash "scene" request) (d:reference-within reference) (gethash "node" request) (d:reference-id reference)))
       (copy-data request))))
 
-(defun transition (draft doc next past future change direction retry)
+(defun transition (draft document next past future step record direction retry)
   "Prepare disk state before making this change observable. Caller owns the draft lock."
   (let ((checkpoint (draft-checkpoint draft)))
-    (when checkpoint (setf (draft-root draft) (funcall checkpoint draft doc change direction retry))))
-  (setf (draft-document draft) doc (draft-head draft) next
-        (draft-past draft) past (draft-future draft) future)
-  (incf (draft-generation draft)))
+    (when checkpoint
+      (setf (draft-root draft) (funcall checkpoint draft document record direction retry))))
+  (setf (draft-version draft) document (draft-head draft) next
+        (draft-past draft) past (draft-future draft) future
+        (draft-log draft) (recent step (draft-log draft)))
+  (incf (draft-generation draft))
+  (when (draft-listener draft) (funcall (draft-listener draft) direction record)))
 
-(defun publish (draft doc change &optional retry)
-  "Install one validated document. Caller holds the writer lock."
-  (let* ((before (json:stringify (draft-document draft)))
-         (text (json:stringify doc)) (next (lisp-graphics/studio/objects:content-id doc))
-         (private (parse-project text))
-         (snapshot (list (field change "label") before (copy-data change))))
-    (let ((past (cons snapshot (draft-past draft))))
-      (transition draft private next (if (> (length past) 100) (subseq past 0 100) past)
-                  nil change :commit retry))))
+(defun recent (item list) (cons item (if (< (length list) 100) list (subseq list 0 99))))
+(defun back (steps) (lambda (document) (nth-value 0 (d:apply-changes document steps))))
+
+(defun publish (draft changes record &optional retry)
+  "Install validated CHANGES. Caller holds the writer lock."
+  (multiple-value-bind (document reverses) (d:apply-changes (draft-version draft) (mapcar #'d:detach changes))
+    (transition draft document (head-of document)
+                (recent (make-instance 'entry :record record :steps reverses) (draft-past draft))
+                nil (back reverses) record :commit retry)))
 
 (defun checked (fn)
   (handler-case (funcall fn)
@@ -130,47 +192,62 @@ Pass CONTEXT from an earlier view to reject a stale Inspector edit."
    (lambda ()
      (unless (hash-table-p request) (reject "invalid-request" "request" "Expected a request object."))
      (let* ((request (copy-data request)) (*request-id* (field request "request"))
-            (text (json:stringify request)) (scene (field request "scene")) (node (field request "node"))
+            (text (json:stringify request)) (reference (request-reference request))
             (id (field request "operation")) (op (lookup id))
             (description (operation-description op)) (version (field description "version")))
        (unless (and (stringp *request-id*) (<= 1 (length *request-id*) 128))
          (reject "invalid-request" "request" "Use a nonempty request ID of up to 128 characters."))
-       (bt:with-lock-held ((draft-lock draft))
+       (bt:with-recursive-lock-held ((draft-lock draft))
          (let ((receipt (gethash *request-id* (draft-receipts draft))))
            (when receipt
              (unless (equal (car receipt) text)
                (reject "request-reused" "request" "This request ID already identifies another edit."))
              (when write-p (return-from evaluate-request (copy-data (cdr receipt))))))
-         (check-stamp draft request)
          (unless (eql version (field request "version"))
            (reject "wrong-version" "version" "Operation version changed." :expected version
                    :actual (field request "version") :recovery "Read DESCRIBE-OPERATION again."))
          (unless (equal (field request "schema") (lisp-graphics/studio/objects:content-id description))
            (reject "stale-schema" "schema" "The operation contract changed. Preview a new request."))
-         (let* ((doc (copy-data (draft-document draft))) (target (target-node doc scene node))
-                (scope (if (field target "source") "instance" "node"))
-                (inputs (normalize-inputs op (field request "inputs"))))
+         (let* ((document (draft-version draft)) (inputs (normalize-inputs op (field request "inputs")))
+                (scope (progn (check-reads draft request op reference inputs) (request-scope draft reference))))
            (unless (equal scope (field request "scope"))
              (reject "wrong-scope" "scope" "The target has a different scope." :expected scope))
-           (multiple-value-bind (candidate change)
-               (funcall (operation-apply op) doc scene node inputs)
-             (validate candidate)
+           (multiple-value-bind (changes change) (operation-changes op document reference inputs)
              (unless (hash-table-p change) (error "Missing change description for ~A" id))
              (setf (gethash "operation" change) id (gethash "version" change) version
                    (gethash "schema" change) (field request "schema")
-                   (gethash "scene" change) scene (gethash "node" change) node
                    (gethash "scope" change) scope (gethash "inputs" change) inputs
                    (gethash "label" change) (or (field change "label") id))
-             (let* ((next (lisp-graphics/studio/objects:content-id candidate))
+             (if (field request "reference") (setf (gethash "reference" change) (field request "reference"))
+                 (setf (gethash "scene" change) (field request "scene") (gethash "node" change) (field request "node")))
+             (let* ((candidate (d:check-document (d:apply-changes document (mapcar #'d:detach changes))))
                     (result (object "request" *request-id* "change" change
                                     "status" (if write-p "committed" "preview")
-                                    "previous" (draft-head draft) "head" next
+                                    "previous" (draft-head draft) "head" (head-of candidate)
                                     "generation" (1+ (draft-generation draft))))
                     (receipt (copy-data result)))
                (when write-p
-                 (publish draft candidate change (vector *request-id* text receipt))
+                 (publish draft changes change (vector *request-id* text receipt))
                  (remember-receipt draft text receipt))
-               (values (copy-data receipt) (unless write-p candidate))))))))))
+               (values (copy-data receipt) (unless write-p (preview-value candidate)))))))))))
+
+(defgeneric preview-value (document)
+  (:method ((document d:document)) document)
+  (:method ((document d:scene-project)) (d:document-data document)))
+
+(defun operation-changes (op document reference inputs)
+  (if (operation-target op)
+      (let ((changes (progn
+                       (unless (or (eq t (operation-target op)) (eq (d:reference-kind reference) (operation-target op)))
+                         (reject "wrong-kind" "subject" "This operation edits something else."
+                                 :expected (string-downcase (operation-target op)) :actual (string-downcase (d:reference-kind reference))))
+                       (funcall (operation-apply op) document reference inputs))))
+        (values changes (object "label" (format nil "~:[~A~;Set ~:*~A of~*~] ~@[~A~]" (field inputs "property")
+                                                    (field (operation-description op) "title") (d:reference-id reference)))))
+      (multiple-value-bind (data change)
+          (funcall (operation-apply op) (d:document-data (d:working-copy document))
+                   (d:reference-within reference) (d:reference-id reference) inputs)
+        (values (d:compare document document (d:with-data document data)) change))))
 
 (defun preview (draft request)
   "Validate REQUEST and return a proposed change plus an independent project
@@ -188,18 +265,28 @@ IDs support exact retries, which return the original receipt.
 A stale generation, invalid edit or reused ID signals OPERATION-ERROR."
   (evaluate-request draft request t))
 
+(defun revise (draft document)
+  "Take DOCUMENT as it stands elsewhere, such as a file someone typed in. History keeps its place."
+  (bt:with-recursive-lock-held ((draft-lock draft))
+    (let ((was (draft-version draft)))
+      (setf (draft-version draft) document (draft-head draft) (head-of document)
+            (draft-log draft) (recent (lambda (now) (declare (ignore now)) was) (draft-log draft)))
+      (incf (draft-generation draft))
+      document)))
+
 (defun travel (draft backward context)
-  (bt:with-lock-held ((draft-lock draft))
+  (bt:with-recursive-lock-held ((draft-lock draft))
     (when context (check-stamp draft context))
     (let ((entry (first (if backward (draft-past draft) (draft-future draft)))))
       (when entry
-        (let* ((doc (parse-project (second entry)))
-               (reverse-entry (list (first entry) (json:stringify (draft-document draft)) (third entry))))
-          (transition draft doc (lisp-graphics/studio/objects:content-id doc)
-                      (if backward (rest (draft-past draft)) (cons reverse-entry (draft-past draft)))
-                      (if backward (cons reverse-entry (draft-future draft)) (rest (draft-future draft)))
-                      (third entry) (if backward :undo :redo) nil)
-          (copy-data (third entry)))))))
+        (multiple-value-bind (document reverses)
+            (d:apply-changes (draft-version draft) (steps-from entry (draft-version draft)))
+          (let ((other (make-instance 'entry :record (entry-record entry) :steps reverses)))
+            (transition draft document (head-of document)
+                        (if backward (rest (draft-past draft)) (cons other (draft-past draft)))
+                        (if backward (cons other (draft-future draft)) (rest (draft-future draft)))
+                        (back reverses) (entry-record entry) (if backward :undo :redo) nil))
+          (copy-data (entry-record entry)))))))
 
 (defun undo (draft &optional context)
   "Undo one transaction and return its change, or NIL. Pass CONTEXT to guard against a stale view."

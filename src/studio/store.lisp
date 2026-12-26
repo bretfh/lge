@@ -1,7 +1,7 @@
 (defpackage #:lisp-graphics/studio/store
   (:use #:cl #:lisp-graphics/scene)
   (:local-nicknames (#:o #:lisp-graphics/studio/objects) (#:c #:lisp-graphics/studio/core)
-                    (#:json #:com.inuoe.jzon) (#:bt #:bordeaux-threads))
+                    (#:json #:com.inuoe.jzon) (#:bt #:bordeaux-threads) (#:d #:lisp-graphics/studio/documents))
   (:documentation "Durable Studio drafts. CREATE-STORE imports a v1 document into
 a separate directory. CHECKOUT resumes work. SAVE publishes the working draft.")
   (:export #:create-store #:open-store #:drafts #:checkout #:fork #:save #:published
@@ -76,7 +76,7 @@ a separate directory. CHECKOUT resumes work. SAVE publishes the working draft.")
 
 (defun new-row (id owner root)
   (object "id" id "owner" owner "base" root "root" root "status" "open" "generation" 0
-          "past" #() "future" #() "receipts" #() "evidence" #()))
+          "past" #() "future" #() "log" #() "receipts" #() "evidence" #()))
 
 (defun create-store (directory project)
   "Import a v1 PROJECT into a fresh DIRECTORY. Keep the source file intact.
@@ -161,7 +161,7 @@ Restore the latest verifiable predecessor when HEAD is incomplete."
     (lambda (state)
       (let* ((row (check-writer state draft))
              (old (field row "root"))
-             (root (o:stage-project dir doc))
+             (root (o:stage-project dir (d:document-data doc)))
              (reverse (eq direction :undo))
              (from (if reverse "past" "future")) (to (if reverse "future" "past"))
              (item (vector old (o:put-object dir change))))
@@ -176,6 +176,7 @@ Restore the latest verifiable predecessor when HEAD is incomplete."
               (setf (gethash "status" proposal) "accepted"
                     (gethash "review" proposal) (aref item 1)))))
         (setf (gethash "root" row) root
+              (gethash "log" row) (prepend old (field row "log" #()))
               (gethash to row) (prepend item (field row to))
               (gethash from row) (if (eq direction :commit) #() (subseq (field row from) 1)))
         (incf (gethash "generation" row))
@@ -185,7 +186,11 @@ Restore the latest verifiable predecessor when HEAD is incomplete."
 
 (defun restore-stack (dir stack)
   (loop for pair across stack for change = (o:get-object dir (aref pair 1))
-        collect (list (field change "label") (json:stringify (published dir (aref pair 0))) change)))
+        collect (make-instance 'c::stored-entry :record change :loader (version dir (aref pair 0)))))
+
+(defun version (dir root)
+  (lambda (&optional document)
+    (declare (ignore document)) (make-instance 'd:scene-project :data (published dir root))))
 
 (defun checkout (dir &optional id)
   "Resume an open draft, including undo, redo and retries. Omit ID for Working.
@@ -198,6 +203,7 @@ Every commit checks the disk generation and journals the result before returning
           (c::draft-generation draft) (field row "generation")
           (c::draft-past draft) (restore-stack dir (field row "past"))
           (c::draft-future draft) (restore-stack dir (field row "future"))
+          (c::draft-log draft) (map 'list (lambda (root) (version dir root)) (field row "log" #()))
           (c::draft-checkpoint draft)
           (lambda (&rest args) (apply #'checkpoint dir args)))
     (loop for key across (reverse (field row "receipts"))
@@ -223,7 +229,7 @@ the last completed Working edit, including unsaved work and excluding previews."
 (defun save (dir draft)
   "Publish the current Working root. No private draft can publish.
 The content ID stays stable across saves of unchanged authored content."
-  (bt:with-lock-held ((c::draft-lock draft))
+  (bt:with-recursive-lock-held ((c::draft-lock draft))
     (transact dir "save"
       (lambda (state)
         (let ((row (check-writer state draft)))
@@ -243,7 +249,7 @@ The content ID stays stable across saves of unchanged authored content."
 
 (defun archive-evidence (dir draft label bytes)
   "Attach immutable evidence to the exact checked-out revision. Return its handle."
-  (bt:with-lock-held ((c::draft-lock draft))
+  (bt:with-recursive-lock-held ((c::draft-lock draft))
     (transact dir (object "action" "evidence" "draft" (draft-id draft))
       (lambda (state)
         (let* ((row (check-writer state draft))
@@ -264,7 +270,7 @@ The content ID stays stable across saves of unchanged authored content."
 (defun subject (dir draft scene node &key path)
   "Identify a node independently of its label or ordinal. PATH is an optional
 expanded actor path in SCENE. ROOT pins the exact source revision."
-  (bt:with-lock-held ((c::draft-lock draft))
+  (bt:with-recursive-lock-held ((c::draft-lock draft))
     (let* ((state (manifest dir)) (row (check-writer state draft))
            (doc (c::draft-document draft)))
       (c::target-node doc scene node)

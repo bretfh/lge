@@ -12,16 +12,19 @@
 (setf (documentation 'error-data 'function)
       "Read the structured, JSON-compatible details of an OPERATION-ERROR.")
 
-(defun reject (code key message &key expected actual (recovery "Correct the request and try again."))
+(defun reject (code key message &key expected actual reference (recovery "Correct the request and try again."))
   (let ((data (object "code" code "field" key "message" message "recovery" recovery)))
     (when expected (setf (gethash "expected" data) expected))
     (when actual (setf (gethash "actual" data) actual))
+    (when reference (setf (gethash "reference" data) reference))
     (error 'operation-error :data data)))
 
 (defun copy-data (data)
   (json:parse (json:stringify data)))
 
-(defstruct operation description apply)
+(defstruct operation description apply target reads-function)
+(defun operation-reads (op document reference inputs)
+  (if (operation-reads-function op) (funcall (operation-reads-function op) document reference inputs) '((nil))))
 
 (defvar *operations* (object))
 
@@ -45,16 +48,24 @@
                   ((equal type :object) (object))
                   ((equal type :string) "Garden")
                   ((equal id "scene/set-phase") .5d0)
+                  ((equal key "rows") (vector (vector 0 0 0 0)))
                   (t 0))))
     out))
 
-(defun register-operation (id inputs help function &key (version 1) (effect "scene") replace sample)
+(defun sentence (name)
+  (let ((text (substitute #\Space #\- name))) (setf (char text 0) (char-upcase (char text 0))) text))
+
+(defun register-operation (id inputs help function &key (version 1) (effect "scene") replace sample target reads title)
   "Register a trusted edit before opening drafts. ID is a namespaced string.
 INPUTS lists (name type) pairs, optionally followed by :OPTIONAL. Supported
 types are string, number, integer, object, value and property. FUNCTION
-receives a detached project, scene ID, node ID and input object. Return
-the resulting project and a JSON object describing the change. Do no I/O
-or external mutation. Preview can run the function more than once.
+receives a project, scene ID, node ID and input object. Return the resulting
+project and a JSON object describing the change. The project's scenes, nodes and
+properties are yours to change. Replace arrays and assets, never alter them in place.
+With TARGET, the kind of subject it edits, FUNCTION instead receives the document,
+the reference and the inputs, and returns a list of changes. READS is a function of
+the same three that returns (reference . property) pairs. The edit is stale once one
+of them changes. Do no I/O. Preview can run the function more than once.
 SAMPLE supplies example inputs for the reference and palette. Use :REPLACE T
 to reload a definition. Increase VERSION if its contract changes."
   (unless (and (stringp id) (position #\/ id) (or replace (not (gethash id *operations*)))
@@ -70,10 +81,12 @@ to reload a definition. Increase VERSION if its contract changes."
                 collect (object "name" key "type" (string-downcase type)
                                 "required" (if optional 0 1)))))
     (setf (gethash id *operations*)
-          (make-operation :apply function
+          (make-operation :apply function :target target :reads-function reads
             :description (copy-data (object "id" id "version" version "help" help
                                             "example" (or sample (example id inputs))
-                                            "effect" effect "inputs" (coerce ports 'vector))))))
+                                            "effect" effect "target" (string-downcase (or target :scene-node))
+                                            "title" (or title (sentence (subseq id (1+ (position #\/ id)))))
+                                            "inputs" (coerce ports 'vector))))))
   id)
 
 (defun lookup (id)

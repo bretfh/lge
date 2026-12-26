@@ -73,19 +73,31 @@ array order is significant, and JZON writes round-trippable JSON scalars."
   "Decode a verified immutable Studio JSON object."
   (json:parse (sb-ext:octets-to-string (get-bytes dir key) :external-format :utf-8)))
 
+(defvar *staged* (make-hash-table :test 'eq #+sbcl :weakness #+sbcl :key #+sbcl :synchronized #+sbcl t))
+(defun put-asset (dir asset)
+  (let ((known (gethash asset *staged*)))
+    (if (and (equal dir (car known)) (probe-file (blob dir (cdr known)))) (cdr known)
+        (let ((id (put-object dir asset))) (setf (gethash asset *staged*) (cons dir id)) id))))
+
 (defun stage-project (dir project)
   "Store each baked asset and scene separately. Return the root object ID.
 The v1 project and its extension fields remain unchanged."
-  (let* ((doc (json:parse (json:stringify project)))
-         (scenes (field doc "scenes")))
+  (let ((doc (alexandria:copy-hash-table project)))
     (setf (gethash "scenes" doc)
           (map 'vector
                (lambda (scene)
-                 (loop for n across (field scene "nodes") for asset = (field n "asset")
-                       when asset do (setf (gethash "asset" n) (put-object dir asset)))
-                 (prog1 (put-object dir scene)
-                   (when *stage-hook* (funcall *stage-hook* :scene))))
-               scenes))
+                 (let ((scene (alexandria:copy-hash-table scene)))
+                   (setf (gethash "nodes" scene)
+                         (map 'vector (lambda (node)
+                                        (let ((asset (field node "asset")))
+                                          (if (null asset) node
+                                              (let ((node (alexandria:copy-hash-table node)))
+                                                (setf (gethash "asset" node) (put-asset dir asset))
+                                                node))))
+                              (field scene "nodes")))
+                   (prog1 (put-object dir scene)
+                     (when *stage-hook* (funcall *stage-hook* :scene)))))
+               (field project "scenes")))
     (put-object dir (object "format" 1 "document" doc "content" (content-id project)))))
 
 (defun read-project (dir key)

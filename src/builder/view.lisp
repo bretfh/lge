@@ -113,7 +113,7 @@
           rules (when sheet
                   (loop for form in (rest (source:active-items text (source:form-items sheet)))
                         when (typep form 'source:prefixed-form)
-                          collect (make-instance 'rule :text text :form (first (source:form-items form))))))))
+                          collect (make-instance 'rule :design design :text text :form (first (source:form-items form))))))))
 
 (defun controls (design)
   (labels ((visit (control) (cons control (mapcan #'visit (control-children control)))))
@@ -300,7 +300,8 @@
 ;;; Styles
 
 (defclass rule ()
-  ((text :initarg :text :reader rule-text)
+  ((design :initarg :design :reader rule-design)
+   (text :initarg :text :reader rule-text)
    (form :initarg :form :reader rule-form)))
 (defun rule-selector (rule) (source:contents (rule-text rule) (first (source:form-items (rule-form rule)))))
 (defun rule-value (rule property)

@@ -121,7 +121,7 @@
     (:div :class "drafts palette"
       (:h2 "Record recent edits")
       (:p "Use consecutive property, name, phase or joint edits on one node. Replay targets your selection.")
-      (loop for row in (m:past m:*work*) for i from 1 to 8 do (:div i ". " (first row)))
+      (loop for row in (m:past m:*work*) for i from 1 to 8 do (:div i ". " (field (c:entry-record row) "label")))
       (:label "Tool name" (:input :id "name" :value "adjust" :maxlength 48))
       (:label "Number of edits" (:input :id "record-count" :type "number" :value 1 :min 1 :max 32))
       (:label "Expose first input as a parameter (optional)"

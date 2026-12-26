@@ -1,7 +1,8 @@
 (defpackage #:lisp-graphics/studio/reach
   (:use #:cl #:lisp-graphics/scene #:lisp-graphics/studio/model)
+  (:import-from #:lisp-graphics/studio/commands #:submit-edit)
   (:local-nicknames (#:rig #:lisp-graphics/scene/rig) (#:motion #:lisp-graphics/gl/motion))
-  (:export #:recipe #:apply-result #:solved-keys #:bends #:elbow #:path-to))
+  (:export #:recipe #:apply-result #:key-solved #:solved-keys #:bends #:elbow #:path-to))
 (in-package #:lisp-graphics/studio/reach)
 
 (defun path-to (joint)
@@ -92,8 +93,14 @@ Apply them to PREVIEW and check wrist position and orientation in engine playbac
             (error "The solved wrist did not match engine playback")))))
     keys))
 
-(defun apply-result (req result)
-  "Install verified correction keys on the selected draft node inside a commit."
-  (setf (gethash "keys" (props (node)))
-        (solved-keys req result (actor-at) (locate (edit-world) (selected *work*)))
-        (gethash (joint *work*) (elbows *work*)) (elbow req)))
+(defun key-solved (label keys)
+  "Commit the three joints a solve appended to KEYS."
+  (let* ((rows (subseq keys (- (length keys) 3))) (first (aref rows 0)))
+    (submit-edit (object "op" "joints" "label" label "clip" (aref first 0) "phase" (aref first 2)
+                         "rows" (map 'vector (lambda (row) (concatenate 'vector (vector (aref row 1)) (subseq row 3))) rows)))))
+
+(defun apply-result (label req result)
+  "Key a verified wrist solution on the selected node."
+  (let ((joint (joint *work*)))
+    (key-solved label (solved-keys req result (actor-at) (locate (edit-world) (selected *work*))))
+    (setf (gethash joint (elbows *work*)) (elbow req))))

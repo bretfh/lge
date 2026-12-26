@@ -120,7 +120,7 @@
           (object "receipt" receipt "draft" (describe-draft draft))))))
 
 (defun diff (args before after)
-  (page args (map 'vector #'car (lisp-graphics/studio/review::changes before (c::copy-data before) after))))
+  (page args (map 'vector #'car (lisp-graphics/studio/review::changes before before after))))
 
 (defun dispatch (session name args)
   (let ((dir (a::session-dir session)) (id (field args "draft"))

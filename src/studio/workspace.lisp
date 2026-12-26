@@ -134,7 +134,7 @@ The second value tells the caller whether to focus the playing scene."
        (note (format nil "Published Working ~A" (subseq (revision w) 0 12))))
       ((equal op "save")
        (let ((result (save-document *path* (document w) (revision w))))
-         (setf (revision w) (field result "revision") (saved w) (json:stringify (document w)))
+         (setf (revision w) (field result "revision") (saved w) (lisp-graphics/studio/core:head (writer w)))
          (note (format nil "Saved ~A" *path*))))
       ((equal op "undo") (undo (field req "context")))
       ((equal op "redo") (redo (field req "context")))

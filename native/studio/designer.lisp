@@ -133,15 +133,33 @@
   (apply-edit designer (make-instance 'studio:save-file :project (designer-project designer) :path path :text text
                                                         :before (ed::original (studio:buffer (designer-project designer) path)))))
 
+(defun commit-edit (designer operation reference &rest inputs)
+  (let ((project (designer-project designer)))
+    (studio:commit project (apply #'studio:propose project operation :subject reference inputs))
+    (note (studio:change-label (first (studio:project-past project))))
+    (take-changes designer)))
+
 (defun edit-window (designer text)
   (b:read-design text (studio:window-class (designer-window designer)))
   (write-file designer (studio:window-path (designer-window designer)) text))
+
+(defun attach-work (designer)
+  (let ((project (designer-project designer)) (draft (writer *work*)))
+    (when (and project (equal *path* (designer-path designer)))
+      (unless (find draft (alexandria:hash-table-values (studio::project-documents project)))
+        (studio:attach-document project *path* draft))
+      (attach-workshop))))
+(defun attach-workshop ()
+  (let* ((designer (and *editor* (desk-designer (a:app-value *editor*)))) (project (and designer (designer-project designer))))
+    (when (and project *workshop* (equal *path* (designer-path designer)))
+      (studio:attach-document project *workshop-path* *workshop*))))
 
 (defgeneric step-history (designer undo)
   (:method ((designer designer) undo)
     (let ((change (funcall (if undo #'studio:undo #'studio:redo) (designer-project designer))))
       (when change
         (note (title "~A: ~A" (if undo "Undid" "Redid") (studio:change-label change)))
+        (unless (running) (refresh-view))
         (take-changes designer)))))
 
 ;;; Trust
@@ -184,13 +202,15 @@
     (dolist (class '(interface-page art-page lisp-page review-page running-page))
       (core:attach designer (make-instance class)))
     (show-page designer 'interface-page)
-    (setf (designer-tabs designer) (mapcar #'make-instance '(console-tab inspector-tab watch-tab thread-tab profile-tab package-tab help-tab))
+    (setf (designer-tabs designer) (mapcar #'make-instance '(console-tab inspector-tab watch-tab thread-tab profile-tab package-tab history-tab help-tab))
           (designer-tab designer) (first (designer-tabs designer)))
     (when project
       (setf (studio:project-listener project)
             (lambda (files) (setf (designer-changed designer) (append (designer-changed designer) files))))
       (setf (designer-system designer) (studio:system-name (studio:system project))
             (designer-file designer) (studio:project-file project))
+      (let ((back (studio:restore-work project)))
+        (when back (note (title "Brought back unsaved work in ~{~A~^, ~}" (mapcar #'file-namestring back)))))
       (reread designer)
       (if (designer-window designer) (open-window designer (designer-window designer)) (show-page designer 'lisp-page)))
     (ignore-errors
@@ -208,7 +228,9 @@
           (let ((new (open-design *path*)))
             (when designer (core:detach designer))
             (core:attach (a:app-scene *editor*) new)
-            (setf (desk-designer desk) new))))))
+            (setf (desk-designer desk) new)
+            (attach-work new)
+            new)))))
 
 (defmethod core:leave ((designer designer) host)
   (declare (ignore host))
@@ -218,6 +240,7 @@
 (defun look-for-changes (designer seconds)
   (when (and (designer-project designer) (< 1 (incf (designer-looked designer) seconds)))
     (setf (designer-looked designer) 0)
+    (studio:checkpoint (designer-project designer))
     (multiple-value-bind (conflicts changed) (studio:reload-files (designer-project designer))
       (unless (and (null changed) (equal conflicts (designer-conflicts designer)))
         (reread designer)

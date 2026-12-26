@@ -28,9 +28,13 @@
       (progn (setf (selected-key page) (b:control-key (b:design-root (page-design page))))
              (b:design-root (page-design page)))))
 
-(defun edit-selected (page text &optional key)
-  (edit-window (page-designer page) text)
-  (when key (setf (selected-key page) key)))
+(defun edit-control (page control operation &rest inputs)
+  (let ((designer (page-designer page)))
+    (apply #'commit-edit designer operation
+           (d:reference (studio:window-path (designer-window designer)) :control (b:control-key control)
+                        :within (studio:window-class (designer-window designer)))
+           inputs)))
+(defun control-keys (page) (mapcar #'b:control-key (b:controls (page-design page))))
 
 ;;; The component itself
 
@@ -176,9 +180,8 @@
 
 (defun apply-style (page property text)
   (let ((selector (style-selector page)))
-    (edit-window (page-designer page)
-                 (if selector (b:set-rule (page-design page) selector property text)
-                     (b:set-inline (selected-control page) property text)))))
+    (if selector (edit-control page (selected-control page) :set-property :property property :value text :selector selector)
+        (edit-control page (selected-control page) :set-property :property property :value text :scope :instance))))
 
 (defun shown-value (property value)
   (cond ((null value) "")
@@ -244,15 +247,14 @@
 
 (defmethod perform ((page interface-page) (verb (eql :replace)) change)
   (destructuring-bind (property text) change
-    (edit-selected page (b:set-property (selected-control page) property text)
-                   (if (and (eq property :id) (string/= "" text)) text (selected-key page)))))
+    (edit-control page (selected-control page) :set-property :property property :value text)
+    (when (and (eq property :id) (string/= "" text)) (setf (selected-key page) text))))
 
 (defun insert-text (page destination text &optional before)
-  (let* ((text (b:fresh-ids (page-design page) text)) (new (b:insert-control destination text before))
-         (known (mapcar #'b:control-key (b:controls (page-design page)))))
-    (edit-selected page new (or (find-if-not (lambda (key) (member key known :test #'equal))
-                                             (mapcar #'b:control-key (b:controls (b:read-design new (b:design-class (page-design page))))))
-                                (selected-key page)))))
+  (let ((known (control-keys page)))
+    (edit-control page destination :insert :text text :before (and before (b:control-key before)))
+    (let ((new (find-if-not (lambda (key) (member key known :test #'equal)) (control-keys page))))
+      (when new (setf (selected-key page) new)))))
 
 (defgeneric drop-place (control)
   (:method ((control b:control)) (if (b:control-parent control) (values (b:control-parent control) control) control))
@@ -269,15 +271,16 @@
         (if (uiop:string-prefix-p "design-add-" from)
             (insert-text page container (b:new-control design (car (find name (design-palette page) :test #'string-equal :key #'car))) before)
             (let ((control (b:find-control design name)))
-              (when (and control (string/= key name)) (edit-selected page (b:move-control control container before)))))))))
+              (when (and control (string/= key name))
+                (edit-control page control :move :to (b:control-key container) :before (and before (b:control-key before))))))))))
 
 (defmethod perform ((page interface-page) (verb (eql :shift)) amount)
   (let* ((control (selected-control page)) (parent (b:control-parent control)) (siblings (and parent (b:control-children parent)))
          (at (position control siblings)) (to (and at (+ at amount))))
     (when (and to (<= 0 to (1- (length siblings))))
-      (let ((text (b:move-control control parent (nth (if (minusp amount) to (1+ to)) siblings))))
-        (edit-selected page text
-                       (unless (b:property-text control :id) (title "~A.~D" (b:control-key parent) to)))))))
+      (let ((before (nth (if (minusp amount) to (1+ to)) siblings)))
+        (edit-control page control :move :to (b:control-key parent) :before (and before (b:control-key before)))
+        (unless (b:property-text control :id) (setf (selected-key page) (title "~A.~D" (b:control-key parent) to)))))))
 
 (defmethod perform ((page interface-page) (verb (eql :copy)) arg)
   (declare (ignore arg))
@@ -288,11 +291,12 @@
     (multiple-value-bind (container before) (drop-place (selected-control page))
       (insert-text page container (copied-control page) before))))
 (defmethod perform ((page interface-page) (verb (eql :group)) operator)
-  (edit-selected page (b:group-control (selected-control page) (title "~A~(~A~)" (b:prefix (page-design page)) operator))))
+  (edit-control page (selected-control page) :group :operator (title "~A~(~A~)" (b:prefix (page-design page)) operator)))
 (defmethod perform ((page interface-page) (verb (eql :delete)) arg)
   (declare (ignore arg))
   (let ((control (selected-control page)))
-    (edit-selected page (b:remove-control control) (b:control-key (b:control-parent control)))))
+    (edit-control page control :remove)
+    (setf (selected-key page) (b:control-key (b:control-parent control)))))
 
 (defmethod perform ((page interface-page) (verb (eql :resize)) drag)
   (destructuring-bind (kind x y &rest more) drag
@@ -301,10 +305,8 @@
       (declare (ignore w h))
       (setf (resize-gesture page) (list (max 8 (round (- x u))) (max 8 (round (- y v)))))
       (when (eq kind :up)
-        (let* ((size (shiftf (resize-gesture page) nil)) (design (page-design page)) (key (selected-key page))
-               (text (b:set-property (selected-control page) :width (princ-to-string (first size)))))
-          (edit-selected page (b:set-property (b:find-control (b:read-design text (b:design-class design)) key)
-                                              :height (princ-to-string (second size)))))))))
+        (destructuring-bind (width height) (shiftf (resize-gesture page) nil)
+          (edit-control page (selected-control page) :resize :width width :height height))))))
 
 (defmethod perform ((page interface-page) (verb (eql :source)) arg)
   (declare (ignore arg))

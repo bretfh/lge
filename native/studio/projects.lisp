@@ -97,8 +97,8 @@
            (world (unless copy (let ((*work* next)) (edit-world)))))
       ;; Validate and instantiate before replacing the current workspace.
       (unless open
-        (let ((saved-text (json:stringify doc)))
-          (setf (revision next) (create-project-pair path doc copy) (saved next) saved-text)))
+        (setf (revision next) (create-project-pair path doc copy)
+              (saved next) (lisp-graphics/studio/core:head (writer next))))
       (setf *path* path *work* next)
       (unless copy (install world))
       (incf *project-sequence*)

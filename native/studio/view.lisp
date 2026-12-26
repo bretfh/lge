@@ -14,16 +14,20 @@
                        (let ((buffer (code-page-buffer (desk-code desk))))
                          (or (ed:can-undo-p buffer) (ed:can-redo-p buffer))))))))
 
+(defun desk-project (desk)
+  (let ((designer (if (eq :design (desk-page desk)) (designer desk) (desk-designer desk))))
+    (when (and designer (equal *path* (designer-path designer))) (designer-project designer))))
+(defun page-draft (desk) (if (board-page-p desk) *workshop* (writer *work*)))
+
 (defun history-button (desk op)
   (let* ((undo (eq op :undo))
          (buffer (when (editing-code-p desk) (code-page-buffer (desk-code desk))))
          (available
            (cond (buffer (if undo (ed:can-undo-p buffer) (ed:can-redo-p buffer)))
-                 ((eq :design (desk-page desk))
-                  (let ((project (designer-project (designer desk))))
-                    (and project (if undo (studio:can-undo-p project) (studio:can-redo-p project)))))
-                 ((board-page-p desk) (if undo *workshop-undo* *workshop-redo*))
-                 (t (if undo (past *work*) (future *work*))))))
+                 ((desk-project desk)
+                  (let ((project (desk-project desk))) (if undo (studio:can-undo-p project) (studio:can-redo-p project))))
+                 (t (let ((draft (page-draft desk)))
+                      (and draft (if undo (draft::draft-past draft) (draft::draft-future draft))))))))
     (a:button (string-downcase op) (string-capitalize op) (if buffer (list :code op) op)
               :w 62 :style :quiet :disabled (not available))))
 

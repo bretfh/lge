@@ -127,9 +127,9 @@
               (if (equal (field req "op") "pose-end")
                   (progn
                     (setf (gesture *work*) nil)
-                    (commit (if (equal (stroke-handle d) "pole") "Key elbow bend"
-                                (recipes:reach-label result))
-                            (lambda () (setf (gethash "keys" (props (node))) keys))))
+                    (reach:key-solved (if (equal (stroke-handle d) "pole") "Key elbow bend"
+                                          (recipes:reach-label result))
+                                      keys))
                   (progn
                     (setf (stroke-goal d) (projected-target d result)
                           (stroke-limited d) (eq t (field (field result "measurements") "reach_clamped")))

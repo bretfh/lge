@@ -9,7 +9,10 @@ generation. PROJECT returns a detached copy. Nothing here saves a file.")
                 #:resolve-property #:preview #:commit #:undo #:redo
                 #:operation-error #:error-data #:make-request
                 #:operations #:describe-operation #:register-operation)
-  (:export #:open-draft #:project #:history #:generation #:context
+  (:import-from #:lisp-graphics/studio/documents
+                #:reference #:document #:find-subject #:read-property #:apply-change #:compare #:write-document)
+  (:export #:reference #:document #:find-subject #:read-property #:apply-change #:compare #:write-document
+           #:open-draft #:project #:history #:generation #:context
            #:resolve-property #:propose-property-change #:preview #:commit
            #:undo #:redo #:operation-error #:error-data
            #:make-request #:operations #:describe-operation #:register-operation))

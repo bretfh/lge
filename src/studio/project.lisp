@@ -4,7 +4,8 @@
   (:local-nicknames (#:source #:lisp-graphics/source) (#:files #:lisp-graphics/files)
                     (#:app #:lisp-graphics/app) (#:rt #:lisp-graphics/app/runtime)
                     (#:b #:lisp-graphics/builder) (#:ed #:lisp-graphics/editor) (#:impl #:lisp-graphics/implementation)
-                    (#:gray #:trivial-gray-streams))
+                    (#:gray #:trivial-gray-streams)
+                    (#:d #:lisp-graphics/studio/documents) (#:draft #:lisp-graphics/studio/core))
   (:export #:project #:open-project #:new-project #:project-name #:project-directory #:project-file
            #:available-systems #:system-file #:systems #:system #:system-name #:system-files #:system-depends-on
            #:system-entry-point #:dependency-directories
@@ -26,6 +27,9 @@
            #:indentation #:indent-lines #:completions #:operator-at #:call-text
            #:match #:match-path #:match-start #:match-end #:match-line #:match-text
            #:uses #:search-project #:find-definitions #:rename-definition
+           #:lisp-file #:text-change #:open-document #:attach-document #:read-document #:edit-operation
+           #:propose #:group #:preview #:cancel #:commit #:save #:select #:selection #:edit #:edit-group #:draft-change #:change-paths #:project-past #:project-future
+           #:project-saving #:project-preview #:pending-save #:recover #:checkpoint #:restore-work #:unsaved-work
            #:evaluation #:evaluation-values #:evaluation-package #:evaluation-text))
 (in-package #:lisp-graphics/studio)
 
@@ -33,6 +37,10 @@
   ((name :initarg :name :reader project-name)
    (file :initarg :file :reader project-file)
    (buffers :initform (make-hash-table :test 'equal) :reader project-buffers)
+   (documents :initform (make-hash-table :test 'equal) :reader project-documents)
+   (saving :initarg :saving :initform :each-change :accessor project-saving)
+   (preview :initform nil :accessor project-preview)
+   (selection :initform nil :accessor project-selection)
    (listener :initform nil :accessor project-listener)
    (past :initform nil :accessor project-past)
    (future :initform nil :accessor project-future)))

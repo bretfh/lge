@@ -31,6 +31,23 @@
 (defun text-rows (text) (loop for line in (uiop:split-string (string-right-trim '(#\Newline) text) :separator '(#\Newline))
                               collect (a:caption line :style :code :w :grow)))
 
+;;; History
+
+(defclass history-tab (dock-tab) ())
+(defmethod tab-title ((tab history-tab)) "History")
+(defmethod tab-rows ((tab history-tab) designer)
+  (let ((project (designer-project designer)))
+    (flet ((row (change id verb count style)
+             (db-row (dock-button id (studio:change-label change) verb count style)
+                     (a:caption (title "~{~A~^, ~}" (mapcar #'file-namestring (remove nil (studio:change-paths change)))) :fg :subtle :w 260))))
+      (append (loop for change in (reverse (studio:project-future project)) for n downfrom (length (studio:project-future project))
+                    collect (row change (title "again-~D" n) :forward-to n :quiet))
+              (loop for change in (studio:project-past project) for n from 0
+                    collect (row change (title "past-~D" n) :back-to n (if (zerop n) :selected :item)))
+              (unless (or (studio:project-past project) (studio:project-future project)) (list (a:caption "Nothing has changed yet.")))))))
+(defmethod perform ((designer designer) (verb (eql :back-to)) count) (loop repeat count do (step-history designer t)))
+(defmethod perform ((designer designer) (verb (eql :forward-to)) count) (loop repeat count do (step-history designer nil)))
+
 ;;; Console
 
 (defclass console-tab (dock-tab)

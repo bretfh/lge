@@ -24,7 +24,10 @@
   (let ((layers (getf data :layers))) (nth (min (art-index page) (max 0 (1- (length layers)))) layers)))
 
 (defun write-art (page data)
-  (edit-window (page-designer page) (b:write-artwork (b:design-text (page-design page)) (page-artwork page) data)))
+  (let ((designer (page-designer page)))
+    (commit-edit designer :replace
+                 (d:reference (studio:window-path (designer-window designer)) :artwork (b:artwork-name (page-artwork page)))
+                 :data (b:data-text data))))
 
 (defun art-bounds (page data x y w h)
   (let* ((cols (getf data :width)) (rows (getf data :height)) (scale (* (art-zoom page) (min (/ w cols) (/ h rows)))))

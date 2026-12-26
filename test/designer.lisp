@@ -95,7 +95,12 @@
         (with-open-file (out path :direction :output :if-exists :append) (format out "; theirs~%"))
         (tick app 2) (frame) (shot "conflict.png")
         (press "design-compare-0") (press "keep") (press "design-merge-0") (press "code-save")
-        (let ((text (uiop:read-file-string path))) (assert (and (search "; mine" text) (search "; theirs" text))))))))
+        (let ((text (uiop:read-file-string path))) (assert (and (search "; mine" text) (search "; theirs" text))))
+        (press "design-tab-history") (shot "history.png") (press "design-past-1")
+        (assert (= 1 (length (studio:project-future (designer-project designer)))))
+        (press "design-again-1")
+        (assert (null (studio:project-future (designer-project designer))))
+        (press "design-tab-console")))))
 
 (defun exercise-designer ()
   (let ((app *editor*))

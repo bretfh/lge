@@ -1,5 +1,6 @@
 (defpackage #:lisp-graphics/studio/viewport
   (:use #:cl #:lisp-graphics/scene #:lisp-graphics/studio/model)
+  (:import-from #:lisp-graphics/studio/commands #:submit-edit)
   (:local-nicknames (#:s #:lisp-graphics/scene/display) (#:pick #:lisp-graphics/studio/picking))
   (:export #:handle #:map-axes #:drop-location))
 (in-package #:lisp-graphics/studio/viewport)
@@ -124,13 +125,13 @@ projected direction and colour. Both editors use the same handles."
 
 (defun move-object (drag dx dy final)
   (let ((fields (move-props drag dx dy)))
-    (flet ((apply-to (target) (maphash (lambda (k v) (setf (gethash k target) v)) fields)))
-      (if final
-          (commit (format nil "~A ~A" (drag-action drag) (label-of (node)))
-                  (lambda () (apply-to (props (node)))))
-          (let ((preview (edit-world)))
-            (apply-to (actor-properties (locate preview (selected *work*))))
-            (install preview))))))
+    (if final
+        (progn (setf (gethash "op" fields) "shift"
+                     (gethash "label" fields) (format nil "~A ~A" (drag-action drag) (label-of (node))))
+               (submit-edit fields))
+        (let ((preview (edit-world)))
+          (maphash (lambda (k v) (setf (gethash k (actor-properties (locate preview (selected *work*)))) v)) fields)
+          (install preview)))))
 
 (defun motion (drag x y final)
   (let* ((dx (- x (drag-x drag))) (dy (- y (drag-y drag)))

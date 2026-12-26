@@ -59,7 +59,8 @@
   :components ((:module "studio"
                 :components ((:file "registry")
                              (:file "objects")
-                             (:file "core" :depends-on ("registry" "objects"))
+                             (:file "documents" :depends-on ("registry" "objects"))
+                             (:file "core" :depends-on ("documents"))
                              (:file "model" :depends-on ("core"))
                              (:file "commands" :depends-on ("model"))))
                (:file "draft" :depends-on ("studio"))))
@@ -317,10 +318,10 @@
 
 (asdf:defsystem #:lisp-graphics/project
   :description "Open, create, change, run and test ordinary ASDF systems"
-  :depends-on (#:lisp-graphics/source #:lisp-graphics/builder #:lisp-graphics/app #:lisp-graphics/files
+  :depends-on (#:lisp-graphics/source #:lisp-graphics/builder #:lisp-graphics/app #:lisp-graphics/files #:lisp-graphics/draft
                #:lisp-graphics/editor #:trivial-gray-streams #:sb-introspect)
   :pathname "src/studio/" :serial t
-  :components ((:file "project") (:file "templates") (:file "changes") (:file "windows") (:file "program") (:file "code")))
+  :components ((:file "project") (:file "templates") (:file "changes") (:file "windows") (:file "program") (:file "code") (:file "edits")))
 
 (asdf:defsystem #:lisp-graphics/builder
   :description "Edit windows and artwork in their Lisp source"

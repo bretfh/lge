@@ -4,9 +4,9 @@
   (:export #:workspace #:writer #:document #:scene-id #:selected #:camera #:review
            #:original #:joint #:elbows #:tool #:snapping #:folded #:tabs #:past #:future
            #:run-id #:subject #:paused #:panel #:topic #:messages #:revision #:saved #:gesture
-           #:start-work #:open-scene #:select-node #:nodes #:node #:root #:active
+           #:start-work #:open-scene #:select-node #:nodes #:node #:root #:source #:active
            #:identity-of #:label-of #:kind #:kind-name #:props #:value #:branch #:actor-at
-           #:note #:commit #:undo #:redo #:edit #:dirty-p #:num #:edit-world #:install
+           #:note #:refresh-view #:undo #:redo #:edit #:dirty-p #:num #:edit-world #:install
            #:add-instance #:add-mesh #:initial #:choice #:member-of #:*work* #:*game* #:*path*))
 (in-package #:lisp-graphics/studio/model)
 
@@ -29,7 +29,7 @@
 (defun future (workspace) (core::draft-future (writer workspace)))
 
 (setf (documentation 'writer 'function) "The workspace's draft writer. Browser and game state remain separate."
-      (documentation 'document 'function) "The editable JSON-compatible project. Use COMMIT when changing it."
+      (documentation 'document 'function) "The editable JSON-compatible project. Change it with a registered operation."
       (documentation 'scene-id 'function) "Stable ID of the open scene being edited."
       (documentation 'selected 'function) "ID of the selected node in the active scene."
       (documentation 'camera 'function) "Editor view stored separately from the camera used for play."
@@ -41,15 +41,15 @@
       (documentation 'snapping 'function) "Enable quarter-unit translation and fifteen-degree yaw increments."
       (documentation 'folded 'function) "Node IDs with collapsed branches in the Scene dock."
       (documentation 'tabs 'function) "Open scene IDs with their saved selections and cameras."
-      (documentation 'past 'function) "Undo snapshots ordered newest first. COMMIT keeps the most recent hundred."
-      (documentation 'future 'function) "Snapshots available for redo until the next committed edit."
+      (documentation 'past 'function) "Changes that lead back, newest first. The most recent hundred are kept."
+      (documentation 'future 'function) "Undone changes available for redo until the next committed edit."
       (documentation 'run-id 'function) "ID of the scene being played, or NIL in edit mode."
       (documentation 'subject 'function) "Path selected in the running world for live inspection."
       (documentation 'paused 'function) "True while preview simulation waits for a step or resume command."
       (documentation 'panel 'function) "Active bottom panel name, or NIL when the panel is collapsed."
       (documentation 'messages 'function) "Most recent editor output lines in reverse chronological order."
       (documentation 'revision 'function) "Disk digest expected by the next save, or the string new for a missing file."
-      (documentation 'saved 'function) "Serialized document at the last successful load or save. NIL denotes an unsaved example."
+      (documentation 'saved 'function) "Content ID at the last successful load or save. NIL denotes an unsaved example."
       (documentation 'gesture 'function) "In-progress viewport interaction. Release commits the result and Escape discards the preview."
       (documentation 'topic 'function) "Selected Help topic. The here topic follows the current selection and play state.")
 
@@ -95,9 +95,8 @@
       (field (core::resolved (document *work*) (scene-id *work*) (identity-of n) key) "value")))
 (defun dirty-p ()
   "Return true when the current document differs from its last saved form."
-  (if (store *work*)
-      (and (not (private-name *work*)) (not (equal (saved *work*) (core:head (writer *work*)))))
-      (not (equal (saved *work*) (json:stringify (document *work*))))))
+  (and (not (and (store *work*) (private-name *work*)))
+       (not (equal (saved *work*) (core:head (writer *work*))))))
 (defun note (text)
   "Prepend TEXT to the output panel and keep at most one hundred messages."
   (push text (messages *work*))
@@ -143,7 +142,7 @@ Call INSTALL with EDIT-WORLD to refresh the viewport after switching."
 string new for an example that has never been saved."
   (let ((*work* (make-workspace :writer (core:open-draft doc) :revision revision)))
     (open-scene (field doc "entry"))
-    (unless (equal revision "new") (setf (saved *work*) (json:stringify (document *work*))))
+    (unless (equal revision "new") (setf (saved *work*) (core:head (writer *work*))))
     (note (if (saved *work*) (format nil "Loaded ~A" (label-of doc))
               "Example loaded. Save to create a project."))
     *work*))
@@ -157,22 +156,6 @@ string new for an example that has never been saved."
       (unless (find (selected w) (nodes) :key #'identity-of :test #'equal)
         (select-node (identity-of (aref (nodes) 0))))
       (install (edit-world)))))
-
-(defun commit (description fn)
-  "Commit a trusted gesture or provider callback through the shared writer.
-The candidate and its navigation changes are discarded on validation failure."
-  (let* ((w *work*) (draft (writer w)) (trial (copy-workspace w)))
-    (bordeaux-threads:with-lock-held ((core::draft-lock draft))
-      (let ((*work* trial))
-        (setf (candidate trial) (core::copy-data (document w))
-              (tabs trial) (copy-tree (tabs w)))
-        (funcall fn)
-        (validate (candidate trial))
-        (core::publish draft (candidate trial) (object "label" description)))
-      (setf (tabs w) (tabs trial) (scene-id w) (scene-id trial)
-            (selected w) (selected trial) (folded w) (folded trial)))
-    (refresh-view)
-    (note description)))
 
 (defun undo (&optional context)
   "Undo an authored change, keeping the current selection whenever it still exists."
@@ -265,6 +248,19 @@ Call inside COMMIT so that invalid references and cycles roll back."
   (find-if (lambda (row) (and (= clip (aref row 0)) (= joint (aref row 1))
                               (< (abs (- phase (aref row 2))) .000001))) keys))
 
+(defun source ()
+  "The node whose mesh the selection shows, in the scene it places when it places one."
+  (if (field (node) "source") (root (field (node) "source")) (node)))
+
+(defun write-joints (req)
+  (let* ((clip (field req "clip")) (phase (num (field req "phase"))) (keys (coerce (value (node) "keys") 'list))
+         (rows (map 'list (lambda (row) (map 'vector #'num row)) (field req "rows"))))
+    (unless (and rows (every (lambda (row) (and (= 4 (length row)) (integerp (aref row 0)))) rows)) (error "Each row is joint, x, y, z"))
+    (dolist (row rows) (setf keys (remove (choice keys clip (aref row 0) phase) keys)))
+    (setf (original *work*) nil
+          (gethash "keys" (props (node)))
+          (concatenate 'vector keys (mapcar (lambda (row) (concatenate 'vector (vector clip (aref row 0) phase) (subseq row 1))) rows)))))
+
 (defun write-key (req)
   (let* ((n (node)) (clip (value n "clip")) (joint (joint *work*)) (phase (value n "phase"))
          (keys (value n "keys")) (remaining (remove (choice keys clip joint phase) keys)))
@@ -314,4 +310,10 @@ and REQUEST supplies its JSON fields. Play and navigation use separate commands.
        (setf (gethash k (props n)) (if (numberp (value n k)) (num v) v)))
       ((equal op "jump") (setf (gethash "phase" (props n)) (num k)))
       ((member-of op '("key" "unkey")) (write-key request))
+      ((equal op "joints") (write-joints request))
+      ((equal op "shift")
+       (dolist (key '("x" "y" "z" "yaw"))
+         (when (nth-value 1 (gethash key request)) (setf (gethash key (props n)) (num (field request key))))))
+      ((equal op "mesh") (add-mesh name (field request "asset")))
+      ((equal op "asset") (setf (gethash "asset" (source)) (field request "asset")))
       (t (error "Unknown edit ~A" op)))))
