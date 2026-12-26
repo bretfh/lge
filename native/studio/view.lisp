@@ -198,6 +198,7 @@
            (a:row (list (a:caption (label-of (document *work*)) :w 166 :style :small :fg :accent)
                         (a:caption (or (desk-problem desk) (first (messages *work*)) "") :w :grow
                                    :style :small :fg (if (desk-problem desk) :warn :subtle))
+                        (a:button "guide-open" "Help" '(:guide :show) :style :quiet :w 60 :h 24)
                         (a:button "theme" "Appearance" :theme :style :quiet :w 110 :h 24))
                   :h 34 :pad 5 :bg :bar))
      :w :grow :h :grow :gap 2)))

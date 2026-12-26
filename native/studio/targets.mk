@@ -50,6 +50,9 @@ studio-linux-package-check: studio-linux-package
 .PHONY: studio-release studio-release-check
 studio-release-check: studio-linux-package
 	guix shell -CF --no-grafts --no-cwd --expose="$$PWD/output/lisp-distribution/lge-studio-linux-x86_64=/opt/studio" --expose="$$PWD/native/studio/release-check.lisp=/opt/check.lisp" mesa libffi sdl3 -e '(list (@ (gnu packages gcc) gcc) "lib")' zstd:lib pango cairo font-dejavu vulkan-loader bash-minimal coreutils tar gzip -- sh -ec 'env -i PATH="$$PATH" HOME=/tmp/person LGE_STUDIO_PLUGIN=/opt/check.lisp XDG_DATA_DIRS="$$GUIX_ENVIRONMENT/share" LD_LIBRARY_PATH="$$GUIX_ENVIRONMENT/lib" SDL_AUDIO_DRIVER=dummy SDL_VIDEO_DRIVER=offscreen LP_NUM_THREADS=3 MESA_SHADER_CACHE_DISABLE=true /opt/studio --self-test'
+.PHONY: manual
+manual:
+	sh native/lisp --script tools/manual.lisp
 studio-release: studio-release-check
 	sh native/lisp --script tools/studio-release.lisp "$(VERSION)" "$(SIGNER)"
 

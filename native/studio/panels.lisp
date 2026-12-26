@@ -123,7 +123,8 @@
                      (card "new-blank" :blank "Blank" "An empty system")
                      (card "project-new" :scene "Scene only…" "No Lisp system" '(:panel :path) "new-project"))
                :h card :gap 14 :w :grow)
-        (unless compact (a:caption (if (equal "" wanted) "Recent projects" (title "Systems matching ~A" wanted)) :style :heading :h 35))
+        (unless compact (a:row (list (a:caption (if (equal "" wanted) "Recent projects" (title "Systems matching ~A" wanted)) :style :heading :h 35 :w :grow)
+                                    (a:button "first-project" "Your first project" '(:guide :show) :arg :first :style :quiet :w 150)) :h 35 :w :grow))
         (a:scroll "recent-projects"
                   (if (equal "" wanted)
                       (or (loop for path across *recent* for i from 0

@@ -367,7 +367,7 @@
   :depends-on (#:lisp-graphics/source #:lisp-graphics/builder #:lisp-graphics/app #:lisp-graphics/files #:lisp-graphics/draft
                #:lisp-graphics/editor #:trivial-gray-streams #:sb-introspect)
   :pathname "src/studio/" :serial t
-  :components ((:file "project") (:file "templates") (:file "changes") (:file "windows") (:file "values") (:file "program") (:file "process") (:file "code") (:file "edits") (:file "history") (:file "properties") (:file "resources")))
+  :components ((:file "project") (:file "templates") (:file "changes") (:file "windows") (:file "values") (:file "program") (:file "process") (:file "code") (:file "edits") (:file "history") (:file "properties") (:file "resources") (:file "guide")))
 
 (asdf:defsystem #:lisp-graphics/builder
   :description "Edit windows and artwork in their Lisp source"
@@ -390,7 +390,7 @@
                (:file "recording")
                (:file "art") (:file "references") (:file "editor") (:file "panels")
                (:file "designer") (:file "interface") (:file "illustration") (:file "code") (:file "running") (:file "dock") (:file "measure")
-               (:file "drafts") (:file "operations") (:file "poses") (:file "mesh") (:file "resources") (:file "resource-editor") (:file "score-editor") (:file "compare") (:file "git") (:file "notes") (:file "checks") (:file "handoffs") (:file "release") (:file "view") (:file "studio")
+               (:file "drafts") (:file "operations") (:file "poses") (:file "mesh") (:file "resources") (:file "resource-editor") (:file "score-editor") (:file "compare") (:file "git") (:file "notes") (:file "checks") (:file "handoffs") (:file "release") (:file "help") (:file "view") (:file "studio")
                (:file "launcher") (:file "api")))
 
 (asdf:defsystem #:lisp-graphics/studio-app-tools

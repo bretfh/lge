@@ -45,6 +45,12 @@ asks before the first run of a project it did not create.
 
 **Review** compares a teammate's file saved beside yours as
 `proposal.lisp`. **Export** builds a standalone SDL executable on Linux.
+**Play & export** turns that build into an archive with notices and
+checksums. The program installs itself with `--install`.
+
+Press **Help** or F1 on any page to read what it does. The
+[manual](docs/Studio.org) has the same text for every page, including
+Changes, Checks, Notes and Hand over.
 
 The same calls work from a REPL, with no window needed.
 
