@@ -323,7 +323,7 @@
   :serial t
   :components ((:file "reach") (:file "arm") (:file "recipes") (:file "transport") (:file "picking")
                (:file "pose") (:file "viewport") (:file "reference") (:file "takes") (:file "live") (:file "drafts")
-               (:file "workspace")))
+               (:file "workspace") (:file "moment")))
 
 (asdf:defsystem #:lisp-graphics/studio-pipeline
   :description "Optional local provider client for Studio"
@@ -346,7 +346,7 @@
   :depends-on (#:lisp-graphics/source #:lisp-graphics/builder #:lisp-graphics/app #:lisp-graphics/files #:lisp-graphics/draft
                #:lisp-graphics/editor #:trivial-gray-streams #:sb-introspect)
   :pathname "src/studio/" :serial t
-  :components ((:file "project") (:file "templates") (:file "changes") (:file "windows") (:file "program") (:file "code") (:file "edits") (:file "resources")))
+  :components ((:file "project") (:file "templates") (:file "changes") (:file "windows") (:file "program") (:file "code") (:file "edits") (:file "resources") (:file "notes") (:file "git")))
 
 (asdf:defsystem #:lisp-graphics/builder
   :description "Edit windows and artwork in their Lisp source"

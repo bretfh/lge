@@ -19,7 +19,7 @@
 
 (defstruct (workspace (:conc-name nil))
   "One editor session. Only its document is written to the project file."
-  writer candidate store private-name comparison decisions pending-operation replay frames (presented 0) face beside motion
+  writer candidate store private-name comparison decisions pending-operation replay frames (presented 0) face beside motion visit
   scene-id selected (camera (initial)) (review (vector -1 -1 0))
   original (joint 0) (elbows (make-hash-table)) (tool "move") snapping folded tabs
   run-id subject paused panel messages revision saved gesture (topic "here"))

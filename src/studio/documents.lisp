@@ -200,15 +200,32 @@
 (defun ids-of (document items) (map 'list (lambda (item) (member-id document item)) items))
 (defun distinct-p (ids) (and (every #'identity ids) (= (length ids) (length (remove-duplicates ids :test #'equal)))))
 
+(defun joined-members (document old new live)
+  (let ((before (ids-of document old)) (after (ids-of document new)) (now (ids-of document live)))
+    (flet ((kept (ids others) (remove-if-not (lambda (id) (member id others :test #'equal)) ids)))
+      (when (and (equal (kept before after) (kept after before))
+                 (loop for id in now for theirs = (member-at document new id)
+                       always (or (member id before :test #'equal) (null theirs) (same-value theirs (member-at document live id))))
+                 (loop for id in before for mine = (member-at document live id)
+                       always (or (member id after :test #'equal) (null mine) (same-value mine (member-at document old id)))))
+        (let ((items (remove-if (lambda (item) (let ((id (member-id document item))) (and (member id before :test #'equal) (not (member id after :test #'equal))))) (coerce live 'list))))
+          (loop for (id next) on (cons nil after) while next
+                unless (or (member next before :test #'equal) (member next now :test #'equal))
+                  do (let ((at (position id items :key (lambda (item) (member-id document item)) :test #'equal)) (item (member-at document new next)))
+                       (setf items (if at (append (subseq items 0 (1+ at)) (list item) (nthcdr (1+ at) items)) (append items (list item))))))
+          (coerce items 'vector))))))
+
 (defmethod compare ((document record-document) (base record-document) (other record-document))
   (let ((changes nil))
     (labels
-        ((note (class path before after &key blocked reason)
+        ((note (class path before after &key blocked joined reason)
            (multiple-value-bind (reference property) (path-reference document path)
              (let* ((parent (value-at document (butlast path))) (current (value-at document path))
                     (change (make-instance class :reference reference :property property :before before :after after
                                                  :current current :reason (if (eq parent :absent) "Target was deleted" reason))))
-               (push (settle-status document base change (or blocked (eq parent :absent))) changes))))
+               (settle-status document base change (or blocked (eq parent :absent)))
+               (when (and joined (eq :conflict (change-status change)) (null (dependency document base change))) (setf (change-status change) :ready (change-reason change) nil))
+               (push change changes))))
          (fields (old new path)
            (loop for key in (sort (remove-duplicates (append (alexandria:hash-table-keys old) (alexandria:hash-table-keys new))
                                                      :test #'equal) #'string<)
@@ -224,12 +241,10 @@
            (let* ((before (ids-of document old)) (after (ids-of document new)) (live (value-at document path))
                   (now (unless (eq live :absent) (ids-of document live))))
              (unless (equal before after)
-               (let ((collision (or (not (equal before now))
-                                    (loop for id in before
-                                          thereis (and (not (member id after :test #'equal))
-                                                       (not (same-value (member-at document old id) (member-at document live id))))))))
-                 (note 'members-change path old new :blocked collision
-                       :reason (when collision "Membership changed or a deleted object was edited. Rebase this proposal."))))
+               (let ((joined (unless (eq live :absent) (if (equal before now) (when (loop for id in before always (or (member id after :test #'equal) (same-value (member-at document old id) (member-at document live id)))) new)
+                                                          (joined-members document old new live)))))
+                 (note 'members-change path old (or joined new) :blocked (null joined) :joined joined
+                       :reason (unless joined "Both changed the order here, or one edited what the other deleted."))))
              (loop for id in before for target = (member-at document new id)
                    when target do (differ (member-at document old id) target (append path (list (list :member id))))))))
       (differ (document-data base) (document-data other) nil))
