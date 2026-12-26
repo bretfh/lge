@@ -380,7 +380,7 @@
                (:file "recording")
                (:file "art") (:file "references") (:file "editor") (:file "panels")
                (:file "designer") (:file "interface") (:file "illustration") (:file "code") (:file "running") (:file "dock")
-               (:file "drafts") (:file "operations") (:file "poses") (:file "mesh") (:file "resources") (:file "resource-editor") (:file "score-editor") (:file "compare") (:file "git") (:file "notes") (:file "view") (:file "studio")
+               (:file "drafts") (:file "operations") (:file "poses") (:file "mesh") (:file "resources") (:file "resource-editor") (:file "score-editor") (:file "compare") (:file "git") (:file "notes") (:file "checks") (:file "view") (:file "studio")
                (:file "launcher") (:file "api")))
 
 (asdf:defsystem #:lisp-graphics/studio-app-tools

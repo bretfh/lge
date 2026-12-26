@@ -332,14 +332,14 @@
          (tail (min (- (length old) head) (- (length new) head)
                     (- (length old) (or (mismatch old new :test #'equal :from-end t) 0)))))
     (append-changes (subseq old head (- (length old) tail)) (subseq new head (- (length new) tail)))))
-(defun append-changes (old new)
+(defun append-changes (old new &optional whole)
   (let* ((a (coerce old 'vector)) (b (coerce new 'vector)) (n (length a)) (m (length b)))
     (if (> (* n m) 4000000) (append (map 'list (lambda (line) (cons "-" line)) a) (map 'list (lambda (line) (cons "+" line)) b))
         (let ((same (make-array (list (1+ n) (1+ m)) :element-type 'fixnum :initial-element 0)))
           (loop for i downfrom (1- n) to 0 do (loop for j downfrom (1- m) to 0
                 do (setf (aref same i j) (if (string= (aref a i) (aref b j)) (1+ (aref same (1+ i) (1+ j))) (max (aref same (1+ i) j) (aref same i (1+ j)))))))
           (loop with i = 0 with j = 0 while (or (< i n) (< j m))
-                if (and (< i n) (< j m) (string= (aref a i) (aref b j))) do (incf i) (incf j)
+                if (and (< i n) (< j m) (string= (aref a i) (aref b j))) when whole collect (cons " " (aref a i)) end and do (incf i) (incf j)
                 else if (and (< i n) (or (= j m) (>= (aref same (1+ i) j) (aref same i (1+ j))))) collect (cons "-" (aref a i)) and do (incf i)
                 else collect (cons "+" (aref b j)) and do (incf j))))))
 

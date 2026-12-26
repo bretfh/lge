@@ -30,6 +30,10 @@
              (engine (uiop:getenv "LGE_ENGINE"))
              (*engine-root* (when engine (truename (uiop:ensure-directory-pathname engine))))
              (*studio-dir* (merge-pathnames "LGE/" (user-homedir-pathname))))
+        (when (equal (first args) "--process")
+          (studio::serve (let ((out (sb-posix:dup 1))) (sb-posix:dup2 2 1) out)))
+        (when (equal (first args) "--check") (apply #'check:main (rest args)))
+        (setf studio::*own-command* (lambda (task &rest arguments) (list* (namestring sb-ext:*runtime-pathname*) (title "--~(~A~)" task) arguments)))
         (when (equal (first args) "--ed")
           (return-from studio-main (run-studio args)))
         #+darwin
