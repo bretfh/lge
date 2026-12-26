@@ -276,6 +276,7 @@
                (decf (desk-accumulator desk) 1/60))
       (lisp-graphics/core:invalidate scene))))
 (defmethod lisp-graphics/core:advance ((scene editor-scene) dt)
+  (call-next-method)
   (let ((app (lisp-graphics/core:context scene)))
     (when (shiftf (start-presentation scene) nil)
       (handle-action app :page :walk))

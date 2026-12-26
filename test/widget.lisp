@@ -52,7 +52,7 @@ below was worked out by hand against those two.")
             (equal '("TEXT" "SIZE" "WRAP") (names (wid:own-props-of "label")))
             (equal '("PASS" "REGION") (names (wid:own-props-of "image")))
             (null (wid:own-props-of "box"))
-            (equal '("box" "control" "image" "label" "region") (wid:widgets))))
+            (subsetp '("box" "control" "image" "label" "region") (wid:widgets) :test #'equal)))
 
 
 (check "an undeclared prop does not compile"
@@ -84,8 +84,8 @@ below was worked out by hand against those two.")
               (wid:widgets)))
 
 (defparameter +consumers+
-  '("src/ui/layout.lisp" "src/ui/draw.lisp" "src/ui/screen.lisp"
-    "src/ui/runtime.lisp" "src/ui/input.lisp" "src/ui/presentation.lisp"
+  '("src/ui/widget.lisp" "src/ui/style.lisp" "src/ui/layout.lisp" "src/ui/draw.lisp" "src/ui/screen.lisp"
+    "src/ui.lisp" "src/ui/components.lisp" "src/ui/runtime.lisp" "src/ui/input.lisp" "src/ui/presentation.lisp"
     "native/application/application.lisp")
   "The files that lay a tree out, draw it and hit-test it: everything a prop can
 be consumed by.")

@@ -1,14 +1,21 @@
 (defpackage #:lisp-graphics/ui
   (:use #:cl)
   (:documentation "Subclass COMPONENT and specialize VIEW and HANDLE-ACTION.
-Compose controls with ROW and COLUMN. IDs are unique across the visible tree.
+Compose controls with ROW, COLUMN and BOX, and style them with STYLESHEET. IDs
+are unique across the visible tree. DEFWIDGET makes a new kind of control.
 Use WITH-VIEW to exercise the same input routing without a window.")
   (:local-nicknames (#:rt #:lisp-graphics/ui/runtime)
                     (#:core #:lisp-graphics/core)
-                    (#:widget #:lisp-graphics/ui/widget))
+                    (#:widget #:lisp-graphics/ui/widget) (#:l #:lisp-graphics/ui/layout) (#:p #:lisp-graphics/paint)
+                    (#:style #:lisp-graphics/ui/property) (#:presentation #:lisp-graphics/ui/presentation))
+  (:import-from #:lisp-graphics/ui/widget #:defwidget)
+  (:import-from #:lisp-graphics/ui/property #:properties #:register-style-property)
+  (:export #:defwidget #:properties #:register-style-property #:box #:surface #:image)
+  (:export #:split #:tabs #:dock #:menu #:tree #:table #:finder #:property-grid #:thumbnails #:timeline
+           #:check #:slider #:choice #:number-field #:progress #:property-editor #:control-state)
   (:import-from #:lisp-graphics/ui/events #:event #:event-id #:event-value #:event-subject #:make-event)
   (:import-from #:lisp-graphics/core #:attach #:detach #:invalidate)
-  (:import-from #:lisp-graphics/ui/runtime #:embed)
+  (:import-from #:lisp-graphics/ui/runtime #:embed #:control-state)
   (:import-from #:lisp-graphics/ui/style #:styled #:stylesheet #:computed-style #:explain-style)
   (:export #:styled #:stylesheet #:computed-style #:explain-style)
   (:export #:component #:view #:handle-action #:event #:event-id #:event-value #:event-subject
@@ -80,14 +87,17 @@ Useful for diagrams, tile maps and the spans of a flattened illustration."
                 when (and (< left right) (< top bottom))
                   do (funcall emit left top (- right left) (- bottom top) rgb)))))))
 
-(defun button (label &key id on-activate value subject disabled
+(defun button (label &key id on-activate value subject disabled accessible-name
                           (height 34) width (style :button) class stylesheet)
   "Create a button with string ID. Click, Enter or Space sends ON-ACTIVATE
-to its owner with VALUE and SUBJECT. Disabled controls ignore activation."
+to its owner with VALUE and SUBJECT. Disabled controls ignore activation.
+LABEL is a string, or a view with an ACCESSIBLE-NAME."
   (check-type id string)
   (check-type on-activate (and keyword (not null)))
-  (styled (rt:button id label on-activate :arg (make-event id subject value)
-                     :disabled disabled :h height :w width :style (if (consp style) :button style))
+  (unless (or (stringp label) accessible-name) (error "Button ~S holds a view and needs an ACCESSIBLE-NAME" id))
+  (styled (rt:control :id id :role :button :title (if (stringp label) label accessible-name) :on on-activate
+                      :arg (make-event id subject value) :children (unless (stringp label) (list label))
+                      :disabled disabled :h height :w width :style (if (consp style) :button style))
           :class class :stylesheet stylesheet :style (when (consp style) style)))
 
 (defun text-field (text &key id on-commit subject (height 34) width class stylesheet style)
@@ -99,21 +109,85 @@ Escape cancels. Convert units or numbers in the handler."
   (styled (rt:field id text on-commit :arg (make-event id subject nil) :h height :w width)
           :class class :stylesheet stylesheet :style style))
 
+(defun container (direction children gap padding width height background align justify class stylesheet style)
+  (styled (widget:box :dir direction :children (remove nil children) :gap gap :pad padding
+                      :w width :h height :bg background :align align :justify justify)
+          :class class :stylesheet stylesheet :style style))
 (defun row (children &key (gap 0) (padding 0) (width :grow) height background class stylesheet style
                           (align :stretch) (justify :start))
   "Lay out CHILDREN left to right, skipping NIL. GAP and PADDING are logical
 pixels. Use :GROW for WIDTH or HEIGHT to share the available space."
-  (styled (widget:box :dir :row :children (remove nil children) :gap gap :pad padding
-                      :w width :h height :bg background :align align :justify justify)
-          :class class :stylesheet stylesheet :style style))
-
+  (container :row children gap padding width height background align justify class stylesheet style))
 (defun column (children &key (gap 0) (padding 0) (width :grow) height background class stylesheet style
                              (align :stretch) (justify :start))
   "Lay out CHILDREN top to bottom, skipping NIL. GAP and PADDING are logical
 pixels. Use :GROW for WIDTH or HEIGHT to share the available space."
-  (styled (widget:box :dir :column :children (remove nil children) :gap gap :pad padding
-                      :w width :h height :bg background :align align :justify justify)
+  (container :column children gap padding width height background align justify class stylesheet style))
+(defun box (children &key id width height class stylesheet style)
+  "Hold CHILDREN with no look or arrangement of its own. Give it both with a rule or STYLE."
+  (styled (widget:box :id id :children (remove nil (if (listp children) children (list children))) :w width :h height :align :stretch)
           :class class :stylesheet stylesheet :style style))
+
+(defwidget (drawing rt:control)
+  (draw :help "Draws it. Called without arguments.")
+  (columns :type (or null (real 1)) :help "How many units wide the drawing is.")
+  (rows-high :type (or null (real 1)) :help "How many units high the drawing is.")
+  (sampling :type (member :linear :nearest) :default :linear :help "How it is scaled.")
+  (on-pointer :help "The message sent for each pointer press, move and release."))
+
+(defun surface (draw &key id columns rows (width :grow) (height :grow) (sampling :linear) on-pointer subject accessible-name class stylesheet style)
+  "Show what the function DRAW draws. COLUMNS and ROWS are the size of its own
+units, or leave them out for logical pixels. ON-POINTER is sent (:DOWN X Y
+:BUTTON 1 :PRESSURE 1.0), then :MOVE and :UP, in those units."
+  (check-type draw (or function symbol))
+  (when on-pointer (check-type id string))
+  (styled (drawing :id id :role :canvas :title accessible-name :draw draw :columns columns :rows-high rows :sampling sampling
+                   :on-pointer on-pointer :arg subject :w width :h height)
+          :class class :stylesheet stylesheet :style style))
+
+(defun drawing-frame (node placed)
+  "Where a drawing starts and the size of its units."
+  (multiple-value-bind (x y w h) (l:content-box placed)
+    (let* ((columns (or (drawing-columns node) w)) (rows (or (drawing-rows-high node) h)) (scale (if (and (plusp columns) (plusp rows)) (min (/ w columns) (/ h rows)) 1)))
+      (values (+ x (/ (- w (* columns scale)) 2)) (+ y (/ (- h (* rows scale)) 2)) scale))))
+(defmethod presentation:paint-content ((node drawing) app surface placed visible)
+  (declare (ignore visible))
+  (let ((p:*surface* surface) (draw (drawing-draw node)))
+    (multiple-value-bind (x y w h) (l:content-box placed)
+      (when (and (plusp w) (plusp h))
+        (if (drawing-columns node)
+            (p:with-stage (surface x y w h (drawing-columns node) (drawing-rows-high node) :nearest (eq :nearest (drawing-sampling node))) (funcall draw))
+            (p:with-group (surface :matrix (list 1 0 0 1 x y)) (funcall draw)))))))
+(defmethod l:deliver ((node drawing) scene placed event)
+  (when (and (drawing-on-pointer node) (member (first event) '(:down :move :up)))
+    (destructuring-bind (kind x y &optional (button 1) (pressure 1.0)) event
+      (multiple-value-bind (left top scale) (drawing-frame node placed)
+        (rt:action scene (rt:viewer-context scene) (drawing-on-pointer node)
+                   (make-event (widget:widget-id node) (widget:widget-arg node)
+                               (list kind (/ (- x left) scale) (/ (- y top) scale) :button button :pressure pressure))))
+      t)))
+
+(defwidget (still rt:control)
+  (source :help "A PNG file or a resource.")
+  (fit :type (member :contain :cover :fill :none) :default :contain :help "How it fills its box.")
+  (region :help "The part to show, as X Y WIDTH HEIGHT in its own pixels.")
+  (sampling :type (member :linear :nearest) :default :linear :help "How it is scaled."))
+(defun image (source &key id width height (fit :contain) region (sampling :linear) accessible-name class stylesheet style)
+  "Show an image. SOURCE is a PNG file or a resource name. Left out, WIDTH and HEIGHT are its own."
+  (styled (still :id id :role :image :title accessible-name :source source :fit fit :region region :sampling sampling :w width :h height)
+          :class class :stylesheet stylesheet :style style))
+(defmethod l:measure-content ((node still) font width children)
+  (declare (ignore font width children))
+  (if (still-region node) (values (third (still-region node)) (fourth (still-region node))) (p:picture-size (still-source node))))
+(defmethod presentation:paint-content ((node still) app surface placed visible)
+  (declare (ignore visible))
+  (multiple-value-bind (x y w h) (l:content-box placed)
+    (let ((region (still-region node)) (nearest (eq :nearest (still-sampling node))))
+      (if (eq :fill (still-fit node)) (p:picture surface (still-source node) x y w h :region region :nearest nearest)
+          (multiple-value-bind (iw ih) (if region (values (third region) (fourth region)) (p:picture-size (still-source node)))
+            (let* ((scale (ecase (still-fit node) (:none 1) (:contain (min (/ w iw) (/ h ih))) (:cover (max (/ w iw) (/ h ih))))) (dw (* iw scale)) (dh (* ih scale)))
+              (p:with-clip (surface x y w h)
+                (p:picture surface (still-source node) (+ x (/ (- w dw) 2)) (+ y (/ (- h dh) 2)) dw dh :region region :nearest nearest))))))))
 
 (defun send-input (host &rest events)
   "Drive a mounted view with ordered raw EVENTS and render pending changes."

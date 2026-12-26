@@ -1,45 +1,22 @@
 (defpackage #:lisp-graphics/ui/widget
   (:use #:cl)
-  (:local-nicknames (#:d #:lisp-graphics/data)
+  (:local-nicknames (#:d #:lisp-graphics/data) (#:p #:lisp-graphics/ui/property)
                     (#:registry #:lisp-graphics/gl/registry))
-  (:documentation "What a widget is: a tag, a list of props declared once, and
-children.
+  (:documentation "Declare widgets. One list of properties gives a widget its
+constructor, its readers, its entry in the registry and its fields in the
+inspector.
 
-ONE LIST IS THE WHOLE IDEA. A widget declares its props in exactly one place and
-everything else is derived from that list: the constructor's lambda list, which
-is closed and therefore refuses a prop nobody declared; the reader per prop,
-which is a function and therefore refuses a name nobody declared; and the
-registry, which is what lets a test walk every prop and ask whether anything
-reads it. ~/git/cl/lge got the first two right and had no third, so its thirty
-prop vocabulary was transcribed by hand into %APPLY-STYLE and nothing anywhere
-compared the two lists. A prop added to one and forgotten in the other
-serialised perfectly and did nothing at all. See lisp-graphics/test/widget, which asserts
-that every prop in this registry is read by the files that lay out and draw.
+DEFWIDGET takes a bare name or (NAME :TYPE :DEFAULT :UNIT :CHOICES :HELP) for
+each property. The constructor accepts those, the shared properties below and
+:CHILDREN, and refuses any other. A widget that names a message with ON can be
+pressed. :POINTER :NONE lets a press through to what is behind.
 
-NOT THE DOM AND NOT CSS. There is no browser here to defer to, so the values are
-Lisp -- pixels are numbers, directions and alignments are keywords, colours are
-four numbers -- and lisp-graphics/ui/layout does the layout with the font metrics that
-are already in this image. CSS strings would be a notation for a layout engine
-that is not present.
-
-ON AND ARG ARE HOW A WIDGET BECOMES A BUTTON, and nothing else in the tree is
-pressable. A widget that names a message can be found by a hit test; every other
-widget is scenery. That is lge's arrangement and it is right: clickability is
-opt-in, so a panel cannot swallow a press by accident.
-
-POINTER IS HOW A WIDGET DECLINES THE MOUSE. A layer stretched over the whole
-viewport to position one menu inside it would otherwise be a button covering the
-screen the moment somebody gave it an ON. :NONE says it is not. It is per widget
-and not inherited, because there is no overlapping here for a decline to fall
-through to: what a declining layer is for is letting its own children stay
-pressable, which inheritance would take away.
-
-CHILDREN IS NOT A PROP. It is the tree's shape rather than a value on a node,
-and keeping it out of the list means the registry is exactly the vocabulary a
-drawing side has to cover.")
-  (:export #:defwidget #:widgets #:props-of #:own-props-of #:reader-of
+DIR, GAP, PAD, W, H, ALIGN, JUSTIFY, BG and FG are the short forms of the style
+properties of the same meaning. A stylesheet rule overrides them.")
+  (:export #:defwidget #:widgets #:props-of #:own-props-of #:reader-of #:property-of
            #:declaredp #:sharedp #:+props+
            #:node #:nodep #:node-tag #:node-props #:node-children #:node-appearance #:node-origin #:prop
+           #:dress #:node-values #:node-text #:prop-values
            #:widget-id #:widget-dir #:widget-gap #:widget-pad #:widget-w
            #:widget-h #:widget-align #:widget-justify #:widget-bg #:widget-fg
            #:widget-on #:widget-arg #:widget-pointer
@@ -49,32 +26,23 @@ drawing side has to cover.")
 (in-package #:lisp-graphics/ui/widget)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defparameter +props+
-    '(id dir gap pad w h align justify bg fg on arg pointer)
-    "The vocabulary every widget carries, and the only place it is written down.
-
-Small on purpose. This is a box model and not flexbox: a direction, a gap, a
-padding, a size that is a number or :GROW, an alignment on each axis, two
-colours, a message and its argument, and whether the mouse is taken. Everything
-a menu needs and nothing that would want a second layout engine.
-
-EVAL-WHEN because DEFWIDGET expands against this list. lge wrote its vocabulary
-out literally inside its macro to dodge exactly this, which is why the list
-could be transcribed a second time without anything noticing.")
-
-  (defun sharedp (prop)
-    "Whether PROP is in the shared vocabulary, BY NAME AND NOT BY IDENTITY.
-
-A game writes DEFWIDGET in its own package, so its prop symbols are its own, and
-two symbols spelled the same are two different symbols. It is the NAME that has
-to be unique, because a lambda list matches a keyword argument by name: a
-declaration carrying both its own GAP and the shared one would be two parameters
-answering to :GAP, and the DEFUN would be an error about a duplicate nobody
-wrote.
-
-Beside +PROPS+ inside the EVAL-WHEN, because DEFWIDGET calls it while it is
-expanding and a function defined later in this file is not there yet."
-    (and (find (symbol-name prop) +props+ :key #'symbol-name :test #'string=) t)))
+  (defparameter *shared*
+    (mapcar #'p:make-property
+            '((id :type (or null string) :help "Identifies the control between frames.")
+              (dir :type (member nil :row :column) :help "The direction children are laid in.")
+              (gap :type (or null (real 0)) :unit :px :help "Space between children.")
+              (pad :type (or null (real 0)) :unit :px :help "Space inside the edges.")
+              (w :type t :unit :px :help "Width, or :GROW to share the space left over.")
+              (h :type t :unit :px :help "Height, or :GROW to share the space left over.")
+              (align :type (member nil :start :center :end :stretch) :help "Placement across the direction.")
+              (justify :type (member nil :start :center :end :space-between :space-around :space-evenly) :help "Placement along the direction.")
+              (bg :type t :unit :color :help "Background color.")
+              (fg :type t :unit :color :help "Text color.")
+              (on :type t :help "The message sent on activation.")
+              (arg :type t :help "The value sent with it.")
+              (pointer :type (member nil :none :take) :help "Whether it can be pressed."))))
+  (defparameter +props+ (mapcar #'p:property-name *shared*))
+  (defun sharedp (prop) (and (find (symbol-name prop) +props+ :key #'symbol-name :test #'string=) t)))
 
 (defvar *widgets* (d:table))
 
@@ -82,123 +50,123 @@ expanding and a function defined later in this file is not there yet."
   ((tag :initarg :tag :reader node-tag)
    (props :initarg :props :reader node-props)
    (appearance :initarg :appearance :initform nil :reader node-appearance)
+   (values :initarg :values :initform nil)
    (origin :initarg :origin :initform nil)
    (children :initarg :children :reader node-children))
-  (:documentation "A typed view declaration. The layout pass owns transient geometry."))
+  (:documentation "A widget in a view. Layout and paint read its resolved style."))
 
 (defgeneric node-origin (node)
   (:method ((node node)) (or (slot-value node 'origin) node)))
+(defgeneric node-text (node)
+  (:documentation "The words a widget draws itself, or NIL.")
+  (:method ((node node)) nil))
 
-(defun nodep (x)
-  "Whether X is a widget declaration."
-  (typep x 'node))
+(defun nodep (x) (typep x 'node))
+(defun prop (node name) (getf (node-props node) name))
 
-(defun prop (node name)
-  (getf (node-props node) name))
-
-(defmacro %shared-readers ()
-  "A reader per shared prop, from the same list the constructors are built from."
+(defmacro shared-readers ()
   `(progn
-     ,@(loop :for p :in +props+
-             :collect `(defun ,(intern (concatenate 'string "WIDGET-"
-                                                    (symbol-name p)))
-                           (node)
-                         (prop node ',p)))))
+     ,@(loop for p in +props+
+             collect `(defun ,(intern (format nil "WIDGET-~A" p)) (node) (prop node ',p)))))
+(shared-readers)
 
-(%shared-readers)
+(defgeneric prop-values (node values)
+  (:documentation "Write the style a widget's own properties ask for into VALUES.")
+  (:method ((node node) values)
+    (macrolet ((put (reader &rest names)
+                 `(let ((given (,reader node))) (when given (setf ,@(loop for name in names append `((p:value values ,name) given)))))))
+      (put widget-dir :flex-direction)
+      (put widget-gap :row-gap :column-gap)
+      (put widget-pad :padding-top :padding-right :padding-bottom :padding-left)
+      (put widget-w :width)
+      (put widget-h :height)
+      (put widget-align :align-items)
+      (put widget-justify :justify-content)
+      (put widget-bg :background-color)
+      (put widget-fg :color))
+    values))
 
-(defun %register (tag props)
+(defvar *plain*
+  (let ((values (map 'vector #'p:property-default (p:longhands))))
+    (setf (p:value values :align-items) :start (p:value values :font-size) nil)
+    values))
+(defun node-values (node)
+  "The style layout and paint use, from the resolver or from the widget's own properties."
+  (or (slot-value node 'values)
+      (setf (slot-value node 'values)
+            (prop-values node (replace (p:make-values) *plain*)))))
+
+(defun register (tag props)
   (d:keep! *widgets* tag props)
   (registry:changed :widget tag)
   tag)
-
-(defun widgets ()
-  (sort (d:keys (d:all *widgets*)) #'string<))
-
-(defun declaredp (tag)
-  (and (d:at (d:all *widgets*) tag) t))
-
-(defun props-of (tag)
-  "Every prop the widget called TAG carries, shared vocabulary first."
+(defun widgets () (sort (d:keys (d:all *widgets*)) #'string<))
+(defun declaredp (tag) (and (d:at (d:all *widgets*) tag) t))
+(defun declared (tag)
   (or (d:at (d:all *widgets*) tag)
-      (error "no widget called ~a is declared; there are ~{~a~^ ~}"
-             tag (widgets))))
-
-(defun own-props-of (tag)
-  (nthcdr (length +props+) (props-of tag)))
+      (error "no widget called ~a is declared; there are ~{~a~^ ~}" tag (widgets))))
+(defun props-of (tag) (mapcar #'p:property-name (declared tag)))
+(defun own-props-of (tag) (nthcdr (length +props+) (props-of tag)))
+(defun property-of (tag name) (find name (declared tag) :key #'p:property-name :test #'string-equal))
 
 (defun reader-of (tag prop)
-  "The function that reads PROP off a widget of TAG.
-
-Derived and not looked up, so a test can ask for the reader of every prop in the
-registry without a table pairing the two. A shared prop reads through WIDGET-;
-a widget's own prop reads through its own tag, which is what keeps LABEL-TEXT
-from being answerable by a box, and lands in the package the prop was written
-in, which is where DEFWIDGET put it."
   (if (sharedp prop)
-      (intern (concatenate 'string "WIDGET-" (symbol-name prop))
-              (find-package '#:lisp-graphics/ui/widget))
-      (intern (concatenate 'string (string-upcase tag) "-" (symbol-name prop))
-              (symbol-package prop))))
+      (intern (format nil "WIDGET-~A" prop) (find-package '#:lisp-graphics/ui/widget))
+      (p:property-reader (property-of tag prop))))
+
+(defmethod p:properties ((tag string)) (mapcar #'p:describe-property (declared tag)))
+(defmethod p:properties ((node node)) (p:properties (node-tag node)))
+(defmethod p:properties ((name symbol))
+  (cond ((and (find-class name nil) (subtypep name 'node) (declaredp (string-downcase name))) (p:properties (string-downcase name)))
+        ((find-class name nil) (p:properties (find-class name)))
+        (t (error "~S names no widget or component" name))))
+
+(defgeneric dress (node &key class stylesheet style)
+  (:documentation "Give a new widget its classes, stylesheet and own declarations."))
 
 (defmacro defwidget (name &rest own)
-  "Declare NAME as a widget carrying OWN on top of the shared vocabulary.
-
-What comes out is a constructor taking one keyword per prop plus :CHILDREN, a
-reader for each of OWN, and a registry entry naming the whole list. The lambda
-list is closed, so a prop that was not declared is a compile-time warning and a
-run-time error rather than a key that serialises and is never read.
-
-A widget may not redeclare a shared prop. Two readers answering one plist entry
-would be two names for one thing with nothing saying they are the same, which is
-how a vocabulary starts drifting."
-  (let ((tag (string-downcase (symbol-name name)))
-        (all (append +props+ own)))
-    (dolist (p own)
-      (when (sharedp p)
-        (error "widget ~a declares ~a, which every widget already carries. ~
-                Drop it, or name it something this vocabulary has not got"
-               tag p)))
-    `(progn
-       (defclass ,name (node) ())
-       (defun ,name (&key ,@all children)
-         (make-instance ',name :tag ,tag
-                        :props (list ,@(loop :for p :in all :append (list `',p p)))
-                        :children children))
-       ,@(loop :for p :in own
-               :collect `(defun ,(intern (concatenate 'string
-                                                      (symbol-name name) "-"
-                                                      (symbol-name p)))
-                             (node)
-                           (prop node ',p)))
-       (%register ,tag ',all)
-       ',name)))
-
-(defparameter +primitives+ '("box" "label" "image")
-  "The three widgets this engine ships, and what each is for.
-
-A BOX is layout and a background: a direction, a gap, a padding and a colour. A
-panel is a box, a row of buttons is a box, and a button is a box that named a
-message. There is no button widget and there is no panel widget, because either
-would be a box with a name on it and a second place to change when a box changes.
-
-A LABEL is text. TEXT is what it says, SIZE is what one line is to be in target
-pixels -- NIL for the font's own -- and WRAP breaks it to the width the label
-was offered. The engine measures it: lisp-graphics/gl/font has the advances, so a label's
-size is a sum rather than a guess, which is the thing a server laying out DOM
-text cannot do.
-
-An IMAGE is a rectangle of a texture. PASS names the pass that draws it, because
-a pass is what binds a texture and the tree is the only place that knows which
-picture this is; REGION is (u0 v0 u1 v1) and defaults to the whole sheet. An
-image has no natural size and takes the W and H it is given.
-
-lge got by with seven widgets and used three, and its other four -- a bar, a
-grid, a feed, a slot -- are all compositions of these plus a game's own
-DEFWIDGET.")
+  "Declare NAME as a widget with OWN properties, each a name or (NAME :TYPE :DEFAULT :UNIT :CHOICES :HELP).
+NAME may be (NAME PARENT) to add to the properties and behavior of another widget. Its constructor also takes
+:WIDTH, :HEIGHT, :CLASS, :STYLESHEET, :STYLE and :CHILDREN."
+  (destructuring-bind (name &optional (parent 'node)) (if (consp name) name (list name))
+    (let* ((tag (string-downcase (symbol-name name)))
+           (typed (loop for form in own for (p . options) = (if (consp form) form (list form))
+                        collect (list* p :reader (intern (format nil "~A-~A" name p)) options)))
+           (names (mapcar #'first typed)) (all (append (get parent 'forms) typed))
+           (style (or (first (find 'style all :key #'first :test #'string-equal)) 'style)))
+      (dolist (p names)
+        (when (sharedp p)
+          (error "widget ~a declares ~a, which every widget already carries. ~
+                  Drop it, or name it something this vocabulary has not got" tag p)))
+      `(progn
+         (eval-when (:compile-toplevel :load-toplevel :execute)
+           (defclass ,name (,parent) ())
+           (setf (get ',name 'forms) ',all))
+         (register ,tag (append *shared* (list ,@(loop for form in all collect `(p:make-property ',form)))))
+         (defun ,name (&key ,@+props+
+                         ,@(loop for (p . options) in all
+                                 collect (if (getf options :default) (list p `',(getf options :default)) p))
+                         children width height class stylesheet ,@(unless (find style all :key #'first) (list style)))
+           (when width (setf w width))
+           (when height (setf h height))
+           (let ((declarations (when (consp ,style) (shiftf ,style nil))))
+             ,@(loop for (p . options) in all
+                     when (getf options :type) collect `(p:check-property (property-of ,tag ',p) ',name ,p))
+             (let ((node (make-instance ',name :tag ,tag :children children
+                                               :props (list ,@(loop for p in (append +props+ (mapcar #'first all)) append (list `',p p))))))
+               (if (or class stylesheet declarations) (dress node :class class :stylesheet stylesheet :style declarations) node))))
+         ,@(loop for (p nil reader) in typed collect `(defun ,reader (node) (prop node ',p)))
+         ',name))))
 
 (defwidget box)
+(defmethod prop-values :after ((node box) values)
+  (unless (widget-align node) (setf (p:value values :align-items) :start)))
+(defwidget label (text :help "What it says.") (size :unit :px :help "The height of a line.") (wrap :type boolean :help "Break lines to fit."))
+(defwidget image (pass :help "The pass that draws it.") (region :help "The part of the texture to show, as U0 V0 U1 V1."))
 
-(defwidget label text size wrap)
-
-(defwidget image pass region)
+(defmethod node-text ((node label)) (or (label-text node) ""))
+(defmethod prop-values ((node label) values)
+  (call-next-method)
+  (when (label-size node) (setf (p:value values :font-size) (label-size node)))
+  (when (label-wrap node) (setf (p:value values :white-space) :normal))
+  values)

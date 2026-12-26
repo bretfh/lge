@@ -14,7 +14,7 @@
       (unless (eq shape (app-pointer-shape app))
         (let ((ptr (or (cdr (assoc shape (app-cursors app)))
                        (sdl:system-pointer (ecase shape
-                                             (:default 0) (:text 1) (:ew-resize 7)
+                                             (:default 0) (:text 1) (:crosshair 3) (:ew-resize 7) (:not-allowed 10)
                                              (:ns-resize 8) (:move 9) (:pointer 11))))))
           (unless (cffi:null-pointer-p ptr)
             (pushnew (cons shape ptr) (app-cursors app) :key #'car)

@@ -74,8 +74,8 @@
 (asdf:defsystem #:lisp-graphics/ui-base
   :description "Widget declarations and layout for games and applications"
   :depends-on (#:lisp-graphics/core #:lisp-graphics/data)
-  :pathname "src/" :serial t
-  :components ((:file "ui/metrics") (:file "ui/widget") (:file "ui/layout")))
+  :pathname "src/ui/" :serial t
+  :components ((:file "metrics") (:file "paint") (:file "property") (:file "properties") (:file "widget") (:file "layout")))
 
 (asdf:defsystem #:lisp-graphics/sdl
   :description "SDL window and input bindings"
@@ -95,9 +95,11 @@
   :components ((:module "controls" :pathname "ui/"
                 :components ((:file "runtime") (:file "events")
                              (:file "input" :depends-on ("runtime" "events"))
-                             (:file "style" :depends-on ("runtime"))
+                             (:file "motion" :depends-on ("runtime"))
+                             (:file "style" :depends-on ("motion"))
                              (:file "presentation" :depends-on ("input" "style"))))
                (:file "ui" :depends-on ("controls"))
+               (:file "ui/components" :depends-on ("ui"))
                (:file "ui/illustration" :depends-on ("ui"))))
 
 (asdf:defsystem #:lisp-graphics/window

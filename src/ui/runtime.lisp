@@ -1,12 +1,12 @@
 (defpackage #:lisp-graphics/ui/runtime
   (:use #:cl)
   (:documentation "Internal control implementation and host protocol.")
-  (:local-nicknames (#:core #:lisp-graphics/core) (#:w #:lisp-graphics/ui/widget) (#:l #:lisp-graphics/ui/layout))
+  (:local-nicknames (#:core #:lisp-graphics/core) (#:w #:lisp-graphics/ui/widget) (#:l #:lisp-graphics/ui/layout) (#:p #:lisp-graphics/ui/property))
   (:export #:entry-placed #:app-backend #:compose-tree #:paint-tree #:present #:accepts-text-p #:ui-scene #:app-scene #:view #:action #:shortcut #:blur #:request-close
            #:render-content #:decorate #:entry-node #:entry-parent #:role #:enabled #:id
            #:embed #:entry-scene #:focusable-p #:decorated-p #:widget-role
            #:wheel-steps #:visible-range #:rail-width #:pointer-shape #:incremental-p
-           #:application #:make-app #:app-width #:app-height #:app-theme
+           #:contents #:control-state #:act #:viewer-context #:app-mods #:shift-p #:control-key-p #:application #:make-app #:app-width #:app-height #:app-theme
            #:app-frame #:app-focus #:app-hover #:app-window #:app-device #:app-value
            #:app-surface #:app-quit #:app-overlay #:app-inspect #:invalidate
            #:handle #:control #:row #:column #:button #:caption
@@ -40,7 +40,9 @@
   (frame 0) controls hover active focus overlay overlay-id inspect inspecting
   (scrolls (make-hash-table :test 'equal)) (mx 0) (my 0) drag
   edit-binding edit-owner edit-action (editing "") (caret 0) (anchor 0) (composition "") (offset 0)
-  events recording (log nil) (last-time 0))
+  events recording (log nil) (last-time 0)
+  (clock 0) (motions (make-hash-table :test 'equal)) hovered pointed reduced-motion
+  (mods 0) (states (make-hash-table :test 'equal)))
 (defmethod print-object ((host application) stream)
   (print-unreadable-object (host stream :type t :identity t)
     (format stream "~A ~Dx~D" (app-title host) (app-width host) (app-height host))))
@@ -82,8 +84,25 @@ Supply a UI-SCENE with a VIEW method or a :VIEW callback. RUN opens the window."
   (when (and (eq scene (app-scene host)) (app-on-close host))
     (funcall (app-on-close host) host)))
 
-(w:defwidget control role title style disabled painter drag drop rows row-height build)
-(w:defwidget region owner)
+(w:defwidget control
+  (role :type symbol :help "What it is to someone who cannot see it, and which rules match it.")
+  (title :help "What it says, or its name when it draws something else.")
+  (style :type symbol :help "The built-in look to start from.")
+  (disabled :help "Shown but not usable.") (checked :help "Whether a choice is on.")
+  (placeholder :help "Shown in an empty field.")
+  (act :help "Called with the host and the pressed control instead of sending a message.")
+  (painter :help "Draws it, given the host and X Y WIDTH HEIGHT.")
+  (drag :help "The message sent while it is dragged.") (drop :help "The message sent when something is dropped on it.")
+  (rows :type (or null (integer 0)) :help "How many rows a list has.") (row-height :type (or null (real 1)) :unit :px) (build :help "Makes the row at an index."))
+(w:defwidget region (owner :help "The component that made what is inside."))
+(defmethod w:node-text ((node control))
+  (and (null (control-painter node)) (member (control-role node) '(:label :button :field)) (control-title node)))
+(defmethod l:measure-content ((node control) font width children)
+  (declare (ignore font width children))
+  (cond ((eq :field (control-role node)) (multiple-value-bind (w h lines) (call-next-method) (declare (ignore w)) (values 140 h lines)))
+        ((and (eq :grow (p:value (w:node-values node) :width)) (null (w:node-children node)))
+         (multiple-value-bind (w h lines) (call-next-method) (declare (ignore w)) (values 0 h lines)))
+        (t (call-next-method))))
 (defun viewer-context (scene)
   (let ((viewer (lisp-graphics/app/runtime:controls lisp-graphics/app/runtime:*viewer*)))
     (if (typep viewer 'application) viewer (core:context scene))))
@@ -99,6 +118,17 @@ Supply a UI-SCENE with a VIEW method or a :VIEW callback. RUN opens the window."
 (defun column (children &rest args)
   "Stack CHILDREN vertically. Set :W and :H to :GROW to fill available space."
   (apply #'w:box :dir :column :align :stretch :children (remove nil children) args))
+(defun control-state (host id &optional default)
+  "What this viewer has done to control ID, such as how wide a pane was dragged."
+  (gethash id (app-states host) default))
+(defun (setf control-state) (value host id &optional default)
+  (declare (ignore default))
+  (setf (gethash id (app-states host)) value))
+(defun shift-p (host) (logtest (app-mods host) 3))
+(defun control-key-p (host) (logtest (app-mods host) #xcc0))
+(defgeneric contents (node host)
+  (:documentation "The children a widget has for this viewer. Specialize it for a widget made of other widgets.")
+  (:method ((node w:node) host) (declare (ignore host)) (w:node-children node)))
 (defun gap () (w:box :h :grow :w :grow))
 (defun button (id title action &key (style :button) (h 34) w disabled arg)
   "Create a button with a unique string ID. Activation sends ACTION and ARG to its scene."
@@ -117,7 +147,8 @@ Supply a UI-SCENE with a VIEW method or a :VIEW callback. RUN opens the window."
 (defgeneric pointer-shape (scene node)
   (:method (scene node)
     (declare (ignore scene))
-    (case (widget-role node) (:button :pointer) (:field :text) (otherwise :default))))
+    (let ((shape (p:value (w:node-values node) :cursor)))
+      (if (eq shape :auto) (case (widget-role node) (:button :pointer) (:field :text) (otherwise :default)) shape))))
 
 (defun wheel-steps (app target delta)
   "Accumulate fractional wheel deltas for a discrete control. Never transfer momentum between controls."
@@ -147,12 +178,18 @@ Supply a UI-SCENE with a VIEW method or a :VIEW callback. RUN opens the window."
   "Present ITEMS in a scrolling list with row height HEIGHT. Use VIRTUAL-LIST for lazy rows."
   (let ((v (coerce items 'vector)))
     (virtual-list id (length v) height (lambda (i) (aref v i)) :h h :w w)))
-(defstruct (entry (:constructor entry (node bounds rect parent placed scene)))
-  node bounds rect parent placed scene)
+(defstruct (entry (:constructor entry (node bounds rect parent placed scene &optional inverse local)))
+  node bounds rect parent placed scene inverse local)
+(defun local-point (entry x y)
+  "X Y in the coordinates a turned or scaled widget was laid out in."
+  (if (and entry (entry-inverse entry)) (l:map-point (entry-inverse entry) x y) (values x y)))
+(defun over-p (entry x y)
+  (if (entry-inverse entry) (multiple-value-call #'within (entry-local entry) (local-point entry x y)) (within (bounds entry) x y)))
 (defun id (entry) (when entry (w:widget-id (entry-node entry))))
 (defgeneric widget-role (node)
   (:method ((node w:node))
-    (or (control-role node) (and (w:widget-on node) :button) :group)))
+    (or (control-role node) (and (w:widget-on node) :button)
+        (and (w:widget-id node) (eq :scroll (p:value (w:node-values node) :overflow)) :scroll) :group)))
 (defun role (entry) (when entry (widget-role (entry-node entry))))
 (defun bounds (entry) (entry-bounds entry))
 (defun target (app id)
@@ -163,11 +200,13 @@ Supply a UI-SCENE with a VIEW method or a :VIEW callback. RUN opens the window."
     (values (+ x (floor w 2)) (+ y (floor h 2)))))
 (defun within (rect x y) (l:contains-point-p rect x y))
 (defun inspect-at (app x y)
-  (find-if (lambda (it) (within (bounds it) x y)) (app-controls app)))
+  (find-if (lambda (it) (over-p it x y)) (app-controls app)))
 (defun selection (app) (values (min (app-caret app) (app-anchor app)) (max (app-caret app) (app-anchor app))))
-(defun scroll-limit (entry)
-  (let ((node (entry-node entry)))
-    (max 0 (- (* (control-rows node) (control-row-height node)) (fourth (entry-rect entry))))))
+(defgeneric scroll-extent (node placed)
+  (:documentation "How tall everything in a scrolling widget is.")
+  (:method ((node w:node) placed) (if placed (l:placed-extent placed) 0))
+  (:method ((node control) placed) (if (control-rows node) (* (control-rows node) (control-row-height node)) (call-next-method))))
+(defun scroll-limit (entry) (max 0 (- (scroll-extent (entry-node entry) (entry-placed entry)) (fourth (entry-rect entry)))))
 (defun scroll-to (app entry amount)
   (setf (gethash (id entry) (app-scrolls app)) (round (max 0 (min amount (scroll-limit entry))))))
 (defun scroll-at (app entry) (gethash (id entry) (app-scrolls app) 0))
