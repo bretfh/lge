@@ -4,7 +4,7 @@
   (:export #:load-project #:parse-project #:validate #:instantiate #:register-kind
            #:catalogue #:kind-help #:object #:field #:find-scene #:world #:world-actors
            #:actor #:actor-path #:actor-kind #:actor-properties #:actor-state
-           #:actor-target #:property #:locate #:world-clock #:actor-parent #:actor-asset
+           #:actor-target #:property #:locate #:world-clock #:world-placements #:actor-parent #:actor-asset
            #:kind-receive #:kind-of #:kind-step #:kind-draw #:*kinds* #:*find-kind*))
 (in-package #:lisp-graphics/scene/document)
 
@@ -169,9 +169,10 @@ An undocumented field returns NIL. Unknown kinds signal an error."
     asset))
 (defstruct world
   "An expanded scene with its own simulation clock, actor list and path index."
-  actors index (clock 0.0))
+  actors index (clock 0.0) placements)
 (setf (documentation 'world-actors 'function) "Return the world-owned list of actors in expansion order, with parents before children."
       (documentation 'world-clock 'function) "Return simulated seconds since instantiation. ADVANCE updates this clock.")
+(setf (documentation 'world-placements 'function) "Where every actor stood when the consumers were last told.")
 (defun property (actor name)
   "Return ACTOR's effective property named NAME, including inherited
 values and instance overrides. Runtime changes last for this world only."

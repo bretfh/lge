@@ -1,6 +1,6 @@
 (defpackage #:lisp-graphics/scene/play
   (:use #:cl #:lisp-graphics/scene/document)
-  (:export #:player-p #:position-of #:shapes #:block-shape #:advance #:trigger #:signal-target #:state
+  (:export #:player-p #:position-of #:shapes #:block-shape #:*world* #:advance #:trigger #:signal-target #:state
            #:mesh-points #:mesh-indices #:collision-shapes))
 (in-package #:lisp-graphics/scene/play)
 
@@ -226,14 +226,16 @@ by at most half a revolution per 150 milliseconds."
           (setf (gethash "yaw" (actor-properties actor))
                 (- (mod (+ 180 yaw (max (- limit) (min limit delta))) 360) 180)))))))
 
-(defun advance (world seconds &optional keys)
-  "Advance WORLD in place by SECONDS and return it. Pass held physical
+(defvar *world* nil "The world being advanced, for a kind's step.")
+(defgeneric advance (world seconds &optional keys)
+  (:documentation "Advance WORLD in place by SECONDS and return it. Pass held physical
 key codes as a list of strings, for example '(\"KeyW\" \"KeyD\"). Each callback
 receives a time step of at most 1/120 second for nonnegative durations.
 Use TRIGGER for a single interaction such as pressing E.
 Match the substep limit to the duration's precision so a 60 Hz tick takes
-two substeps on both SBCL and Miser."
-  (let* ((limit (if (floatp seconds) (float 1/120 seconds) 1/120))
+two substeps on both SBCL and Miser."))
+(defmethod advance ((world world) seconds &optional keys)
+  (let* ((*world* world) (limit (if (floatp seconds) (float 1/120 seconds) 1/120))
          (steps (max 1 (ceiling seconds limit))) (dt (/ seconds steps)))
     (dotimes (i steps)
       (incf (world-clock world) dt)

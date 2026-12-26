@@ -13,7 +13,8 @@
   :components ((:module "scene"
                 :components ((:file "document")
                              (:file "play" :depends-on ("document"))
-                             (:file "sound" :depends-on ("play"))))
+                             (:file "consumer" :depends-on ("play"))
+                             (:file "sound" :depends-on ("consumer"))))
                (:file "world" :depends-on ("scene"))))
 
 (asdf:defsystem #:lisp-graphics/implementation

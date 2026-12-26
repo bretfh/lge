@@ -50,6 +50,11 @@
   (game:tick scene seconds)
   (lisp-graphics/core:invalidate scene))
 
+(defmethod (setf live-world) :around (world (scene world-scene))
+  (let ((before (and (slot-boundp scene 'world) (live-world scene))))
+    (call-next-method)
+    (unless (eq world before) (lisp-graphics/scene/consumer:settle world before))
+    world))
 (setf (documentation 'live-world 'function) "Return the current edit preview or running world. Acquire SCENE-LOCK before changing it."
       (documentation 'playing 'function) "True while ticks should advance the simulation. False during editing and pause."
       (documentation 'held-keys 'function) "List of physical key codes currently held by the player."

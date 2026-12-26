@@ -1,5 +1,6 @@
 (defpackage #:lisp-graphics/scene/sound
   (:use #:cl #:lisp-graphics/scene/document #:lisp-graphics/scene/play)
+  (:import-from #:lisp-graphics/scene/consumer #:muffled)
   (:local-nicknames (#:resource #:lisp-graphics/resource) (#:score #:lisp-graphics/score))
   (:documentation "Sounds and scores placed in a scene.")
   (:export #:playing-sounds #:sound-seconds))
@@ -40,4 +41,4 @@
   (loop for actor in (world-actors world)
         for name = (and (equal "Sound" (actor-kind actor)) (plusp (world-clock world)) (sound-on actor) (sound-of actor))
         when name collect (multiple-value-bind (x y z) (position-of actor)
-                            (list (actor-path actor) name (list x y z) (property actor "gain") (property actor "radius")))))
+                            (list (actor-path actor) name (list x y z) (* (property actor "gain") (muffled world actor)) (property actor "radius")))))
