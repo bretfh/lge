@@ -24,6 +24,7 @@
 (defun sounding-p () (or canvas:*played* (mix::mixer-active *mixer*) (and canvas:*music* (symbolp canvas:*music*))))
 (defmethod core:advance :after ((scene ui:ui-scene) seconds)
   (declare (ignore seconds))
+  (unless (cffi:foreign-symbol-pointer "SDL_InitSubSystem") (setf canvas:*played* nil))
   (when (sounding-p)
     (mix:sound-out *mixer* (when (and canvas:*music* (symbolp canvas:*music*))
                              (list (audio::make-emitter :name (scene:declared-sound canvas:*music*) :clip 0 :gain 1.0 :id "music" :ref 1 :rolloff 1 :offset 0)))

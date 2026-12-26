@@ -28,9 +28,9 @@
 (defun in-package-text (package) (format nil "(in-package #:~A)~%" package))
 
 (defmethod starting-files ((template template) name file)
-  (list (cons "package.lisp" (package-definition name (template-nicknames template)))
-        (cons (format nil "~A.lisp" file)
-              (format nil "~A~%~A~%" (in-package-text name) (starting-code template name file)))))
+  (list (cons (format nil "~A.lisp" file)
+              (format nil "~A~A~%~A~%" (package-definition name (template-nicknames template))
+                      (in-package-text name) (starting-code template name file)))))
 
 (defmethod file-text ((template template) project name package beside)
   (declare (ignore project name beside))
@@ -72,10 +72,9 @@
 (defclass window-template (template)
   ((artwork :initarg :artwork :initform nil :reader template-artwork)))
 
-(defun window-text (package class title &optional artwork)
+(defun window-code (class title &optional artwork)
   (let ((prefix (if (equal class "main") "" (format nil "~A-" class))))
-    (format nil "~A
-(defclass ~A (ui:component) ())
+    (format nil "(defclass ~A (ui:component) ())
 
 (defparameter *~Astyles*
   (ui:stylesheet
@@ -93,8 +92,11 @@
          (ui:button \"Start\" :id \"start\" :class \"primary\" :on-activate :start :width 182 :height 42))
    :class \"window\" :stylesheet *~Astyles* :align :center :justify :center
    :gap 10 :padding 18 :width :grow :height :grow))
-" (in-package-text package) class prefix
+" class prefix
             (when artwork (b:artwork-definition "*artwork*" (b:starting-artwork))) class artwork "*artwork*" title prefix)))
+
+(defun window-text (package class title)
+  (format nil "~A~%~A" (in-package-text package) (window-code class title)))
 
 (defun handler-text (class action &optional (body "(declare (ignore event))"))
   (format nil "(defmethod ui:handle-action ((self ~A) (action (eql :~A)) event)~%  ~A)~%" class action body))
@@ -102,15 +104,12 @@
 (defmethod starting-code ((template window-template) name file)
   (declare (ignore file))
   (format nil "~A
+~A
 (defun start ()
   (app:run (lambda () (make-instance 'main)) :backend :sdl :title ~S))"
+          (window-code "main" name (template-artwork template))
           (handler-text "main" "start" (format nil "(declare (ignore event))~%  (format t \"Hello from ~A~~%\")" name))
           name))
-
-(defmethod starting-files ((template window-template) name file)
-  (declare (ignore file))
-  (destructuring-bind (package . more) (call-next-method)
-    (list* package (cons "main.lisp" (window-text name "main" name (template-artwork template))) more)))
 
 (defmethod file-text ((template window-template) project name package beside)
   (let* ((class (car (last (uiop:split-string name :separator "/"))))
@@ -215,10 +214,12 @@
 
 (loop for (name class . initargs) in
       '((:blank blank-template :title "Blank")
-        (:window window-template :title "Window" :uses ("lisp-graphics/ui")
-         :nicknames (("ui" "lisp-graphics/ui") ("app" "lisp-graphics/app")))
-        (:illustration window-template :title "Illustration" :artwork t :uses ("lisp-graphics/ui")
-         :nicknames (("ui" "lisp-graphics/ui") ("app" "lisp-graphics/app")))
+        (:window window-template :title "Window" :uses ("lisp-graphics/ui" "lisp-graphics/canvas")
+         :nicknames (("ui" "lisp-graphics/ui") ("app" "lisp-graphics/app")
+                     ("core" "lisp-graphics/core") ("canvas" "lisp-graphics/canvas")))
+        (:illustration window-template :title "Illustration" :artwork t :uses ("lisp-graphics/ui" "lisp-graphics/canvas")
+         :nicknames (("ui" "lisp-graphics/ui") ("app" "lisp-graphics/app")
+                     ("core" "lisp-graphics/core") ("canvas" "lisp-graphics/canvas")))
         (:2d sprite-template :title "2D" :uses ("lisp-graphics/render")
          :nicknames (("app" "lisp-graphics/app") ("core" "lisp-graphics/core") ("render" "lisp-graphics/render")))
         (:3d scene-template :title "3D" :uses ("lisp-graphics/scene")

@@ -7,9 +7,9 @@
 (defun unqualified (text) (ppcre:regex-replace-all "[a-z][a-z0-9/-]*::?(?=[a-z*])" text ""))
 (defun options-of (name)
   "What can be given to a control, with the arguments that say something about themselves."
-  (let ((tag (string-downcase (subseq name (1+ (position #\: name))))))
-    (when (and (uiop:string-prefix-p "ui:" name) (member tag (lisp-graphics/ui/widget:widgets) :test #'equal))
-      (loop for prop in (set-difference (lisp-graphics/ui/widget:own-props-of tag) (lisp-graphics/ui/widget:own-props-of "control")) for property = (lisp-graphics/ui/widget:property-of tag prop)
+  (let* ((tag (string-downcase (subseq name (1+ (position #\: name))))) (symbol (when (uiop:string-prefix-p "ui:" name) (find-symbol (string-upcase tag) '#:lisp-graphics/ui))))
+    (when (and symbol (find-class symbol nil) (subtypep symbol 'lisp-graphics/ui/widget:node) (member tag (lisp-graphics/ui/widget:widgets) :test #'equal))
+      (loop with shared = (lisp-graphics/ui/widget:own-props-of "control") for prop in (remove-if (lambda (prop) (member prop shared)) (lisp-graphics/ui/widget:own-props-of tag)) for property = (lisp-graphics/ui/widget:property-of tag prop)
             when (lisp-graphics/ui/property:property-help property)
               collect (list prop (lisp-graphics/ui/property:property-help property) (lisp-graphics/ui/property:property-default property))))))
 (defun describe-call (name)

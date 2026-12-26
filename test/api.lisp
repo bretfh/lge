@@ -8,7 +8,7 @@
 
 (defparameter *dir* (uiop:ensure-directory-pathname (or (uiop:getenv "LGE_TEST_DIR") (error "Use native/test-run.lisp"))))
 (defparameter *work* (studio:new-project "my-app" :in *dir* :template :window))
-(defun main () (uiop:read-file-string (merge-pathnames "my-app/main.lisp" *dir*)))
+(defun main () (uiop:read-file-string (merge-pathnames "my-app/my-app.lisp" *dir*)))
 (defun rejected (thunk) (handler-case (progn (funcall thunk) (error "Accepted")) (draft:operation-error (e) e)))
 (defun row (name) (find name (studio:properties *work* (studio:selection *work*)) :key (lambda (row) (getf row :name))))
 (defun changed (&rest inputs) (studio:commit *work* (apply #'studio:propose *work* :set-property :subject (studio:selection *work*) inputs)) (main))
@@ -18,7 +18,7 @@
 (app:drive *view* :seconds 1/30)
 (multiple-value-bind (nearest under) (studio:pick *view* 240 185)
   (assert (equal "start" (d:reference-id nearest)))
-  (assert (equal "main.lisp" (d:reference-document nearest)))
+  (assert (equal "my-app.lisp" (d:reference-document nearest)))
   (assert (equal '("start" "view") (mapcar #'d:reference-id under)))
   (assert (equal '("start" "view") (mapcar #'d:reference-id (nth-value 1 (progn (apply #'studio:select *work* under) (studio:selection *work*)))))))
 (assert (equal "view.0" (d:reference-id (studio:pick *view* 240 140))))
@@ -27,7 +27,7 @@
 (assert (equal "my-app" (getf (row :text) :value)))
 (format t "~&PASS a point in a window names the control there, with or without an ID~%")
 
-(studio:select *work* (draft:reference "main.lisp" :control "start" :within (list 'ui:view (list (uiop:find-symbol* '#:main '#:my-app)))))
+(studio:select *work* (draft:reference "my-app.lisp" :control "start" :within (list 'ui:view (list (uiop:find-symbol* '#:main '#:my-app)))))
 (assert (equal '(:definition) (getf (row :width) :scopes)))
 (assert (equal '(:definition :rule) (getf (row :background-color) :scopes)))
 (assert (eq :rule (getf (row :background-color) :origin)))
@@ -98,3 +98,18 @@
   (unless (eq :finished (provider:status job)) (error "~A" (uiop:read-file-string (studio:build-log job))))
   (assert (uiop:file-exists-p (provider:result job))))
 (format t "~&PASS an export names what is missing, then builds as a job~%")
+
+(defclass panes (ui:component) ())
+(defmethod ui:view ((self panes))
+  (ui:split :id "panes" :direction :column :sized :second :start 170 :minimum 90 :width :grow :height :grow
+            :sides (list (ui:box nil :id "above" :width :grow :height :grow) (ui:box nil :id "below" :width :grow :height :grow))))
+(loop for (height above) in '((206 90) (500 325))
+      do (ui:with-view (host (make-instance 'panes) :width 300 :height height)
+           (assert (= above (fourth (ui:bounds host "above"))))))
+(defclass wide (ui:component) ())
+(defmethod ui:view ((self wide))
+  (ui:split :id "wide" :start 220 :width :grow :height :grow
+            :sides (list (ui:box nil :id "left" :width :grow :height :grow) (ui:box nil :width 900 :height 40))))
+(ui:with-view (host (make-instance 'wide) :width 600 :height 300)
+  (assert (= 220 (third (ui:bounds host "left")))))
+(format t "~&PASS a split keeps its minimum from the first drawing~%")

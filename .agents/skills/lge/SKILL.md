@@ -23,8 +23,7 @@ sh native/lisp --non-interactive \
   --eval '(lisp-graphics/studio:new-project "egg" :in "/home/me/code/" :template :window)'
 ```
 
-This writes `/home/me/code/egg/` with `egg.asd`, `package.lisp`, `main.lisp`
-and `egg.lisp`. It is what Studio's Projects page does.
+This writes `/home/me/code/egg/` with `egg.asd` and `egg.lisp`. It is what Studio's Projects page does.
 
 | Template | For |
 | --- | --- |
@@ -39,8 +38,10 @@ whole 2D game is drawn inside a window with `ui:surface`.
 
 ## 2. Write it
 
-Read the `lge-app` skill. Keep what the program *is* (the board, the files, the
-rules) in its own file without any `ui:` call, and the window in another.
+Read the `lge-app` skill. Keep it small. A small game or tool is one
+source file, and snake is under 100 lines (`examples/snake/`). Build what was
+asked for and stop: no extra modes, settings, animations or helper layers. Split
+a file only when it has grown past a few hundred lines.
 
 ## 3. Run, press and look
 
@@ -68,7 +69,9 @@ or empty. Look at each screen it has, and at an awkward size or a long name.
 
 ## 4. Test it
 
-Add a `NAME/test` system and connect it with `:in-order-to`, as in `lge-app`.
+A starter or a toy does not need a test file. Pressing through it with
+`tools/look.lisp` is enough. When there are rules worth protecting, add one
+`test.lisp` in a `NAME/test` system connected with `:in-order-to`.
 
 ```sh
 sh native/lisp --non-interactive --eval '(asdf:test-system "egg")'
@@ -93,5 +96,5 @@ sh native/lisp --non-interactive --eval '(asdf:test-system "egg")'
 
 ## Done means
 
-The project's own test passes, you have looked at a picture of every screen, and
-it starts from its entry point. Say plainly what you did not check.
+It starts from its entry point, you have looked at a picture of every screen, and
+its test passes if it has one. Say plainly what you did not check.

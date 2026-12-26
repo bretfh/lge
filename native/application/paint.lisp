@@ -254,7 +254,7 @@
                (unwind-protect (progn (begin-path cr) (box cr 0d0 0d0 (d columns) (d rows)) (clip cr) (funcall function)) (restore cr))))))
 
 (defun picture-image (s source)
-  (let* ((file (picture-file source)) (stamp (cons file (file-write-date file))) (old (gethash source (surface-pictures s))))
+  (let* ((file (uiop:parse-native-namestring (picture-file source))) (stamp (cons file (file-write-date file))) (old (gethash source (surface-pictures s))))
     (if (and old (equal stamp (second old))) (first old)
         (let ((img (open-png (uiop:native-namestring file))))
           (unless (zerop (surface-status img)) (free-image img) (error "Cannot read ~A as a PNG" file))

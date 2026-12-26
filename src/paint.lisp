@@ -44,7 +44,7 @@ Coordinates are logical pixels. A color is #xRRGGBB or four numbers from 0 to 1.
   (:method ((source symbol)) (uiop:native-namestring (lisp-graphics/resource:as source :image))))
 (defun picture-size (source)
   "The width and height of an image in its own pixels."
-  (with-open-file (in (picture-file source) :element-type '(unsigned-byte 8))
+  (with-open-file (in (uiop:parse-native-namestring (picture-file source)) :element-type '(unsigned-byte 8))
     (let ((head (make-array 24 :element-type '(unsigned-byte 8))))
       (unless (and (= 24 (read-sequence head in)) (equalp #(137 80 78 71) (subseq head 0 4))) (error "~A is not a PNG image" source))
       (flet ((word (at) (loop with n = 0 for i from at below (+ at 4) do (setf n (+ (* 256 n) (aref head i))) finally (return n))))

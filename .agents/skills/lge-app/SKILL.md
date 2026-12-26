@@ -5,9 +5,10 @@ description: Write an LGE window, tool or 2D game in Common Lisp - components, c
 
 # Write an application
 
-Read `examples/egg/` first. It is a complete project in five short files: a
-model with no interface in it (`timer.lisp`), a window (`main.lisp`), an entry
-point (`egg.lisp`) and a test (`test.lisp`). Copy its shape.
+Read `examples/egg/egg.lisp` first, a timer in 54 lines, and
+`examples/snake/snake.lisp` for a game in 92. `examples/files/files.lisp` has a
+table, a split and dialogs. Each is a whole project in one source file. Copy that shape: package, state, rules, styles, view, actions,
+`start`. Write the fewest lines that do what was asked.
 
 ## How a window works
 
@@ -36,7 +37,7 @@ the control.
 | Text and pressing | `ui:label`, `ui:button`, `ui:menu`, `ui:check`, `ui:choice` |
 | Typing | `ui:text-field`, `ui:number-field`, `ui:slider` |
 | Many things | `ui:table` with sortable columns, `ui:tree`, `ui:thumbnails`, `ui:list-view` for rows you build |
-| A question or a form | `ui:dialog`, closed with `ui:close-dialog` |
+| A question or a form | `ui:dialog`, closed with `ui:close-dialog`. Give its view `:background :panel` |
 | Your own drawing | `ui:surface` |
 | A picture file | `ui:image` |
 
@@ -68,8 +69,10 @@ outermost container. The forms are LASS and the properties are CSS names.
 Classes combine with a space, `:class "row chosen"`. The states are `:hover`,
 `:active`, `:focus`, `:focus-visible`, `:disabled`, `:selected` and `:checked`.
 Fonts, borders, shadows, gradients, flex, grid and `transition` work. A property
-that does not exist is an error when the sheet is made, not a silent nothing.
-Decide on a palette and a type size scale before you write rules.
+that does not exist is an error when the sheet is made. A label does not take its
+container's color, so give one to `"label"` or to its class. Text that does not fit
+its control is cut, so look at it. To lay a panel over a drawing, put both in a
+`ui:box` and give the panel `:position "absolute"` and `:inset 0`.
 
 ## Draw
 
@@ -79,6 +82,9 @@ of your own, scaled to fit. Inside it use `canvas:box`, `canvas:line`,
 is `#xRRGGBB`. Later calls cover earlier ones. `:on-pointer` with an `:id` sends
 presses and drags in the same units. The system has to depend on
 `lisp-graphics/canvas`.
+
+`(canvas:tone :glass 72)` plays a note, and may be called from `core:advance` or
+an action. The voices are `:glass`, `:silk`, `:keel`, `:thump`, `:spray` and `:tide`.
 
 ## Time
 
@@ -103,8 +109,10 @@ wakeup when nothing moves, so an idle window uses no processor.
 `(:key-up CODE MODIFIERS)` when it is let go. `(app:key-name code)` gives the
 name: `"KeyW"`, `"Digit1"`, `"Space"`, `"Enter"`, `"Escape"`, `"Backspace"`,
 `"ArrowUp"`. Return true for a key you used. A focused field takes typing, a
-focused button takes Space and Enter, a focused list takes the arrows, and Tab
-and F12 belong to the engine.
+focused button takes Space and Enter, a table or tree takes the arrows, Home, End
+and Enter once a row was clicked, any other list scrolls with them, and Tab
+and F12 belong to the engine. A button that was clicked keeps the focus. If Space
+means something in your window, call `(ui:focus self nil)` in the action.
 
 ## Files on disk
 
@@ -116,13 +124,12 @@ errors: show what went wrong in the window instead of letting it stop.
 
 ## Test it
 
-- Test the model by itself with plain functions.
+- Test rules by calling them as plain functions.
 - `(ui:with-view (host component) ...)` mounts a window without a display.
   Inside it `ui:click`, `ui:bounds`, `ui:send-input` and `ui:computed-style` use
   the same layout and input as the real one.
 - To let time pass, make the host with `app:run`, which is headless by default,
-  and call `app:drive` with `:seconds` or `:events`. `examples/egg/test.lisp`
-  does this.
+  and call `app:drive` with `:seconds` or `:events`.
 - Never `sleep` in a test.
 
 Then look at it with `tools/look.lisp`, as in the `lge` skill.
