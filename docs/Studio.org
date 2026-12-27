@@ -44,6 +44,8 @@ Design a window by handling the real component.
 - Place a control :: Grid shows a 16 pixel reference over your actual window. Drag a palette item or tree row to see the destination and insertion edge.
 - Line things up :: Enable Guides for alignment lines and text baselines. On a grid, drag the handles on a column or row to resize that track. Undo restores its previous size.
 - Reuse controls :: Select adjacent controls in a row, column or box. Name the component, choose Normal, Muted or Disabled and press Make component. Edit its arguments on an instance. Computed values open in source.
+- Find a destination :: Choose Views, dialogs and menus. Open a listed view in the designer or jump to its source. Follow the source for a destination computed at run time.
+- Bind a list :: Select a list, open Data and choose a text slot under Filter by text. Use Read rows or Edit rows on the sequence. Edits still go to the original row while a filter is active.
 - Follow events :: Choose the event on a control to open or create its handler. After a rename, review uses of its old name before removing a method.
 - Make room :: Drag a divider or focus it and use the arrow keys. The panel buttons hide and show each side. Layout lets you float, dock or reset panels. Studio remembers widths for each task.
 - Set a number :: Drag the value or type a number. Mixed means the selection contains different values. Reset restores the default where one is available.
@@ -69,7 +71,7 @@ Draw a picture in layers that windows can use.
 - Import a picture :: Add image layer copies PNG or JPEG pixels into the drawing. SVG imports use rsvg-convert and become pixels. Use Move layer to position it. To trace over it, reduce its opacity, lock it and add a paint layer.
 - Plan a page :: On Page, pin a reference beside the drawing or underneath it, dim it or take its colors. Pinning lasts for this session. Save palette colors and guides in the drawing. Use a rectangular selection to define an artboard.
 - Arrange artwork :: Give layers the same group name to move, align or distribute them together. Use the stroke settings to taper a line, change its ends or add dashes.
-- Shape lettering :: Change weight, spacing and alignment. Copy a curve as a baseline to follow its height. Convert letters to outlines for shape edits. Undo restores editable text.
+- Shape lettering :: Change weight, spacing and alignment. Choose Follow a path to copy a curve. The letters turn with the path. Adjust Path offset to move them across it. Convert letters to outlines for shape edits. Undo restores editable text.
 - Save a brush :: Adjust hardness, flow, spacing, grain and smoothing. Save brush adds a .brush file to the project. Its settings are available in other drawings.
 - Set a title :: Choose Text layer. Set the text, typeface, size and wrapping width, then drag the title. The file stores editable text and the shapes of its letters.
 - Edit a shape :: Drag a rectangle, ellipse, line or Bezier curve. Choose Curve handles and drag a control point. Use a box or ellipse selection and Use mask to limit the visible part of a layer.
@@ -170,6 +172,7 @@ Shape a voice or edit a recording and use it in a program.
 - Clean a recording :: Check the spectrum, reduce noise and normalize the peak. Stretch changes duration. Pitch changes the note while keeping the duration.
 - Layer recordings :: In Layers choose a project WAV. Solo it, set delay, pitch and level, then listen to the mix. Freeze writes a WAV that can become a layer in another sound.
 - Place the listener :: Preview the effect of distance and direction. Adjust height, radius, rolloff and room, then listen from both sides of the emitter.
+- Edit during playback :: Leave the preview playing while you change the sound. Studio blends in the new samples and keeps the position and loop. An edit during pause keeps the preview paused.
 - Choose playback :: Use the engine for curves, edits and layers. SuperCollider handles basic synthesized voices.
 
 * Scores
@@ -211,6 +214,7 @@ The drawings, maps, scores, sounds and files that the system names.
 - Undo a change :: The status bar names the next Undo. Creating, importing, recording or freezing a file and naming it is one change. Undo leaves original files alone.
 - Cancel a drag :: Escape discards an unfinished stroke or note edit and restores your selection.
 - Resolve a conflict :: Check the original, current and proposed values. Keep current drops the gesture. Apply my edit accepts it and preserves unrelated changes.
+- Compare an edited file :: Open Review uses on the asset. Check the direct links and any calls that compute a name. Enter the path to the edited copy and press Enter. Cancel leaves both files alone. Use this copy applies the reviewed contents. Undo restores the project file.
 - Locate files :: Select an asset and open Files on disk. Review source, published products and earlier versions by path and size. This view never runs a generator or removes a file.
 - Check a preview :: If a rebuild fails, Preview shows the last usable revision and the error. Fix the input and press Rebuild.
 - Bring a file in :: Write its path in Import. It is copied into the project and named in a Lisp file.

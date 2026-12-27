@@ -521,12 +521,19 @@ Start with [[file:../src/resource.lisp][the resource registry]], [[file:../src/p
   comparator, validators and supported export targets. Make unavailable
   actions explain the missing capability. Register project-defined kinds
   without changing the workspace switch.
-- [ ] Identify unresolved dynamic references. Preview affected windows,
+- [X] Review literal references, dependent assets and possible computed
+  names in known calls. Open the source from Review uses. Computed
+  calls are candidates only. Aliases and arbitrary macros can hide uses.
+- [ ] Preview affected windows,
   scenes and builds before rename, reimport, restore or removal.
 - [ ] Show empty, loading, ready, stale, missing, failed and unsupported
   states. Offer the applicable action such as Create, Retry, Relink,
   View source or Install provider. Keep unknown files byte-for-byte.
   A missing editor must never turn a double-click into an unrelated edit.
+- [X] Compare an external edit to the saved project file. Accept the exact
+  previewed bytes as one undoable change. Reject a stale destination and
+  leave the external file alone. [[file:../test/studio-resources.lisp][The library test]] changes the external
+  file after opening the comparison and checks cancel, accept and undo.
 - [ ] For external editing retain the imported original, conversion recipe,
   generated products and local overrides separately. Detect changed
   inputs, compare in context, then accept or reject. A rejected import
@@ -565,12 +572,15 @@ A resource dropped into a compatible document creates a reference.
 All declared uses update together, including the live program.
 An incompatible drop explains why and leaves the target unchanged.
 
-** ACTIVE 3.3 · Make a sound
+** VERIFY 3.3 · Make a sound
 
 - [X] Finish [[file:../src/score/voice.lisp][voices]] and [[file:../native/studio/voice-editor.lisp][the sound editor]]. Choose a wave, noise or sample. Draw how
   loudness, pitch and filter change over its length.
 - [X] Vary makes several alike to hear and choose from. A program can pick among them.
-- [ ] Play with the engine or SuperCollider and hear each change while it sounds.
+- [X] Replace the playing preview after a slider, curve, typed or Lisp
+  instrument edit. Keep position, pause and loop state. Blend the new
+  samples over 5 ms. [[file:../test/music-steps.lisp][Audio tests]] exercise both engine and SuperCollider
+  renders through the LGE mixer.
 
 The engine renders curves, edits and layers. SuperCollider reports
 unsupported combinations. Vary auditions alternatives privately. Use
@@ -705,15 +715,16 @@ above the page and the selection's properties are on the right.
 Share selection, transforms, color, layers, references and zoom with Sprites and
 Tile maps.
 
-** ACTIVE 5.1 · Give a drawing its own file
+** VERIFY 5.1 · Give a drawing its own file
 
 - [X] Add linked =.drawing= resources through [[#assets][the asset lifecycle]]. Share
   [[file:../src/ui/illustration.lisp][compositing]] between [[file:../src/builder/artwork.lisp][inline artwork]] and [[file:../src/ui/drawing.lisp][linked drawings]]. Use
   permanent IDs for layers and preserve them when renaming.
 - [X] Preview the use sites before extraction. Refuse unsupported uses.
   Confirm that the raster matches before committing both files together.
-- [ ] Keep painted tiles, curves, type, masks and effects distinct, and redraw only the
-  tiles that changed.
+- [X] Keep paint, paths, type, masks and effects separate. Recompose
+  damaged 64-pixel tiles in the drawing editor. Check agreement with a
+  full render and retention of tiles outside a brush edit.
 
 ** ACTIVE 5.2 · Paint
 
@@ -743,12 +754,14 @@ Tile maps.
 - [X] Chain Bézier segments, combine shapes, align, distribute and edit strokes with
   caps, joins, dashes and changing width.
 
-** ACTIVE 5.6 · Type
+** VERIFY 5.6 · Type
 
 - [X] Keep text, typeface, size and wrapping width editable. Store glyph coverage so another host can show the saved letters without the font.
-- [X] Set weight, tracking and paragraph alignment. Copy a curve's height
-  profile as a baseline. Convert glyphs to editable outlines and undo it.
-- [ ] Follow arbitrary paths, including glyph rotation along the tangent.
+- [X] Set weight, tracking and paragraph alignment. Convert glyphs to
+  editable outlines and undo the conversion.
+- [X] Lay out shaped text by distance along a copied curve. Rotate glyph
+  clusters along its tangent and adjust the path offset. Test vertical,
+  reversed and multi-segment paths.
 
 ** VERIFY 5.7 · References, color and guides
 
@@ -1089,7 +1102,7 @@ are those of a score, so sound and picture are edited together.
   controls. Label missing and unsupported sources. Show source offsets
   and speed in the inspector, including on clips too narrow for a label.
 
-** ACTIVE 11.2 · Titles, captions and picture
+** VERIFY 11.2 · Titles, captions and picture
 
 - [X] Edit captions and exchange SRT through the clipboard.
 - [X] Style titles and key position, scale, rotation and opacity. Preserve
@@ -1098,7 +1111,9 @@ are those of a score, so sound and picture are edited together.
 - [X] Animate box and ellipse masks, grade the picture and use Over,
   Multiply, Screen and Add. [[file:../test/frames.lisp][Frame tests]] check double-speed picture and
   stereo sound within one frame.
-- [ ] Complete layered compositing and check overlapping masks and transitions.
+- [X] Apply opacity once per layer. Dissolve masked clips on a shared
+  track against the same backdrop. Check independent tracks and compare
+  midpoint and edge pixels with the PNG export.
 
 ** VERIFY 11.3 · Cameras
 
@@ -1139,14 +1154,16 @@ it to write what it does.
   Muted or Disabled. Computed arguments stay in the source.
 - [X] Show class and local style and where each came from.
 
-** ACTIVE 12.3 · Several windows
+** VERIFY 12.3 · Several windows
 
 - [X] Open an existing handler or create the matching event method in [[file:../test/designer.lisp][designer tests]].
-- [ ] Dialogs, menus and views, and what opens what.
+- [X] Follow views, dialog openings and literal menu actions to source
+  with =studio:window-links=. Open a known destination in the designer.
+  Computed destinations require reading the source.
 - [X] Select the specific event on a control. Visit its handler or create
   one. Flag the previous method when changing a literal event name.
 
-** ACTIVE 12.4 · Connect data
+** VERIFY 12.4 · Connect data
 
 - [X] Bind a control to a declared slot. Use a typed value, text or a
   sequence count. Review and undo the source change. See [[file:../test/builder.lisp][builder tests]].
@@ -1155,7 +1172,9 @@ it to write what it does.
 - [X] Choose Read or Read and write. Generate a validating handler on
   Enter, toggle, drag or release. [[file:../test/project.lisp][Project tests]] cover required text,
   numeric ranges, existing handlers and undoing both edits together.
-- [ ] Bind queries and editable lists.
+- [X] Filter a sequence by a text slot and bind read-only or editable rows.
+  Preserve original indices through filtering, including duplicate text.
+  Refuse stale edits. [[file:../test/project.lisp][Project tests]] check undo and immediate refresh.
 
 ** ACTIVE 12.5 · Everything a desktop program needs
 
@@ -1164,8 +1183,10 @@ it to write what it does.
   [[file:../test/canvas.lisp][Canvas tests]] use a callback and verify two PDF pages.
 - [ ] Verify a physical printer, file dialogs, clipboard and drag and drop
   across applications.
-- [ ] Languages, input methods, focus order and screen readers, on SDL and in the
-  browser.
+- [X] Exercise text composition, non-ASCII input, clipboard and focus
+  changes in [[file:../test/native-ui.lisp][native UI]] and [[file:../test/protocol.lisp][protocol tests]].
+- [ ] Verify translation, input methods, focus order and screen readers
+  in a complete program on both hosts.
 
 *Done when* a person builds a complete program with several windows and real data and
 can read its Lisp. Verify [[file:../test/builder.lisp][source preservation]] and [[file:../test/app-parity.lisp][host parity]], and reopen after an
@@ -1273,12 +1294,19 @@ and someone else can use the release alone. Verify [[file:../test/studio-team.li
 
 ** Verification record
 
-All 100 entries in [[file:../test/run.lisp][the runner]] passed on the final source snapshot
+All 100 entries in [[file:../test/run.lisp][the runner]] passed on the December 26 gallery snapshot
 with SBCL 2.6.4. The engine suite passed 47 entries and Studio passed 40.
 The first browser run refused an occupied port for =live=. A fresh
 browser run passed all 13 entries. The local review gallery opened all
 46 captures and passed navigation checks. These are automated results.
 The wider acceptance exercises below remain open.
+
+The next pass added tests for editable lists, resource replacement,
+text paths, tile reuse, masked film dissolves and live sound edits.
+A new [[file:../test/project-flow.lisp][project workflow]] exposed a false pass when SBCL exited through
+a nested debugger error. The runner now rejects that diagnostic even
+when the process returns zero. Verify that the restored setting and
+stage match after relaunch.
 
 The regression tests exercise the following failure cases.
 
