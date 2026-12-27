@@ -362,7 +362,8 @@
                       :id "resource-source" :subject name :on-activate :generator :width :grow :height 34)))
       (loop for line in (resource-facts panel form) collect (studio-copy line))
       (when resource
-        (list (ui:button "Files on disk" :id "resource-files" :subject name :on-activate :stored-files :width :grow)))
+        (list (db-row (ui:button "Review uses" :id "resource-impact" :subject name :on-activate :impact :width :grow)
+                      (ui:button "Files on disk" :id "resource-files" :subject name :on-activate :stored-files :width :grow))))
       (list (studio-section "Used by" (princ-to-string (+ (length uses) (length (first consumers)))))
             (unless (or uses (first consumers)) (studio-copy "No known references in this project.")))
       (loop for consumer in (first consumers)

@@ -4,7 +4,7 @@
   (:documentation "Artwork, sound and data a program uses, each known by a name that stays when its file moves.")
   (:export #:register #:register-kind #:from #:forget #:resource #:resources #:named #:kinds
            #:name #:kind #:system #:path #:options #:notes #:source #:recipe #:state #:problem
-           #:file #:read-data #:frames #:cache #:as #:makes #:needs #:value #:revision #:published-revision #:uses #:rebuild #:poll #:subscribe #:unsubscribe #:stored-files #:versions #:*keep-versions* #:pack
+           #:file #:read-as #:read-data #:frames #:cache #:as #:makes #:needs #:value #:revision #:published-revision #:uses #:rebuild #:poll #:subscribe #:unsubscribe #:stored-files #:versions #:*keep-versions* #:pack
            #:data-text #:item #:item-id #:new-id #:known-id #:duplicate))
 (in-package #:lisp-graphics/resource)
 
@@ -280,11 +280,14 @@ NOTES is a list such as (:LICENSE \"CC0\" :AUTHOR \"Ana\"). With KEEP false it s
   (:method ((resource product))
     (cond ((packed resource) :ready) ((work resource) :building) ((problem resource) :failed)
           ((null (revision resource)) :missing) ((equal (revision resource) (first (made resource))) :ready) (t :stale))))
+(defun read-as (kind file)
+  "Read FILE with the registered KIND reader without replacing a live resource or publishing a product."
+  (funcall (reader (kind-named kind)) file))
 (defun value (name)
   "What NAME holds, read the way its kind says. The same object until the contents change."
   (let* ((resource (named name)) (file (file resource)) (stamp (cons (namestring file) (published-revision resource))))
     (unless (equal stamp (first (loaded resource)))
-      (setf (loaded resource) (list stamp (funcall (reader (kind-named (kind resource))) file))))
+      (setf (loaded resource) (list stamp (read-as (kind resource) file))))
     (second (loaded resource))))
 (defgeneric uses (name)
   (:documentation "All consumers of NAME once in breadth-first order, then just the direct ones. Cycles stop at the first repeat.")

@@ -29,6 +29,34 @@
   (:method ((project project) name)
     (loop for (path . text) in (current-texts project) append (matches-in path text (keyword-ranges text name)))))
 
+(defun computed-ranges (text)
+  (let (ranges)
+    (labels ((visit (form)
+               (when (typep form 'source:list-form)
+                 (let* ((items (source:active-items text (source:form-items form)))
+                        (head (and items (string-downcase (source:form-text text (first items)))))
+                        (arg (second items)))
+                   (when (and arg
+                              (member head '("resource:as" "resource:value" "resource:file" "resource:named"
+                                             "resource:from" "resource:frames" "ui:image"
+                                             "lisp-graphics/resource:as" "lisp-graphics/resource:value"
+                                             "lisp-graphics/resource:file" "lisp-graphics/resource:named"
+                                             "lisp-graphics/ui:image") :test #'equal)
+                              (not (or (typep arg 'source:string-form)
+                                       (and (typep arg 'source:atom-form)
+                                            (let ((word (source:form-text text arg)))
+                                              (or (find (char word 0) ":0123456789") (string-equal word "nil")))))))
+                     (push (cons (source:form-start arg) (source:form-end arg)) ranges))
+                   (unless (member head '("quote" "function") :test #'equal)
+                     (mapc #'visit items))))))
+      (mapc #'visit (source:active-items text (source:read-tree text :partial t))))
+    (nreverse ranges)))
+
+(defun computed-resource-uses (project)
+  "Return source matches for computed arguments of known resource calls. Their target cannot be inferred statically."
+  (loop for (path . text) in (current-texts project)
+        for ranges = (computed-ranges text) when ranges append (matches-in path text ranges)))
+
 (defun keyword-ranges (text name &key registration)
   (let ((ranges nil) (word (format nil ":~A" name)))
     (labels ((visit (form)
@@ -190,6 +218,21 @@
         (when (and (probe-file target) (not (uiop:subpathp (truename target) directory)))
           (error "~A points outside this project." name))
         target))))
+
+(defun review-import (project form source)
+  "Stage the exact bytes of an external edit for review. Return the change, both byte vectors and the project path."
+  (let* ((target (resource-path project form))
+         (external (or (uiop:file-exists-p source) (error "The replacement file is missing.")))
+         (name (resource-name form)))
+    (unless (uiop:file-exists-p target) (error "Relink the missing project file first."))
+    (when (uiop:pathname-equal (truename target) (truename external)) (error "Choose the edited copy outside this file."))
+    (unless (equalp (pathname-type target) (pathname-type external)) (error "Keep the same file format."))
+    (when (member target (unsaved-files project) :test #'uiop:pathname-equal) (error "Save the project file before comparing."))
+    (let* ((bytes (alexandria:read-file-into-byte-vector external))
+           (change (import-resource project target :name name :replace t :contents bytes))
+           (before (second (first (change-files change)))))
+      (unless (change-files change) (error "Both files already have the same bytes."))
+      (values change before bytes target))))
 
 (defun register-static-file (project resource)
   (let* ((text (resource-text resource)) (items (source:form-items (resource-form resource)))

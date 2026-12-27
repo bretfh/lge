@@ -82,3 +82,74 @@
     (register-file panel path name (resource:data-text (initial-content panel kind start)))
     (setf (panel-picked panel) name)
     (refresh-resources panel)))
+
+(defun impact-lines (panel form)
+  (let* ((project (panel-project panel)) (name (studio:resource-name form))
+         (direct (studio:resource-uses project name)) (possible (studio:computed-resource-uses project))
+         (consumers (when (image-resource form) (resource:uses name))))
+    (append
+     (list (studio-section "Affected files" (title "~D reference~:P" (length direct)))
+           (studio-copy (title "Declared in ~A. ~A" (file-namestring (studio:resource-file form))
+                               (if consumers (title "Used by ~{~A~^, ~}." consumers) "No known dependent assets."))))
+     (loop for match in direct for i from 0 collect
+       (ui:button (title "~A    ~A" (source-location match) (studio:match-text match))
+                  :id (title "impact-~D" i) :on-activate :visit-use :subject match :style :item :width :grow))
+     (when possible
+       (cons (studio-copy "These calls compute a name. Check the source before renaming or removing this asset.")
+             (loop for match in possible for i from 0 collect
+               (ui:button (title "~A    ~A" (source-location match) (studio:match-text match))
+                          :id (title "computed-~D" i) :on-activate :visit-use :subject match :style :item :width :grow)))))))
+
+(defmethod ui:handle-action ((panel resource-panel) (verb (eql :visit-use)) event)
+  (ui:close-dialog panel)
+  (ui:handle-action panel :visit event))
+
+(defmethod ui:handle-action ((panel resource-panel) (verb (eql :impact)) event)
+  (let* ((form (needed-resource panel event)) (name (studio:resource-name form)))
+    (ui:dialog panel
+      (ui:column
+       (list (studio-heading (title "Review ~A" name))
+             (studio-scroll "impact-uses" (impact-lines panel form))
+             (when (ignore-errors (studio:resource-path (panel-project panel) form))
+               (ui:column
+                (list (studio-section "Compare an edited copy")
+                      (studio-copy "Enter the path to another file of the same format. Press Enter to compare before replacing.")
+                      (ui:text-field "" :id "replacement-path" :subject name :on-commit :compare-copy :width :grow))
+                :gap 5 :width :grow))
+             (db-row (studio-text "No changes yet" "body subtle")
+                     (ui:button "Close" :id "impact-close" :on-activate :close-stored :width 100)))
+       :padding 16 :gap 10 :class "panel" :width :grow :height :grow)
+      :id "review-asset" :width 680 :height 450)))
+
+(defgeneric check-copy (kind version)
+  (:method (kind version) (resource:read-as kind (version-file version)))
+  (:method ((kind (eql :image)) version) (lisp-graphics/gl/png:png-octets-of (version-octets version))))
+
+(defmethod ui:handle-action ((panel resource-panel) (verb (eql :compare-copy)) event)
+  (let* ((form (needed-resource panel event)) (name (studio:resource-name form))
+         (project (panel-project panel)) (external (uiop:parse-native-namestring (ui:event-value event))))
+    (multiple-value-bind (change before after target) (studio:review-import project form external)
+      (let ((old (make-instance 'version :path target :octets before :label "In project"))
+            (new (make-instance 'version :path target :octets after :label "Edited copy")))
+        (check-copy (resource:kind (image-resource form)) new)
+        (ui:dialog panel
+          (ui:column
+           (list (studio-heading (title "Replace ~A" name))
+                 (studio-copy (namestring external))
+                 (comparison-view old new panel)
+                 (db-row (studio-text (title "~A to ~A" (size-text (length before)) (size-text (length after))) "body subtle")
+                         (ui:button "Cancel" :id "copy-cancel" :on-activate :close-stored :width 100)
+                         (ui:button "Use this copy" :id "copy-accept" :on-activate :accept-copy :style :primary
+                                    :subject name :value (list project target change) :width 150)))
+           :padding 16 :gap 10 :width :grow :height :grow :class "panel")
+          :id "compare-copy" :width 820 :height 510)))))
+
+(defmethod ui:handle-action ((panel resource-panel) (verb (eql :accept-copy)) event)
+  (destructuring-bind (project target change) (ui:event-value event)
+    (unless (and (eq project (panel-project panel))
+                 (uiop:pathname-equal target (studio:resource-path project (needed-resource panel event))))
+      (error "The registration changed. Compare the files again."))
+    (apply-edit (panel-designer panel) change)
+    (ui:close-dialog panel)
+    (setf (panel-beside panel) nil (panel-comparison panel) nil)
+    (refresh-resources panel)))

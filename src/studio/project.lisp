@@ -34,7 +34,7 @@
            #:propose #:group #:preview #:cancel #:commit #:save #:select #:selection #:project-carried #:edit #:edit-group #:draft-change #:change-paths #:project-past #:project-future
            #:project-saving #:project-preview #:pending-save #:recover #:checkpoint #:restore-work #:unsaved-work #:project-undecided #:decide-work
            #:edit-conflict #:conflict-path #:conflict-overlaps #:overlap-line #:overlap-base #:overlap-mine #:overlap-theirs
-           #:project-resources #:resource-uses #:resource-name #:resource-file #:resource-from #:resource-path #:resource-form #:rename-resource #:extract-drawing #:import-resource #:load-resources
+           #:project-resources #:computed-resource-uses #:review-import #:resource-uses #:resource-name #:resource-file #:resource-from #:resource-path #:resource-form #:rename-resource #:extract-drawing #:import-resource #:load-resources
            #:evaluation #:evaluation-values #:evaluation-package #:evaluation-text
            #:value-text #:value-type #:parts #:remote-value #:process-run #:process-class #:run-image #:image-running-p #:install-in #:restart-title #:restart-kind
            #:lisp-command #:fresh-lisp #:run-to-end
