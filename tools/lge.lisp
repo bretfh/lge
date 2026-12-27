@@ -83,6 +83,23 @@
   (load-systems :lisp-graphics/network)
   (call :lisp-graphics/network :connect (parse-integer port)))
 
+(defun client-current-p ()
+  "True when the browser client is newer than every file it is compiled from."
+  (let ((built (probe-file (merge-pathnames "static/client.js" *root*))))
+    (and built (every (lambda (file) (<= (file-write-date file) (file-write-date built)))
+                      (cons (merge-pathnames "src/build/client.lisp" *root*)
+                            (loop for folder in '("client" "wire" "shared") append (directory (merge-pathnames (format nil "src/~A/*.lisp" folder) *root*))))))))
+
+(defcommand :client "" "Compile LGE's own browser client, when its source is newer." ()
+  (unless (client-current-p)
+    (load-systems :lisp-graphics/browser)
+    (call :lisp-graphics/build/jscl :compile-client)))
+
+(defcommand :check "[SUITE...]" "Run LGE's own tests: all of them, or the suites and tests named." (&rest names)
+  (load (merge-pathnames "test/run.lisp" *root*))
+  (when (or (null names) (find "browser" names :test #'equal)) (perform :client nil))
+  (when (apply #'uiop:symbol-call :lisp-graphics/test :run-tests names) (uiop:quit 1)))
+
 (defun main (arguments)
   (let* ((name (or (first arguments) "help")) (command (find-symbol (string-upcase name) :keyword)))
     (unless (assoc name *commands* :test #'equal) (error "There is no command ~A. Try lge help." name))

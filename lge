@@ -5,17 +5,16 @@ set -eu
 LGE_ROOT=$(cd "$(dirname "$(readlink -f "$0")")" && pwd -P)
 export LGE_ROOT
 if [ "${1:-}" = lisp ]; then shift; else set -- --script "$LGE_ROOT/tools/lge.lisp" "$@"; fi
-if [ "${LGE_LOCAL:-}" = 1 ] || ! command -v guix >/dev/null; then
-    for bin in "$LGE_ROOT"/sbcl/*/bin; do if [ -x "$bin/sbcl" ]; then PATH="$bin:$PATH"; export PATH; fi; done
-    export CL_SOURCE_REGISTRY="$LGE_ROOT/:$LGE_ROOT/examples//:$LGE_ROOT/ocicl//:${CL_SOURCE_REGISTRY:-:}"
-    export ASDF_OUTPUT_TRANSLATIONS="/:${LGE_FASL_DIR:-$LGE_ROOT/output/fasl-local}/"
-    exec sbcl --noinform --no-userinit --no-sysinit --eval '(require :asdf)' "$@"
+if ! cmp -s "$LGE_ROOT/ocicl.csv" "$LGE_ROOT/ocicl/installed.csv"; then
+    command -v ocicl >/dev/null || { echo "LGE takes its Lisp libraries from ocicl. Install it from https://github.com/ocicl/ocicl" >&2; exit 1; }
+    (cd "$LGE_ROOT" && ocicl install >&2 && cp ocicl.csv ocicl/installed.csv)
 fi
 start='
-    export LD_LIBRARY_PATH="$GUIX_ENVIRONMENT/lib" LGE_ENVIRONMENT="$LGE_ROOT $GUIX_ENVIRONMENT"
     if [ "${LGE_LISP:-sbcl}" = miser ]; then exec sh "$LGE_ROOT/native/miser/launch" "$@"; fi
-    export CL_SOURCE_REGISTRY="$LGE_ROOT/:$LGE_ROOT/examples//:$GUIX_ENVIRONMENT/share/common-lisp//${CL_SOURCE_REGISTRY:+:$CL_SOURCE_REGISTRY}"
+    export CL_SOURCE_REGISTRY="$LGE_ROOT/:$LGE_ROOT/examples//:$LGE_ROOT/ocicl//${CL_SOURCE_REGISTRY:+:$CL_SOURCE_REGISTRY}"
     export ASDF_OUTPUT_TRANSLATIONS="/:${LGE_FASL_DIR:-$LGE_ROOT/output/fasl}/"
     exec sbcl --noinform --no-userinit --no-sysinit --eval "(require :asdf)" "$@"'
+if [ "${LGE_LOCAL:-}" = 1 ] || ! command -v guix >/dev/null; then exec sh -ec "$start" sbcl "$@"; fi
+start='export LD_LIBRARY_PATH="$GUIX_ENVIRONMENT/lib" LGE_ENVIRONMENT="$LGE_ROOT $GUIX_ENVIRONMENT"'$start
 if [ "${LGE_ENVIRONMENT:-}" = "$LGE_ROOT ${GUIX_ENVIRONMENT:-}" ]; then exec sh -ec "$start" sbcl "$@"; fi
 exec guix shell --no-grafts -m "$LGE_ROOT/manifest.scm" -- sh -ec "$start" sbcl "$@"

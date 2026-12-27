@@ -16,7 +16,8 @@ guix shell --no-grafts gcc-toolchain make sbcl libffi pkg-config -- make -C "$di
 for lib in cffi trivial-features trivial-gray-streams global-vars closer-mop float-features fset opticl; do
     rm -rf "$dir/libs/$lib"
     mkdir -p "$dir/libs/$lib"
-    cp -RL "$GUIX_ENVIRONMENT/share/common-lisp/sbcl/$lib/." "$dir/libs/$lib/"
+    from=$(awk -F, -v lib="$lib" '$1 == lib { sub(/^ */, "", $3); sub(/\/.*/, "", $3); print $3 }' ocicl.csv)
+    cp -RL "ocicl/$from/." "$dir/libs/$lib/"
     chmod -R u+w "$dir/libs/$lib"
 done
 cp "$(guix build --no-grafts -S cl-asdf)" "$dir/libs/asdf.lisp"

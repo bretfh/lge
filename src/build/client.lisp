@@ -184,7 +184,7 @@ guards the clock."
                    (format nil "There is no cross-compiler in this image -- no ~
                                 jscl.lisp where LISP-GRAPHICS/BUILD/JSCL:HOME looks -- so ~
                                 the bundle is built in the engine's own tree:~%~
-                                ~4@Tmake -C ~a client"
+                                ~4@T~alge client"
                            (namestring (root)))))
         (rebuild-client ()
           :report "Cross-compile the client now, then carry on (minutes, if jscl is cold)."
