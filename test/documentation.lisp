@@ -83,4 +83,18 @@
 (assert (search "override one instance" (results "scene/set-property")))
 (assert (null (ref:entries "#.(error \"not a Lisp form\")")))
 
+(load "tools/help.lisp")
+(flet ((help (name) (with-output-to-string (*standard-output*) (funcall (find-symbol "EXPLAIN" :lisp-graphics/help) name))))
+  (loop for (question answer) in '(("camera" "camera/rig:") ("sliding" "gl/motion:make-foot-lock") ("attack walk" "gl/motion:")
+                                   ("motion:" "motion:transition") ("camera/rig:follow!" "Swing back behind"))
+        do (assert (search answer (help question)) () "lge help ~A does not lead to ~A" question answer)))
+(let ((bare (loop for package in (funcall (find-symbol "ENGINE-PACKAGES" :lisp-graphics/help))
+                  sum (let ((n 0))
+                        (do-external-symbols (symbol package n)
+                          (when (and (eq package (symbol-package symbol)) (fboundp symbol)
+                                     (not (funcall (find-symbol "WORDS-ABOUT" :lisp-graphics/help) symbol)))
+                            (incf n)))))))
+  (format t "~&~D exported calls have no description~%" bare)
+  (assert (<= bare 759) () "~D exported calls have no description. Describe the ones you added." bare))
+
 (format t "~&Lisp examples, field help and the Lisp reference passed.~%")

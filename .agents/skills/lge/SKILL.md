@@ -34,10 +34,12 @@ whole 2D game is drawn inside a window with `ui:surface`.
 
 ## 2. Write it
 
-Read the `lge-app` skill. Keep it small. A small game or tool is one
+Read the `lge-app` skill, and `lge-3d` for anything with a 3D world. Keep the code
+small. A small game or tool is one
 source file, and snake is under 100 lines (`examples/snake/`). Build what was
 asked for and stop: no extra modes, settings, animations or helper layers. Split
-a file only when it has grown past a few hundred lines.
+a file only when it has grown past a few hundred lines. That limits code, not
+quality: when the request is for a full game or a beautiful one, that is what was asked for.
 
 ## 3. Run, press and look
 
@@ -81,6 +83,7 @@ These open windows on the person's screen, apart from `build`. Do it when they a
 
 ## Where to read
 
+- `./lge help WORD` first, before writing a helper: it searches the whole engine.
 - `./lge help NAME...` for any call. `ui:` with
   nothing after it lists the package. Packages worth listing: `ui:` `app:`
   `canvas:` `core:` `resource:` `render:` `audio:` `studio:`.

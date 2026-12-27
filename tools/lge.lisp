@@ -60,7 +60,7 @@
   (load (merge-pathnames "tools/look.lisp" *root*))
   (if steps (call :lisp-graphics/look :look (entry-point (open-project project)) steps) (call :lisp-graphics/look :list-steps)))
 
-(defcommand :help "[CALL...]" "Say what a call does, such as ui:button, or list a package, such as ui:" (&rest names)
+(defcommand :help "[CALL...]" "Search every call by a word, such as camera, list a package, such as ui:, or say what one does, such as ui:button." (&rest names)
   (cond (names (load-systems :lisp-graphics/help :lisp-graphics/studio)
                (load (merge-pathnames "tools/help.lisp" *root*))
                (mapc (lambda (name) (call :lisp-graphics/help :explain name)) names))

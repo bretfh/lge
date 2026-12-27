@@ -18,8 +18,10 @@ Read the skill for what you are doing before you write code.
 | --- | --- |
 | Know what LGE is, start a project, run it, look at it, build it | [lge](.agents/skills/lge/SKILL.md) |
 | Write a window, a tool or a 2D game | [lge-app](.agents/skills/lge-app/SKILL.md) |
+| Make a 3D scene, level or game that looks finished | [lge-3d](.agents/skills/lge-3d/SKILL.md) |
 | Use Studio, or change a project through it | [lge-studio](.agents/skills/lge-studio/SKILL.md) |
 | Change the engine or Studio itself | [lge-engine](.agents/skills/lge-engine/SKILL.md) |
 
-Never guess a call. `./lge help ui:table` prints what it takes and does, and
+Never guess a call, and do not read the source to find one. `./lge help camera`
+searches the whole engine by word. `./lge help ui:table` prints what it takes and does, and
 `./lge help ui:` lists a package. `./lge help` lists every command.
