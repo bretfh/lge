@@ -29,6 +29,9 @@ It takes the style of TARGET, which gets the messages its controls send. Escape 
   "The text on the clipboard. It can be set."
   (rt:clipboard (rt:app-backend (host target))))
 (defun (setf clipboard) (text target) (setf (rt:clipboard (rt:app-backend (host target))) text))
+(defun hovered (target)
+  "The ID of the control under the pointer, including while dragging."
+  (rt:app-hover (host target)))
 (defun pressed (target)
   "The ID of the control the pointer went down on, until it is let go."
   (rt:app-active (host target)))
@@ -61,6 +64,13 @@ It takes the style of TARGET, which gets the messages its controls send. Escape 
   "Two values for the control at X Y: its ID, and the component that made it."
   (let ((entry (rt:inspect-at (host target) x y))) (when entry (values (rt:id entry) (rt:entry-scene entry)))))
 
+(defun highlight (target bounds)
+  "Outline the rectangle returned by BOUNDS on each native frame. NIL removes the outline. Return the previous inspector."
+  (let* ((app (host target)) (previous (rt:app-inspect app)))
+    (setf (rt:app-inspect app) bounds)
+    (rt:invalidate app)
+    previous))
+
 (defvar *decorating* nil)
 (defgeneric decorate (component)
   (:documentation "Draw on PAINT:*SURFACE* over the whole window, above any 3D view. Return true if something was drawn. Only the root is asked.")
@@ -84,9 +94,45 @@ Give a TARGET to ask outside a drawing."
 (defun content-box (placed)
   "Four values: where the inside of a placed widget starts, and its size."
   (l:content-box placed))
-(defun paint-view (tree x y width height &key states)
+(defun placed-widget (placed)
+  "Return the widget associated with a placement supplied to PAINT-VIEW."
+  (l:placed-node placed))
+(defun inside-rectangle-p (rectangle x y)
+  "Test a point against (LEFT TOP WIDTH HEIGHT), excluding the far edges."
+  (l:contains-point-p rectangle x y))
+(defun grid-tracks (placed)
+  "Read the resolved grid as (COLUMNS ROWS COLUMN-GAP ROW-GAP), or NIL.
+The other two values are the authored column and row specifications."
+  (when (l:placed-tracks placed)
+    (let ((style (l:placed-values placed)))
+      (values (copy-tree (l:placed-tracks placed))
+              (copy-tree (style:value style :grid-template-columns))
+              (copy-tree (style:value style :grid-template-rows))))))
+(defun text-baselines (surface placed visible)
+  "Return the visible text spans of a painted widget as lists of X, baseline Y and width."
+  (let ((l:*font* surface))
+    (when (l:placed-lines placed)
+      (multiple-value-bind (x y width height step) (presentation::words-box placed)
+        (declare (ignore height))
+        (let* ((v (l:placed-values placed))
+               (size (style:value v :font-size))
+               (face (l:typeface v))
+               (natural (nth-value 1 (p:extent surface "Mg" size face))))
+          (destructuring-bind (u top w h) visible
+            (loop for line in (l:placed-lines placed)
+                  for text = (presentation:clipped-text surface line v width)
+                  for slack = (max 0 (- width (l:text-width surface text v)))
+                  for start = (+ x (case (style:value v :text-align)
+                                    (:center (floor slack 2)) (:right slack) (t 0)))
+                  for left = (max u start) for right = (min (+ u w) (+ start (- width slack)))
+                  for line-top from (+ y (floor (- step natural) 2)) by step
+                  for baseline = (round (+ line-top (p:baseline-offset surface text size face)))
+                  when (and (< left right) (<= top baseline) (< baseline (+ top h)))
+                    collect (list left baseline (- right left)))))))))
+(defun paint-view (tree x y width height &key states inspect)
   "Draw TREE as a window of its own would show it, with nothing in it to press. Return (WIDGET VISIBLE WHOLE) for each widget, back to front,
-where VISIBLE and WHOLE are (X Y WIDTH HEIGHT). STATES answers the states to show for a widget's name, such as (\"hover\")."
+where VISIBLE and WHOLE are (X Y WIDTH HEIGHT). INSPECT, if provided, receives each
+placed widget and its visible rectangle after painting. STATES answers the states to show for a widget's name, such as (\"hover\")."
   (let* ((app (painter)) (controls (rt:app-controls app)) (focus (rt:app-focus app)) (lisp-graphics/ui/style:*preview* (or states lisp-graphics/ui/style:*preview*)) (placed nil) (all nil))
     (unwind-protect
          (let ((rt::*variables* nil))
@@ -94,7 +140,7 @@ where VISIBLE and WHOLE are (X Y WIDTH HEIGHT). STATES answers the states to sho
            (p:rect (rt:app-surface app) x y width height (rt:ink app :base))
                     (setf placed (rt:compose-tree app tree x y width height)))
       (setf (rt:app-controls app) controls (rt:app-focus app) focus))
-    (l:walk-visible placed (lambda (p visible owner) (declare (ignore owner)) (push (list (l:placed-node p) visible (l:rectangle p)) all) nil) (list x y width height))
+    (l:walk-visible placed (lambda (p visible owner) (declare (ignore owner)) (when inspect (funcall inspect p visible)) (push (list (l:placed-node p) visible (l:rectangle p)) all) nil) (list x y width height))
     (nreverse all)))
 (defun place-control (control x y width height)
   "While drawing, let CONTROL be pressed or dragged inside this rectangle. It is not drawn."

@@ -9,9 +9,17 @@
      (progn
        (objects:replace-file (at "program") (objects:octets (title "#!/bin/sh~%echo one~%")))
        (flet ((release (version &rest more) (make-release (apply #'make-instance 'release :name "raft" :version version :executable (at "program") :folder *dir* more))))
-         (let ((made (release "1.0" :notices '("wave, by Ana, CC0") :signer "sh -c 'cp \"$1\" \"$1.sig\"' sh")))
+         (assert (null (ignore-errors (release "../bad"))))
+         (assert (null (ignore-errors (release ""))))
+         (assert (null (ignore-errors (release "0.9" :signer "sh -c 'cp \"$1\" \"$1.sig\" && echo broken >> \"$1\"' sh"))))
+         (let ((made (release "1.0" :details (make-export-details :system "raft" :entry "raft:main" :revision "r1"
+                                                                  :dependencies '("engine") :resources '("wave")) :notices '("wave, by Ana, CC0") :signer "sh -c 'cp \"$1\" \"$1.sig\"' sh")))
            (assert (= 3 (length made))) (assert (every #'probe-file made))
            (shell "sha256sum -c raft-1.0-*.sha256 && mkdir out && tar -xzf \"$1\" -C out && grep -q CC0 out/*/NOTICES.txt && grep -q -- --install out/*/README.txt" (uiop:native-namestring (first made)))
+           (let ((manifest (shell "cat out/*/MANIFEST.txt")))
+             (dolist (line '("Dependency engine" "Entry raft:main" "Declared resource wave" "Revision r1" "Notices 1"))
+               (assert (search line manifest)))
+             (assert (not (search (namestring *dir*) manifest))))
            (assert (equal "one" (shell "out/*/raft")))
            (assert (null (ignore-errors (release "1.0"))))
            (assert (null (ignore-errors (release "1.1" :signer "true")))))

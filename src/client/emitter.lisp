@@ -131,8 +131,8 @@ One distance and two automation events each; nothing here builds a node."
 
 (defun %detune (node cents)
   "Shift this source by CENTS. Detune where the browser has it, playbackRate
-where it does not; twelve hundred cents is an octave. Zero is left alone."
-  (unless (or (null cents) (= cents 0.0))
+where it does not; twelve hundred cents is an octave. Zero restores normal speed."
+  (when cents
     (handler-case
         (if (absent-p (oget node "detune"))
             (setf (oget (oget node "playbackRate") "value")

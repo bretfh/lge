@@ -5,19 +5,33 @@
                 #:viewer #:viewer-id #:viewer-joined #:viewer-left #:render-view
                 #:make-viewer #:viewer-width #:viewer-height #:viewer-node #:viewer-output)
   (:documentation "Launch one root factory. Bind actions in CORE:ENTER and submit output in CORE:RENDER.")
-  (:export #:run #:stop #:post #:drive #:root #:context #:bind-action #:key-code #:key-name #:sample #:tick
+  (:export #:run #:stop #:post #:drive #:root #:input-filter #:release-input #:context #:bind-action #:action-bindings #:touch-region #:action-inputs #:action-held-p #:observed-host #:monotonic-us #:sample-cost #:key-code #:key-name #:sample #:tick
            #:viewer #:viewer-id #:current-viewer #:viewers #:render-view #:viewer-joined #:viewer-left
            #:width #:height #:with-session #:elapsed #:dropped-time))
 (in-package #:lisp-graphics/app)
 
 (defstruct session
-  root backend driver width height variables values observer clock
+  root backend driver width height variables values observer clock input-filter sample-cost
   (generation 0) changes (lock (lisp-graphics/implementation:make-mutex :name "application edits")) edits
   (status :starting) (tick 0) (sample 0) (elapsed 0) (dropped 0)
-  viewers (next-viewer 0) seed period (lag 0) (held (make-hash-table :test #'equal)) bindings
+  viewers (next-viewer 0) seed period (lag 0) (held (make-hash-table :test #'equal)) bindings regions (contacts (make-hash-table))
   (cache (make-hash-table :test 'equal))
   (nodes (make-hash-table)) (next-node 0)
   (output (make-hash-table)) contributions pending events)
+(defvar *observed-host* nil)
+(defun monotonic-us ()
+  "Read the profiling clock in microseconds, independently of simulated time."
+  #+sbcl
+  (multiple-value-bind (seconds nanos) (sb-unix:clock-gettime sb-unix:clock-monotonic)
+    (+ (* seconds 1000000) (floor nanos 1000)))
+  #-sbcl (round (* 1000000 (get-internal-real-time)) internal-time-units-per-second))
+(defun sample-cost (host)
+  "Return elapsed microseconds, process CPU microseconds bytes allocated and tree plus viewer rendering microseconds before observation."
+  (values-list (session-sample-cost (context-session host))))
+(defun observed-host ()
+  "Return the application host during its observation callback, or NIL outside one."
+  *observed-host*)
+
 (defvar *locals* nil)
 (defvar *active* nil)
 (defvar *node* nil)
@@ -138,43 +152,6 @@
   (append (loop for child in (core:children node) append (collect-output child table))
           (gethash node table)))
 
-(defparameter *keys*
-  (let ((names (make-array 256 :initial-element nil)))
-    (loop for c across "ABCDEFGHIJKLMNOPQRSTUVWXYZ" for i from 4 do
-      (setf (aref names i) (format nil "Key~C" c)))
-    (loop for c across "1234567890" for i from 30 for j from 89 do
-      (setf (aref names i) (format nil "Digit~C" c) (aref names j) (format nil "Numpad~C" c)))
-    (loop for (start . group) in
-          '((40 "Enter" "Escape" "Backspace" "Tab" "Space" "Minus" "Equal" "BracketLeft"
-                "BracketRight" "Backslash" nil "Semicolon" "Quote" "Backquote" "Comma"
-                "Period" "Slash" "CapsLock")
-            (73 "Insert" "Home" "PageUp" "Delete" "End" "PageDown" "ArrowRight" "ArrowLeft"
-                "ArrowDown" "ArrowUp" "NumLock" "NumpadDivide" "NumpadMultiply" "NumpadSubtract"
-                "NumpadAdd" "NumpadEnter")
-            (99 "NumpadDecimal")
-            (224 "ControlLeft" "ShiftLeft" "AltLeft" "MetaLeft"
-                 "ControlRight" "ShiftRight" "AltRight" "MetaRight"))
-          do (replace names group :start1 start))
-    names))
-(defun key-name (usage)
-  "Return the physical name for a key event, e.g. KeyW for 26, or NIL for unmapped keys."
-  (when (typep usage '(unsigned-byte 8)) (aref *keys* usage)))
-(defun key-code (key)
-  "Resolve a binding such as :W, KeyW or :UP to a USB keyboard usage. Unknown names return NIL."
-  (if (typep key '(integer 0 511)) key
-      (let ((name (string key)))
-        (or (cdr (assoc name '((:right . 79) (:left . 80) (:down . 81) (:up . 82)
-                               (:shift . 225) (:control . 224)) :test #'string-equal))
-            (when (= 1 (length name))
-              (let ((i (position (char-upcase (char name 0)) "ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890")))
-                (when i (+ i 4))))
-            (position name *keys* :test (lambda (a b) (and b (string-equal a b))))))))
-(defun bind-action (host action &key key (edge :press) (target (root host)))
-  "Dispatch ACTION to TARGET once on :PRESS or :RELEASE of KEY, e.g. :SPACE or :A."
-  (check-type edge (member :press :release))
-  (let ((code (or (key-code key) (error "Unknown physical key ~S" key))))
-    (pushnew (list target code edge action) (session-bindings (context-session host)) :test #'equal))
-  action)
 (defun join-viewer (host viewer)
   (let* ((state (context-session host)) (rt:*viewer* viewer))
     (setf (session-viewers state) (append (session-viewers state) (list viewer)))
@@ -189,6 +166,14 @@
       (setf (viewer-output viewer)
             (loop for (name . item) in (nreverse *batch*) collect (cons (viewer-node viewer) item))))))
 
+(defun input-filter (host)
+  "The function that can consume an input event before bindings and dispatch, or NIL. Set it on the application thread."
+  (session-input-filter (context-session host)))
+(defun (setf input-filter) (filter host)
+  (check-type filter (or null function))
+  (setf (session-input-filter (context-session host)) filter))
+
+(declaim (ftype function dispatch-button send-button device-event))
 (defun dispatch-input (host event)
   (when (rt::input-p event)
     (let ((rt:*viewer* (rt::input-viewer event)) (rt:*frame* (rt::input-frame event))
@@ -203,6 +188,7 @@
                     (progn (dispatch-input host '(:blur))
                            (viewer-left (root host) host rt:*viewer*))
                  (remhash rt:*viewer* (session-held state))
+                 (setf (session-bindings state) (delete rt:*viewer* (session-bindings state) :key #'fifth))
                  (setf (session-viewers state) (delete rt:*viewer* (session-viewers state))
                        (viewer-output rt:*viewer*) nil))))
             (progn
@@ -215,26 +201,24 @@
                   (setf (viewer-width rt:*viewer*) width (viewer-height rt:*viewer*) height)))
               (dispatch-input host value))))))
   (let* ((s (context-session host)) (keys (session-held s)) (kind (and (consp event) (car event))))
+    (when (and (session-input-filter s) (member kind '(:down :move :up :wheel :key :key-up :pad-down :pad-up :pad-lost :finger-down :finger-up :finger-move :touch-down :touch-up :text :composition))
+               (funcall (session-input-filter s) event))
+      (return-from dispatch-input t))
     (case kind
-      ((:key :key-up)
-       (let* ((code (or (key-code (second event)) (error "Unknown key ~S" event)))
-              (down (eq kind :key)) (held (member code (gethash rt:*viewer* keys)))
-              (edge (if down :press :release)) (bound nil))
-         (if down (pushnew code (gethash rt:*viewer* keys))
-             (setf (gethash rt:*viewer* keys) (remove code (gethash rt:*viewer* keys))))
-         (dolist (binding (session-bindings s))
-           (destructuring-bind (target key when action) binding
-             (when (= key code)
-               (setf bound t)
-               (when (and (eq edge when) (if down (not held) held))
-                 (core:dispatch target action)))))
-         (unless bound
-           (core:dispatch (root host) (list* kind code (or (cddr event) '(0)))))))
+      ((:pad-down :pad-up :pad-lost :finger-down :finger-up :finger-move)
+       (device-event host event))
+      ((:key :key-up :down :up :touch-down :touch-up)
+       (dispatch-button host event))
       (:blur
-       (dolist (key (gethash rt:*viewer* keys)) (dispatch-input host (list :key-up key 0)))
+       (dolist (key (gethash rt:*viewer* keys)) (send-button s key nil))
        (remhash rt:*viewer* keys)
+       (remhash rt:*viewer* (session-contacts s))
        (core:dispatch (root host) event))
       (otherwise (core:dispatch (root host) event)))))
+
+(defun release-input (host)
+  "Release held keys and cancel interactions in HOST for the current viewer."
+  (dispatch-input host '(:blur)))
 
 (defmethod rt:make-host (root width height)
   (declare (ignore root width height)) (make-context))
@@ -274,7 +258,17 @@ With :RATE at launch, accumulate fractional steps and run at most eight steps pe
   (unless (rt:running-p host) (error "Application is stopped"))
   (when seconds (check-type seconds (real 0 *)))
   (with-session (host)
-    (let* ((state (context-session host)) (scene (root host)) (period (session-period state)))
+    (let* ((state (context-session host)) (scene (root host)) (period (session-period state))
+           (observe (session-observer state))
+           (start (when observe (monotonic-us))) (draw 0) (prior core:*observer*)
+           (core:*observer*
+             (if observe
+                 (lambda (node phase work)
+                   (let ((before (and (eq node scene) (eq phase :draw) (monotonic-us))))
+                     (multiple-value-prog1 (if prior (funcall prior node phase work) (funcall work))
+                       (when before (incf draw (- (monotonic-us) before))))))
+                 prior)) (cpu (when observe (get-internal-run-time)))
+           (memory (when observe #+sbcl (sb-ext:get-bytes-consed) #-sbcl 0)))
       (apply-edits state)
       (let ((source (if viewer (rt:require-viewer host viewer) (first (session-viewers state)))))
         (dolist (event events)
@@ -292,15 +286,25 @@ With :RATE at launch, accumulate fractional steps and run at most eight steps pe
                  (if (zerop steps) (core:drive scene)
                      (loop repeat (min 8 steps) do (advance period)))))))
       (setf (session-contributions state) (collect-output scene (session-output state)))
-      (render-viewers host state)
+      (let ((before (and observe (monotonic-us))))
+        (render-viewers host state)
+        (when before (incf draw (- (monotonic-us) before))))
       (setf (session-events state) (nreverse (shiftf (session-pending state) nil)))
-      (when (session-observer state)
-        (let ((number (1+ (session-sample state))))
+      (when observe
+        (flet ((us (n) (round (* n 1000000) internal-time-units-per-second)))
+          (setf (session-sample-cost state)
+                (list (- (monotonic-us) start) (us (- (get-internal-run-time) cpu))
+                      (- #+sbcl (sb-ext:get-bytes-consed) #-sbcl 0 memory) draw)))
+        (let ((number (1+ (session-sample state))) (*observed-host* host))
           (funcall (session-observer state)
                    (list :sample number :tick (tick host) :elapsed (elapsed host) :seconds seconds
                          :seed (session-seed state) :dropped-time (dropped-time host)
                          :viewers (loop for v in (session-viewers state)
                                         collect (list (viewer-id v) (width v) (height v) (viewer-output v)))
+                         :input-lifecycle (loop for e in events
+                                                collect (when (and (rt::input-p e) (rt::input-lifecycle-p e))
+                                                          (let ((v (rt::input-viewer e)))
+                                                            (list (rt::input-event e) (width v) (height v)))))
                          :input-viewers (loop for e in events
                                               for v = (if (rt::input-p e) (rt::input-viewer e)
                                                           (or viewer (first (session-viewers state))))

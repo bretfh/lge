@@ -1,5 +1,6 @@
 (defpackage #:lisp-graphics/app-browser
   (:use #:cl)
+  (:export #:share-host #:share-input #:present-share #:close-share)
   (:local-nicknames (#:app #:lisp-graphics/app) (#:rt #:lisp-graphics/app/runtime)
                     (#:core #:lisp-graphics/core) (#:ui #:lisp-graphics/ui/runtime)
                     (#:page #:lisp-graphics/ui/page) (#:wire-page #:lisp-graphics/wire/page) (#:r #:lisp-graphics/render)
@@ -63,7 +64,7 @@
     (let ((copied (page:clipped page))) (when copied (sock:send-to id (wire-page:copy :text copied))))))
 
 (defstruct driver
-  (lock (bt:make-lock "browser input")) queue viewers joins thread stopping mix
+  (lock (bt:make-lock "browser input")) queue viewers joins thread stopping mix owner server
   (root build:*root*) (join sock:*on-join*) (leave sock:*on-leave*)
   (act (lisp-graphics/data:at (sock:handlers) "act")) (changed t) failure)
 (defun enqueue (driver id event &optional frame)
@@ -145,7 +146,8 @@
                (media:emit :id id :name (audio:cue-name item) :clip (audio:cue-clip item)
                            :offset (audio::emitter-offset item) :x x :y y :z z
                            :gain (audio:cue-gain item) :ref (audio::emitter-ref item)
-                           :rolloff (audio::emitter-rolloff item))))))
+                           :rolloff (audio::emitter-rolloff item)
+                           :detune (* 1200 (log (audio::emitter-pitch item) 2)))))))
     (r::camera
      (let ((frame (view:view :projection (r::camera-projection item) :camera (r::camera-view item) :eye (r::camera-eye item))))
        (when (r::camera-frame item) (setf (gethash "sample" frame) (r::camera-frame item) (gethash "stream" frame) "camera"))
@@ -242,8 +244,10 @@
 
 (defmethod rt:present ((backend (eql :browser)) host)
   "Bound each viewer's combined cache of declarations, draws and poses during presentation."
-  (let ((d (rt:driver host))
-        (lisp-graphics/serve/echo:*bound* (max 1024 lisp-graphics/serve/echo:*bound*)))
+  (present-to host (rt:driver host)))
+
+(defun present-to (host d)
+  (let ((lisp-graphics/serve/echo:*bound* (max 1024 lisp-graphics/serve/echo:*bound*)))
     (when (driver-viewers d)
       (let* ((levels (cons (mix:master) (mix:levels)))
              (changed (unless (equal levels (driver-mix d)) (mix:frames)))
@@ -290,6 +294,9 @@
     (lisp-graphics/browser-scene:ensure-client)
     (when (typep host 'ui:application) (prepare-controls host))
     (app:drive host)
+    (open-server d (getf options :port 8391))))
+
+(defun open-server (d port)
     (lisp-graphics/gl/registry:watch "portable-application"
       (lambda (kind name) (declare (ignore kind name)) (setf (driver-changed d) t)))
     (setf sock:*on-join* (lambda (id) (enqueue d id :join))
@@ -299,7 +306,8 @@
                        (when event (enqueue d id event (when (and (equal "pointer" (wire:act-name frame)) (typep seen '(integer 1))) seen))))))
     (asset:serve)
     (sock:route "/picture" #'serve-picture)
-    (sock:start :port (getf options :port 8391) :address "127.0.0.1")))
+    (sock:start :port port :address "127.0.0.1")
+    (setf (driver-server d) sock:*server*))
 
 (defmethod rt:activate ((backend (eql :browser)) host)
   (let ((d (rt:driver host)))
@@ -313,10 +321,51 @@
         (bt:join-thread (driver-thread d))))))
 (defmethod rt:close-host ((backend (eql :browser)) host)
   (let ((d (rt:driver host)))
-    (when d
-      (unwind-protect (sock:stop)
+    (when d (close-server d))))
+
+(defun close-server (d)
+  (when (eq (driver-server d) sock:*server*)
+      (unwind-protect (when sock:*server* (sock:stop))
+        (lisp-graphics/gl/registry:unwatch "portable-application")
         (asset:unserve)
         (sock:unroute "/picture")
         (if (driver-act d) (sock:on "act" (driver-act d)) (sock:forget "act"))
         (setf sock:*on-join* (driver-join d) sock:*on-leave* (driver-leave d)
-              build:*root* (driver-root d))))))
+              build:*root* (driver-root d)))))
+
+(defun share-host (host port)
+  "Attach loopback browser viewers to an existing host. The caller continues to own its clock."
+  (check-type port (integer 1024 65535))
+  (when sock:*server* (error "A browser presentation is already running."))
+  (unless (rt:running-p host) (error "The program has stopped."))
+  (let ((d (make-driver :owner host)))
+    (app:with-session (host)
+      (handler-case
+          (progn
+            (lisp-graphics/browser-scene:ensure-client)
+            (when (typep host 'ui:application) (prepare-controls host))
+            (open-server d port)
+            d)
+        (error (e) (close-server d) (error e))))))
+
+(defun share-input (d)
+  "Return ordered viewer arrivals, input and departures for the next APP:DRIVE."
+  (let ((host (driver-owner d)))
+    (when (and host (rt:running-p host))
+      (app:with-session (host) (drain host d)))))
+
+(defun present-share (d)
+  "Publish the last completed frame of a shared host without advancing it."
+  (let ((host (driver-owner d)))
+    (when (and host (rt:running-p host))
+      (app:with-session (host) (present-to host d)))))
+
+(defun close-share (d)
+  "Stop this presentation only and return the departure events to pass to APP:DRIVE."
+  (let ((host (driver-owner d)))
+    (when host
+      (setf (driver-owner d) nil)
+      (app:with-session (host) (close-server d))
+      (loop for viewer in (driver-viewers d)
+            for local = (viewer-local viewer)
+            when (member local (app:viewers host)) collect (rt:viewer-change local :leave)))))

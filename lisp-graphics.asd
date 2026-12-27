@@ -13,6 +13,7 @@
   :components ((:module "scene"
                 :components ((:file "document")
                              (:file "play" :depends-on ("document"))
+                             (:file "build" :depends-on ("play"))
                              (:file "consumer" :depends-on ("play"))
                              (:file "sound" :depends-on ("consumer"))))
                (:file "world" :depends-on ("scene"))))
@@ -35,11 +36,11 @@
 (asdf:defsystem #:lisp-graphics/app
   :description "Launch and drive one application on a selected host"
   :depends-on (#:lisp-graphics/app-context #:lisp-graphics/implementation)
-  :components ((:file "src/app")))
+  :serial t :components ((:file "src/app") (:file "src/app/input")))
 
 (asdf:defsystem #:lisp-graphics/game
   :description "Define a game without a server"
-  :depends-on (#:lisp-graphics/core)
+  :depends-on (#:lisp-graphics/core #:com.inuoe.jzon)
   :pathname "src/"
   :components ((:module "protocol" :pathname "game/" :components ((:file "protocol")))
                (:file "game" :depends-on ("protocol"))))
@@ -73,6 +74,7 @@
                              (:file "documents" :depends-on ("registry" "objects"))
                              (:file "core" :depends-on ("documents"))
                              (:file "shape" :depends-on ("objects"))
+                             (:file "shape/surface" :depends-on ("shape"))
                              (:file "model" :depends-on ("core" "shape"))
                              (:file "commands" :depends-on ("model"))))
                (:file "draft" :depends-on ("studio"))))
@@ -118,7 +120,7 @@
 
 (asdf:defsystem #:lisp-graphics/ui
   :description "Common controls, input and presentation without windowing dependencies"
-  :depends-on (#:lisp-graphics/ui-base #:lisp-graphics/app)
+  :depends-on (#:lisp-graphics/ui-base #:lisp-graphics/app #:lisp-graphics/sprite)
   :pathname "src/"
   :components ((:module "controls" :pathname "ui/"
                 :components ((:file "runtime") (:file "events")
@@ -128,13 +130,14 @@
                              (:file "presentation" :depends-on ("input" "style"))))
                (:file "ui" :depends-on ("controls"))
                (:file "ui/host" :depends-on ("ui"))
-               (:file "ui/components" :depends-on ("ui" "ui/host")) (:file "ui/tables" :depends-on ("ui/components"))
-               (:file "ui/illustration" :depends-on ("ui"))))
+               (:file "ui/components" :depends-on ("ui" "ui/host")) (:file "ui/tables" :depends-on ("ui/components")) (:file "ui/chart" :depends-on ("ui/host"))
+               (:file "ui/illustration" :depends-on ("ui"))
+               (:file "ui/drawing" :depends-on ("ui/illustration"))))
 
 (asdf:defsystem #:lisp-graphics/canvas
   :description "Drawing calls for surfaces and games"
   :depends-on (#:lisp-graphics/ui-base #:lisp-graphics/sprite)
-  :pathname "src/" :components ((:file "canvas")))
+  :pathname "src/" :components ((:file "canvas") (:file "canvas/particles" :depends-on ("canvas"))))
 
 (asdf:defsystem #:lisp-graphics/sprite
   :description "Pixel artwork and tile maps kept as data"
@@ -144,7 +147,7 @@
 (asdf:defsystem #:lisp-graphics/score
   :description "Notes, clips and instruments"
   :depends-on (#:lisp-graphics/resource)
-  :pathname "src/" :serial t :components ((:file "score") (:file "score/voice")))
+  :pathname "src/" :serial t :components ((:file "score") (:file "score/clip") (:file "score/voice") (:file "score/music") (:file "score/midi") (:file "score/playback")))
 
 (asdf:defsystem #:lisp-graphics/film
   :description "Pictures and captions in time with a score"
@@ -155,7 +158,7 @@
   :description "SDL host for scenes"
   :depends-on (#:lisp-graphics/ui #:lisp-graphics/gpu)
   :pathname "native/application/" :serial t
-  :components ((:file "paint") (:file "application") (:file "input") (:file "inspect") (:file "window")))
+  :components ((:file "paint") (:file "print") (:file "application") (:file "input") (:file "inspect") (:file "window")))
 
 (asdf:defsystem #:lisp-graphics/demo
   :description "Example interface for inspection and replay"
@@ -297,10 +300,10 @@
 
 (asdf:defsystem #:lisp-graphics/scene
   :description "Data-only scenes, reusable instances and an LGE game"
-  :depends-on (#:lisp-graphics/world #:lisp-graphics/render #:lisp-graphics/game #:lisp-graphics/digest #:lisp-graphics/audio #:lisp-graphics/sprite)
+  :depends-on (#:lisp-graphics/world #:lisp-graphics/render #:lisp-graphics/game #:lisp-graphics/digest #:lisp-graphics/audio #:lisp-graphics/sprite #:lisp-graphics/files)
   :serial t :pathname "src/"
   :components ((:module "scene-implementation" :pathname "scene/" :serial t
-                :components ((:file "geometry") (:file "picture") (:file "animation") (:file "display") (:file "rig") (:file "frame") (:file "still")))
+                :components ((:file "geometry") (:file "picture") (:file "animation") (:file "display") (:file "rig") (:file "rig/binding") (:file "rig/performance") (:file "frame") (:file "still")))
                (:file "scene") (:file "scene/presentation")))
 
 (asdf:defsystem #:lisp-graphics/browser-scene
@@ -373,13 +376,13 @@
   :depends-on (#:lisp-graphics/source #:lisp-graphics/resource #:lisp-graphics/builder #:lisp-graphics/app #:lisp-graphics/files #:lisp-graphics/draft
                #:lisp-graphics/editor #:trivial-gray-streams #:sb-introspect)
   :pathname "src/studio/" :serial t
-  :components ((:file "project") (:file "templates") (:file "merge") (:file "changes") (:file "windows") (:file "values") (:file "selection") (:file "program") (:file "process") (:file "code") (:file "edits") (:file "history") (:file "properties") (:file "resources") (:file "assets") (:file "jobs") (:file "panel") (:file "documentation") (:file "guide")))
+  :components ((:file "project") (:file "templates") (:file "merge") (:file "changes") (:file "windows") (:file "values") (:file "selection") (:file "program") (:file "process") (:file "code") (:file "edits") (:file "history") (:file "properties") (:file "live-process") (:file "resources") (:file "assets") (:file "jobs") (:file "panel") (:file "documentation") (:file "guide")))
 
 (asdf:defsystem #:lisp-graphics/builder
   :description "Edit windows and artwork in their Lisp source"
   :depends-on (#:lisp-graphics/ui #:lisp-graphics/source #:sb-introspect)
   :pathname "src/" :serial t
-  :components ((:file "builder") (:file "builder/artwork") (:file "builder/view") (:file "builder/rules") (:file "builder/holders")))
+  :components ((:file "builder") (:file "builder/artwork") (:file "builder/view") (:file "builder/extract") (:file "builder/rules") (:file "builder/holders")))
 
 (asdf:defsystem #:lisp-graphics/studio
   :description "Studio on the main-thread SDL application runtime"
@@ -389,10 +392,10 @@
   :components ((:file "workspace") (:file "style") (:file "controls")
                (:file "pose") (:file "take") (:file "projects") (:file "tools") (:file "audio")
                (:file "walk") (:file "material") (:file "scene") (:file "display") (:file "editor") (:file "panels")
-               (:file "designer") (:file "choice") (:file "interface") (:file "illustration") (:file "code") (:file "running") (:file "dock") (:file "panel-tabs") (:file "measure")
-               (:file "drafts") (:file "operations") (:file "poses") (:file "mesh") (:file "resources") (:file "resource-editor") (:file "score-editor") (:file "beat") (:file "voice-editor") (:file "compare") (:file "git") (:file "notes") (:file "checks") (:file "handoffs") (:file "release") (:file "help")
+               (:file "designer") (:file "choice") (:file "interface") (:file "interface-edit") (:file "interface-tools") (:file "illustration") (:file "code") (:file "running") (:file "players") (:file "world-pick") (:file "tuning") (:file "dock") (:file "panel-tabs") (:file "measure")
+               (:file "drafts") (:file "operations") (:file "poses") (:file "mesh") (:file "models") (:file "model-build") (:file "rigging") (:file "performance") (:file "resources") (:file "library") (:file "resource-editor") (:file "grid-tools") (:file "map-tools") (:file "particles") (:file "score-editor") (:file "film") (:file "film-media") (:file "film-composite") (:file "beat") (:file "voice-editor") (:file "music") (:file "audio-takes") (:file "instruments") (:file "compare") (:file "drawing") (:file "retouch") (:file "drawing-tools") (:file "pixel-selection") (:file "drawing-layout") (:file "drawing-type") (:file "git") (:file "notes") (:file "checks") (:file "handoffs") (:file "release") (:file "help")
                (:file "inspector") (:file "monitor") (:file "links") (:file "scene-layout")
-               (:file "navigation") (:file "places") (:file "view") (:file "studio")
+               (:file "navigation") (:file "places") (:file "view") (:file "replay-view") (:file "studio")
                (:file "launcher") (:file "api")))
 
 (asdf:defsystem #:lisp-graphics/collider

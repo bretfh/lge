@@ -177,8 +177,8 @@ promised BATCHP."
     (when (eq (lisp-graphics/ui/runtime:role item) :picture)
       (lisp-graphics/ui::map-picture
        node (place:rectangle placed) bounds
-       (lambda (x y w h rgb)
-         (%panel batch (list x y w h) (rgba out rgb) (atlas-backend-panel out)))))
+       (lambda (x y w h rgb alpha)
+         (%panel batch (list x y w h) (append (subseq (rgba out rgb) 0 3) (list (float alpha))) (atlas-backend-panel out)))))
     (when (or field (eq (lisp-graphics/ui/runtime:role item) :button))
       (%panel batch bounds (rgba out (cond ((and id (equal id (lisp-graphics/ui/runtime:app-active app))) :press)
                                           ((and id (equal id (lisp-graphics/ui/runtime:app-hover app))) :hover)

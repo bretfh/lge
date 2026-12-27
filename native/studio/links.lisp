@@ -5,15 +5,15 @@
   (declare (ignore event))
   (let ((host (ui:host scene))) (setf (ui:control-state host "studio-links") (not (studio-links-p host)))))
 
-(defun studio-project (actor rise bounds)
+(defun studio-project (actor rise bounds &optional point)
   ;; Same orthographic projection as the editor's move handles.
   (destructuring-bind (left top w h) bounds
-    (destructuring-bind (cx cz span yaw pitch) (coerce (s:camera *game*) 'list)
-      (multiple-value-bind (x y z) (position-of actor)
+    (destructuring-bind (cx cz span yaw pitch &optional (focus 1)) (coerce (view-camera) 'list)
+      (multiple-value-bind (x y z) (if point (values (aref point 0) (aref point 1) (aref point 2)) (position-of actor))
         (let ((u (- (* (- x cx) (cos yaw)) (* (- z cz) (sin yaw))))
               (v (+ (* (- x cx) (sin yaw)) (* (- z cz) (cos yaw)))))
           (values (+ left (/ w 2) (* u (/ w span)))
-                  (+ top (/ h 2) (* (/ w span) (- (* (sin pitch) v) (* (cos pitch) (+ y rise -1)))))))))))
+                  (+ top (/ h 2) (* (/ w span) (- (* (sin pitch) v) (* (cos pitch) (- (+ y rise) focus)))))))))))
 
 (defun studio-label-pin (n tag color dx dy bounds)
   (let* ((actor (actor-at (identity-of n))) (s p:*surface*)
@@ -30,9 +30,30 @@
         (p:rect s left (- v 14) w 28 color 7 1)
         (p:text s text (+ left 12) (- v 9) color :size 13 :face "Sans Bold")))))
 
+(defun draw-patrol (actor bounds)
+  (let ((world (s:live-world *game*)) (start (consumer::placement actor)) (s p:*surface*))
+    (destructuring-bind (x y w h) bounds
+      (p:with-clip (s x y w h)
+        (loop for zone in (consumer::patrol-zones world actor) for i from 1
+              for end = (consumer::placement zone) for way = (consumer:route world start end)
+              for ink = (ui:ink (if way :success :danger)) do
+                (multiple-value-bind (u v) (studio-project actor .12 bounds (coerce start 'vector))
+                  (dolist (point (or way (list (list (first end) (third end)))))
+                    (destructuring-bind (px pz) point
+                      (let ((py (or (lisp-graphics/scene/play:footing world px nil pz) (second end))))
+                        (multiple-value-bind (a b) (studio-project actor .12 bounds (vector px py pz))
+                          (p:line s u v a b (ui:ink :base) 4)
+                          (p:line s u v a b ink 2)
+                          (setf u a v b)))))
+                  (let ((text (if way (title "~D" i) (title "~D blocked" i))))
+                    (p:rect s (+ u 12) (- v 26) (+ 12 (p:extent s text 13 "Sans Bold")) 21 (ui:ink :base) 4)
+                    (p:text s text (+ u 18) (- v 24) ink :size 13 :face "Sans Bold")))
+                (setf start end))))))
+
 (defun studio-draw-links (bounds)
   (let* ((n (node)) (to (field n "target"))
          (input (find (identity-of n) (nodes) :key (lambda (other) (field other "target")) :test #'equal)))
+    (when (equal (kind n) "Patrol") (draw-patrol (actor-at) bounds))
     (when (or input to)
       (destructuring-bind (x y w h) bounds
         (p:with-clip (p:*surface* x y w h)
@@ -41,9 +62,43 @@
           (studio-label-pin n nil (ui:ink :accent) -106 -87 bounds)))
       t)))
 
+(defun actor-marker (s x y kind ink)
+  (p:circle s x y 14 ink)
+  (p:circle s x y 12 (ui:ink :base))
+  (cond ((equal kind "Light")
+         (p:circle s x y 4 ink)
+         (loop for i below 8 for angle = (* i .25 pi) for u = (cos angle) for v = (sin angle)
+               do (p:line s (+ x (* 6 u)) (+ y (* 6 v)) (+ x (* 9 u)) (+ y (* 9 v)) ink 1.6)))
+        ((equal kind "Camera")
+         (p:rect s (- x 8) (- y 5) 16 11 ink 2 1.6)
+         (p:rect s (- x 4) (- y 8) 8 3 ink 1)
+         (p:circle s x y 3 ink))
+        ((member-of kind '("Zone" "Spawn"))
+         (p:rect s (- x 6) (- y 6) 12 12 ink 3 2)
+         (p:circle s x y 2 ink))
+        (t (loop for offset from -8 by 4 for half in '(2 5 8 4 2)
+                 do (p:line s (+ x offset) (- y half) (+ x offset) (+ y half) ink 2)))))
+
+(defun studio-draw-markers (bounds)
+  (destructuring-bind (left top width height) bounds
+    (let ((s p:*surface*) (markers nil) (selected (if (running) (subject *work*) (selected *work*))))
+      (p:with-clip (s left top width height)
+        (loop for actor in (doc:world-actors (s:live-world *game*))
+              for path = (doc:actor-path actor)
+              for kind = (doc:actor-kind actor)
+              when (or (equal kind "Sound")
+                       (and (not (running)) (member-of kind '("Camera" "Light" "Zone" "Spawn")))) do
+                (multiple-value-bind (x y) (studio-project actor 0 bounds)
+                  (actor-marker s x y kind (ui:ink (if (equal path selected) :accent :text)))
+                  (push (list path (/ (- x left (/ width 2)) width) (/ (- y top (/ height 2)) width)
+                              (/ 14 width) (multiple-value-bind (x y z) (position-of actor) (vector x y z)) kind) markers))))
+      (when markers
+        (lisp-graphics/studio/viewport::mark-actors (lisp-graphics/studio/viewport:shown-frame) markers)))))
+
 (defmethod ui:decorate :around ((scene editor-scene))
   (let* ((original (call-next-method)) (host (ui:host scene))
          (bounds (ui:bounds host "viewport")))
-    (or (and bounds (studio-scene-p host) (not (running)) (studio-links-p host)
-             (not (ui:dialog-open-p scene)) (studio-draw-links bounds))
+    (if (and bounds (studio-scene-p host) (or (not (running)) (paused *work*)) (not (ui:dialog-open-p scene)))
+        (let ((links (and (not (running)) (studio-links-p host) (studio-draw-links bounds))))
+          (or (studio-draw-markers bounds) links original))
         original)))

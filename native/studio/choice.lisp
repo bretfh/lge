@@ -11,14 +11,18 @@
   (uiop:pathname-equal path (merge-pathnames (d:reference-document reference) (designer-directory designer))))
 
 (defun scene-reference ()
-  (d:reference (enough-namestring *path* (project-directory)) :scene-node (selected *work*) :within (scene-id *work*)))
+  (d:reference (enough-namestring *path* (project-directory)) :scene-node
+               (if (running) (subject *work*) (selected *work*)) :within (or (running) (scene-id *work*))))
 (defmethod show-choice ((kind (eql :scene-node)) designer references)
   (destructuring-bind (reference . others) references
     (declare (ignore others))
     (let ((scene (d:reference-within reference)) (id (d:reference-id reference)))
       (when (or (null (d:reference-document reference)) (same-file-p designer reference *path*))
-        (unless (or (null scene) (running) (equal scene (scene-id *work*))) (command "open" "key" scene))
-        (when (find id (nodes) :key #'identity-of :test #'equal) (command "choose" "key" id))))))
+        (if (running)
+            (when (and (or (not scene) (equal scene (running))) (actor-at id)) (command "subject" "key" id))
+            (progn
+              (unless (or (null scene) (equal scene (scene-id *work*))) (command "open" "key" scene))
+              (when (find id (nodes) :key #'identity-of :test #'equal) (command "choose" "key" id))))))))
 
 (defun choice-names (references)
   (loop for r in references collect (list (d:reference-document r) (d:reference-kind r) (d:reference-id r) (d:reference-within r))))
@@ -44,7 +48,7 @@
 (defun current-choice (designer)
   (let ((desk (desk *editor*)))
     (case (desk-page desk)
-      (:scene (list (scene-reference)))
+      ((:scene :walk) (list (scene-reference)))
       (:design (page-choice (designer-page designer)))
       (:studio (when (eq :assets (desk-panel desk)) (panel-choice (scene-resources (app:root *editor*))))))))
 (defun publish-choice (designer)
@@ -68,3 +72,29 @@
               (when (eq references (studio:project-carried project)) (setf (designer-page designer) page)))
             (setf (designer-offered designer) (current-choice designer))
             (core:invalidate designer)))))))
+
+(defun open-picked-asset (app reference)
+  (let* ((scene (app:root app)) (panel (scene-resources scene)) (name (d:reference-id reference))
+         (project (panel-project panel)) (form (and project (resource-called panel name))))
+    (unless (and form (equal (studio:project-path project (studio:resource-file form)) (d:reference-document reference)))
+      (error "The registration for ~A changed. Select it again." name))
+    (refresh-resources panel)
+    (let* ((resource (image-resource form)) (kind (and resource (resource:kind resource)))
+           (revision (d:reference-image reference)))
+      (when (and revision (not (equal revision (and resource (resource:published-revision resource)))))
+        (error "~A changed since this frame. Select it again." name))
+      (act scene :navigate (if (member kind '(:sprite :map :particles :voice :score)) kind :assets))
+      (setf (panel-picked panel) name (panel-wanted panel) "")
+      (if (and resource (editor-class kind) (uiop:file-exists-p (resource:file resource)))
+          (open-editor panel form)
+          (close-editor panel))
+      (publish-choice (panel-designer panel))
+      (core:invalidate panel))))
+
+(defun picked-asset-actions (page reference)
+  (declare (ignore page))
+  (when reference
+    (list (db-button "picked-asset" (title "Open asset   /   ~A" (d:reference-id reference)) :picked-asset reference))))
+
+(defmethod perform ((page design-page) (verb (eql :picked-asset)) reference)
+  (open-picked-asset (page-app page) reference))

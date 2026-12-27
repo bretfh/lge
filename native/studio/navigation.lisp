@@ -2,7 +2,9 @@
 
 (defun workspace-tool (desk)
   (case (desk-page desk)
-    (:studio (or (and (eq :assets (desk-panel desk)) (find (asset-kind (scene-resources (app:root *editor*))) '(:sprite :map :voice :score)))
+    (:studio (or (when (eq :assets (desk-panel desk))
+                   (let ((kind (asset-kind (scene-resources (app:root *editor*)))))
+                     (if (eq kind :drawing) :art-page (find kind '(:sprite :map :film :particles :voice :score)))))
                  (desk-panel desk)))
     (:design (first (find (type-of (designer-page (designer desk))) *workspace-editors* :key #'third)))
     (otherwise (desk-page desk))))
@@ -28,7 +30,7 @@
            (unless (eq :design (desk-page desk)) (act scene :page :design))
            (let ((designer (designer desk)))
              (perform designer :page (page-of designer class))))
-          ((member tool '(:sprite :map :voice :score)) (act scene :asset-kind tool))
+          ((member tool '(:sprite :map :film :particles :voice :score)) (act scene :asset-kind tool))
           ((assoc tool *panels*)
            (unless (eq :studio (desk-page desk)) (act scene :page :studio))
            (when (eq tool :assets) (show-kind (scene-resources scene) nil))
@@ -58,7 +60,7 @@
      (append
       (list (studio-icon :logo nil 26)
             (ui:button (ui:row (list (studio-icon :back (if (desk-trail desk) :text :subtle) 17)) :align :center :justify :center :height 34) :id "go-back" :accessible-name "Go back" :on-activate :back
-                       :style :quiet :class "clean" :width 30 :height 34 :disabled (or locked (null (desk-trail desk))))
+                       :style :quiet :class "clean" :width 30 :height 34 :disabled (or (and locked (or (eq page :scene) (not (paused *work*)))) (null (desk-trail desk))))
             (when (>= width 960)
               (ui:column (list (studio-text (or system (label-of (document *work*))) "strong body" :grow 20)
                                (studio-text (if system "Lisp project" "Scene file") "tiny subtle" :grow 18))
@@ -83,7 +85,7 @@
 
 (defun workspace-link (key current)
   (let ((name (second (or (assoc key *workspace-editors*) (assoc key *panels*)))))
-    (studio-button (cond ((eq key :running-page) "design-running") ((eq key :scene) "edit-scene") ((member key '(:sprite :map :voice :score)) (title "~(~A~)s" key))
+    (studio-button (cond ((eq key :running-page) "design-running") ((eq key :scene) "edit-scene") ((eq key :particles) "particles") ((member key '(:sprite :map :film :particles :voice :score)) (title "~(~A~)s" key))
                          ((assoc key *panels*) (string-downcase key)) (t (string-capitalize key)))
                    name :navigate key (+ 19 (* 8 (length name)))
                    :style (if (eq key current) :selected :quiet) :height 30)))

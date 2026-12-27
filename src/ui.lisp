@@ -10,7 +10,10 @@ Use WITH-VIEW to exercise the same input routing without a window.")
                     (#:style #:lisp-graphics/ui/property) (#:presentation #:lisp-graphics/ui/presentation))
   (:import-from #:lisp-graphics/ui/widget #:defwidget #:widget-id)
   (:import-from #:lisp-graphics/ui/property #:properties #:register-style-property)
-  (:export #:defwidget #:properties #:register-style-property #:box #:surface #:image)
+  (:export #:placed-widget #:grid-tracks #:text-baselines #:inside-rectangle-p)
+  (:export #:paint-pixels #:paint-area #:blur-at #:pixel-patch #:patch-pixel #:inside-mask-p)
+  (:export #:drawing-layer #:typeset-layer #:read-drawing #:drawing-form #:drawing-png)
+  (:export #:defwidget #:properties #:register-style-property #:box #:surface #:image #:chart #:print-pdf #:print-document)
   (:export #:split #:tabs #:dock #:menu #:tree #:table #:finder #:property-grid #:property-row #:thumbnails #:timeline
            #:check #:slider #:choice #:number-field #:progress #:viewport #:property-editor #:control-state)
   (:import-from #:lisp-graphics/ui/events #:event #:event-id #:event-value #:event-subject #:make-event)
@@ -23,8 +26,8 @@ Use WITH-VIEW to exercise the same input routing without a window.")
   (:import-from #:lisp-graphics/ui/presentation #:paint-content)
   (:export #:gap #:control #:contents #:widget-role #:accepts-text-p #:focusable-p #:accessible #:deliver #:measure-content #:paint-content #:content-box)
   (:export #:host #:dialog #:close-dialog #:dialog-open-p #:focus #:focused #:clipboard #:modifiers #:bounds #:size #:quit #:quit-p
-           #:ink #:drawing-size #:paint-view #:place-control #:open-view #:close-view #:shortcut #:blur #:request-close
-           #:decorate #:make-event #:editing #:scroll-to #:control-at #:pressed #:pointer #:widget-id)
+           #:ink #:drawing-size #:paint-view #:place-control #:open-view #:close-view #:shortcut #:blur #:typing-lost #:request-close
+           #:decorate #:make-event #:editing #:scroll-to #:control-at #:highlight #:hovered #:pressed #:pointer #:widget-id)
   (:export #:component #:view #:handle-action #:event #:event-id #:event-value #:event-subject
            #:row #:column #:label #:button #:text-field #:attach #:detach #:embed #:invalidate
            #:with-view #:send-input #:click #:control-info #:list-view #:picture #:composite))
@@ -48,6 +51,12 @@ subject and value. After dispatch the component is invalidated for rendering."))
   (declare (ignore host))
   (handle-action self verb (if (typep event 'event) event (make-event nil nil event))))
 
+(defmethod core:handle-event ((self component) (verb symbol))
+  (when (keywordp verb)
+    (handle-action self verb (make-event nil nil nil))
+    (core:invalidate self)
+    t))
+
 (defgeneric shortcut (component event)
   (:documentation "Answer a key no control took, as (:KEY CODE MODIFIERS) or (:KEY-UP CODE MODIFIERS). Only the root is asked.")
   (:method ((component component) event) (declare (ignore event)) nil))
@@ -56,6 +65,10 @@ subject and value. After dispatch the component is invalidated for rendering."))
   (:documentation "Called on the root when its window loses the keyboard.")
   (:method ((component component)) nil))
 (defmethod rt:blur ((self component) host) (declare (ignore host)) (blur self))
+(defgeneric typing-lost (component text)
+  (:documentation "Called on the root when the field holding uncommitted TEXT disappears.")
+  (:method ((component component) text) (declare (ignore text))))
+(defmethod rt::typing-lost ((self component) host text) (declare (ignore host)) (typing-lost self text))
 (defgeneric request-close (component)
   (:documentation "Called on the root when someone closes its window. The method here calls QUIT. Ask first in your own.")
   (:method ((component component)) (setf (rt:app-quit (rt:viewer-context component)) t)))
@@ -84,7 +97,10 @@ index of each visible row and returns its view. ROW-HEIGHT is in logical pixels.
 (defun picture (columns rows rectangles &key (width :grow) (height :grow))
   "Scale an ordered list of (X Y WIDTH HEIGHT RGB) rectangles to this widget.
 Coordinates live in a COLUMNS by ROWS artboard. RGB is a packed integer.
-Useful for diagrams, tile maps and the spans of a flattened illustration."
+An optional sixth value is opacity from 0 to 255.
+RECTANGLES can also be a registered drawing keyword, resolved when the view is built."
+  (when (keywordp rectangles)
+    (setf rectangles (composite (lisp-graphics/resource:value rectangles))))
   (check-type columns (integer 1 *))
   (check-type rows (integer 1 *))
   (rt:control :role :picture :w width :h height
@@ -101,12 +117,12 @@ Useful for diagrams, tile maps and the spans of a flattened illustration."
           (setf w (* columns scale) h (* rows scale)))
         (flet ((px (i) (+ x (round (* i w) columns)))
                (py (i) (+ y (round (* i h) rows))))
-          (loop for (u v width height rgb) in rectangles
+          (loop for (u v width height rgb alpha) in rectangles
                 for left = (max cx (px u)) for top = (max cy (py v))
                 for right = (min (+ cx cw) (px (+ u width)))
                 for bottom = (min (+ cy ch) (py (+ v height)))
                 when (and (< left right) (< top bottom))
-                  do (funcall emit left top (- right left) (- bottom top) rgb)))))))
+                  do (funcall emit left top (- right left) (- bottom top) rgb (/ (or alpha 255) 255))))))))
 
 (defun button (label &key id on-activate on-drop value subject disabled accessible-name
                           (height 34) width (style :button) class stylesheet)

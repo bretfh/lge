@@ -71,7 +71,8 @@ array order is significant, and JZON writes round-trippable JSON scalars."
 
 (defun get-object (dir key)
   "Decode a verified immutable Studio JSON object."
-  (json:parse (sb-ext:octets-to-string (get-bytes dir key) :external-format :utf-8)))
+  (let ((text (sb-ext:octets-to-string (get-bytes dir key) :external-format :utf-8)))
+    (json:parse text :max-string-length (max 1 (length text)))))
 
 (defvar *staged* (make-hash-table :test 'eq #+sbcl :weakness #+sbcl :key #+sbcl :synchronized #+sbcl t))
 (defun put-asset (dir asset)

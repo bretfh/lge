@@ -1,5 +1,6 @@
 (defpackage #:lisp-graphics/studio/native
   (:use #:cl #:lisp-graphics/scene #:lisp-graphics/studio/model)
+  (:import-from #:lisp-graphics/studio #:start #:active-buffer)
   (:local-nicknames (#:ui #:lisp-graphics/ui) (#:win #:lisp-graphics/window/host) (#:p #:lisp-graphics/paint) (#:gpu #:lisp-graphics/gpu)
                     (#:s #:lisp-graphics/scene/display) (#:geo #:lisp-graphics/scene/geometry)
                     (#:rig #:lisp-graphics/scene/rig) (#:math #:lisp-graphics/shared/math)
@@ -11,7 +12,8 @@
                     (#:css #:lisp-graphics/ui/style)
                     (#:studio #:lisp-graphics/studio) (#:d #:lisp-graphics/studio/documents) (#:draft #:lisp-graphics/studio/core) (#:git #:lisp-graphics/studio/git) (#:notes #:lisp-graphics/studio/notes) (#:moment #:lisp-graphics/studio/moment) (#:check #:lisp-graphics/studio/check) (#:crash #:lisp-graphics/studio/crash) (#:handoff #:lisp-graphics/studio/handoff) (#:guide #:lisp-graphics/studio/guide) (#:packaging #:lisp-graphics/packaging) (#:film #:lisp-graphics/film) (#:report #:lisp-graphics/run/report) (#:still #:lisp-graphics/scene/still) (#:embed #:lisp-graphics/app-sdl/embed)
                     (#:app #:lisp-graphics/app) (#:drafts #:lisp-graphics/studio/drafts) (#:takes #:lisp-graphics/studio/takes) (#:resource #:lisp-graphics/resource) (#:provider #:lisp-graphics/provider) (#:canvas #:lisp-graphics/canvas) (#:recipes #:lisp-graphics/studio/recipes) (#:pic #:lisp-graphics/scene/picture) (#:sprite #:lisp-graphics/sprite) (#:score #:lisp-graphics/score) (#:rt #:lisp-graphics/app/runtime) (#:frame #:lisp-graphics/scene/frame) (#:shape #:lisp-graphics/studio/shape) (#:consumer #:lisp-graphics/scene/consumer) (#:doc #:lisp-graphics/scene/document) (#:core #:lisp-graphics/core))
-  (:export #:start #:with-project #:editor #:active-buffer #:register-production))
+  (:export #:walk-audio #:walk-atlas #:walk-mesh #:walk-update #:walk-view #:walk-motion #:walk-motion-line #:walk-motion-open-p #:walk-shader #:walk-uniform #:walk-layer #:walk-parameter #:walk-overlay
+           #:start #:with-project #:editor #:active-buffer #:register-production))
 (in-package #:lisp-graphics/studio/native)
 
 (defun flag (condition) (if condition 1 0))
@@ -89,11 +91,11 @@
   '((:project "studio" "Project" :group :projects :assets :changes :checks :actions :notes :handoff :build)
     (:interface "Design" "Interface" :interface :interface :running-page)
     (:scene "Scene" "Scene" :cube :scene :walk :takes :drafts :mesh)
-    (:art "Art" "Art" :art :art-page :sprite :map)
+    (:art "Art" "Art" :art :art-page :sprite :map :film :particles)
     (:audio "Audio" "Audio" :audio :voice :score)
     (:code "Code" "Code" :code :lisp-page :lisp :help)))
 
 (defparameter *workspace-editors*
   '((:interface "Windows" interface-page) (:running-page "Running" running-page)
     (:art-page "Drawings" art-page) (:lisp-page "Lisp" lisp-page)
-    (:scene "Edit") (:walk "Walk") (:sprite "Sprites") (:map "Tile maps") (:voice "Sounds") (:score "Scores")))
+    (:scene "Edit") (:walk "Walk") (:sprite "Sprites") (:map "Tile maps") (:film "Films") (:particles "Particles") (:voice "Sounds") (:score "Scores")))

@@ -91,6 +91,8 @@ Use the stable ID stored in the project even after renaming the scene."
   (or (find id (items project "scenes" 128) :key #'identifier :test #'equal)
       (error "Missing scene ~S" id)))
 
+(defvar *load-figure* nil)
+(defvar *valid-performance* nil)
 (defvar *find-kind* (constantly nil) "Called with a type nobody registered, to register it.")
 (defun kind-of (type)
   "Resolve a registered type name to its schema and callbacks, or signal an error."
@@ -115,6 +117,16 @@ An undocumented field returns NIL. Unknown kinds signal an error."
                 (let ((key (subseq row 0 3)))
                   (unless (gethash key seen) (setf (gethash key seen) t))))))))
 
+(defun valid-terrain (rows)
+  (and (vectorp rows) (not (stringp rows)) (member (length rows) '(0 81))
+       (loop for row across rows always
+          (and (vectorp row) (not (stringp row)) (= 2 (length row))
+               (typep (aref row 0) '(integer 0 40))
+               (let ((color (aref row 1)))
+                 (or (equal color "")
+                     (and (stringp color) (= 7 (length color)) (char= #\# (char color 0))
+                          (every (lambda (c) (digit-char-p c 16)) (subseq color 1)))))))))
+
 (defun properties (type node &optional override)
   (let ((spec (kind-fields (kind-of type))) (props (object)))
     (loop for (name default) in spec do (setf (gethash name props) default))
@@ -124,6 +136,8 @@ An undocumented field returns NIL. Unknown kinds signal an error."
          (destructuring-bind (name default &optional min max format)
              (or (assoc key spec :test #'equal) (error "~A has no property ~A" type key))
            (unless (cond ((equal format "joint-keys") (valid-keys value min max))
+                         ((equal format "performance") (and *valid-performance* (funcall *valid-performance* type value)))
+                         ((equal format "terrain") (valid-terrain value))
                          ((member format '("image" "sound" "text") :test #'equal) (and (stringp value) (<= (length value) 128)))
                          ((numberp default)
                           (and (realp value) (<= min value max)
@@ -213,6 +227,9 @@ Try this from the LGE checkout to build a world without a renderer.
                        for instance = (equal type "Instance")
                        for applied = (and (not root) override)
                        do (required node "name")
+                          (when (field node "rig")
+                            (unless *load-figure* (error "This player cannot load embedded figures"))
+                            (funcall *load-figure* type (field node "rig")))
                           (unless (hash-table-p (field node "props"))
                             (error "Node ~A requires a property object" key))
                           (when (and (not instance) (field node "source"))

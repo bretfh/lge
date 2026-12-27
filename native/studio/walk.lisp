@@ -1,6 +1,5 @@
 (in-package #:lisp-graphics/studio/native)
 
-(export '(walk-atlas walk-mesh walk-update walk-view walk-motion walk-motion-line walk-motion-open-p))
 (defstruct part vertices indices stride layer mesh material (dirty t) subject name points)
 (defstruct walker desk hook device material overlay paused readout captured atlas size layers parts texture pipeline sampler
   (status "") (active t) (buttons 0) (turn 0.) (pitch 0.) event motion lines)
@@ -167,3 +166,16 @@
 
 (defun walk-audio (mix)
   (when (and *mixer* (not (and *walker* (walker-paused *walker*)))) (queue-stereo mix)))
+
+(defun point-at (desk request)
+  "Select what a click in Walk landed on."
+  (declare (ignore desk))
+  (let* ((hit (first (lisp-graphics/studio/viewport:hits-at request))) (id (and hit (lisp-graphics/studio/viewport::node-path (frame:hit-path hit)))))
+    (when hit
+      (cond ((and (running) (actor-at (frame:hit-path hit)))
+             (command "subject" "key" (frame:hit-path hit))
+             (setf (ui:control-state *editor* "inspect-run") (recording) (s:selection *game*) (subject *work*) (s:dirty *game*) t))
+            ((find id (nodes) :key #'identity-of :test #'equal)
+             (lisp-graphics/studio/viewport::choose hit)
+             (setf (s:selection *game*) (selected *work*) (s:dirty *game*) t)))
+      (note (title "~A~@[   ~A~]   ~,2F away" (let ((node (find id (nodes) :key #'identity-of :test #'equal))) (if node (label-of node) (frame:hit-path hit))) (frame:hit-name hit) (frame:hit-depth hit))))))

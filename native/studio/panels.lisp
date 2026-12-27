@@ -196,7 +196,7 @@
   (let* ((desk (desk page)) (panel (desk-panel desk)))
     (if (eq panel :projects)
         (project-hub (ui:host page) desk)
-        (ui:column (list (unless (and (eq panel :assets) (panel-editor (scene-resources (app:root (ui:host page))))) (ui:label (second (or (assoc (workspace-tool desk) *workspace-editors*) (assoc panel *panels*))) :style :heading :height 38))
+        (ui:column (list (unless (eq panel :assets) (ui:label (second (or (assoc (workspace-tool desk) *workspace-editors*) (assoc panel *panels*))) :style :heading :height 38))
                          (panel-view panel page))
                    :padding 16 :width :grow :class "panel" :height :grow))))
 (defmethod ui:handle-action ((page production-page) (verb (eql :select)) event)

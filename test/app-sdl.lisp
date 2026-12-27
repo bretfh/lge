@@ -82,3 +82,15 @@
         (lisp-graphics/core:invalidate (lisp-graphics/app:root host)))))
   (assert (= count 24))
   (format t "~&PASS ~D stable graph resources, no redundant uploads across 21 redraws and two context replacements~%" budget))
+
+(let ((window (lisp-graphics/sdl:open-window "Input" 160 100 :hidden t)))
+  (unwind-protect
+       (let ((events '((:pad-down 4 31) (:pad-up 4 31) (:finger-down (4 5) .25 .5 .75)
+                       (:finger-move (4 5) .5 .5 .25) (:finger-up (4 5) .9 .6 0.0))))
+         (dolist (event events) (lisp-graphics/sdl:push-event window event))
+         (loop for wanted in events
+               for got = (loop repeat 100 for e = (lisp-graphics/sdl:next-event 5)
+                               when (eq (first wanted) (first e)) return e)
+               do (assert (equalp wanted got))))
+    (lisp-graphics/sdl:close-window window)))
+(format t "~&PASS gamepad and finger records round-trip through the SDL queue~%")

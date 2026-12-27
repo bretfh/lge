@@ -27,22 +27,26 @@
           (ui:control-state host "studio-focus") (unless (studio-focus-p host) (cons camera scale)))))
 
 (defun studio-tools (app)
-  (let ((orbit (desk-orbit (desk app))) (wide (>= (ui:size app) 1340)))
+  (let ((orbit (desk-orbit (desk app))) (wide (>= (ui:size app) 1520)) (small (< (ui:size app) 1320)))
     (ui:row
      (append
       (loop for key in '(:select :move :rotate :snap :orbit) for op = (string-downcase key)
             for current = (case key (:snap (snapping *work*)) (:orbit orbit)
                             (t (and (not orbit) (equal op (tool *work*)))))
             collect (studio-button op (string-capitalize key) (if (eq key :orbit) :orbit :command) op
-                               (if wide 90 65)
+                               (cond (wide 90) (small 54) (t 65))
                                :icon (when wide (unless (eq key :orbit) key)) :ink (if current :accent :subtle)
                                :style (if current :selected :quiet)))
-      (list (studio-button "links" "Links" :studio-links nil 58 :style (if (studio-links-p app) :selected :quiet))
+      (list (studio-button "models" "Models" :models nil (if small 58 72))
+            (studio-button "links" "Links" :studio-links nil (if small 46 58) :style (if (studio-links-p app) :selected :quiet))
             (ui:gap)
-            (studio-button "frame" "Frame" :command "frame" 64)
-            (studio-button "home" "Reset" :command "home" 60)
-            (studio-button "focus" (if (studio-focus-p app) "Panels" "Focus") :studio-focus nil 92 :icon :focus :style :button)))
-     :align :center :gap 3 :height 48 :padding 8 :class "panel")))
+            (unless (studio-focus-p app) (sidebar-button (app:root app) :left "Tree" 68))
+            (unless (studio-focus-p app) (sidebar-button (app:root app) :right "Inspector" 104))
+            (unless (studio-focus-p app) (sidebar-menu (app:root app) "hierarchy"))
+            (studio-button "frame" "Frame" :command "frame" (if small 52 64))
+            (studio-button "home" "Reset" :command "home" (if small 48 60))
+            (studio-button "focus" (if (studio-focus-p app) "Panels" "Focus") :studio-focus nil (if small 56 92) :icon (unless small :focus) :style :button)))
+     :align :center :gap (if small 1 3) :height 48 :padding (if small 2 8) :class "panel")))
 
 (defun studio-canvas (app)
   (ui:column
@@ -57,7 +61,8 @@
                                           (t "Use the timeline to seek"))
                                     "subtle body" 273))
                      :height 48 :class "panel inset" :align :center))
-         (ui:viewport :id "viewport" :draw 'draw-scene :height :grow :class "base" :drag :view)
+         (ui:viewport :id "viewport" :draw 'draw-scene :height :grow :class "base"
+                      :bg (or (geo:sky-color (s:live-world *game*)) :base) :drag :view)
          (when (running) (studio-tracks app))
          (if (or (running) (pose:available-p)) (timeline)
              (ui:row
@@ -65,17 +70,15 @@
                     (studio-text (label-of (active)) "tiny subtle" 88)
                     (studio-icon :right :subtle 11)
                     (studio-text (label-of (node)) "accent tiny strong")
-                    (studio-text (if (snapping *work*) "Snap   0.25 units / 15 deg" "Wheel   Zoom       F   Frame selection") "subtle tiny" 244))
+                    (studio-text (if (snapping *work*) "Snap   Faces / 0.25 units / 15 deg" "Wheel   Zoom       F   Frame selection") "subtle tiny" 244))
               :class "panel inset" :height 36 :align :center :gap 5)))
    :height :grow))
 
 (defun scene-layout (app)
-  (let ((desk (desk app)) (focus (studio-focus-p app)))
-    (ui:row (list (unless (or focus (running)) (studio-hierarchy desk app))
-                  (with-scene-dock (studio-canvas app) desk)
-                  (cond ((running) (studio-monitor app))
-                        ((not focus) (studio-inspector app))))
-            :height :grow :gap 1)))
+  (let* ((desk (desk app)) (canvas (with-scene-dock (studio-canvas app) desk)))
+    (cond ((running) (ui:row (list canvas (studio-monitor app)) :height :grow :gap 1))
+          ((studio-focus-p app) (ui:row (list canvas) :height :grow))
+          (t (studio-sidebars (app:root app) canvas :left (studio-hierarchy desk app) :right (studio-inspector app))))))
 
 (defmethod ui:handle-action :after ((scene editor-scene) (verb (eql :command)) event)
   (let ((app (ui:host scene)))

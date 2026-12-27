@@ -15,7 +15,7 @@
  'lisp-graphics/audio/throttle::*plays* (constantly nil))
 
 (defstruct cue name source gain position viewer-id clip)
-(defstruct (emitter (:include cue)) id ref rolloff offset)
+(defstruct (emitter (:include cue)) id ref rolloff offset (pitch 1) (room 0))
 (setf (documentation 'cue-clip 'function) "Index of the clip selected by the simulation, starting at zero.")
 (defmethod rt:audience ((event cue)) (cue-viewer-id event))
 (setf (documentation 'cue-viewer-id 'function) "Return the recipient's session-local ID, or NIL for shared audio.")
@@ -41,21 +41,24 @@
       (error "No clip ~S in ~S (~D clips)" clip name count))
     count))
 
-(defun emit (host id name &key position (gain 1.0) (ref 1.0) (rolloff 1.0) (offset 0) (clip 0))
+(defun emit (host id name &key position (gain 1.0) (ref 1.0) (rolloff 1.0) (offset 0) (clip 0) (pitch 1) (room 0))
   "Keep a looping emitter while its node draws it. ID is a string local to the node.
 Call in CORE:RENDER or APP:RENDER-VIEW. Omit it on the next render to stop it.
 POSITION is XYZ or NIL for stereo playback. REF is the full-volume radius.
+PITCH is playback speed, from 1/4 to 4. ROOM blends native stereo reflections from 0 to 1.
 Changing OFFSET seeks to that many seconds into CLIP, wrapping at the end."
   (check-type id string)
   (check-type ref (real (0) *))
   (check-type rolloff (real 0 *))
+  (check-type pitch (real 1/4 4))
+  (check-type room (real 0 1))
   (check-type offset (real 0 *))
   (check-type clip (integer 0 *))
   (check-source name position gain clip)
   (rt:submit host (list :emitter id)
              (make-emitter :name name :clip clip :position (copy-seq position) :gain gain
                            :id (format nil "node/~D/~A" (rt:node-key host) id)
-                           :ref ref :rolloff rolloff :offset offset)))
+                           :ref ref :rolloff rolloff :offset offset :pitch pitch :room room)))
 
 (defun available-p (cue)
   "A live edit may remove a sound or variant between submission and presentation."

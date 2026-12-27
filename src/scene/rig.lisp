@@ -4,7 +4,9 @@
                     (#:pose #:lisp-graphics/wire/pose) (#:sam #:lisp-graphics/gl/sample)
                     (#:anim #:lisp-graphics/scene/animation) (#:motion #:lisp-graphics/gl/motion)
                     (#:rt #:lisp-graphics/app/runtime) (#:resource #:lisp-graphics/resource) (#:view #:lisp-graphics/wire/view))
-  (:export #:rig #:rigs #:load-rig #:rig-info #:rig-of #:find-rig #:rig-kind #:rig-model #:rig-clips #:rig-skeleton
+  (:export #:bind-rig #:paint-weight #:influence #:register-source #:fitted-chain #:transfer-binding #:contact-error #:performance-row #:set-performance #:bake-clip #:clip-source #:clip-settings
+           #:rig-source #:named-corrections #:retarget-corrections
+           #:rig #:rigs #:load-rig #:rig-info #:rig-of #:find-rig #:rig-kind #:rig-model #:rig-clips #:rig-skeleton
            #:rig-parts #:part #:part-name #:part-index #:part-prim #:part-mesh #:part-material #:find-part
            #:figure-palette #:figure-pose #:shown-pose #:contacts #:beside #:figures #:figures-palette #:split-palette #:rigs-in #:rig-stream #:declare-figures))
 (in-package #:lisp-graphics/scene/rig)
@@ -107,7 +109,9 @@ name and its first index and index count. Without that a primitive is one part."
       ("rate" 1 0 8)
       ("moveClip" -1 -1 ,(1- clips) "integer")
       ("speed" 4 .1d0 15)
-      ("keys" #() ,clips ,joints "joint-keys"))
+      ("keys" #() ,clips ,joints "joint-keys")
+      ("performance" #() nil nil "performance"))
+    :step 'performance-events
     :limit (max 1 (floor 16384 joints))
     :documentation "An animated figure. Frame it with F, choose a clip and use Pose to edit individual joints."
     :field-help '(("clip" . "Choose a source animation. Each clip has its own correction keys.")
@@ -118,9 +122,11 @@ name and its first index and index count. Without that a primitive is one part."
                   ("scale" . "Uniform display size. Wrist offsets stay in the model's original units."))))
 
 (defun load-rig (path)
-  "Register an indexed GLB with one skin and animation, and return its node kind.
+  "Register an LGE rig or an indexed GLB with one skin and animation, and return its node kind.
 Load as many as a project needs. Loading the same file again does nothing.
 The kind includes the file revision to prevent silent retargeting of saved indices."
+  (when (equalp "rig" (pathname-type path))
+    (return-from load-rig (register-source (com.inuoe.jzon:parse (uiop:read-file-string path)))))
   (let* ((bytes (glb::%slurp path))
          (hash (lisp-graphics/serve/digest:hash-of bytes))
          (kind (concatenate 'string "Rig-" hash)))
@@ -241,28 +247,28 @@ void main(){
          (time (* (skin:duration clip) (property actor "phase")))
          (skeleton (skin:clip-skeleton clip)))
     (values (if original (motion:sample-pose clip time (motion:pose-buffer skeleton))
-                (corrected-pose actor clip time)) skeleton)))
+                (perform-pose actor nil (corrected-pose actor clip time) nil)) skeleton)))
 
 (defun shown-pose (actor world &optional original)
   "ACTOR's pose at the current time of WORLD, with walking blended in, and its skeleton. ORIGINAL leaves out correction keys."
   (let* ((clip (clip-of actor (property actor "clip"))) (weight (state actor "moveWeight"))
          (idle (lambda () (corrected-pose actor clip (anim:clip-time actor world (skin:duration clip)) (property actor "clip") original))))
     (values
-     (if (plusp weight)
+     (perform-pose actor world (if (plusp weight)
          (let* ((index (property actor "moveClip")) (move (clip-of actor index))
                 (moving (corrected-pose actor move (anim:move-time actor (skin:duration move)) index original)))
            (if (= weight 1) moving
                (let ((pose (funcall idle)))
                  (loop for offset below (length pose) by motion:+joint-floats+ do (anim:blend-joint pose offset moving offset weight))
                  pose)))
-         (funcall idle))
+         (funcall idle)) original)
      (skin:clip-skeleton clip))))
 (defun figure-palette (actor world &optional original)
   "ACTOR's skin matrices at the current time of WORLD. Pass a true ORIGINAL to skip correction keys, or a
 function of ACTOR that answers its matrices. Copy the result before sampling the same clip again."
   (if (functionp original) (funcall original actor)
       (let ((clip (clip-of actor (property actor "clip"))))
-        (if (and (zerop (state actor "moveWeight")) (or original (zerop (length (property actor "keys")))))
+        (if (and (zerop (state actor "moveWeight")) (or original (and (zerop (length (property actor "keys"))) (zerop (length (property actor "performance"))))))
             (skin:palette clip (float (anim:clip-time actor world (skin:duration clip)) 1.0))
             (multiple-value-bind (pose skeleton) (shown-pose actor world original) (motion:pose-palette skeleton pose (skin:palette-buffer clip)))))))
 
@@ -334,3 +340,56 @@ function of ACTOR that answers its matrices. Copy the result before sampling the
   (let ((world (live-world g)))
     (view:draws :pass (rig-kind rig) :mesh (rig-kind rig) :instances (length (figures world rig)) :layout "figures"
                 :data (placement rig world (selection g) (review g)))))
+
+(defun rig-source (rig)
+  "Describe the bind pose and the four influences per vertex of every named part.
+Part-local vertex indices, inverse binds and parents refer to this model revision."
+  (let ((model (rig-model rig)))
+    (com.inuoe.jzon:parse (com.inuoe.jzon:stringify
+    (object "format" "lge/rig/1" "model" (rig-data rig) "tracks" (source-tracks rig)
+            "rests" (glb:model-rests model) "inverses" (glb:model-inverses model)
+            "parts" (map 'vector
+                         (lambda (part)
+                           (let ((p (part-prim part)))
+                             (object "name" (part-name part) "positions" (glb:prim-positions p)
+                                     "indices" (glb:prim-indices p) "joints" (glb:prim-joints p)
+                                     "weights" (glb:prim-weights p))))
+                         (rig-parts rig)))))))
+
+(defun unique-channel (name names)
+  (unless (and (stringp name) (plusp (length name)) (= 1 (count name names :test #'equal)))
+    (error "Missing or ambiguous animation channel ~S" name))
+  (position name names :test #'equal))
+
+(defun named-corrections (info rows)
+  "Describe local angle corrections by clip and joint names, independent of packing order.
+INFO is a RIG-INFO record and ROWS the actor's keys property."
+  (let ((clips (field info "clips")) (joints (field info "joints")))
+    (unless (lisp-graphics/scene/document::valid-keys rows (length clips) (length joints)) (error "Invalid corrections"))
+    (object "format" "lge/clip/1" "revision" (field info "revision")
+            "keys" (map 'vector
+                        (lambda (row)
+                          (let ((clip (aref clips (aref row 0))) (joint (aref joints (aref row 1))))
+                            (unique-channel clip clips) (unique-channel joint joints)
+                            (concatenate 'vector (vector clip joint) (subseq row 2))))
+                        rows))))
+
+(defun retarget-corrections (info data &optional (existing #()))
+  "Resolve a NAMED-CORRECTIONS record by name onto INFO. Keep unrelated EXISTING keys.
+Reject missing or ambiguous names and duplicate or out-of-range keys before replacing anything."
+  (let* ((keys (field data "keys")) (clips (field info "clips")) (joints (field info "joints")))
+    (unless (and (equal "lge/clip/1" (field data "format")) (vectorp keys) (not (stringp keys)) (<= (length keys) 4096))
+      (error "Expected an LGE clip"))
+    (let* ((new (map 'vector
+                     (lambda (key)
+                       (unless (and (vectorp key) (= 6 (length key))) (error "Malformed key"))
+                       (let ((clip (unique-channel (aref key 0) clips)) (joint (unique-channel (aref key 1) joints)))
+                         (concatenate 'vector (vector clip joint) (subseq key 2))))
+                     keys))
+           (kept (remove-if (lambda (old)
+                              (some (lambda (row) (and (= (aref old 0) (aref row 0)) (= (aref old 1) (aref row 1))
+                                                       (< (abs (- (aref old 2) (aref row 2))) .000001)))
+                                    new)) existing))
+           (all (concatenate 'vector kept new)))
+      (unless (lisp-graphics/scene/document::valid-keys all (length clips) (length joints)) (error "Invalid key values or duplicate keys"))
+      all)))

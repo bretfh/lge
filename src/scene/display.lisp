@@ -193,7 +193,7 @@ void main(){
 (defmethod game:setup ((g scene-game)) (declare-world))
 
 (defun view-frame (g)
-  (multiple-value-bind (view projection eye) (geo:view-matrices (camera g))
+  (multiple-value-bind (view projection eye) (geo:view-matrices (geo:scene-camera (live-world g) (camera g)))
     (view:view :projection projection :camera view :eye eye)))
 
 (defun draw-frame (g)

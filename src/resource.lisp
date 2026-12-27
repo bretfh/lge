@@ -4,7 +4,7 @@
   (:documentation "Artwork, sound and data a program uses, each known by a name that stays when its file moves.")
   (:export #:register #:register-kind #:from #:forget #:resource #:resources #:named #:kinds
            #:name #:kind #:system #:path #:options #:notes #:source #:recipe #:state #:problem
-           #:file #:read-data #:frames #:cache #:as #:makes #:needs #:value #:revision #:uses #:rebuild #:poll #:subscribe #:unsubscribe #:versions #:*keep-versions* #:pack
+           #:file #:read-data #:frames #:cache #:as #:makes #:needs #:value #:revision #:published-revision #:uses #:rebuild #:poll #:subscribe #:unsubscribe #:stored-files #:versions #:*keep-versions* #:pack
            #:data-text #:item #:item-id #:new-id #:known-id #:duplicate))
 (in-package #:lisp-graphics/resource)
 
@@ -32,8 +32,8 @@ FRAMES takes the value and returns how many frames its image has side by side an
   (with-open-file (in path :element-type '(unsigned-byte 8))
     (let ((bytes (make-array (file-length in) :element-type '(unsigned-byte 8)))) (read-sequence bytes in) bytes)))
 (defun read-data (file)
-  "The one Lisp datum in FILE. Nothing in it is run."
-  (with-standard-io-syntax (let ((*read-eval* nil)) (with-open-file (in file) (read in)))))
+  "The one Lisp datum in a file or input stream. Nothing in it is run."
+  (with-standard-io-syntax (let ((*read-eval* nil)) (if (streamp file) (read file) (with-open-file (in file) (read in))))))
 
 (defun new-id ()
   "A short text that no other part of an asset has."
@@ -206,28 +206,51 @@ NOTES is a list such as (:LICENSE \"CC0\" :AUTHOR \"Ana\"). With KEEP false it s
         (when (probe-file draft) (delete-file draft))))
     path))
 (defvar *building* nil)
+(defgeneric published-revision (name)
+  (:documentation "The revision currently available to display, or NIL when no usable file remains.")
+  (:method (name) (published-revision (named name)))
+  (:method ((resource resource)) (revision resource))
+  (:method ((resource product))
+    (let ((made (made resource)))
+      (or (first (packed resource)) (and made (probe-file (cdr made)) (car made))))))
+
+(defun check-build (resource revision)
+  (when (typep *building* 'job:job)
+    (job:progress *building* 0 "Building"))
+  (unless (and revision (equal revision (revision resource)))
+    (error "The inputs to ~A changed during the build" (name resource))))
 (defgeneric build (resource revision)
   (:method :around ((resource product) revision) (declare (ignore revision)) (impl:with-recursive-lock ((lock resource)) (call-next-method)))
   (:method ((resource product) revision)
-    (let* ((*building* t) (recipe (recipe resource)) (source (file (source recipe))) (type (or (getf (options recipe) :type) (type-of-file source)))
+    (let* ((*building* (or *building* t)) (recipe (recipe resource)) (source (file (source recipe))) (type (or (getf (options recipe) :type) (type-of-file source)))
            (out (kept-file "made" revision type
                            (lambda (draft)
                              (apply (recipe-function recipe) source draft (uiop:remove-plist-key :type (options recipe)))
-                             (unless (probe-file draft) (error "~A wrote no file" (recipe-function recipe)))))))
+                             (unless (probe-file draft) (error "~A wrote no file" (recipe-function recipe)))
+                             (check-build resource revision)))))
+      (check-build resource revision)
       (setf (problem resource) nil (made resource) (cons revision out))
       out)))
 (defun rebuild (name)
   "Make NAME again on another thread and return the job. The last one stays in use until it is done."
   (let* ((resource (named name)) (revision (revision resource)))
-    (setf (attempt resource) revision
-          (work resource) (make-instance 'job:job :operation (format nil "Make ~A" (name resource))
-                                                  :then (lambda (job)
-                                                          (multiple-value-bind (state done message) (job:status job)
-                                                            (declare (ignore done))
-                                                            (when (eq state :failed) (setf (problem resource) message)))
-                                                          (setf (work resource) nil)
-                                                          (changed resource))))
-    (job:start-job (work resource) (lambda (job) (job:progress job 0 "Building") (build resource revision)))))
+    (impl:with-recursive-lock (*lock*)
+      (when (work resource) (job:cancel (work resource)))
+      (setf (attempt resource) revision
+            (work resource)
+            (make-instance 'job:job :operation (format nil "Make ~A" (name resource))
+                           :then (lambda (job)
+                                   (impl:with-recursive-lock (*lock*)
+                                     (when (eq job (work resource))
+                                       (multiple-value-bind (state done message) (job:status job)
+                                         (declare (ignore done))
+                                         (when (and (eq state :failed) (equal revision (revision resource)))
+                                           (setf (problem resource) message)))
+                                       (setf (work resource) nil)
+                                       (when (and (revision resource) (not (equal revision (revision resource))))
+                                         (rebuild resource))
+                                       (changed resource))))))
+      (job:start-job (work resource) (lambda (job) (let ((*building* job)) (check-build resource revision) (build resource revision)))))))
 
 (defgeneric file (name)
   (:documentation "The file with the contents of NAME, made first if need be.")
@@ -246,7 +269,7 @@ NOTES is a list such as (:LICENSE \"CC0\" :AUTHOR \"Ana\"). With KEEP false it s
       (cond ((and made (equal wanted (first made)) (probe-file (rest made))) (rest made))
             ((and made (probe-file (rest made)))
              (when *building* (return-from file (build resource wanted)))
-             (unless (or (work resource) (equal wanted (attempt resource))) (rebuild resource))
+             (when (and wanted (not (work resource)) (not (equal wanted (attempt resource)))) (rebuild resource))
              (rest made))
             (t (build resource wanted))))))
 
@@ -259,22 +282,58 @@ NOTES is a list such as (:LICENSE \"CC0\" :AUTHOR \"Ana\"). With KEEP false it s
           ((null (revision resource)) :missing) ((equal (revision resource) (first (made resource))) :ready) (t :stale))))
 (defun value (name)
   "What NAME holds, read the way its kind says. The same object until the contents change."
-  (let* ((resource (named name)) (file (file resource)) (stamp (cons (namestring file) (revision resource))))
+  (let* ((resource (named name)) (file (file resource)) (stamp (cons (namestring file) (published-revision resource))))
     (unless (equal stamp (first (loaded resource)))
       (setf (loaded resource) (list stamp (funcall (reader (kind-named (kind resource))) file))))
     (second (loaded resource))))
 (defgeneric uses (name)
-  (:documentation "The names of the resources made from NAME, and of those made from them.")
+  (:documentation "All consumers of NAME once in breadth-first order, then just the direct ones. Cycles stop at the first repeat.")
   (:method (name)
-    (loop for other in (resources)
-          when (or (member (name name) (needs other) :test #'string-equal)
-                   (and (typep other 'product) (string-equal (name (named (source (recipe other)))) (name (named name)))))
-            append (cons (name other) (uses (name other))))))
+    (let* ((seen (make-hash-table :test 'equal)) (links (make-hash-table :test 'equal))
+           (root (key (name name))) (queue (list root)) (found nil))
+      (dolist (other (resources))
+        (dolist (input (if (typep other 'product)
+                           (cons (name (source (recipe other))) (needs other))
+                           (needs other)))
+          (pushnew (name other) (gethash (key input) links) :test #'string-equal)))
+      (setf (gethash root seen) t)
+      (loop while queue do
+        (dolist (next (reverse (gethash (pop queue) links)))
+          (unless (gethash (key next) seen)
+            (setf (gethash (key next) seen) t queue (nconc queue (list (key next))))
+            (push next found))))
+      (values (nreverse found) (remove root (reverse (gethash root links)) :test #'string-equal)))))
 
 (defun versions (name)
   "The earlier contents of NAME that were kept, newest first, each a revision, a file and the time it was replaced."
   (let ((directory (uiop:pathname-directory-pathname (cache "versions" (hash (format nil "~A ~A" (system (named name)) (key (name (named name))))) "x"))))
     (sort (loop for path in (uiop:directory-files directory) collect (list (pathname-name path) path (file-write-date path))) #'> :key #'third)))
+(defgeneric stored-row (resource)
+  (:method ((resource original))
+    (list :source (full-path resource) (kind resource) nil))
+  (:method ((resource product))
+    (let ((published (made resource)))
+      (when published
+        (list :product (cdr published) (kind resource) (car published)
+              (name (source (recipe resource))) (recipe-function (recipe resource)))))))
+
+(defun stored-files (name)
+  "List source, published products and earlier files of NAME with paths and byte counts. Never run a generator."
+  (let ((root (named name)))
+    (loop for (role path kind revision from generator)
+            in (append (list (stored-row root))
+                       (loop for kind in (rest (makes root))
+                             for product = (gethash (list (key (name root)) kind) *made*)
+                             when (and product (eq root (source (recipe product))))
+                               collect (stored-row product))
+                       (loop for (revision path) in (versions root)
+                             collect (list :version path (kind root) revision)))
+          when path collect
+            (list :role role :path path :kind kind :revision revision :from from :generator generator
+                  :bytes (ignore-errors
+                           (with-open-file (in path :if-does-not-exist nil :element-type '(unsigned-byte 8))
+                             (when in (file-length in))))))))
+
 (defun keep-version (resource)
   (let* ((path (full-path resource)) (revision (revision resource))
          (copy (and revision (cache "versions" (hash (format nil "~A ~A" (system resource) (key (name resource)))) (format nil "~A.~A" revision (type-of-file path))))))

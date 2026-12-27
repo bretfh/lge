@@ -8,12 +8,13 @@
    (color :initform #xffd597 :accessor brush-color)
    (zoom :initform 1 :accessor art-zoom)
    (gesture :initform nil :accessor art-gesture)
+   (origin :initform nil :accessor art-origin)
    (scratch :initform nil :accessor art-scratch)
    (spans :initform nil :accessor art-spans)))
 
 (defmethod page-title ((page art-page)) "Art")
 (defmethod hint ((page art-page)) "Drag to edit   •   Wheel to zoom   •   One stroke per undo   •   Every use of this artwork changes with it")
-(defmethod refresh ((page art-page)) (setf (art-gesture page) nil (art-scratch page) nil (art-spans page) nil))
+(defmethod refresh ((page art-page)) (setf (art-gesture page) nil (art-origin page) nil (art-scratch page) nil (art-spans page) nil))
 
 (defun page-artworks (page)
   (when (page-design page) (b:artworks (b:design-text (page-design page)))))
@@ -48,9 +49,9 @@
     (values (+ x (round (- w (* cols scale)) 2)) (+ y (round (- h (* rows scale)) 2)) scale)))
 
 (defun draw-composite (s spans x y scale)
-  (loop for (u v w h color) in spans
+  (loop for (u v w h color alpha) in spans
         for a = (round (* scale u)) for b = (round (* scale v))
-        do (p:rect s (+ x a) (+ y b) (- (round (* (+ u w) scale)) a) (- (round (* (+ v h) scale)) b) color)))
+        do (p:rect s (+ x a) (+ y b) (- (round (* (+ u w) scale)) a) (- (round (* (+ v h) scale)) b) color 0 nil (/ (or alpha 255) 255))))
 
 (defun paint-illustration (page x y width height)
   (let* ((surface p:*surface*)
@@ -65,10 +66,14 @@
           (p:rect surface (+ u w -4) (+ v h -4) 8 8 (ui:ink :accent)))))))
 
 (defmethod middle ((page art-page))
-  (cond ((null (page-design page)) (window-prompt (page-designer page)))
+  (cond ((and (null (page-design page)) (not (designer-project (page-designer page)))) (window-prompt (page-designer page)))
         ((null (art-data page))
-         (message-pane (db-heading "NO ARTWORK HERE") (ui:label "Artwork is drawn in layers and used by any window in this file." :width :grow)
-                       (db-button "new-art" "New artwork" :new-art nil :primary 140)))
+         (message-pane (db-heading "Drawings")
+                       (studio-copy "Create a layered drawing or open an existing drawing file. Any window can share the result.")
+                       (db-row (db-button "new-drawing" "New drawing" :drawing-files :new :primary 146)
+                               (db-button "drawing-files" "Drawing files" :drawing-files nil :button 146)
+                               (when (page-design page) (db-button "new-art" "New inline artwork" :new-art nil :quiet 178))
+                               (ui:gap))))
         (t (ui:column (list (ui:row (loop for tool in '(:move :resize :brush :line :erase)
                                collect (db-button (string-downcase tool) (string-capitalize tool) :tool tool
                                                   (if (eq tool (art-tool page)) :selected :button) :grow)) :gap 4 :height 36)
@@ -86,7 +91,9 @@
                 (loop for artwork in artworks for i from 0
                       collect (db-button (title "art-~D" i) (b:artwork-name artwork) :artwork (b:artwork-name artwork)
                                          (if (equal (b:artwork-name artwork) (b:artwork-name (page-artwork page))) :selected :item)))))
-        (list (studio-section "Layers" (title "~D" (length layers)))
+        (list (db-row (db-button "drawing-files" "Drawing files" :drawing-files)
+                      (db-button "extract" "Extract" :extract))
+              (studio-section "Layers" (title "~D" (length layers)))
               (db-row (db-button "box" "Box" :new-layer :rectangle) (db-button "oval" "Oval" :new-layer :ellipse))
               (db-row (db-button "ink" "Paint" :new-layer :brush) (db-button "path" "Path" :new-layer :path)))
         (loop for i downfrom (1- (length layers)) to 0 for l = (nth i layers)
@@ -180,8 +187,10 @@
            (p:clear surface)
            (draw-composite surface (b:composite data) 0 0 1)
            (when (uiop:file-exists-p file) (error "This version already has a PNG"))
-           (p:png (p:pixels surface) w h (ensure-directories-exist file))
-           (apply-edit (page-designer page) (studio:import-resource (designer-project (page-designer page)) file)))
+           (uiop:with-temporary-file (:pathname temp :type "png")
+             (p:png (p:pixels surface) w h temp)
+             (apply-edit (page-designer page) (studio:import-resource (designer-project (page-designer page)) file
+                                                                    :contents (alexandria:read-file-into-byte-vector temp)))))
       (p:dispose surface))))
 
 ;;; Drawing: motion is transient, and release makes one change
@@ -211,6 +220,27 @@
     (declare (ignore page))
     (setf (getf layer :width) (max 1 (- x (getf layer :x))) (getf layer :height) (max 1 (- y (getf layer :y))))))
 
+(defmethod page-key ((page art-page) code command)
+  (declare (ignore command))
+  (when (and (= code 41) (art-gesture page)) (refresh page) (core:invalidate page) t))
+
+(defun finish-art-stroke (page)
+  (destructuring-bind (choice old) (art-origin page)
+    (let* ((designer (page-designer page)) (project (designer-project designer)) (ref (first choice))
+           (draft (studio:open-document project (d:reference-document ref)))
+           (document (draft:draft-version draft)) (layer (d:find-subject document ref))
+           (new (art-layer page (art-scratch page))))
+      (refresh page)
+      (unless (and layer (equal (getf new :id) (getf old :id)) (not (getf layer :locked)) (eq (getf layer :kind) (getf old :kind)))
+        (error "The layer changed. Stroke cancelled."))
+      (let* ((art (d:find-subject document (d:reference nil :artwork (d:reference-within ref))))
+             (data (copy-tree (b:artwork-data art)))
+             (target (find (getf old :id) (getf data :layers) :key (lambda (each) (getf each :id)) :test #'equal)))
+        (loop for (key value) on new by #'cddr unless (equal (getf old key) value)
+              do (unless (equal (getf old key) (getf target key)) (error "The layer's ~(~A~) changed. Stroke cancelled." key))
+                 (setf (getf target key) value))
+        (unless (equal data (b:artwork-data art)) (write-art page data))))))
+
 (defmethod perform ((page art-page) (verb (eql :stroke)) drag)
   (destructuring-bind (kind mx my . more) drag
     (let ((data (art-data page)))
@@ -223,12 +253,13 @@
                 (when (eq kind :down)
                   (unless layer (error "Add a layer first"))
                   (when (getf layer :locked) (error "Unlock this layer to edit it"))
-                  (setf (art-gesture page) (list x y) (art-scratch page) (copy-tree data))
+                  (setf (art-origin page) (list (page-choice page) layer) (art-gesture page) (list x y) (art-scratch page) (copy-tree data))
                   (tool-start (art-tool page) page (art-layer page (art-scratch page)) x y))
                 (when (art-gesture page)
+                  (unless (same-choice-p (first (art-origin page)) (page-choice page)) (refresh page) (error "Selection changed. Stroke cancelled."))
                   (unless (eq kind :down) (tool-move (art-tool page) page (art-layer page (art-scratch page)) x y))
                   (setf (art-spans page) nil)
-                  (when (eq kind :up) (write-art page (shiftf (art-scratch page) nil))))))))))) 
+                  (when (eq kind :up) (finish-art-stroke page)))))))))) 
 
 (defun edit-art (page function &key any)
   (let* ((data (copy-tree (art-data page))) (layer (art-layer page data)))

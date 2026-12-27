@@ -186,7 +186,9 @@
 
 (defgeneric event-property (control)
   (:method ((control control)) nil)
-  (:method ((control call)) (find-if (lambda (property) (uiop:string-prefix-p "ON-" property)) (properties control))))
+  (:method ((control call))
+    (let ((events (remove-if-not (lambda (property) (uiop:string-prefix-p "ON-" property)) (properties control))))
+      (find-if (lambda (event) (property-form control event)) events))))
 
 (defun readable (text)
   (unless (= 1 (length (source:read-tree text))) (error "~S is not one Lisp form" text))
@@ -194,7 +196,9 @@
 
 (defgeneric value-text (property text old)
   (:method (property text old)
-    (declare (ignore property))
+    (when (and (uiop:string-prefix-p "ON-" (string property))
+               (not (find (char text 0) "(#'")))
+      (return-from value-text (keyword-text text)))
     (if (or (typep old 'source:string-form)
             (and (null old) (not (or (digit-char-p (char text 0)) (find (char text 0) "-:('*#")))))
         (prin1-to-string text) (readable text)))
@@ -316,3 +320,38 @@
     (unless (every (lambda (control) (eq (control-parent control) (control-parent first))) controls) (error "Choose controls that share a row or column"))
     (let ((text (if (rest controls) (edit-controls (rest controls) #'remove-control) (design-text design))))
       (source:replace-form text (source:form-at text (source:form-start (control-form first))) (format nil "(~A (list ~{~A~^ ~}) :gap 6)" operator texts)))))
+
+(defun binding-slots (design)
+  "Return slot names declared by the component class in DESIGN's source file."
+  (let* ((text (design-text design))
+         (matches (loop for definition in (source:definitions text)
+                        when (and (equal "defclass" (source:definition-operator definition))
+                                  (string-equal (design-class design) (source:definition-name definition))
+                                  (string-equal (design-package design) (package-of text (source:definition-start definition))))
+                          collect (source:definition-form definition))))
+    (when (and matches (not (rest matches)))
+      (loop for form in (source:form-items (fourth (source:form-items (first matches))))
+            for name = (or (first (source:form-items form)) form)
+            when (typep name 'source:atom-form) collect (source:form-text text name)))))
+
+(defun bind-property (control property slot &optional (conversion :text))
+  "Read SLOT on each view. CONVERSION is :TEXT, :COUNT for a sequence length as text, or :DIRECT for a typed property."
+  (let* ((design (control-design control)) (text (design-text design))
+         (parameter (first (source:form-items (third (source:form-items (design-method design))))))
+         (name (first (source:form-items parameter)))
+         (actual (find slot (binding-slots design) :test #'string=)))
+    (unless (and actual (typep name 'source:atom-form)) (error "Choose a slot from this view's class."))
+    (unless (and (member property (properties control))
+                 (member property '(:label :text :value :items :on :disabled :title :checked :selected)))
+      (error "This control does not accept ~A as data." property))
+    (let* ((read (format nil "(slot-value ~A '~A)" (source:form-text text name) actual))
+           (value (ecase conversion
+                    (:direct read)
+                    (:text (format nil "(princ-to-string ~A)" read))
+                    (:count (format nil "(princ-to-string (length ~A))" read)))))
+      (when (and (not (eq conversion :direct)) (not (member property '(:label :text :title))))
+        (error "Use a direct binding for ~A." property))
+      (if (member property (call-positional control))
+          (source:replace-form text (property-form control property) value)
+          (source:set-option text (control-form control) (format nil "~(~S~)" property) value
+                             :start (1+ (length (call-positional control))))))))

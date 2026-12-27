@@ -143,6 +143,42 @@
     (app:stop host)))
 (format t "~&PASS portable browser shader rollback, input, WebGL context loss and reconnect~%")
 
+(let* ((port (+ 22000 (random 900)))
+       (host (app:run #'courtyard:make-courtyard :width 400 :height 240))
+       (local (first (app:viewers host))) (previous nil)
+       (share (web:share-host host port)))
+  (let* ((done nil)
+         (worker (bordeaux-threads:make-thread
+                  (lambda ()
+                    (loop until done do
+                      (app:drive host :events (web:share-input share) :seconds 1/30)
+                      (web:present-share share)
+                      (sleep 1/60))))))
+    (unwind-protect
+         (progn
+           (dotimes (i 2)
+             (with-client host port
+               (lambda (root)
+                 (await-state (lambda () (= 2 (length (app:viewers host)))))
+                 (let ((remote (second (app:viewers host))))
+                   (assert (not (eq remote previous)))
+                   (setf previous remote)
+                   (press " " "Space")
+                   (await-state
+                    (lambda ()
+                      (= (if (zerop i) 1 0)
+                         (world:state-value (world:find-actor (courtyard:level root) "west") "amount")))))))
+             (await-state (lambda () (equal (app:viewers host) (list local)))))
+           (assert (handler-case (progn (web:share-host host port) nil) (error () t))))
+      (setf done t)
+      (bordeaux-threads:join-thread worker)
+      (app:drive host :events (web:close-share share))
+      (assert (null sock:*server*))
+      (assert (equal (app:viewers host) (list local)))
+      (app:drive host :events '((:key :space) (:key-up :space)) :seconds 1/30)
+      (app:stop host))))
+(format t "~&PASS shared game, local player, browser join, leave, reconnect and offline continuation~%")
+
 (load "test/app-viewers.lisp")
 (in-package #:lisp-graphics/test/app-browser)
 

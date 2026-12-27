@@ -5,6 +5,8 @@
 (defvar *job* nil "The build that is running.")
 (defvar *export* nil "The last build.")
 (defvar *player* nil)
+(defstruct export-details job system entry dependencies resources notices revision)
+(defvar *export-details* nil)
 
 (defun recent-file () (merge-pathnames ".lge-recent.cache" *studio-dir*))
 
@@ -22,9 +24,15 @@
     (ignore-errors (objects:replace-file (ensure-directories-exist (recent-file)) (objects:octets (json:stringify *recent*))))))
 
 (defun new-document (name)
-  (validate (object "version" 1 "name" name "entry" "main"
-                    "scenes" (vector (object "name" name "id" "main"
-                                      "nodes" (vector (object "id" "root" "type" "Group" "props" (object) "name" name)))))))
+  (flet ((child (id kind title &rest props)
+           (object "id" id "parent" "root" "type" kind "name" title "props" (apply #'object props))))
+    (let ((nodes (vector (object "id" "root" "type" "Group" "props" (object) "name" name)
+                         (child "ground" "Floor" "Ground" "width" 12 "depth" 10 "colour" "#526a7a")
+                         (child "player" "Player" "Player" "x" -2 "z" 2)
+                         (child "light" "Light" "Key light" "x" 3 "y" 4 "z" 1)
+                         (child "camera" "Camera" "Play camera" "y" 1 "yaw" 30 "span" 18))))
+      (validate (object "version" 1 "name" name "entry" "main"
+                        "scenes" (vector (object "name" name "id" "main" "nodes" nodes)))))))
 
 (defun project-place (place)
   "The scene file or .asd that PLACE names, as a path, a folder or the name of a system."
@@ -32,7 +40,7 @@
       (studio:project-file (studio:open-project place))))
 
 (defun open-document (file)
-  "Edit the scene in FILE, or the one beside an .asd. A project without one gets an empty scene that is only written when it is saved."
+  "Edit the scene in FILE, or the one beside an .asd. A project without one gets a starter scene that is only written when it is saved."
   (when (or (run-id *work*) (gesture *work*)) (error "Finish the current action first"))
   (let* ((path (make-pathname :type "json" :defaults file)) (text (lisp-graphics/studio/workspace:disk path)))
     (unless (or text (equal "asd" (pathname-type file))) (error "No scene at ~A" path))
@@ -48,12 +56,17 @@
 
 (defun build-system (project system)
   (when *job* (error "Finish the current build first"))
-  (setf *job* (studio:export project (build-folder (substitute #\- #\/ system)) :system system
-                             :revision (or (written-revision (studio:project-directory project)) ""))
-        *export* *job*)
+  (let* ((selected (studio:system project system))
+         (revision (or (written-revision (studio:project-directory project)) ""))
+         (details (make-export-details :system system :entry (studio:entry-point project selected)
+                                       :revision revision :dependencies (studio:system-depends-on selected)
+                                       :resources (mapcar #'studio:resource-name (studio:project-resources project))
+                                       :notices (resource-notices project)))
+         (job (studio:export project (build-folder (substitute #\- #\/ system)) :system system :revision revision)))
+    (setf *job* job *export* job (export-details-job details) job *export-details* details))
   (note (title "Building ~A" (studio:build-name *job*))))
 
-(defun built-program () (when (and *export* (not *job*)) (packaging:playable-file *export*)))
+(defun built-program () (when (and *export* (not *job*) (eq :finished (provider:status *export*))) (packaging:playable-file *export*)))
 
 (defun poll-build ()
   (when (and *player* (not (uiop:process-alive-p *player*)))

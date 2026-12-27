@@ -112,19 +112,25 @@
 (bind-command "target" "set-target" "Connect a receiver by node ID or use an empty string to disconnect." '(("value" :string))
               :reads (reads-node :type :target))
 (bind-command "parent" "reparent" "Move a branch under another node by ID." '(("value" :string)))
+(bind-command "arrange" "arrange" "Repeat a branch along a row or column or scatter it. Align x, y or z to a sibling given by value."
+              '(("key" :string) ("count" :integer :optional) ("gap" :number :optional) ("value" :string :optional)))
+(bind-command "share" "share-setting" "Make a placement override the default for its source scene. Keep other overrides."
+              '(("key" :property)) :reads #'reads-property)
 (bind-command "copy" "duplicate" "Copy the selected branch and remap internal links." nil)
 (bind-command "remove" "delete" "Remove a branch and disconnect its incoming events." nil)
 (bind-command "entry" "set-entry" "Start the project in this scene." nil :reads (constantly nil))
 (bind-command "rename" "rename" "Change the scene label." '(("name" :string))
               :reads (lambda (document reference inputs)
                        (declare (ignore document inputs)) (list (cons (d:reference nil :scene (d:reference-within reference)) :name))))
-(bind-command "child" "add-child" "Add a kind or @scene under the target." '(("name" :string) ("kind" :string)))
+(bind-command "child" "add-child" "Add a kind or @scene under the target." '(("name" :string) ("kind" :string) ("props" :object :optional)))
 (bind-command "create" "create" "Create a new scene with a root of the chosen kind." '(("name" :string) ("kind" :string)) :reads (constantly nil))
 (bind-command "blank" "new-project" "Replace the draft with a new one-scene project." '(("name" :string) ("kind" :string)) :reads nil)
 (bind-command "import" "import" "Replace the draft from validated project JSON." '(("value" :string)) :reads nil)
 (bind-command "drop" "place" "Place an @scene or move a node under a parent."
               '(("key" :string) ("value" :string) ("props" :object :optional)))
-(bind-command "figure" "add-figure" "Add an animated model to the scene root. Leave out the kind for the first one loaded." '(("kind" :string :optional)))
+(bind-command "figure" "add-figure" "Add an animated model to the scene root. Leave out the kind for the first one loaded." '(("kind" :string :optional) ("rig" :object :optional)))
+(bind-command "bind-figure" "bind-figure" "Bind the selected mesh or revise this figure's weights." '(("kind" :string) ("rig" :object)))
+(bind-command "apply-clip" "apply-clip" "Apply the named animation channels as one edit." '(("keys" :value) ("performance" :value)))
 (bind-command "jump" "set-phase" "Set a figure's normalized clip phase." '(("key" :number)) :reads #'reads-timing)
 (bind-command "key" "key-joint" "Key a local joint rotation in degrees at the current phase."
               '(("joint" :integer) ("x" :number) ("y" :number) ("z" :number)) :reads #'reads-timing)

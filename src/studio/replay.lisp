@@ -4,13 +4,13 @@
   (:documentation "Isolated scenario timelines. One owner serializes each recording and its adapter callbacks.")
   (:export #:make-adapter #:start #:append-step #:seek #:describe-run #:sample #:state
            #:branch #:compare-runs #:fixed-pose #:cursor #:duration #:capability #:recording
-           #:profile-summary))
+           #:profile-summary #:append-capture #:note-presentation #:save-recording #:load-recording #:rerun #:pin #:pinned #:compare-channels #:review-only-p))
 (in-package #:lisp-graphics/studio/replay)
 
 (defstruct (adapter (:constructor %adapter)) name build create advance observe save restore state)
 (defstruct (run (:constructor %run)) adapter id revision seed world (tick 0) (stride 30)
   (limit 3600) (frames (make-array 0 :adjustable t :fill-pointer 0)) checkpoints
-  (verified nil) (fallback nil) (image c::*image-revision*))
+  (verified nil) (fallback nil) (image c::*image-revision*) pins launch (discarded 0))
 
 (defmethod print-object ((run run) stream)
   (print-unreadable-object (run stream :type t)
@@ -49,21 +49,31 @@ observations as inputs and use NIL for all three callbacks."
         ((and (run-verified run) (not (run-fallback run))) "seek")
         (t "replay")))
 
-(defun start (adapter revision &key (seed 0) (stride 30) (limit 3600))
+(defun start (adapter revision &key (seed 0) (stride 30) (limit 3600) launch)
   "Open a private run at REVISION. STRIDE controls checkpoint spacing.
-LIMIT bounds retained observations. Only the last eight checkpoints are kept."
+LIMIT bounds retained observations. LAUNCH holds JSON launch parameters and resource revisions. Only the last eight checkpoints are kept."
   (unless (and (stringp revision) (integerp seed) (plusp stride) (integerp stride)
                (typep limit '(integer 1 100000))) (error "Invalid recording options"))
   (let ((create (adapter-create adapter)))
-    (%run :adapter adapter :revision revision :id (c::token) :seed seed :stride stride :limit limit
+    (%run :adapter adapter :revision revision :id (c::token) :seed seed :stride stride :limit limit :launch (copy-value launch)
           :world (when create (funcall create seed)))))
 
+(defun review-only-p (run)
+  "True when the captured rows remain readable but the original simulation cannot be continued."
+  (or (not (adapter-create (run-adapter run))) (not (equal (run-image run) c::*image-revision*))))
 (defun describe-run (run)
   "Return the run identity, capabilities, recording extent and any recovery reason."
   (let ((a (run-adapter run)))
     (object "run" (run-id run) "scenario" (adapter-name a) "build" (adapter-build a)
             "revision" (run-revision run) "seed" (run-seed run) "tick" (cursor run)
             "steps" (duration run) "capability" (capability run) "fallback" (or (run-fallback run) "")
+            "discarded" (run-discarded run) "launch" (copy-value (run-launch run)) "pins" (pinned run)
+            "reason" (cond ((not (adapter-create a)) "Recorded observations only. No simulation adapter was supplied.")
+                           ((review-only-p run) "Definitions changed. Replay the input with the current code.")
+                           ((run-fallback run) (run-fallback run))
+                           ((not (adapter-save a)) "Replays from the beginning. No saved-state adapter.")
+                           ((not (run-verified run)) "Saved states have not been verified yet.")
+                           (t "Verified checkpoint restore."))
             "checkpoints" (map 'vector #'car (run-checkpoints run)))))
 
 (defun copy-value (value)
@@ -245,7 +255,7 @@ immutable checkpoints strictly before the first changed step."
   (check-run run)
   (unless (and (integerp tick) (<= 1 tick (duration run))) (error "Unknown branch tick"))
   (let ((other (start (run-adapter run) (run-revision run) :seed (run-seed run)
-                      :limit (run-limit run) :stride (run-stride run))))
+                      :limit (run-limit run) :stride (run-stride run) :launch (run-launch run))))
     (loop for i below (1- tick) do (vector-push-extend (aref (run-frames run) i) (run-frames other)))
     (setf (run-checkpoints other)
           (loop for point in (run-checkpoints run) when (< (car point) tick) collect point))
@@ -281,3 +291,96 @@ This does not resimulate or change either game state or selected tick."
   (let ((source (field (sample run tick) "observation")))
     (object "mode" "fixed-pose" "run" (run-id run) "tick" tick "source" source
             "candidate" (funcall evaluate (copy-value source)))))
+
+(defun pin (run name &optional (tick (cursor run)))
+  "Keep a named tick. The pin and its recorded input are included in RECORDING."
+  (unless (and (stringp name) (plusp (length name)) (integerp tick) (<= 0 tick (duration run)))
+    (error "Choose a nonempty name and a recorded tick."))
+  (setf (run-pins run) (acons (copy-seq name) tick (remove name (run-pins run) :key #'car :test #'equal)))
+  tick)
+(defun pinned (run)
+  "Detached names and positions of the pinned moments in RUN."
+  (map 'vector (lambda (pair) (object "name" (copy-seq (car pair)) "tick" (cdr pair))) (run-pins run)))
+(defun rerun (source adapter revision &key (through (duration source)))
+  "Play the original input and times on a fresh ADAPTER at REVISION. Return a new run and its differences.
+No code, worlds or checkpoints from SOURCE are executed or reused. THROUGH may select an earlier branch point."
+  (unless (and (zerop (run-discarded source)) (integerp through) (<= 0 through (duration source))
+               (adapter-create adapter) (equal (adapter-name adapter) (adapter-name (run-adapter source))))
+    (error "Choose a compatible simulator and a recorded tick."))
+  (let ((other (start adapter revision :seed (run-seed source) :limit (run-limit source) :stride (run-stride source)
+                      :launch (run-launch source))))
+    (loop for i below through for row = (aref (run-frames source) i)
+          do (append-step other (field row "seconds") (field row "input")))
+    (loop for (name . tick) in (reverse (run-pins source)) when (<= tick through) do (pin other name tick))
+    (values other (compare-runs source other))))
+(defun observation-channel (observation channel)
+  (cond ((and (hash-table-p observation) (nth-value 1 (gethash channel observation))) (field observation channel))
+        ((equal channel "simulation")
+         (if (hash-table-p observation)
+             (let ((out (object)))
+               (maphash (lambda (key value)
+                          (unless (member key '("pose" "geometry" "picture" "sound") :test #'equal)
+                            (setf (gethash key out) value))) observation)
+               (if (plusp (hash-table-count out)) out :missing))
+             observation))
+        (t :missing)))
+(defun compare-channels (left right)
+  "Compare recorded simulation, pose, geometry, picture and sound independently. Missing data is reported separately."
+  (let ((out (object)) (n (min (duration left) (duration right))))
+    (dolist (channel '("simulation" "pose" "geometry" "picture" "sound") out)
+      (let ((seen 0) (first 0) (missing 0))
+        (loop for i below n
+              for a = (observation-channel (field (aref (run-frames left) i) "observation") channel)
+              for b = (observation-channel (field (aref (run-frames right) i) "observation") channel)
+              do (cond ((or (eq a :missing) (eq b :missing)) (incf missing))
+                       (t (incf seen)
+                          (when (and (zerop first) (difference a b)) (setf first (1+ i))))))
+        (setf (gethash channel out)
+              (object "first" first "compared" seen "missing" (+ missing (abs (- (duration left) (duration right))))
+                      "status" (cond ((plusp first) "different") ((zerop seen) "unavailable")
+                                     ((or (plusp missing) (/= (duration left) (duration right))) "partial") (t "same"))))))))
+
+(defun append-capture (run seconds input observation &key (micros 0) (cpu 0) (allocated 0) (draw 0) owner)
+  "Append one observed sample without running the program twice. Reclaim the oldest quarter when full."
+  (when (adapter-create (run-adapter run)) (error "Only a captured stream can append observations."))
+  (let ((frames (run-frames run)))
+    (when (= (duration run) (run-limit run))
+      (let ((drop (max 1 (floor (duration run) 4))))
+        (replace frames frames :start2 drop)
+        (decf (fill-pointer frames) drop)
+        (incf (run-discarded run) drop)
+        (loop for row across frames for i from 1 do (setf (gethash "tick" row) i))
+        (setf (run-pins run) (loop for (name . tick) in (run-pins run) when (> tick drop) collect (cons name (- tick drop))))))
+    (let ((tick (1+ (duration run))))
+      (vector-push-extend (object "tick" tick "seconds" seconds "input" (copy-value input) "observation" (copy-value observation)
+                                  "cpuUs" cpu "micros" micros "allocated" allocated "spans" #()
+                                  "drawUs" draw "owner" (or owner "")) frames)
+      (setf (run-tick run) tick))))
+(defun note-presentation (run audio update)
+  "Attach native audio dispatch and display update durations to the newest captured sample."
+  (when (and (plusp (duration run)) (not (adapter-create (run-adapter run))))
+    (let ((row (aref (run-frames run) (1- (duration run)))))
+      (setf (gethash "audioUs" row) audio (gethash "updateUs" row) update))))
+(defun save-recording (run path &key (tick (cursor run)))
+  "Write detached observations, named pins and inputs to a file or character stream. TICK sets the initial playhead."
+  (unless (<= 0 tick (duration run)) (error "Choose an existing sample."))
+  (let ((data (recording run)))
+    (setf (gethash "tick" data) tick)
+    (let ((text (o:encode (object "format" 1 "recording" data))))
+      (if (streamp path) (write-string text path)
+          (o:replace-file (ensure-directories-exist path) (o:octets text)))))
+  path)
+(defun load-recording (path)
+  "Read a saved capture as data only. Use RERUN with a trusted adapter to simulate it."
+  (let* ((file (com.inuoe.jzon:parse (uiop:read-file-string path :external-format :utf-8)))
+         (data (field file "recording")) (rows (field data "frames")))
+    (unless (and (eql 1 (field file "format")) (vectorp rows) (<= (length rows) 100000)
+                 (eql (field data "steps") (length rows))) (error "Invalid recording."))
+    (let ((run (start (make-adapter (field data "scenario") (field data "build") nil nil nil)
+                      (field data "revision") :seed (field data "seed") :launch (field data "launch") :limit (max 1 (length rows)))))
+      (loop for row across rows for i from 1 do
+        (unless (and (eql i (field row "tick")) (typep (field row "seconds") '(real 0))) (error "Invalid sample ~D." i))
+        (vector-push-extend row (run-frames run)))
+      (setf (run-discarded run) (field data "discarded" 0))
+      (loop for row across (reverse (field data "pins")) do (pin run (field row "name") (field row "tick")))
+      (seek run (field data "tick")) run)))

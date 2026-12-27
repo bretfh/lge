@@ -30,7 +30,7 @@ Make a window, change it, run it and give it to someone.
 Start something new, or open any system that ASDF can find.
 
 - Find a tool :: Project holds files, assets, changes, checks and releases. Interface edits windows. Scene includes Walk, Takes, Drafts and Generators.
-- Make art and sound :: Art holds Drawings, Sprites and Tile maps. Audio holds Scores. All of them are files that the system names.
+- Make art and sound :: Art holds Drawings, Sprites, Tile maps, Films and Particles. Audio holds Sounds and Scores. All of them are files that the system names.
 - Return to a tool :: Art, Audio and Code remember your last tool for the current project.
 - Write and tune :: Code holds Lisp, Studio console and API search.
 - Start a project :: Write a name, choose a folder and press a kind. Every kind is an ordinary ASDF system.
@@ -41,10 +41,19 @@ Start something new, or open any system that ASDF can find.
 
 Design a window by handling the real component.
 
+- Place a control :: Grid shows a 16 pixel reference over your actual window. Drag a palette item or tree row to see the destination and insertion edge.
+- Line things up :: Enable Guides for alignment lines and text baselines. On a grid, drag the handles on a column or row to resize that track. Undo restores its previous size.
+- Reuse controls :: Select adjacent controls in a row, column or box. Name the component, choose Normal, Muted or Disabled and press Make component. Edit its arguments on an instance. Computed values open in source.
+- Follow events :: Choose the event on a control to open or create its handler. After a rename, review uses of its old name before removing a method.
+- Make room :: Drag a divider or focus it and use the arrow keys. The panel buttons hide and show each side. Layout lets you float, dock or reset panels. Studio remembers widths for each task.
+- Set a number :: Drag the value or type a number. Mixed means the selection contains different values. Reset restores the default where one is available.
 - Add a control :: Press one under Add control, or drag it into the tree or onto the canvas.
 - Change a control :: Select it. Layout has its arguments and Style its look. An empty field removes what you set. A value that code computes is marked, and Studio asks before it replaces one.
 - See its source :: The header names the file and line for the selected control. Edit source opens the form in Lisp.
 - Select several :: Hold Shift and press more. Or use All beside and Same kind. A change then applies to all of them.
+- Connect data :: Choose Data on a text control. Preview empty, full, loading, invalid, long or disabled states without changing the file. Choose a class slot and a conversion to read it each time the view is drawn. Return to Actual to end the preview.
+- Print a chart :: Use ui:chart with category labels and named series. In a native window, ui:print-pdf takes a path and a fresh widget tree per page. ui:print-document sends those pages to the print service.
+- Write back :: In Data, choose Read and write on a field. Commit text on Enter, require trimmed text, accept whole numbers or toggle a check. Update a slider during the drag or on release. Open event handler shows the Lisp. Undo removes the binding and generated method together.
 - Resize and space :: Drag an edge or a corner. It stops at the edges and sizes of other controls, unless Ctrl is held. Drag the handle between two children to change the gap.
 - Use the keyboard :: Arrows reorder. Shift and arrows resize. Escape selects the container and Enter goes in. Ctrl+C, Ctrl+V and Delete work as usual.
 - Style a state :: In Style, choose Hover, Down or Focus before you change a value. Choose Class to change every control of that class.
@@ -53,6 +62,18 @@ Design a window by handling the real component.
 
 Draw a picture in layers that windows can use.
 
+- Work in a file :: New drawing starts a layered file. Drawing files opens the library. To move inline artwork into a file, choose Extract and review its picture uses. Undo restores the inline version.
+- Paint :: A first stroke creates a layer. The wheel zooms toward the pointer. Use Pan to move the page and Fit to recenter it. Escape cancels a stroke.
+- Select pixels :: Trace a lasso, select a color or follow connected edges. Combine regions with Add or Subtract. Grow expands the edge and Feather softens it. Review the transform before Apply. One Undo reverses it.
+- Retouch a layer :: Use Flood fill for connected pixels of one color. Drag Blur to soften an edge or Smudge to pull color along a stroke. Choose Set clone source, click the page, then paint the copy. A selection limits these tools.
+- Import a picture :: Add image layer copies PNG or JPEG pixels into the drawing. SVG imports use rsvg-convert and become pixels. Use Move layer to position it. To trace over it, reduce its opacity, lock it and add a paint layer.
+- Plan a page :: On Page, pin a reference beside the drawing or underneath it, dim it or take its colors. Pinning lasts for this session. Save palette colors and guides in the drawing. Use a rectangular selection to define an artboard.
+- Arrange artwork :: Give layers the same group name to move, align or distribute them together. Use the stroke settings to taper a line, change its ends or add dashes.
+- Shape lettering :: Change weight, spacing and alignment. Copy a curve as a baseline to follow its height. Convert letters to outlines for shape edits. Undo restores editable text.
+- Save a brush :: Adjust hardness, flow, spacing, grain and smoothing. Save brush adds a .brush file to the project. Its settings are available in other drawings.
+- Set a title :: Choose Text layer. Set the text, typeface, size and wrapping width, then drag the title. The file stores editable text and the shapes of its letters.
+- Edit a shape :: Drag a rectangle, ellipse, line or Bezier curve. Choose Curve handles and drag a control point. Use a box or ellipse selection and Use mask to limit the visible part of a layer.
+- Export a copy :: Export the whole page or select an area and use Slice for its rectangular bounds. Enter a whole scale from 1 to 16. PNG stores pixels and SVG stores filled rectangles. The layered drawing stays editable.
 - Draw :: Choose a layer kind, then draw it on the canvas. Drag its handles to change it.
 - Use it :: Put a picture in a window and choose the drawing. Every use changes with it.
 
@@ -62,7 +83,7 @@ Write the code of the system.
 
 - Find your way :: Files are on the left. Go to a definition, list its uses, or rename it everywhere from the buttons over the text.
 - Debug an evaluation :: If the console pauses, read the condition, choose a restart or stop the evaluation. Select a frame with a source location to open it.
-- Compile a change :: Ctrl+S saves and compiles what changed into the running program.
+- Compile a change :: Ctrl+S saves and compiles changed definitions. If a class change requires Restart, the running version stays in place. Fix compile errors before trying again.
 - Change what the system is :: Add, rename and remove files, and set dependencies and the entry point. Each change to the .asd is shown before it is saved.
 
 * Running
@@ -70,15 +91,27 @@ Write the code of the system.
 Use the program and see what it does.
 
 - Stop time :: Pause holds the program still. Step moves it on by one thirtieth of a second.
-- Find the source of a control :: Press Pick a control, then press one in the running window.
+- Find the source of a control :: Choose Edit and press a control. Open in Code selects its form. Return to Running and choose Interact to use the program. Escape switches modes.
+- Tune a value :: Edit a number, text, switch or choice in the selected component. Pin keeps it in view. After restarting, select the same named control to recover pins with an unambiguous source. Restore puts the original value back.
+- Edit related values :: Use six hexadecimal digits after # for an RGB color. Edit each point coordinate separately. Keep curve times in increasing order. Restore returns the whole value to its starting state.
+- Select a game surface :: Choose Edit in an embedded world and press a visible object. Inspect hit shows the point and any part or triangle recorded by the displayed camera.
+- Try another player :: Open Players and add a viewer. Choose the viewer before remapping input, delaying it or dropping a press. Start local server shows a loopback address. Open it in a browser on this computer. Stop sharing leaves the local program running.
+- Keep a recording :: In Replay, pause at the sample, press Pin and name the recording. Save recording creates a new file inside recordings. Choose an earlier file to compare it with current code. Elapsed time, CPU and allocation describe the step before presentation.
+- Check a recording :: Run the project entry point with one window. Save as check keeps a complete recording for Checks. Replay current code compares each available channel and selects the first changed sample. Open source looks for the window's drawing method.
+- Read frame cost :: Drawing contributes to the time before presentation. Screen updates and audio dispatch are measured separately. Audio dispatch excludes later work on the sound device.
+- Keep a value :: Keep previews the exact change to a literal initializer. Apply saves it. If the expression is computed or ambiguous, inspect it in Code. Undo restores the source.
+- Work from Lisp :: In a shared image, (studio:set-value project variable value) changes a project variable. (studio:keep project variable :preview t) prepares its source change for review.
 - Fix an error :: A paused program shows its stack and variables. Open a frame, fix the code and choose a restart to go on.
-- Protect Studio from it :: Own process runs the program in a Lisp of its own. If that one crashes, Studio stays.
+- Protect Studio from it :: Own process runs the program in a Lisp of its own. Choose Edit, then select a control in the program window, layout snapshot or list. Full window shows the complete layout. Select window refreshes it. Inspect and tune it in Studio. Escape returns input to the program. After restarting, select the control again.
+- Watch a value :: Enter a form in Watch. Studio evaluates it in the running image. A watch expires with that run. Use Profile to sample work in the same process.
 - Find what is slow :: In Measure, press Measure, use the program and stop. The list names the methods the time went to. Press one to open it.
 
 * Scene
 
 Place things in a world and connect them.
 
+- Shape terrain :: Add terrain and choose Raise, Lower, Level, Paint or Erase. Drag across the cells. Undo reverses the stroke. Walk tests the height of each step.
+- Place sound :: Start with ground, a player, a light and a camera. Drag a sound onto a node. In Walk, select the emitter and use Keep to save a live adjustment.
 - Choose a layout :: At 1180 pixels or wider, use F4 to switch between expanded and compact layouts. Focus hides both side panels. Panels restores them.
 - Find a node :: In the expanded layout, press Find a node and type a name. Links labels the selected node and its connections. Select a row under Event links to follow it.
 - Place something :: Select a parent in the hierarchy and press Add child. Drag in the view to move it.
@@ -86,31 +119,73 @@ Place things in a world and connect them.
 - Pose a figure :: Select a figure and choose a clip. Drag a joint, or set its angles, to key it at that moment.
 - Reset an override :: On an instance, Reset removes that setting from the instance. Source and Default show where the resulting value comes from. Undo restores the override.
 - Try it :: F6 runs the entry scene from the current draft. Trigger activates a switch directly, regardless of player distance. F8 discards the simulation and returns to the draft.
+- Follow a sound :: Pause Play and select the sound marker. Check its owner and values. Open asset takes you to the score or sound. Back returns to this placement at the same tick.
 - Check a playtest :: Select a switch, gate or counter event to pause at that tick. In a tall window, click a gate trace to seek. Resume continues at the end of the recording.
+
+* Films
+
+Cut picture and sound together using a score timeline.
+
+- Import footage :: Choose a local MP4, MOV, WebM or MKV and decode it with FFmpeg and ffprobe. Use clips up to two minutes long. The preview uses 24 frames per second and up to 720p. Changing speed changes audio pitch.
+- Cut between views :: Add a scene shot and choose a camera or key its position and angle. Put a second shot at the cut. Check the frame before and after. Adjust mask, grade and blend on the selected clip.
+- Check timing :: Drag a trim handle or a motion key. Set the range on the score timeline and jump to cues. Select short clips to read their source offsets and playback speed in the inspector.
+- Arrange a cut :: Choose a clip and move the playhead to trim or split it. Link clips before moving them together.
+- Find a frame :: Use the arrows to step one frame at a time or enter a frame number. The timeline snaps to frames or to the time interval you choose. Sound mix and Edit score open the audio tools.
+- Animate a title :: Select the text clip and choose Title or Caption. Move to a time and use Key beside the property. Add another key later to move, scale, turn or fade the clip.
+- Export :: Save a still, a sequence with stereo sound, or an animated GIF. With the required FFmpeg encoders, choose MP4 or WebM to include sound in a movie. Select the loop range to render only that part.
+
+* Particles
+
+Design a live particle effect and save it in a project.
+
+- Start an effect :: Choose a preset, adjust the emitter while the preview runs and keep the .particles source for later edits.
 
 * Sprites
 
 Draw and animate sprites. Each one is a file of the project.
 
+- Reuse artwork :: Select cells, transform, then stamp them into another frame. Use a grid or connected shapes to slice a sheet and export PNG or GIF.
 - Make one :: Write a name and press Sprite, or choose one and press Edit.
 - Draw :: Choose a tool and a color and drag. One stroke is one step to undo.
+- Move around :: Zoom with the wheel at the pointer. Hold Space and drag to pan. Fit shows the whole grid. Two views lets you paint close up and see the result at actual size. Tile maps share these controls.
 - Animate :: Add frames and layers. Onion shows the frame before. Play runs the clip at its frame rate.
 
 * Tile maps
 
 Paint a level from sprites.
 
+- Play from here :: Run the project from the current view. Repaint tiles while it runs. Undo and redo update the same game. A custom camera can read the starting position with canvas:stage-origin.
+- Play a level :: Mark solid brushes and a spawn. Play to walk with the arrows and paint while moving. Toggle Overlays to check the path and limits.
 - Make one :: Write a name and press Map. Add a brush for each sprite you want to paint with.
 - Paint :: Choose a brush and a layer and drag. Set the size of the map and of its tiles beside it.
+
+* Sounds
+
+Shape a voice or edit a recording and use it in a program.
+
+- Record :: In Sounds, choose an input. Check the level and monitor with headphones. Start recording and stop to save a WAV in the project.
+- Shape a sound :: Create a sound or start from a template. Choose Tone. Draw Level, Pitch or Filter over time. Escape cancels a stroke.
+- Try a variation :: Vary offers takes to audition. Use take saves the chosen version in one change. Discard keeps the original.
+- Edit a wave :: Choose Edits to trim, split, join, reverse or fade. Choose which side of a split to keep. Add a loop last and choose Play loop to check the seam. Change or remove edits without rewriting the original recording.
+- Clean a recording :: Check the spectrum, reduce noise and normalize the peak. Stretch changes duration. Pitch changes the note while keeping the duration.
+- Layer recordings :: In Layers choose a project WAV. Solo it, set delay, pitch and level, then listen to the mix. Freeze writes a WAV that can become a layer in another sound.
+- Place the listener :: Preview the effect of distance and direction. Adjust height, radius, rolloff and room, then listen from both sides of the emitter.
+- Choose playback :: Use the engine for curves, edits and layers. SuperCollider handles basic synthesized voices.
 
 * Scores
 
 Music and effects as notes and clips in a file of the project.
 
+- Arrange notes :: Notes, Beat and Staff edit the same events. In Song, repeat a pattern or make one placement separate. Use Mixer for levels and meters.
 - Write one :: Write a name and press Score. Press to add a note and drag to make it longer. The right button removes it.
-- Mix it :: Each part has a voice, a level and a place. Mute and Solo choose what you hear. Room and echo belong to the whole score.
+- Arrange clips :: Show arrangement opens the tracks below the notes. Add a clip or caption to open them automatically. Hide arrangement gives the space back to the notes.
+- Play drums :: Open the drum kit and drag sounds to pads. Enter a step or play the corresponding key. Return to Keyboard to edit pitched notes.
+- Design a voice :: Write a Lisp instrument using the supported generators, frequency and cutoff controls. Keep its .synth source and freeze a WAV to use without SuperCollider.
+- Record audio :: Choose Microphone and an input, then record against the click. Audition the take with the score. Select the beat range you want to keep and splice it into the take.
+- Record a take :: In Keys, choose Record take and play to the click. Review the takes against the backing parts, then choose which beats to use. Hand-entered notes stay in the score.
+- Mix it :: Set gain and pan for each part. Route parts to a group, send some sound to echo and room or reorder the effects. Draw changes over beats to hear them in engine playback and WAV export.
 - Hear SuperCollider :: Choose SuperCollider beside Play. It plays live, so a change is heard while the score runs. It needs scsynth and a JACK server or PipeWire.
-- Keep the sound :: Freeze score and Freeze part write a sound file with the synth you chose. The game plays that file and needs no SuperCollider.
+- Keep the sound :: Select a part, a group or the mix. Choose WAV, OGG or FLAC and press Freeze. A stale export needs another freeze. The game can play the file without SuperCollider.
 
 * Walk
 
@@ -126,16 +201,23 @@ Turn the project into a program for other people.
 
 - Build it :: Press Build. It makes one program from the entry point of the system. lge build does the same from a shell.
 - Release it :: Write a version and press Make release. It makes an archive with the program, its notices and checksums. A signing command, such as gpg --armor --detach-sign, signs it.
+- Verify the contents :: Read MANIFEST.txt for the exported system, entry point, declared dependencies, resources and notice count. Studio checks the archive checksum after signing.
 - Install it :: Whoever gets it unpacks the archive and starts the program with --install to put it in the menu.
 
 * Assets
 
 The drawings, maps, scores, sounds and files that the system names.
 
+- Undo a change :: The status bar names the next Undo. Creating, importing, recording or freezing a file and naming it is one change. Undo leaves original files alone.
+- Cancel a drag :: Escape discards an unfinished stroke or note edit and restores your selection.
+- Resolve a conflict :: Check the original, current and proposed values. Keep current drops the gesture. Apply my edit accepts it and preserves unrelated changes.
+- Locate files :: Select an asset and open Files on disk. Review source, published products and earlier versions by path and size. This view never runs a generator or removes a file.
+- Check a preview :: If a rebuild fails, Preview shows the last usable revision and the error. Fix the input and press Rebuild.
 - Bring a file in :: Write its path in Import. It is copied into the project and named in a Lisp file.
-- Make something :: Write a name and press Drawing, Map or Score.
+- Make something :: Write a name and choose New sprite, New tile map, New score or New sound.
 - Edit it :: Press Edit. In a score, press to add a note and drag to make it longer. Freeze part turns a part into a sound and keeps its notes. A score can also hold pictures, drawings and captions, for a scene that plays by itself.
-- See where it is used :: The uses are listed beside it. Rename changes all of them. An earlier version can be compared and restored.
+- See where it is used :: Used by lists source locations and registered direct and indirect consumers. Rename updates literal references, including map brushes, score clips, samples and layers. Undo restores them together.
+- Check a version :: Choose Compare to see an earlier image or hear an earlier sound. Use earlier restores one displayed property. Restore replaces the whole file. Use Add to window to place an image explicitly.
 
 * Actions
 
@@ -155,6 +237,8 @@ The history of the project, in Git.
 
 The project's tests, its kept moments and its crash reports.
 
+- Check the inputs :: A stale result describes earlier inputs. Save your work and run the checks again to include changed sources, assets and moments.
+- Repeat an application check :: Only files ending in .check.recording run with the checks. Keep ordinary recordings for inspection. Replay compares recorded outputs and ignores profiling times.
 - Run them :: Press Run the checks. They run in a fresh Lisp on the saved files. A failure opens at its line.
 - Keep a moment right :: On a moment in Notes, choose to play it again with the checks.
 - Open a crash report :: Give the file that a player sent. It opens at the source of the version that player had.
@@ -164,7 +248,7 @@ The project's tests, its kept moments and its crash reports.
 Things to say or do about a control, a line, a file or a moment.
 
 - Write one :: Choose what it is about and write it. It is kept with the project, so others see it.
-- Follow one :: Press its subject to go there.
+- Follow one :: Press its subject to go there. Renaming a control carries its notes with it. A missing target is flagged in Notes.
 
 * Hand over
 
@@ -185,12 +269,17 @@ Private versions of the scenes, and proposals from others.
 
 Recordings of a scenario, played again tick by tick.
 
+- Bind a model :: Fit a skeleton, check the hierarchy and inspect automatic weights. Select a joint to see its influence before painting weights. Save the rig, then reopen it to check the binding.
+- Check a contact :: Set a joint limit and pin the end of a limb to a prop. Move or resize the prop. Use the ghost and motion path to check the result. Tune a limit at the live paused tick and resume.
+- Compare a change :: Pin a moment for later. Replay current code compares the same input against a changed scene. Restore returns to the original take.
 - Look at a recording :: Step through it. Change one input to see where the result first differs.
 
 * Generators
 
 Models made by a recipe that can be run again.
 
+- Exchange geometry :: Export static GLB in metres with Y up or exchange OBJ. Check the UVs and bounds after import. Choose the collision representation separately.
+- Review a rebuild :: Compare the proposed model beside the accepted one. Inspect matched edits and losses before accepting. If the source has changed, request a fresh candidate.
 - Make a model :: Connect a provider and choose a generator. The result is placed in the scene.
 - Change it :: Set its values and rebuild it. Edits you made by hand are put back on the new model.
 

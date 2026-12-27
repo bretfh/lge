@@ -1,3 +1,8 @@
-(in-package #:lisp-graphics/studio)
-(shadowing-import '(lisp-graphics/studio/native:start lisp-graphics/studio/native:active-buffer))
-(cl:export '(lisp-graphics/studio/native:start lisp-graphics/studio/native:active-buffer))
+(in-package #:lisp-graphics/studio/native)
+
+(defun active-buffer (&optional (app *editor*))
+  "Return the visible editable Lisp buffer or NIL. Use on Studio's event thread."
+  (let* ((desk (desk app)) (page (desk-code desk)))
+    (when (and page (not (code-page-readonly page))
+               (ui:bounds app "code-editor"))
+      (code-page-buffer page))))

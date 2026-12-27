@@ -3,7 +3,7 @@
 (in-package #:lisp-graphics/studio/native)
 (sb-ext:add-package-local-nickname "A" "LISP-GRAPHICS/UI/RUNTIME")
 
-(dolist (place (append (mapcar #'first *panels*) '(:first :interface :art-page :lisp-page :running-page :scene :sprite :map :score :walk)))
+(dolist (place (append (mapcar #'first *panels*) '(:first :interface :art-page :lisp-page :running-page :scene :sprite :map :particles :film :score :walk)))
   (assert (guide:find-guide place) () "No guide for ~A" place))
 (assert (equal (uiop:read-file-string "docs/Studio.org" :external-format :utf-8) (with-output-to-string (out) (guide:write-manual out))) () "Run ./lge lisp --script tools/manual.lisp")
 (defparameter *folder* (ensure-directories-exist (uiop:ensure-directory-pathname (merge-pathnames (title "lge-guide-~36R/" (random (expt 36 8) (make-random-state t))) (uiop:temporary-directory)))))

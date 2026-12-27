@@ -94,3 +94,41 @@
           ((field data "notes") (make-instance 'note-file :name path :data data))
           ((ignore-errors (validate data)) (make-instance 'd:scene-project :name path :data data))
           (t (make-instance 'd:record-document :name path :data data)))))
+
+(defgeneric may-move-notes (change)
+  (:method (change) (declare (ignore change)) nil)
+  (:method ((change studio::rename-resource)) t)
+  (:method ((change studio::rename-file)) t)
+  (:method ((change studio::rename-definition)) t)
+  (:method ((change studio::edit)) (studio::id-moves change))
+  (:method ((change studio::edit-group)) (some #'may-move-notes (studio::change-parts change))))
+
+(defun moved-notes (project change)
+  (when (may-move-notes change)
+    (let* ((path (notes-file (studio:project-directory project)))
+           (before (and (uiop:file-exists-p path) (studio::read-text path))))
+      (when (and before (not (find path (studio:change-files change) :key #'first :test #'uiop:pathname-equal)))
+        (let ((data (json:parse before)) (moved nil))
+          (loop for note across (field data "notes" #())
+                for old = (d:record-reference (field note "about"))
+                for new = (studio::reference-after change old nil)
+                unless (eq old new)
+                  do (setf (gethash "about" note) (d:reference-record new) moved t))
+          (when moved
+            (make-instance 'studio:save-file :project project :path path :before before
+                           :text (format nil "~A~%" (json:stringify data :pretty t)))))))))
+
+(defmethod studio:preview :around ((project studio:project) (change studio:change) &key &allow-other-keys)
+  (multiple-value-bind (files uses) (call-next-method)
+    (let ((notes (moved-notes project change)))
+      (values (if notes (append files (studio:change-files notes)) files) uses))))
+
+(defmethod studio:apply-change :around ((project studio:project) (change studio:change))
+  (let ((notes (moved-notes project change)))
+    (if notes
+        (progn
+          (when (find (studio::change-path notes) (studio:unsaved-files project) :test #'uiop:pathname-equal)
+            (error "Save notes.json first."))
+          (studio:cancel project change)
+          (studio:apply-change project (studio:group project (studio:change-label change) change notes)))
+        (call-next-method))))

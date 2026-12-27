@@ -7,7 +7,7 @@
                               (#:wire #:lisp-graphics/wire/space))
             (:export #:space #:defspace #:spaces #:named #:forget #:hush
                      #:name #:url #:wet #:fade #:impulse
-                     #:frame-of #:frames #:silence))
+                     #:frame-of #:frames #:silence #:make-reflections #:reflect-sample))
 (in-package #:lisp-graphics/audio/space)
 
 (defvar *spaces* (d:table))
@@ -133,3 +133,23 @@ and one sent unkeyed leaves the echo holding the old payload."
   "Every space as a frame under the key it lands in, for the greeting."
   (loop :for s :in (spaces)
         :collect (cons (wire:space-key (name s)) (frame-of s))))
+
+(defstruct (reflections (:constructor %reflections (left right)))
+  left right (step 0))
+
+(defun make-reflections (rate)
+  "A stereo room for one stream of RATE frames per second. Keep its delay lines across blocks."
+  (check-type rate (integer 1 *))
+  (flet ((line (seconds)
+           (make-array (max 1 (round (* rate seconds))) :element-type 'single-float :initial-element 0f0)))
+    (%reflections (line .0297) (line .0411))))
+
+(defun reflect-sample (room left right wet)
+  "Mix one stereo frame with cross-fed early reflections. WET ranges from 0 to 1."
+  (let* ((a (reflections-left room)) (b (reflections-right room)) (step (reflections-step room))
+         (i (mod step (length a))) (j (mod step (length b)))
+         (l (aref a i)) (r (aref b j)) (blend (* .5f0 wet)))
+    (setf (aref a i) (float (+ (* .46 left) (* .54 r)) 1f0)
+          (aref b j) (float (+ (* .46 right) (* .54 l)) 1f0))
+    (incf (reflections-step room))
+    (values (+ left (* blend (- l left))) (+ right (* blend (- r right))))))

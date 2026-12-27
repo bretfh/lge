@@ -23,11 +23,7 @@
    (offered :initform nil :accessor designer-offered)
    (systems :initform nil :accessor designer-systems)
    (windows :initform nil :accessor designer-windows)
-   (collapsed :initform nil :accessor collapsed-sides)
-   (expanded :initform nil :accessor drawer-open-p)
-   (left :initform 272 :accessor dock-left)
-   (right :initform 352 :accessor dock-right)
-   (bottom :initform 246 :accessor dock-bottom)))
+   (expanded :initform nil :accessor drawer-open-p)))
 
 (defclass design-page (studio-view) ())
 (defvar *aimed* nil)
@@ -196,8 +192,6 @@
   (let ((own (make-pathname :type "asd" :defaults path)))
     (if (uiop:file-exists-p own) own (first (uiop:directory-files (uiop:pathname-directory-pathname path) "*.asd")))))
 
-(defun layout-file () (merge-pathnames ".lge-layout.cache" *studio-dir*))
-
 (defun open-design (path)
   (let* ((file (project-definition path)) (project (when file (studio:open-project file)))
          (designer (make-instance 'designer :path path :project project)))
@@ -215,10 +209,6 @@
         (when back (note (title "Brought back unsaved work in ~{~A~^, ~}" (mapcar #'file-namestring back)))))
       (reread designer)
       (if (designer-window designer) (open-window designer (designer-window designer)) (show-page designer 'lisp-page)))
-    (ignore-errors
-     (destructuring-bind (l r h) (mapcar #'parse-integer (uiop:split-string (uiop:read-file-string (layout-file))))
-       (when (and (<= 160 l 450) (<= 190 r 450) (<= 72 h 400))
-         (setf (dock-left designer) (max 200 l) (dock-right designer) (max 260 r) (dock-bottom designer) (max 110 h)))))
     designer))
 
 (defgeneric designer (owner)
@@ -274,30 +264,16 @@
       (let ((designer (designer (desk app))))
         (when (and (designer-design designer) (b:artworks (window-text designer))) (show-page designer 'art-page))))))
 
-;;; Controls shared by the pages
-
-(defun db-button (id label op &optional arg (style :button) (width :grow) disabled (height 34))
-  (ui:button label :id (title "design-~A" id) :on-activate op :value arg :style style :width width :height height :disabled disabled))
-(defun db-field (id label op text &optional key)
-  (ui:row (list (studio-text label "body subtle" 86 34)
-               (ui:text-field (princ-to-string text) :id (title "design-~A" id) :on-commit op :subject (aimed key) :width :grow)) :gap 4 :height 34 :width :grow))
-(defun db-row (&rest widgets) (ui:row widgets :height 34 :width :grow :gap 5))
-(defun db-heading (label) (studio-section (string-capitalize label)))
-(defun mode-button (name label op value active &optional disabled)
-  (db-button name label op value (if (eq value active) :active :quiet) :grow disabled))
-
 (defun window-list (designer)
   (when (cdr (designer-windows designer))
     (list (ui:choice (loop for window in (designer-windows designer) collect (list window (studio:window-class window)))
                      (designer-window designer) :id "design-windows" :on-change :window :width :grow))))
 
-(defun message-pane (&rest widgets) (ui:column widgets :padding 24 :gap 10 :width :grow :height :grow :class "panel"))
-
 (defun window-prompt (designer)
   (cond ((null (designer-project designer))
          (message-pane (db-heading "NO PROJECT HERE")
                        (ui:label (typecase (designer-page designer)
-                                   (art-page "Layered drawings live in a project window. Choose Illustration in Projects to start one.")
+                                   (art-page "Open a project to create or edit layered drawings.")
                                    (lisp-page "Open a Lisp system in Projects, to edit its files.")
                                    (t "Create or open a Lisp project to design its windows.")) :width :grow)
                        (ui:button "Projects" :id "studio-open" :on-activate :projects :width 120 :style :primary)))
@@ -318,29 +294,18 @@
 
 ;;; Layout
 
-(defun page-rail (page side items)
-  (ui:column (list (if (listp items) (rows (title "design-rail-~A-~A" (page-name page) side) (remove nil items) 40) items))
-             :class "panel" :height :grow :width :grow :padding 10))
+(defmethod sidebar-task ((page design-page))
+  (if (typep page 'interface-page) "design" (title "design-~A" (page-name page))))
+(defmethod sidebar-task ((designer designer)) (sidebar-task (designer-page designer)))
+(sidebar-actions design-page)
+(sidebar-actions designer)
 
 (defmethod ui:view ((page design-page))
-  (let* ((designer (page-designer page)) (left (panel-views designer :left)) (right (panel-views designer :right))
-         (rail (with-panels (rail page) left)) (fields (with-panels (let ((*aimed* (page-choice page))) (fields page)) right)) (view (middle page)))
-    (when (and fields (or (typep page 'running-page) (not (member :right (collapsed-sides designer)))))
-      (setf view (ui:split :id "design-right" :sized :second :start (min (dock-right designer) (max 284 (round (ui:size (page-app page)) 4))) :minimum 260 :on-change :dock-right
-                           :sides (list view (page-rail page "right" fields)) :width :grow :height :grow)))
-    (when (and rail (not (member :left (collapsed-sides designer))))
-      (setf view (ui:split :id "design-left" :start (min (dock-left designer) (max 212 (round (ui:size (page-app page)) 5))) :minimum 200 :on-change :dock-left
-                           :sides (list (page-rail page "left" rail) view) :width :grow :height :grow)))
-    view))
-
-(defmethod perform ((designer designer) (verb (eql :sidebar)) side)
-  (setf (collapsed-sides designer) (if (member side (collapsed-sides designer))
-                                     (remove side (collapsed-sides designer))
-                                     (cons side (collapsed-sides designer)))))
-
-(defun sidebar-button (designer side label)
-  (studio-button (title "design-toggle-~(~A~)" side) label :sidebar side 108 :icon (if (eq side :left) :left :right-panel)
-                 :style (if (member side (collapsed-sides designer)) :quiet :selected)))
+  (let* ((designer (page-designer page))
+         (rail (with-panels (rail page) (panel-views designer :left)))
+         (fields (with-panels (let ((*aimed* (page-choice page))) (fields page)) (panel-views designer :right))))
+    (studio-sidebars page (middle page) :left (when rail (page-rail page "left" rail))
+                     :right (when fields (page-rail page "right" fields)))))
 
 (defun toolbar (designer)
   (let* ((project (designer-project designer)) (page (designer-page designer)) (live (running-p designer)))
@@ -348,8 +313,9 @@
                     (when (and (page-shown-p run) (not (typep page 'interface-page)) (not (eq run page)))
                       (db-button "running" "View running app" :page run :button 140)))
             (unless (typep page 'running-page)
-              (sidebar-button designer :left (case (type-of page) (interface-page "Controls") (art-page "Layers") (t "Files"))))
-            (unless (typep page 'running-page) (sidebar-button designer :right "Inspector"))
+              (sidebar-button designer :left (case (type-of page) (interface-page "Controls") (art-page "Layers") (t "Files")) 108 "design"))
+            (sidebar-button designer :right "Inspector" 108 "design")
+            (sidebar-menu designer (case (type-of page) (interface-page "controls") (art-page "layers") (lisp-page "files")))
             (ui:gap)
             (db-button "reload" "Reload" :reload nil :quiet 70)
             (db-button "export" "Export" :export nil :button 70 (null project))
@@ -362,6 +328,7 @@
 
 (defmethod ui:view ((designer designer))
   (let* ((page (designer-page designer)) (tab (designer-tab designer))
+         (host (ui:host designer)) (task (sidebar-task page)) (layout (sidebar-layout-for host task))
          (main (if (designer-project designer) (ui:embed page) (window-prompt designer)))
          (forced (or (designer-conflicts designer) (undecided-files designer) (designer-consequences designer)
                      (and (typep tab 'console-tab) (paused-evaluation tab))))
@@ -369,10 +336,12 @@
          (pages (loop for item in (designer-tabs designer)
                       collect (let ((item item))
                                 (list (tab-key item) (tab-title item) (lambda () (dock-view item designer)))))))
+    (unless (equal task (ui:control-state host "dock-task"))
+      (setf (ui:control-state host "dock-task") task (ui:control-state host "design-dock") (sidebar-layout-bottom layout)))
     (ui:column
      (list (toolbar designer)
            (if expanded
-               (ui:dock "design-dock" main pages :size (dock-bottom designer) :minimum 110
+               (ui:dock "design-dock" main pages :size (sidebar-layout-bottom layout) :minimum 110
                         :selected (tab-key tab) :on-select :tab :on-size :dock-bottom
                         :after (ui:row (list (studio-text (if (designer-project designer) (hint page) "") "subtle tiny" :grow 32)
                                              (db-button "collapse" "Collapse" :collapse nil :quiet 90 (and forced t) 32)) :width :grow :height 32))
@@ -425,9 +394,7 @@
 (defmethod perform ((designer designer) (verb (eql :build)) arg)
   (declare (ignore arg))
   (build-system (designer-project designer) (designer-system designer)))
-(defmethod perform ((designer designer) (verb (eql :dock-left)) size) (setf (dock-left designer) (round size)) (remember-layout designer))
-(defmethod perform ((designer designer) (verb (eql :dock-right)) size) (setf (dock-right designer) (round size)) (remember-layout designer))
-(defmethod perform ((designer designer) (verb (eql :dock-bottom)) size) (setf (dock-bottom designer) (round size)) (remember-layout designer))
-(defun remember-layout (designer)
-  (objects:replace-file (ensure-directories-exist (layout-file))
-                          (objects:octets (title "~D ~D ~D" (dock-left designer) (dock-right designer) (dock-bottom designer)))))
+(defmethod perform ((designer designer) (verb (eql :dock-bottom)) size)
+  (let ((app (ui:host designer)))
+    (setf (sidebar-layout-bottom (sidebar-layout-for app (sidebar-task designer))) (round size))
+    (save-sidebar-layouts app)))

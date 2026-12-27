@@ -8,7 +8,7 @@ else in it names opticl, and a game that builds its levels in the image never
 reaches this at all. It is still reached as LISP-GRAPHICS/GL/TEXTURE:PNG-OCTETS, because
 that is where every caller in this tree already looks and moving a file should
 not move a name.")
-  (:export #:png-octets #:png-octets-of))
+  (:export #:png-octets #:png-octets-of #:jpeg-octets))
 (in-package #:lisp-graphics/gl/png)
 
 (defun png-octets (path)
@@ -18,6 +18,10 @@ Octets and not an image: what a texture holds is bytes. Grey and RGB widen to
 RGBA with an opaque alpha, since a source with no alpha channel is an opaque
 source and not an error. Sixteen bits a channel is refused, never narrowed."
   (%rgba (opticl:read-png-file path) path))
+
+(defun jpeg-octets (path)
+  "Return the JPEG at PATH as RGBA8 octets, its width and its height."
+  (%rgba (opticl:read-jpeg-file path) path))
 
 (defun png-octets-of (octets)
   (%rgba (flexi-streams:with-input-from-sequence (in octets) (opticl:read-png-stream in))

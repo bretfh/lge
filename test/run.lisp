@@ -11,7 +11,7 @@
      "session-release" "serve" "echo" "implementation" "style" "native-gpu" "native-ui" "native-api" "canvas" "score" "scene-resources" "frames"
      "app-sdl" "embed" "app-examples" ("app-load" "LGE_FIRST=sdl") ("app-load" "LGE_FIRST=browser") "app-parity" "documentation" "agrees")
     ("browser" "example" "orrery" "relay" "live" "widget-live" "client-live" "app-browser" "page-view" "scene" "studio-page" "studio-live" "headless-lifecycle" "repl")
-    ("studio" "editor" "project" "code" "documents" "builder" "native-studio" "designer" "native-tools" "studio-editors" "studio-team" "studio-resources"
+    ("studio" "editor" "project" "code" "documents" "assets" "builder" "native-studio" "designer" "native-tools" "studio-editors" "studio-drawing" "studio-particles" "studio-team" "studio-resources"
      "studio-mesh" "studio-panels" "studio-layout" "studio-scene" "studio-style" "studio-replay" "studio-collider" "studio-takes" "studio-walk" "studio-metal" "studio-mcp" "guide" "drafts" "operations" "revisions"
      "git" "checks" "process" "release" "handoff" "moments" "shape" "consumers" "skills" "export" "packed")))
 

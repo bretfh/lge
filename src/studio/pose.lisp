@@ -138,6 +138,6 @@
 (defun projected-joints (actor)
   "Project the sampled skeleton into the shared 1000 by 625 editor view.
 The origin is top left. Scale offsets from the center by viewport width."
-  (multiple-value-bind (pose skeleton) (rig:figure-pose actor (original *work*))
+  (multiple-value-bind (pose skeleton) (rig:shown-pose actor (display:live-world *game*) (original *work*))
     (map 'vector (lambda (k) (project actor pose skeleton k))
          (loop for i below (length (field (figure-info) "joints")) collect i))))

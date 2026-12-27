@@ -1,9 +1,23 @@
 (in-package #:lisp-graphics/studio/native)
 
+(defun studio-runtime-place (path)
+  (loop with scene = (find-scene (document *work*) (running))
+        with names = (list (label-of scene))
+        for key in (uiop:split-string path :separator "/")
+        for node = (and scene (find key (field scene "nodes") :key #'identity-of :test #'equal))
+        do (push (if node (label-of node) key) names)
+           (setf scene (when (and node (field node "source")) (find-scene (document *work*) (field node "source"))))
+        finally (return (values (first names) (format nil "~{~A~^   /   ~}" (reverse (rest names)))))))
+
 (defun studio-runtime-name (path)
-  (let* ((sc (find-scene (document *work*) (running)))
-         (n (find path (field sc "nodes") :key #'identity-of :test #'equal)))
-    (if n (label-of n) path)))
+  (nth-value 0 (studio-runtime-place path)))
+
+(defun studio-live-value (kind key value)
+  (let ((schema (draft:property-schema kind key)))
+    (cond ((and (equal (field schema "type") "integer") (eql (field schema "min") 0) (eql (field schema "max") 1))
+           (if (zerop value) "No" "Yes"))
+          ((stringp value) value)
+          (t (title "~A~@[ ~A~]" (json:stringify value) (field schema "unit"))))))
 
 (defun studio-amount (actor key) (field (doc:actor-state actor) key 0))
 (defun studio-gate-track (a)
@@ -97,6 +111,89 @@
      :on-activate :studio-jump :value tick :width :grow :height 32
      :style (if (= tick (r:cursor run)) :selected :item) :class "flat")))
 
+(defmethod ui:handle-action :after ((scene editor-scene) (verb (eql :view)) event)
+  (when (and (paused *work*) (eq (car (ui:event-value event)) :down))
+    (setf (ui:control-state (ui:host scene) "inspect-run") (recording))))
+
+(defmethod ui:handle-action ((scene editor-scene) (verb (eql :inspect-run)) event)
+  (setf (ui:control-state (ui:host scene) "inspect-run") (when (ui:event-value event) (recording))))
+
+(defun scene-live-field (app actor key)
+  (let* ((run (recording)) (path (doc:actor-path actor)) (value (property actor key))
+         (stamp (list run path key value)) (id (title "live-~A" key))
+         (changed (assoc (list path key) (ui:control-state app "run-changes") :test #'equal))
+         (current (and changed (eq run (second changed)) (equalp value (third changed)))))
+    (cond ((and (= (r:cursor run) (r:duration run)) (or (realp value) (equal "colour" key)))
+           (ui:row (list (ui:property-row id (scene-property key actor) value :subject stamp :on-change :tune-actor
+                                          :label-width (if (member-of key '("pitchBy" "gainBy")) 95 66))
+                         (when current
+                           (if (find #\/ path) (studio-text "Run" "tiny accent" 40)
+                               (ui:button "Keep" :id (title "keep-~A" key) :on-activate :keep-actor :subject stamp
+                                          :width 52 :height 29 :style :quiet :class "link"))))
+                   :height 34 :align :center))
+          (t (ui:box (list (studio-text (string-capitalize key) "tiny subtle" 78)
+                           (studio-text (studio-live-value (doc:actor-kind actor) key value) "body"))
+                     :id id :height 24 :width :grow :style '(:flex-direction "row" :gap "4px"))))))
+
+(defun checked-live-field (event)
+  (destructuring-bind (run path key value) (ui:event-subject event)
+    (unless (and (running) (eq run (recording)) (equal path (subject *work*)) (actor-at path)
+                 (equalp value (property (actor-at path) key)))
+      (error "The selected object changed. Inspect it again."))
+    (values run path key value)))
+
+(defmethod ui:handle-action ((scene editor-scene) (verb (eql :tune-actor)) event)
+  (multiple-value-bind (run path key before) (checked-live-field event)
+    (let* ((app (ui:host scene)) (value (if (realp before) (num (ui:event-value event)) (ui:event-value event))) (location (list path key))
+           (changes (ui:control-state app "run-changes"))
+           (start (when (not (find #\/ path)) (field (draft:resolve-property (writer *work*) (running) path key) "value"))))
+      (tr:tune-property run path key value :expected before)
+      (setf (s:dirty *game*) t
+            (ui:control-state app "run-changes")
+            (acons location (list run value start) (remove location changes :key #'first :test #'equal)))
+      (ui:invalidate scene))))
+
+(defmethod ui:handle-action ((scene editor-scene) (verb (eql :keep-actor)) event)
+  (multiple-value-bind (run path key value) (checked-live-field event)
+    (let* ((app (ui:host scene)) (changes (ui:control-state app "run-changes"))
+           (change (assoc (list path key) changes :test #'equal)) (draft (writer *work*)))
+      (unless (and change (eq run (second change)) (fourth change) (equalp value (third change)))
+        (error "No local edit to keep on this placement."))
+      (draft:commit draft (draft:make-request draft "scene/set-property" (running) path
+                                             (object "key" key "expected" (fourth change) "value" value)))
+      (setf (ui:control-state app "run-changes") (remove change changes))
+      (note (title "Kept ~A on ~A in the draft." key (studio-runtime-name path))))))
+
+(defmethod ui:handle-action :before ((scene editor-scene) (verb (eql :command)) event)
+  (when (member-of (ui:event-value event) '("run" "test" "stop"))
+    (setf (ui:control-state (ui:host scene) "run-changes") nil
+          (ui:control-state (ui:host scene) "inspect-run") nil)))
+
+(defun inspected-actor (app)
+  (when (running)
+    (let* ((path (subject *work*)) (actor (actor-at path)) (kind (when actor (doc:actor-kind actor)))
+           (assets (when actor (actor-assets app actor))))
+      (when actor
+        (unless (eq (ui:control-state app "inspect-run") (recording))
+          (return-from inspected-actor
+            (list (studio-button "inspect-run" (title "Inspect   /   ~A" (studio-runtime-name path)) :inspect-run t :grow :style :button))))
+        (append
+         (list (studio-button "inspect-run" "Hide details" :inspect-run nil :grow :style :button)
+               (studio-heading (studio-runtime-name path) (studio-text (kind-name kind) "tiny accent" 83))
+               (studio-text (nth-value 1 (studio-runtime-place path)) "tiny subtle"))
+         assets
+         (when (and (paused *work*) (rig:rig-of actor)) (pose-monitor actor))
+         (when (equal kind "Sound")
+           (multiple-value-bind (gain pitch) (lisp-graphics/scene/sound:emitter-values actor)
+             (list (studio-text (title "Gain ~,2F    /    Pitch ~,2Fx" gain pitch) "tiny accent"))))
+         (list (studio-text (if (= (r:cursor (recording)) (r:duration (recording)))
+                               "Changes stay in this run until kept." "Go to Live to change values.") "tiny subtle"))
+         (loop for schema across (field (catalogue) kind) for key = (aref schema 0) for value = (property actor key)
+               when (and (not (and assets (member-of key '("sound" "image"))))
+                         (or (numberp value) (and (stringp value) (plusp (length value)))))
+                 collect (scene-live-field app actor key))
+         (list (studio-rule)))))))
+
 (defun studio-monitor (app)
   (let* ((run (recording)) (world (s:live-world *game*)) (actors (doc:world-actors world))
          (events (studio-events app run)))
@@ -109,6 +206,7 @@
         (studio-rule)
         (ui:box
          (append
+          (inspected-actor app)
           (when (of-kind "Switch")
             (append (list (studio-heading "Switches"))
                     (mapcar #'studio-switch-row (of-kind "Switch"))
@@ -124,7 +222,7 @@
           (if events (loop for event in events for i from 0 collect (studio-event-row event i run))
               (list (studio-text (if (monitor-channels) "No state changes yet" "No switches, gates or counters") "subtle body"))))
          :id "monitor" :height :grow :width :grow
-         :style '(:overflow "scroll" :flex-direction "column" :gap "6px" :padding "0 8px 0 0"))
+         :style '(:overflow "scroll" :flex-direction "column" :gap "6px" :padding "0 14px 0 0"))
         (studio-rule)
         (studio-text "Stop returns to the editable scene." "tiny subtle"))
        :height :grow :width 308 :class "panel" :padding 14 :gap 6))))

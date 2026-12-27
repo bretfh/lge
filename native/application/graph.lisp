@@ -284,9 +284,9 @@
                          :int (tex:height image) :uint #x1908 :uint #x1406 :pointer ptr :void)))
                  (setf (resource-payload resource) palette))))))
 
-(defun frame (device host width height)
+(defun frame (device host width height &optional (viewer (first (lisp-graphics/app:viewers host))))
   "Run the current ordered graph in the SDL context using the same GLSL ES as WebGL."
-  (let* ((*device* device) (output (r::output-for host (first (lisp-graphics/app:viewers host))))
+  (let* ((*device* device) (output (r::output-for host viewer))
          (camera (find-if #'r::camera-p output :key #'cdr))
          (palettes (loop for (node . item) in output when (r::pose-p item)
                          collect (cons (pose:palette-texture (r::joint-skeleton item))

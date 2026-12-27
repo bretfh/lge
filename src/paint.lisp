@@ -2,18 +2,21 @@
   (:use #:cl)
   (:documentation "Draw on a surface. A window's surface draws at once and a page's surface is sent to the browser.
 Coordinates are logical pixels. A color is #xRRGGBB or four numbers from 0 to 1.")
-  (:export #:surface #:recording #:commands #:*surface* #:picture-file #:picture-size #:resize #:scale #:clear #:rect #:line #:circle #:path #:text #:extent #:picture
+  (:export #:surface #:recording #:commands #:*surface* #:*part* #:picture-file #:picture-size #:resize #:scale #:clear #:rect #:line #:circle #:path #:text #:extent #:baseline-offset #:picture
            #:drop-shadow #:gradient #:with-clip #:call-with-clip #:with-group #:call-with-group #:surface-metrics
            #:call-with-stage #:with-stage #:color-list
-           #:make #:dispose #:pixels #:png #:png-bytes #:color #:image #:scene))
+           #:make #:dispose #:text-mask #:pixels #:png #:png-bytes #:color #:image #:scene))
 (in-package #:lisp-graphics/paint)
 
 (defclass surface () ())
+(defvar *part* nil "A stable instance key for the object being drawn, set by CANVAS:WITH-PART.")
 (defvar *surface* nil "The surface a drawing function called without arguments draws on.")
 
 (defgeneric make (width height &optional scale)
   (:documentation "A surface to draw on in memory, WIDTH by HEIGHT device pixels with SCALE of them in a logical pixel."))
 (defgeneric dispose (surface) (:documentation "Free what SURFACE holds."))
+(defgeneric text-mask (surface string face size width)
+  (:documentation "Shape and wrap STRING on a scratch surface. Return one string of hex alpha pairs per row, WIDTH pixels wide."))
 (defgeneric pixels (surface) (:documentation "What is drawn on SURFACE, four bytes a pixel in the order blue, green, red, alpha."))
 (defgeneric color (surface color &optional alpha) (:documentation "Draw in COLOR from now on."))
 (defgeneric png (pixels width height path) (:documentation "Write pixels in memory to PATH as a PNG file."))
@@ -99,6 +102,13 @@ Coordinates are logical pixels. A color is #xRRGGBB or four numbers from 0 to 1.
           (if fill (ink fill alpha) "") (if stroke (ink stroke alpha) "") weight))
 (defmethod text ((s recording) text x y color &key (size 14) (face "Sans") width (alpha 1))
   (unless (equal text "") (record s "text" text (left s x) (top s y) (ink color alpha) size face (or width 0))))
+(defgeneric baseline-offset (surface text size face)
+  (:documentation "Return the text baseline below the top of a line in logical pixels. Estimate it when no font backend is available.")
+  (:method (surface text size face)
+    (declare (ignore text))
+    (* .8 (lisp-graphics/ui/metrics:line-height surface :size size :face face)))
+  (:method ((surface recording) text size face)
+    (baseline-offset (surface-metrics surface) text size face)))
 (defmethod extent ((s recording) text &optional (size 14) (face "Sans") width)
   (let ((lines (if width (lisp-graphics/ui/metrics:wrap (surface-metrics s) text width :size size :face face)
                    (uiop:split-string text :separator '(#\Newline)))))

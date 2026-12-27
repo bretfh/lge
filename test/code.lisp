@@ -106,3 +106,46 @@
     (assert (equal '() (after (lines "(defclass deck () ((a) (b :initform 1) (c)))" "(defmacro m () 1)"))))
     (assert (equal '(studio:needs-recompile) (after (lines "(defclass deck () ((a) (b :initform 1)))" "(defmacro m () 2)"))))))
 (format t "~&PASS one buffer per file, uses, definitions, completion, rename, reload and merge~%")
+
+(defclass keep-deck () ((crew :initform 5)))
+(defun capacity () 9)
+(let ((before "(in-package :code-test) (defclass keep-deck () ((crew :initform 5))) (defun capacity () 9)")
+      (deck (make-instance 'keep-deck)))
+  (dolist (new '("(in-package :code-test) (defun capacity () 99) (defclass keep-deck () ())"
+                 "(in-package :code-test) (defclass keep-deck () ((crew :type string)))"))
+    (assert (typep (first (studio:install-changes before new)) 'studio:needs-restart))
+    (assert (= 5 (slot-value deck 'crew)))
+    (assert (= 9 (funcall 'capacity))))
+  (assert (handler-case (progn (studio:install-changes before "(in-package :code-test) (defun capacity () 42) (defun oops () (let ((1 2)) 3))") nil)
+            (error () t)))
+  (assert (= 9 (funcall 'capacity)))
+  (studio:install-changes before "(in-package :code-test) (defclass keep-deck () ((crew :initform 5) (extra :initform 1))) (defun capacity () 21)")
+  (assert (= 21 (funcall 'capacity)))
+  (assert (and (= 5 (slot-value deck 'crew)) (= 1 (slot-value deck 'extra)))))
+(format t "~&PASS incompatible definitions and failed compilation leave the running code intact~%")
+
+(let ((message (handler-case
+                   (studio:install-changes "(in-package :code-test)"
+                                           (lines "(in-package :code-test)" "(defun capacity () 33)"
+                                                  "(defparameter *cargo* (error \"no space\"))"
+                                                  "(defun unreachable () 55)"))
+                 (error (e) (princ-to-string e)))))
+  (assert (and (search "stopped at *cargo*" message :test #'char-equal)
+               (search "installed: capacity" message :test #'char-equal)
+               (search "no space" message) (= 33 (capacity)) (not (fboundp 'unreachable)))))
+
+(let ((before (lines "(in-package :code-test)" "(defmacro sail-speed () 5)"))
+      (after (lines "(in-package :code-test)" "(defmacro sail-speed () 11)")))
+  (put "wind/wind.asd" "(asdf:defsystem \"wind\" :serial t :components ((:file \"wind\") (:file \"course\")))")
+  (put "wind/wind.lisp" before)
+  (put "wind/course.lisp" (lines "(in-package :code-test)"
+                                  "(defun north () (sail-speed)) (defun south () (- (sail-speed)))"
+                                  "(defparameter *remember* (sail-speed))"))
+  (let ((project (studio:open-project (merge-pathnames "wind/" *dir*))))
+    (studio:load-project project)
+    (put "wind/wind.lisp" after)
+    (let ((effect (first (studio:install-changes before after))))
+      (assert (= 5 (north)))
+      (studio:settle effect project)
+      (assert (and (= 11 (north)) (= -11 (south)) (= 5 (symbol-value '*remember*)))))))
+(format t "~&PASS initializer failure identifies installed definitions and macro users recompile from saved source~%")

@@ -1,7 +1,7 @@
 (defpackage #:lisp-graphics/scene/play
   (:use #:cl #:lisp-graphics/scene/document)
   (:export #:player-p #:position-of #:shapes #:block-shape #:*world* #:advance #:trigger #:signal-target #:state
-           #:mesh-points #:mesh-indices #:collision-shapes))
+           #:mesh-points #:mesh-indices #:collision-shapes #:footing-boxes #:footing #:smooth-ground-p #:ground-height #:ground-surface))
 (in-package #:lisp-graphics/scene/play)
 
 (defun turn (x z yaw)
@@ -183,11 +183,49 @@ is no player, activate the first gate or switch. Other targets do nothing."
       (cond ((is-kind subject "Switch") (toggle subject) (signal-target subject))
             ((is-kind subject "Gate") (toggle subject))))))
 
+(defun smooth-ground-p (actor)
+  "True when this terrain joins the measured points with triangles."
+  (and (equal "Terrain" (actor-kind actor)) (plusp (property actor "smooth"))))
+
+(defun ground-level (cells n)
+  (if (zerop (length cells)) 0 (* .2 (aref (aref cells n) 0))))
+
+(defun ground-height (actor x z)
+  "World height of the smooth terrain at X,Z, interpolated on its rendered triangle. NIL outside it."
+  (multiple-value-bind (ox oy oz yaw) (position-of actor)
+    (multiple-value-bind (dx dz) (turn (- x ox) (- z oz) (- yaw))
+      (let* ((size (property actor "size")) (u (+ 4 (/ dx size))) (v (+ 4 (/ dz size))))
+        (when (and (<= 0 u 8) (<= 0 v 8))
+          (let* ((i (min 7 (floor u))) (j (min 7 (floor v))) (index (+ i (* j 9)))
+                 (a (- u i)) (b (- v j)) (cells (property actor "cells")))
+            (flet ((h (offset) (ground-level cells (+ index offset))))
+              (+ oy (if (<= (+ a b) 1)
+                        (+ (* (- 1 a b) (h 0)) (* a (h 1)) (* b (h 9)))
+                        (+ (* (- (+ a b) 1) (h 10)) (* (- 1 b) (h 1)) (* (- 1 a) (h 9))))))))))))
+
+(defun ground-surface (actor)
+  "Evaluated world positions, triangle indices and paint colours of a smooth terrain."
+  (let* ((cells (property actor "cells")) (size (property actor "size"))
+         (points (make-array 243)) (indices (make-array 384)) (tints (make-array 128)))
+    (multiple-value-bind (x y z yaw) (position-of actor)
+      (dotimes (i 81)
+        (multiple-value-bind (u v) (turn (* size (- (mod i 9) 4)) (* size (- (floor i 9) 4)) yaw)
+          (setf (aref points (* 3 i)) (+ x u) (aref points (+ 1 (* 3 i))) (+ y (ground-level cells i))
+                (aref points (+ 2 (* 3 i))) (+ z v))))
+      (dotimes (i 64)
+        (let ((n (+ (mod i 8) (* 9 (floor i 8)))))
+          (loop for offset in '(0 9 1 1 9 10) for at from (* 6 i) do (setf (aref indices at) (+ n offset)))
+          (loop for at from (* 2 i) for index in (list n (+ n 10))
+                do (setf (aref tints at) (if (zerop (length cells)) "" (aref (aref cells index) 1))))))
+      (values points indices tints))))
+
 (defun blocked-p (world player)
   "Test the block vector directly for each movement axis and avoid rotating
 points against axis-aligned walls."
   (multiple-value-bind (x y z) (position-of player)
-    (loop for box in (collision-shapes world)
+    (or (loop for ground in (world-actors world) thereis
+          (and (smooth-ground-p ground) (> (or (ground-height ground x z) y) (+ y .001))))
+        (loop for box in (collision-shapes world)
           thereis
           (and (plusp (aref box 9))
                (< (- (aref box 2) (* (aref box 5) .5)) (+ y 1.21))
@@ -195,17 +233,45 @@ points against axis-aligned walls."
                (let ((dx (- x (aref box 1))) (dz (- z (aref box 3))) (yaw (aref box 7)))
                  (unless (zerop yaw) (multiple-value-setq (dx dz) (turn dx dz (- yaw))))
                  (and (< (abs dx) (+ (* .5 (aref box 4)) .27))
-                      (< (abs dz) (+ (* .5 (aref box 6)) .27))))))))
+                      (< (abs dz) (+ (* .5 (aref box 6)) .27)))))))))
+
+(defun footing-boxes (world)
+  "The platforms, steps and terrain cells that support a walker in WORLD."
+  (loop for actor in (world-actors world)
+        when (member (actor-kind actor) '("Stairs" "Floor" "Terrain") :test #'equal)
+          append (funcall (kind-draw (kind-of (actor-kind actor))) actor)))
+
+(defun footing (world x y z &optional (boxes (footing-boxes world)))
+  "Highest supporting platform within a step of Y. Pass NIL for Y to inspect the top surface."
+  (let ((best nil))
+    (dolist (actor (world-actors world))
+      (when (smooth-ground-p actor)
+        (let ((top (ground-height actor x z)))
+          (when (and top (or (null y) (<= top (+ y .301))) (or (null best) (> top best)))
+            (setf best top)))))
+    (dolist (box boxes best)
+      (let ((top (+ (aref box 2) (* .5 (aref box 5)))))
+        (when (and (or (null y) (<= top (+ y .301))) (or (null best) (> top best)))
+          (multiple-value-bind (dx dz) (turn (- x (aref box 1)) (- z (aref box 3)) (- (aref box 7)))
+            (when (and (< (abs dx) (+ (* .5 (aref box 4)) .27))
+                       (< (abs dz) (+ (* .5 (aref box 6)) .27)))
+              (setf best top))))))))
 
 (defun walk (world actor keys dt)
   (flet ((down (code) (if (member code keys :test #'equal) 1 0)))
     (let* ((dx (- (down "KeyD") (down "KeyA"))) (dz (- (down "KeyS") (down "KeyW")))
            (distance (* dt (property actor "speed") (if (zerop (* dx dz)) 1 .7071068))))
       (loop for key in '("x" "z") for delta in (list dx dz) unless (zerop delta) do
-        (let ((old (property actor key)))
-          (setf (gethash key (actor-properties actor)) (+ old (* distance delta)))
-          (when (blocked-p world actor)
-            (setf (gethash key (actor-properties actor)) old)))))))
+        (let ((old (property actor key)) (before (property actor "y")) (table (actor-properties actor)))
+          (setf (gethash key table) (+ old (* distance delta)))
+          (multiple-value-bind (x y z) (position-of actor)
+            (let ((floor (footing world x y z)))
+              (when floor (setf (gethash "y" table) (+ before (- floor y))))
+              (when (and (not floor) (field (actor-state actor) "baseY"))
+                (setf (gethash "y" table) (state actor "baseY")))
+              (cond ((blocked-p world actor) (setf (gethash key table) old (gethash "y" table) before))
+                    (floor (unless (field (actor-state actor) "baseY") (setf (state actor "baseY") before)))
+                    (t (remhash "baseY" (actor-state actor)))))))))))
 
 (defun move-figure (world actor keys dt)
   "Advance the run clock by accepted displacement. A blocked player returns

@@ -172,13 +172,15 @@
 (macrolet ((numbers (&rest kinds)
              `(progn ,@(loop for kind in kinds collect
                          `(defmethod property-editor ((kind (eql ',kind)) property value &key id on-change subject)
-                            (let ((limits (when (consp (getf property :type)) (remove '* (rest (getf property :type))))))
-                              (if (and (realp value) (realp (first limits)) (realp (second limits)) (<= (- (second limits) (first limits)) 100) (not (eq kind 'integer)))
-                                  (rt:row (list (slider :id (part id "slide") :value value :low (first limits) :high (second limits) :on-commit on-change :subject subject :w :grow :h 30)
-                                                (rt:control :id id :role :field :title (number-text value) :on on-change :arg (make-event id subject nil) :h 30 :w 64))
-                                          :w :grow :h 30 :gap 8)
-                                  (number-field value :id id :on-change on-change :subject subject :unit (let ((unit (getf property :unit))) (when unit (string-downcase unit)))
-                                                      :low (first limits) :high (second limits) :step (if (or (eq kind 'integer) (not (floatp value))) 1 1/10)))))))))
+                            (let* ((type (getf property :type))
+                                   (limits (when (consp type) (rest type)))
+                                   (unit (getf property :unit)))
+                              (number-field value :id id :on-change on-change :subject subject
+                                            :unit (when unit (string unit)) :mixed (getf property :mixed)
+                                            :default (getf property :default)
+                                            :low (when (realp (first limits)) (first limits))
+                                            :high (when (realp (second limits)) (second limits))
+                                            :step (getf property :step (if (eq kind 'integer) 1 1/10)))))))))
   (numbers real integer float single-float double-float number rational))
 (defmethod property-editor ((kind (eql :color)) property value &key id on-change subject)
   (declare (ignore property))
@@ -192,7 +194,7 @@
              `(progn ,@(loop for (kind unit step) in kinds collect
                          `(defmethod property-editor ((kind (eql ,kind)) property value &key id on-change subject)
                             (let ((number (if (stringp value) (handler-case (style:parse-value ,kind value) (error () nil)) value)))
-                              (if (realp number) (number-field number :id id :on-change on-change :subject subject :unit ,unit :step ,step :low (unless (member :negative (uiop:ensure-list (getf property :type))) 0))
+                              (if (realp number) (number-field number :id id :on-change on-change :subject subject :unit ,unit :step ,step :default (getf property :default) :mixed (getf property :mixed) :low (unless (member :negative (uiop:ensure-list (getf property :type))) 0))
                                   (call-next-method))))))))
   (lengths (:length "px" 1) (:weight nil 100) (:number nil 1/10) (:integer nil 1)))
 

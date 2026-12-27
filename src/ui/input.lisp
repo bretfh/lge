@@ -203,7 +203,7 @@
     (push (copy-tree event) (app-log app)))
   (setf (app-events app) event)
   (when (member (first event) '(:key :key-up)) (setf (app-mods app) (or (third event) 0)))
-  (when (member (first event) '(:key :key-up :text :composition))
+  (when (member (first event) '(:key :key-up :text :composition :pad-down :pad-up :pad-lost :finger-down :finger-up :finger-move))
     (let ((handled (offer app (target app (app-focus app)) event)))
       (when handled (return-from route (if (eq handled :deferred) t (invalidate app))))))
   (case (first event)

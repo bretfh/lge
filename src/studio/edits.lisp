@@ -134,6 +134,14 @@
   (declare (ignore document inputs))
   (list (cons (d:reference nil :definition (format nil "defmethod (view (~(~A~)))" (d:reference-within subject))) :text)))
 
+(edit-operation "control/bind" :control '(("property" :string) ("slot" :string) ("conversion" :string))
+                "Read a slot of this view in a control property."
+                (lambda (control document input)
+                  (declare (ignore document))
+                  (b:bind-property control (property-key (funcall input "property")) (funcall input "slot")
+                                   (find (funcall input "conversion") '(:direct :text :count) :test #'string-equal)))
+                :reads #'reads-named)
+
 (edit-operation "control/set-property" :control '(("property" :string) ("value" :string) ("scope" :string :optional) ("selector" :string :optional) ("state" :string :optional) ("others" :list :optional))
                 "Set a property of a control and of OTHERS, or a style of the rule that SELECTOR names, each one's own by default. An empty value removes it."
                 (lambda (control document input)
@@ -168,6 +176,11 @@
                   (declare (ignore document))
                   (flet ((named (key) (or (b:find-control (b:control-design control) key) (error "No control ~A" key))))
                     (b:move-control control (named (funcall input "to")) (and (funcall input "before") (named (funcall input "before"))))))
+                :reads #'reads-view)
+(edit-operation "control/extract" :control '(("name" :string) ("state" :string) ("others" :list :optional))
+                "Extract adjacent controls as a component, retaining their data and events."
+                (lambda (control document input) (declare (ignore document))
+                  (b:extract-component (all-controls control input) (funcall input "name") (funcall input "state")))
                 :reads #'reads-view)
 (edit-operation "control/group" :control '(("operator" :string) ("others" :list :optional)) "Put a control, and OTHERS beside it, inside a new row or column."
                 (lambda (control document input) (declare (ignore document)) (b:group-controls (all-controls control input) (funcall input "operator"))) :reads #'reads-view)
@@ -260,8 +273,14 @@
    (record :initarg :record :reader change-record)
    (moves :initarg :moves :initform nil :accessor change-moves)))
 (defmethod reference-after ((change draft-change) reference backward)
-  (loop for (from to) in (change-moves change)
-        when (and (equal (d:reference-id reference) (if backward to from)) (eq (d:reference-kind reference) :control))
+  (loop with directory = (project-directory (change-project change))
+        for (from to within path) in (change-moves change)
+        when (and (eq (d:reference-kind reference) :control)
+                  (equal (d:reference-id reference) (if backward to from))
+                  (equal (d:reference-within reference) within)
+                  (d:reference-document reference)
+                  (uiop:pathname-equal (merge-pathnames path directory)
+                                       (merge-pathnames (d:reference-document reference) directory)))
           return (renamed-reference reference :id (if backward from to))
         finally (return reference)))
 (defclass edit (draft-change)

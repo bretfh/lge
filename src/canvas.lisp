@@ -3,7 +3,7 @@
   (:local-nicknames (#:p #:lisp-graphics/paint) (#:resource #:lisp-graphics/resource) (#:sprite #:lisp-graphics/sprite))
   (:documentation "Drawing calls for a UI:SURFACE or any other painter. They draw on the surface being painted, in its own units.
 A color is #xRRGGBB and an alpha is from 0 to 255.")
-  (:export #:box #:line #:text #:sprite #:stage #:stage-rows #:cell #:setting #:music #:tone #:effect #:held #:pressed
+  (:export #:box #:line #:text #:sprite #:stage #:stage-origin #:stage-rows #:cell #:setting #:music #:tone #:effect #:held #:pressed
            #:path #:image #:scene #:with-clip #:with-transform #:with-part #:part-at #:find-sprite #:find-stage
            #:*sheet* #:*stages* #:*settings* #:*effects* #:*tick* #:*buttons* #:*pressed* #:*mx* #:*my* #:*music* #:*notes* #:*played* #:play))
 (in-package #:lisp-graphics/canvas)
@@ -20,7 +20,6 @@ A color is #xRRGGBB and an alpha is from 0 to 255.")
 (defvar *music* -1)
 (defvar *notes* nil)
 (defvar *played* nil)
-(defvar *part* nil)
 
 (defun surface () (or p:*surface* (error "Draw inside UI:SURFACE")))
 (defun fade (alpha) (/ alpha 255))
@@ -57,8 +56,8 @@ A color is #xRRGGBB and an alpha is from 0 to 255.")
   "Draw and pick in units moved to X and Y, turned by TURN degrees and scaled by a number or a list of two."
   `(p:with-group ((surface) :matrix (transform-matrix ,x ,y ,turn ,scale) :alpha (fade ,alpha)) ,@body))
 (defmacro with-part ((key) &body body)
-  "Name what BODY draws KEY, for PART-AT to answer."
-  `(let ((*part* ,key)) ,@body))
+  "Name what BODY draws KEY. PART-AT and Studio can identify repeated instances by this stable key."
+  `(let ((p:*part* ,key)) ,@body))
 
 (defgeneric find-sprite (name)
   (:documentation "The sheet's entry for a sprite's name or number.")
@@ -103,8 +102,28 @@ A color is #xRRGGBB and an alpha is from 0 to 255.")
 (defun cell (stage column row &optional (layer 0))
   "The brush key at COLUMN and ROW of a tile map."
   (char (aref (stage-rows stage layer) row) column))
-(defun stage (name &optional (x 0) (y 0) (layer nil))
-  "Draw a tile map, or one LAYER of it."
+(defvar *stage-view* nil)
+(defun stage-origin (&optional name)
+  "Return the initial camera X and Y in map pixels and the map name when started
+from that map in Studio. With no matching view return 0, 0 and NIL."
+  (if (and *stage-view* (or (null name) (and (symbolp name) (string-equal name (first *stage-view*)))))
+      (values (second *stage-view*) (third *stage-view*) (first *stage-view*))
+      (values 0 0 nil)))
+(defun stage (name &optional (x (- (stage-origin name))) (y (- (nth-value 1 (stage-origin name)))) layer width height)
+  "Draw a tile map or one LAYER. X and Y default to minus STAGE-ORIGIN.
+Supply WIDTH and HEIGHT in map pixels to visit only tiles in a viewport at 0,0."
+  (when (symbolp name)
+    (let* ((map (resource:value name)) (size (sprite:map-size map)))
+      (loop for item in (sprite:map-layers map) for i from 0
+            when (and (sprite:layer-visible item) (or (null layer) (= layer i)))
+              do (let ((left (* x (sprite:layer-parallax item))) (top (* y (sprite:layer-parallax item))))
+                   (loop for row from (if height (max 0 (floor (- top) size)) 0)
+                         below (min (sprite:map-rows map) (if height (ceiling (- height top) size) (sprite:map-rows map))) do
+                     (loop for col from (if width (max 0 (floor (- left) size)) 0)
+                           below (min (sprite:map-columns map) (if width (ceiling (- width left) size) (sprite:map-columns map))) do
+                       (let ((image (sprite:tile-image map col row i)) (u (+ left (* size col))) (v (+ top (* size row))))
+                         (cond ((integerp image) (box u v size size image)) (image (sprite image u v))))))))
+      (return-from stage nil)))
   (destructuring-bind (name size brushes layers) (find-stage name)
     (declare (ignore name))
     (loop for rows across layers for i from 0
@@ -136,7 +155,7 @@ A color is #xRRGGBB and an alpha is from 0 to 255.")
   (let ((p:*surface* (make-instance 'probe :x x :y y))) (funcall draw) (probe-found p:*surface*)))
 
 (defun over-p (probe x y w h) (and (<= x (probe-x probe)) (< (probe-x probe) (+ x w)) (<= y (probe-y probe)) (< (probe-y probe) (+ y h))))
-(defun touch (probe over) (when (and over *part*) (setf (probe-found probe) *part*)))
+(defun touch (probe over) (when (and over p:*part*) (setf (probe-found probe) p:*part*)))
 (defun near-line-p (probe x y x2 y2 reach)
   (let* ((dx (- x2 x)) (dy (- y2 y)) (long (+ (* dx dx) (* dy dy))) (px (- (probe-x probe) x)) (py (- (probe-y probe) y))
          (at (if (zerop long) 0 (max 0 (min 1 (/ (+ (* px dx) (* py dy)) long))))) (u (- px (* at dx))) (v (- py (* at dy))))

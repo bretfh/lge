@@ -13,16 +13,10 @@
 
 (defmethod initialize-instance :after ((change change) &key)
   (setf (change-files change)
-        (remove-if (lambda (file) (equal (second file) (third file))) (changes change))))
+        (remove-if (lambda (file) (same-content-p (second file) (third file))) (changes change))))
 
 (defmethod print-object ((change change) stream)
   (print-unreadable-object (change stream :type t) (write-string (change-label change) stream)))
-
-(defun write-text (path text)
-  (let ((path (ensure-directories-exist path)))
-    (files:replace-file path (files:octets text)
-                        :mode (if (uiop:file-exists-p path)
-                                  (logand #o777 (sb-posix:stat-mode (sb-posix:stat (namestring path)))) #o644))))
 
 (defun journal-file (project) (merge-pathnames ".lge-save" (project-directory project)))
 (defun data-file (path data)
@@ -31,9 +25,11 @@
   (let ((text (read-text path)))
     (when text (with-standard-io-syntax (let ((*read-eval* nil)) (ignore-errors (read-from-string text)))))))
 
+(defvar *after-file-write* nil)
 (defun put-files (files)
   (loop for (path nil after) in files do
-    (cond (after (write-text path after)) ((uiop:file-exists-p path) (delete-file path)))))
+    (cond (after (write-text path after)) ((uiop:file-exists-p path) (delete-file path)))
+    (when *after-file-write* (funcall *after-file-write* path))))
 
 (defun write-files (project files)
   (files:locked
@@ -41,7 +37,7 @@
    (lambda ()
      (when (pending-save project) (error "A save was interrupted. Finish or restore it first."))
      (loop for (path before) in files
-           unless (equal before (read-text path))
+           unless (content-on-disk-p path before)
              do (error "~A changed on disk. Reload it first." (file-namestring path)))
      (when (rest files)
        (data-file (journal-file project) (loop for (path before after) in files collect (list (namestring path) before after))))
@@ -50,7 +46,7 @@
   (told-of project files))
 
 (defun told-of (project files)
-  (loop for (path nil after) in files do (update-buffer project path after))
+  (loop for (path nil after) in files do (update-buffer project path (when (stringp after) after)))
   (when (project-listener project) (funcall (project-listener project) files)))
 
 (defgeneric pending-save (project)
@@ -60,11 +56,19 @@
 
 (defgeneric recover (project way)
   (:method ((project project) way)
-    (let ((files (loop for (path before after) in (pending-save project)
-                       collect (if (eq way :restore) (list path after before) (list path before after)))))
-      (put-files files)
-      (delete-file (journal-file project))
-      (told-of project files)
+    (let ((files
+            (files:locked
+             (project-directory project)
+             (lambda ()
+               (let ((files (loop for (path before after) in (pending-save project)
+                                  unless (or (content-on-disk-p path before) (content-on-disk-p path after))
+                                    do (error "~A changed after the interruption. Resolve it before recovery." (file-namestring path))
+                                  collect (ecase way (:restore (list path after before)) (:finish (list path before after))))))
+                 (when files
+                   (put-files files)
+                   (delete-file (journal-file project)))
+                 files)))))
+      (when files (told-of project files))
       files)))
 
 (defun work-file (project) (merge-pathnames ".lge-work" (project-directory project)))

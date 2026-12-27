@@ -7,6 +7,14 @@
    (still :initform nil :accessor page-still)
    (picking :initform nil :accessor page-picking)
    (picked :initform nil :accessor page-picked)
+   (pick-box :initform nil :accessor page-pick-box)
+   (track :initform nil :accessor page-track)
+   (pins :initform nil :accessor page-pins)
+   (saved-pins :initform nil :accessor page-saved-pins)
+   (tuning :initform nil :accessor page-tuning)
+   (asset :initform nil :accessor page-asset)
+   (whole :initform nil :accessor page-whole-window)
+   (inspection :initform nil :accessor page-inspection)
    (under :initform nil :accessor page-under)))
 
 (defclass pane ()
@@ -15,12 +23,13 @@
    (elapsed :initform 0 :accessor pane-elapsed)
    (halted :initform nil :accessor pane-halted)
    (size :initform nil :accessor pane-size)
+   (players :initform (make-instance 'player-session) :reader pane-players)
    (focused :initform nil :accessor pane-focused)))
 
 
 (defmethod page-title ((page running-page)) "Running")
 (defmethod page-shown-p ((page running-page)) (page-program page))
-(defmethod hint ((page running-page)) "Click the window to give it the keyboard. Click elsewhere to take it back.")
+(defmethod hint ((page running-page)) "Edit selects a control. Interact sends input to the program. Escape switches modes.")
 
 (defun designer-program (designer) (page-program (page-of designer 'running-page)))
 (defun running-p (designer)
@@ -52,27 +61,27 @@
   (trust-project (designer-project designer))
   (stop-running designer)
   (let ((program (start-kind kind designer)) (page (page-of designer 'running-page)))
-    (setf (page-program page) (studio:start-program program) (page-picked page) nil (page-still page) nil)
+    (setf (page-tuning page) nil (page-pins page) nil (page-program page) (studio:start-program program) (page-picked page) nil (page-track page) nil (page-pick-box page) nil (page-under page) nil (page-asset page) nil (page-inspection page) nil (page-picking page) nil (page-still page) nil)
     (show-page designer 'running-page)
     (note (title "~A ~A" (studio:program-label program) (designer-system designer)))))
 
 (defmethod perform ((designer designer) (verb (eql :stop)) arg)
   (declare (ignore arg))
   (when (running-p designer) (studio:stop (designer-program designer))))
-(defmethod perform ((page running-page) (verb (eql :screen)) host) (setf (page-shown page) host))
+(defmethod perform ((page running-page) (verb (eql :screen)) host)
+  (unless (eq host (page-shown page)) (setf (page-tuning page) nil (page-picked page) nil (page-track page) nil (page-pick-box page) nil (page-under page) nil (page-asset page) nil (page-inspection page) nil (page-shown page) host)))
 (defmethod perform ((designer designer) (verb (eql :restart)) choice)
   (destructuring-bind ((program restart) text) choice
     (studio:choose-restart program restart text)
     (dolist (pane (page-panes (page-of designer 'running-page))) (setf (pane-halted pane) nil))))
 
-;;; Panes
-
 (defun find-pane (page host) (find host (page-panes page) :key #'pane-host))
 
 (defun release-pane (page pane)
+  (end-sharing pane)
   (setf (page-panes page) (remove pane (page-panes page)))
   (when (eq (pane-host pane) (page-shown page))
-    (setf (page-shown page) (and (page-panes page) (pane-host (first (page-panes page))))))
+    (setf (page-tuning page) nil (page-picked page) nil (page-track page) nil (page-pick-box page) nil (page-under page) nil (page-asset page) nil (page-inspection page) nil (page-shown page) (and (page-panes page) (pane-host (first (page-panes page))))))
   (embed:close-screen (pane-screen pane)))
 
 (defun stop-running (designer)
@@ -88,9 +97,7 @@
     pane))
 
 (defun drive-pane (page pane &optional events seconds)
-  (let ((ok (studio:drive-host (page-program page) (pane-host pane) :events events :seconds seconds)))
-    (setf (pane-halted pane) (not ok) (pane-elapsed pane) 0)
-    (when ok (embed:update-screen (pane-screen pane)))))
+  (drive-players page pane (player-action pane events) seconds))
 
 (defun refresh-running (designer)
   (dolist (pane (page-panes (page-of designer 'running-page)))
@@ -102,11 +109,12 @@
     (incf (pane-elapsed pane) seconds)
     (when (and size (eq :running (studio:program-status (page-program page)))
                (studio:with-program ((page-program page)) (apply #'embed:resize-screen screen size)))
-      (embed:update-screen screen)
+      (update-player-screen page pane)
       (ui:invalidate (app:root app)))
     (when (and (pane-focused pane) (not (equal "running" (ui:focused app))))
       (setf (pane-focused pane) nil)
       (drive-pane page pane '((:blur))))
+    (tick-players page pane seconds)
     (when (and size (not (page-still page)) (not (pane-halted pane)) (or (rt:pending-p host) (and delay (<= delay (pane-elapsed pane)))))
       (drive-pane page pane nil (pane-elapsed pane))
       (ui:invalidate (app:root app)))))
@@ -114,6 +122,8 @@
 (defmethod core:advance ((page running-page) seconds)
   (let ((program (page-program page)) (app (page-app page)))
     (when program
+      (when (and (typep program 'studio:process-run) (eq :running (studio:program-status program)))
+        (adopt-inspection page (studio:window-inspection program)))
       (dolist (pane (page-panes page))
         (unless (member (pane-host pane) (studio:program-hosts program))
           (release-pane page pane)
@@ -127,6 +137,14 @@
 (defmethod ui:widget-role ((node running-view)) :application)
 (defmethod ui:accepts-text-p ((node running-view)) t)
 
+(defun running-outline (page pane)
+  (let ((pick (and (page-picking page) (page-picked page))))
+    (when pick
+      (cond ((typep (page-track page) 'frame:hit) (game-bounds (pane-host pane) (first pick)))
+            ((page-track page) (studio::tracked-bounds (pane-host pane) (page-track page)))
+            ((and (first pick) (null (page-asset page))) (ui:bounds (pane-host pane) (first pick)))
+            ((equal (pane-size pane) (car (page-pick-box page))) (cdr (page-pick-box page)))))))
+
 (defmethod ui:paint-content ((node running-view) app surface placed bounds)
   (declare (ignore app bounds))
   (multiple-value-bind (x y w h) (ui:content-box placed)
@@ -134,7 +152,11 @@
       (p:rect surface x y w h (ui:ink :base))
       (when (and pane (plusp (min w h)))
         (setf (pane-size pane) (list (floor w) (floor h) (p:scale surface)))
-        (embed:draw-screen (pane-screen pane) surface x y)))))
+        (embed:draw-screen (pane-screen pane) surface x y)
+        (let ((box (running-outline page pane)))
+          (when box
+            (destructuring-bind (u v width height) box
+              (p:rect surface (+ x u) (+ y v) width height (ui:ink :outline) 0 2))))))))
 
 (defgeneric local-event (kind event placed)
   (:method (kind event placed) (declare (ignore kind placed)) event)
@@ -149,7 +171,11 @@
 (defmethod ui:deliver ((node running-view) scene placed event)
   (declare (ignore scene))
   (let* ((page (running-view-page node)) (pane (find-pane page (page-shown page))))
-    (when (and pane (page-picking page) (member (first event) '(:down :up :move)))
+    (when (and pane (capture-binding page pane event)) (return-from ui:deliver t))
+    (when (and pane (eq :key (first event)) (= 41 (second event)))
+      (switch-running-mode page (not (page-picking page)))
+      (return-from ui:deliver t))
+    (when (and pane (page-picking page))
       (when (eq :down (first event)) (pick-running page pane (local-event :down event placed)))
       (return-from ui:deliver t))
     (when (and pane (eq :running (studio:program-status (page-program page))))
@@ -159,11 +185,20 @@
       t)))
 
 (defun pick-running (page pane event)
-  (let ((host (pane-host pane)))
-    (multiple-value-bind (id component) (when (typep (app:root host) 'ui:component) (ui:control-at host (second event) (third event)))
-      (setf (page-picking page) nil
-            (page-picked page) (when component (list id component))
-            (page-under page) (when (typep (app:root host) 'ui:component) (studio:pick host (second event) (third event)))))
+  (let* ((host (pane-host pane)) (x (second event)) (y (third event)) (root (app:root host)))
+    (if (not (typep root 'ui:component))
+        (pick-world page pane x y)
+      (multiple-value-bind (reference all box asset picture track) (studio:pick host x y)
+        (declare (ignore all))
+        (multiple-value-bind (id component) (ui:control-at host x y)
+          (unless component (when (or reference asset) (setf component root)))
+          (unless (eq component (second (page-picked page)))
+            (setf (page-tuning page) (when component (studio:live-fields (page-program page) host component))))
+          (setf (page-picked page) (when component (list id component))
+                (page-asset page) asset (page-track page) track
+                (page-pick-box page) (when (or picture box) (cons (pane-size pane) (or picture box)))
+                (page-under page) reference)
+          (rebind-pins page))))
     (ui:invalidate (app:root (page-app page)))))
 
 (defun window-of-object (designer object)
@@ -172,44 +207,148 @@
                   (string-equal (studio:window-package window) (package-name (symbol-package (class-name (class-of object)))))))
            (designer-windows designer)))
 
-(defun picked-fields (page)
-  (destructuring-bind (id object) (page-picked page)
-    (list (db-heading "PICKED")
-          (ui:label (title "~A~@[  ~A~]" (type-of object) id) :width :grow)
-          (db-button "inspect-picked" "Inspect" :inspect-live object)
-          (db-button "open-picked" "Open in the designer" :open-picked nil :button :grow
-                     (not (or (page-under page) (window-of-object (page-designer page) object)))))))
-
 (defmethod perform ((page running-page) (verb (eql :still)) arg) (declare (ignore arg))
   (setf (page-still page) (not (page-still page)))
   (dolist (pane (page-panes page)) (setf (pane-elapsed pane) 0)))
 (defmethod perform ((page running-page) (verb (eql :step)) seconds)
   (setf (page-still page) t)
   (let ((pane (find-pane page (page-shown page)))) (when pane (drive-pane page pane nil seconds))))
-(defmethod perform ((page running-page) (verb (eql :pick)) arg) (declare (ignore arg)) (setf (page-picking page) (not (page-picking page))))
+(defun adopt-inspection (page inspection)
+  (when (and inspection (not (eq inspection (page-inspection page))))
+    (setf (page-inspection page) inspection (page-picking page) (getf inspection :editing)
+          (page-picked page) (list (getf inspection :id) (getf inspection :object))
+          (page-under page) (getf inspection :reference) (page-asset page) (getf inspection :asset)
+          (page-tuning page) (getf inspection :fields))
+    (rebind-pins page)
+    (core:invalidate page)))
+
+(defun switch-running-mode (page editing)
+  (when (typep (page-program page) 'studio:process-run)
+    (adopt-inspection page (studio:inspect-window (page-program page) :edit editing)))
+  (let ((pane (find-pane page (page-shown page))))
+    (when (and pane editing (pane-focused pane))
+      (setf (pane-focused pane) nil)
+      (drive-pane page pane '((:blur))))
+    (setf (page-picking page) editing)
+    (core:invalidate page)
+    t))
+(defmethod page-key ((page running-page) code command)
+  (declare (ignore command))
+  (when (and (= code 41) (or (page-shown page) (page-inspection page))) (switch-running-mode page (not (page-picking page)))))
+(defmethod page-choice ((page running-page)) (when (page-under page) (list (page-under page))))
+(defmethod perform ((page running-page) (verb (eql :pick)) arg) (declare (ignore arg)) (switch-running-mode page t))
+(defmethod perform ((page running-page) (verb (eql :interact)) arg) (declare (ignore arg)) (switch-running-mode page nil))
+(defmethod perform ((page running-page) (verb (eql :picked-source)) arg)
+  (declare (ignore arg))
+  (let* ((designer (page-designer page)) (project (designer-project designer))
+         (ref (or (page-under page) (error "Select the control again")))
+         (path (merge-pathnames (d:reference-document ref) (designer-directory designer)))
+         (document (draft:draft-version (studio:open-document project path)))
+         (control (or (d:find-subject document ref) (error "That control is gone"))))
+    (show-source designer path (lisp-graphics/source:form-start (b:control-form control))
+                 (lisp-graphics/source:form-end (b:control-form control)))))
 (defmethod perform ((page running-page) (verb (eql :open-picked)) arg)
   (declare (ignore arg))
   (destructuring-bind (id object) (page-picked page)
     (let ((designer (page-designer page)))
       (if (page-under page)
-          (progn (studio:select (designer-project designer) (page-under page)) (follow-choice designer))
+          (show-choice :control designer (list (page-under page)))
           (progn (open-window designer (window-of-object designer object))
                  (perform (show-page designer 'interface-page) :select id))))))
 
+(defmethod perform ((page running-page) (verb (eql :inspect-window-control)) id)
+  (adopt-inspection page (studio:inspect-window (page-program page) :edit t :id id)))
+
+(defmethod perform ((page running-page) (verb (eql :inspect-window-point)) point)
+  (destructuring-bind ((left top wide tall) (kind x y &rest more)) point
+    (declare (ignore more))
+    (when (and (eq kind :down) (<= 0 x) (< x wide) (<= 0 y) (< y tall))
+      (adopt-inspection page (studio:inspect-window (page-program page) :edit t :x (floor (+ left x)) :y (floor (+ top y)))))))
+
+(defmethod perform ((page running-page) (verb (eql :whole-window)) arg)
+  (declare (ignore arg)) (setf (page-whole-window page) (not (page-whole-window page))))
+
+(defun control-area (entries width height)
+  (if (null entries) (values 0 0 width height)
+      (loop for (nil nil (x y w h)) in entries
+            minimize x into left minimize y into top maximize (+ x w) into right maximize (+ y h) into bottom
+            finally (let ((wide (min width (max 480 (+ 72 (- right left)))))
+                          (tall (min height (max 240 (+ 72 (- bottom top))))))
+                      (return (values (max 0 (min (- width wide) (floor (+ left right (- wide)) 2)))
+                                      (max 0 (min (- height tall) (floor (+ top bottom (- tall)) 2))) wide tall))))))
+
+(defun paint-window-layout (width height entries selected)
+  (canvas:box 0 0 width height (ui:ink :base))
+  (loop for (id nil (x y w h)) in entries for label = (title "~A" id) for active = (equal id selected)
+        when (and (> w 4) (> h 4))
+          do (canvas:box x y w h (ui:ink (if active :accent :edge)))
+             (canvas:box (+ x 2) (+ y 2) (- w 4) (- h 4) (ui:ink (if active :accent-bg :raised)))
+             (when (and (> h 22) (> w (+ 12 (* 10 (length label)))))
+               (canvas:text label (+ x 7) (+ y 4) (ui:ink (if active :accent :text)) 2))))
+
+(defun window-layout-view (page selection)
+  (destructuring-bind (width height entries) (getf selection :layout)
+    (let ((selected (getf selection :id)) (whole (page-whole-window page)))
+      (multiple-value-bind (left top wide tall) (control-area (unless whole entries) width height)
+       (ui:row
+       (list (ui:column
+              (list (db-row (studio-section "Window layout" (title "~D by ~D" width height))
+                            (db-button "whole-window" (if whole "Fit controls" "Full window") :whole-window nil :button 120))
+                    (ui:surface (lambda () (canvas:with-transform (:x (- left) :y (- top))
+                                             (paint-window-layout width height entries selected)))
+                                :id "window-layout" :subject (list left top wide tall) :columns wide :rows tall :width :grow :height :grow
+                                :on-pointer :inspect-window-point :accessible-name "Select a position in the running window"))
+              :width :grow :height :grow :gap 6)
+             (when entries
+               (ui:column
+                (list (studio-section "Controls" (princ-to-string (length entries)))
+                      (studio-scroll "window-controls"
+                       (loop for (id role nil) in entries for i from 0
+                             collect (db-button (title "window-control-~D" i) (title "~A    ~(~A~)" id role)
+                                                :inspect-window-control id (if (equal id selected) :selected :item)))))
+                :width 228 :height :grow :gap 6)))
+       :width :grow :height :grow :gap 18)))))
+
+(defun process-view (page program)
+  (let* ((editing (page-picking page)) (selection (page-inspection page))
+         (control (getf selection :id)) (ref (getf selection :reference)))
+    (message-pane
+     (studio-section (title "~A in its own process" (studio:program-system program))
+                     (if editing "Editing" "Interacting"))
+     (studio-copy (if editing "Pick in the project window or its layout here. Select window refreshes the layout. Escape returns to Interact."
+                      "Use the project window normally. Choose Edit or select a control here to inspect without activating it."))
+     (ui:row (list (db-button "pick" "Edit" :pick nil (if editing :selected :quiet) 90)
+                   (db-button "interact" "Interact" :interact nil (if editing :quiet :selected) 110)
+                   (ui:gap)
+                   (when editing (db-button "window-root" "Select window" :pick nil :button 146)))
+             :width :grow :gap 6 :height 36)
+     (when (getf selection :layout) (window-layout-view page selection))
+     (when selection
+       (studio-section (or control (and ref (d:reference-id ref)) "Window")
+                       (when ref (d:reference-document ref))))
+     (when (getf selection :bounds)
+       (destructuring-bind (x y w h) (getf selection :bounds)
+         (studio-copy (title "Position ~D, ~D     Size ~D by ~D" (round x) (round y) (round w) (round h))))))))
+
+(defmethod perform ((page running-page) (verb (eql :history)) arg) (history-action page arg))
 (defmethod middle ((page running-page))
   (let ((panes (page-panes page)) (program (page-program page)))
+    (when (and (typep program 'studio:process-run) (eq :running (studio:program-status program)))
+      (return-from middle (process-view page program)))
+    (let ((trace (when program (current-history page))))
+      (when (and trace (window-history-position trace)) (return-from middle (window-history-view trace))))
     (ui:column (list
       (when panes
         (ui:row (append (loop for host in (mapcar #'pane-host panes) for i from 0
                              collect (db-button (title "screen-~D" i) (or (studio:host-title program host) "Window") :screen host
                                                 (if (eq host (page-shown page)) :active :tab) 130))
-                       (list (ui:gap) (db-button "pause" (if (page-still page) "Resume" "Pause") :still nil (if (page-still page) :selected :quiet) 80) (db-button "step" "Step" :step 1/30 :quiet 60)
-                             (db-button "pick" "Pick a control" :pick nil (if (page-picking page) :selected :quiet) 120))) :height 36))
+                       (list (ui:gap) (players-button page) (when (current-history page) (db-button "history" "Replay" :history :open :quiet 74))
+                             (db-button "pause" (if (page-still page) "Resume" "Pause") :still nil (if (page-still page) :selected :quiet) 80) (db-button "step" "Step" :step 1/30 :quiet 60)
+                             (db-button "pick" "Edit" :pick nil (if (page-picking page) :selected :quiet) 54)
+                             (db-button "interact" "Interact" :interact nil (if (page-picking page) :quiet :selected) 80))) :height 36))
       (if panes (running-view :id "running" :page page :width :grow :height :grow)
           (message-pane (db-heading (string-upcase (studio:program-status program)))
                         (ui:label (if (and (typep program 'studio:process-run) (running-p (page-designer page))) "It has its own process and window. Its output is in the console." "Its output is in the console.") :width :grow)))) :width :grow :height :grow)))
-
-;;; Problems
 
 (defun restart-row (program restart i)
   (let ((label (studio:restart-title restart)))
@@ -247,7 +386,7 @@
 
 (defmethod fields ((page running-page))
   (append (when (page-program page) (debugger-rows (page-program page)))
-          (when (page-picked page) (picked-fields page))))
+          (pinned-fields page) (when (page-picked page) (picked-fields page))))
 
 (defun problem-controls (designer)
   (let ((program (designer-program designer)))

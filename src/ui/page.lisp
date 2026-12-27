@@ -198,7 +198,7 @@ draws itself gets a canvas.")
   (:method (node app page placed) (show:paint-content node app page placed l:*clip*))
   (:method ((node rt:control) app page placed)
     (if (eq :picture (rt:widget-role node))
-        (lisp-graphics/ui::map-picture node (l:rectangle placed) (l:rectangle placed) (lambda (x y w h rgb) (p:rect page x y w h (rt:ink app rgb))))
+        (lisp-graphics/ui::map-picture node (l:rectangle placed) (l:rectangle placed) (lambda (x y w h rgb alpha) (p:rect page x y w h (rt:ink app rgb) 0 nil alpha)))
         (call-next-method))))
 
 (defmethod show:paint-words (app (page page) placed)

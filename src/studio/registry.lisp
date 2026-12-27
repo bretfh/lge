@@ -20,7 +20,9 @@
     (error 'operation-error :data data)))
 
 (defun copy-data (data)
-  (json:parse (json:stringify data)))
+  "Copy through JSON, bounding local file edits by their encoded length."
+  (let ((text (json:stringify data)))
+    (json:parse text :max-string-length (length text))))
 
 (defstruct operation description apply target reads-function)
 (defun operation-reads (op document reference inputs)

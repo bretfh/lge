@@ -68,7 +68,7 @@
   (if (eq :picture (role *painting*))
       (lisp-graphics/ui::map-picture
        node (l:rectangle placed) visible
-       (lambda (x y w h rgb) (p:rect (app-surface app) x y w h (ink app rgb))))
+       (lambda (x y w h rgb alpha) (p:rect (app-surface app) x y w h (ink app rgb) 0 nil alpha)))
       (destructuring-bind (x y w h) visible
         (p:with-clip ((app-surface app) x y w h) (call-next-method)))))
 (defmethod finish-paint ((node w:node) (app application) placed)
@@ -80,6 +80,9 @@
 (defmethod l:grouped ((app application) placed matrix function)
   (p:with-group ((app-surface app) :matrix matrix :alpha (value (l:placed-values placed) :opacity)) (funcall function)))
 (defun inspect-control (app s)
+  (when (and (not (app-inspecting app)) (functionp (app-inspect app)))
+    (let ((box (funcall (app-inspect app))))
+      (return-from inspect-control (when box (apply #'p:rect s (append box (list (ink app :accent) 2 2)))))))
   (let ((item (target app (if (app-inspecting app) (app-hover app) (app-inspect app)))))
     (when item
       (let* ((color (ink app :warn))

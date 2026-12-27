@@ -64,6 +64,6 @@
            (progn
              (act scene :navigate (place-tool place))
              (return-in (desk-part desk) (place-subject place) (place-detail place))
-             (when (place-choice place)
+             (when (and (place-choice place) (not (typep (desk-part desk) 'running-page)))
                (show-choice (d:reference-kind (first (place-choice place))) (designer desk) (place-choice place))))
         (setf (desk-place desk) (current-place desk))))))

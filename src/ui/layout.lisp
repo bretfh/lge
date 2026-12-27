@@ -13,7 +13,7 @@ children clipped unless OVERFLOW says otherwise.
 ARRANGE answers whole logical pixels. WALK-VISIBLE gives painting and input the
 same rectangles in the same order.")
   (:export #:placed #:placedp #:placed-node #:placed-values #:placed-x #:placed-y #:placed-w
-           #:placed-h #:placed-children #:placed-lines #:placed-extent #:placed-scroll #:content-box
+           #:placed-h #:placed-tracks #:placed-children #:placed-lines #:placed-extent #:placed-scroll #:content-box
            #:arrange #:hit #:walk #:insidep #:measure-content #:arrange-children #:arrange-content #:takes-input-p
            #:place-child #:walk-visible #:rectangle #:intersection-of #:contains-point-p
            #:paint #:deliver #:typeface #:text-width #:caret-x #:*font* #:*clip*
@@ -30,9 +30,8 @@ same rectangles in the same order.")
 (defvar *placed* nil)
 
 (defstruct (placed (:constructor %placed (node values children)))
-  node values (x 0) (y 0) (w 0) (h 0) children lines sizes (extent 0) (scroll 0))
+  node values (x 0) (y 0) (w 0) (h 0) children lines sizes tracks (extent 0) (scroll 0))
 (defun placedp (x) (placed-p x))
-
 (defun one-of (value choices node what)
   (unless (or (null value) (member value choices))
     (error "widget ~a is ~s and ~a is one of ~{~s~^ ~}"
@@ -331,6 +330,7 @@ same rectangles in the same order.")
     (values (track-span widths 0 (length widths) across) (track-span heights 0 (length heights) down))))
 (defmethod arrange-content ((display (eql :grid)) p x y width height)
   (multiple-value-bind (cells widths heights across down) (grid-parts p width height t)
+    (setf (placed-tracks p) (list widths heights across down))
     (loop for (kid c r wide high) in cells do
       (let* ((v (placed-values kid)) (room (track-span widths c wide across)) (tall (track-span heights r high down))
              (fills (fills-p kid (placed-values p) t))

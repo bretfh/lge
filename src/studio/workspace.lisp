@@ -178,6 +178,6 @@ The second value tells the caller whether to focus the playing scene."
          (setf (gethash "phase" (actor-properties (locate preview (selected w)))) phase)
          (install preview)))
       (t
-       (when (equal op "drop") (view:drop-location req))
+       (when (or (equal op "drop") (and (equal op "child") (snapping w))) (view:drop-location req))
        (return-from command (values (submit-edit req) nil))))
     (values nil focus)))

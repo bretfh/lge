@@ -1,9 +1,9 @@
 (defpackage #:lisp-graphics/scene/frame
   (:use #:cl #:lisp-graphics/scene/document #:lisp-graphics/scene/play)
-  (:import-from #:lisp-graphics/scene/consumer #:box-depth)
+  (:import-from #:lisp-graphics/scene/consumer #:box-depth #:triangle-depth)
   (:local-nicknames (#:geo #:lisp-graphics/scene/geometry) (#:rig #:lisp-graphics/scene/rig) (#:glb #:lisp-graphics/gl/gltf) (#:math #:lisp-graphics/shared/math))
   (:documentation "What one presented frame showed. A click is answered from the frame it was made on, however far the world has moved since.")
-  (:export #:frame #:frame-id #:frame-clock #:frame-tick #:frame-things #:frame-view #:frame-projection #:take-frame #:camera-frame
+  (:export #:frame #:frame-revision #:frame-placement #:frame-material #:frame-id #:frame-clock #:frame-tick #:frame-things #:frame-view #:frame-projection #:take-frame #:camera-frame
            #:thing #:thing-path #:show-actor #:cast #:hit #:hit-path #:hit-part #:hit-name #:hit-depth #:hit-point #:hit-triangle #:hits #:ray))
 (in-package #:lisp-graphics/scene/frame)
 
@@ -11,6 +11,8 @@
 (defclass frame ()
   ((id :initarg :id :reader frame-id) (clock :initarg :clock :initform 0 :reader frame-clock) (tick :initarg :tick :initform nil :reader frame-tick)
    (view :initarg :view :reader frame-view) (projection :initarg :projection :reader frame-projection)
+   (revision :initarg :revision :initform nil :reader frame-revision)
+   (samples :initarg :samples :initform nil :reader frame-samples)
    (things :initarg :things :initform nil :reader frame-things))
   (:documentation "The camera and everything that could be clicked, copied when it was presented."))
 (defclass thing () ((path :initarg :path :initform nil :reader thing-path)) (:documentation "Something a frame showed. The ground has no path."))
@@ -25,7 +27,7 @@
   (:documentation "Where a click met one part of a frame. DEPTH is the distance from the eye."))
 (defmethod print-object ((hit hit) stream)
   (print-unreadable-object (hit stream :type t) (format stream "~A~@[ ~A~] at ~,2F" (hit-path hit) (hit-name hit) (hit-depth hit))))
-(loop for (name text) in '((frame-id "A number that grows with each new frame.") (frame-clock "The simulated seconds it showed.") (frame-tick "The recorded tick it showed, or NIL.")
+(loop for (name text) in '((frame-id "A number that grows with each new frame.") (frame-revision "The source revision used for this frame, when known.") (frame-clock "The simulated seconds it showed.") (frame-tick "The recorded tick it showed, or NIL.")
                           (frame-things "What could be clicked in it.") (frame-view "Its view matrix.") (frame-projection "Its projection matrix.")
                           (thing-path "The path of the actor this belongs to, or NIL for the ground.")
                           (hit-path "The path of the actor that was hit.") (hit-part "The index of the part of a model that was hit, or NIL.") (hit-name "The name of that part, or NIL.")
@@ -40,12 +42,33 @@
       (cond (rig (multiple-value-bind (x y z yaw) (position-of actor)
                    (list (make-instance 'figure-thing :path (actor-path actor) :rig rig :palette (copy-seq (rig:figure-palette actor world original))
                                                       :place (vector x y z yaw) :scale (property actor "scale") :only only))))
+            ((smooth-ground-p actor)
+             (multiple-value-bind (points indices) (ground-surface actor)
+               (list (make-instance 'mesh-thing :path (actor-path actor) :points (packed points) :indices indices))))
             ((actor-asset actor) (list (make-instance 'mesh-thing :path (actor-path actor) :points (packed (mesh-points actor)) :indices (mesh-indices actor))))))))
-(defun take-frame (world &key (id 0) tick view projection selection (review #(-1 -1 0)) original things)
+(defun samples (world)
+  (let ((table (object)))
+    (dolist (actor (world-actors world) table)
+      (setf (gethash (actor-path actor) table)
+            (cons (coerce (multiple-value-list (position-of actor)) 'vector)
+                  (list :colour (copy-seq (property actor "colour"))
+                        :image (copy-seq (property actor "image"))
+                        :repeat (property actor "repeat")))))))
+
+(defun frame-placement (frame path)
+  "World X, Y, Z and yaw at PATH in FRAME, even if the actor has moved or gone."
+  (when (frame-samples frame) (car (field (frame-samples frame) path))))
+
+(defun frame-material (frame path)
+  "Read-only colour, image name and repeat distance of the placement at PATH."
+  (when (frame-samples frame) (cdr (field (frame-samples frame) path))))
+
+(defun take-frame (world &key (id 0) tick revision view projection selection (review #(-1 -1 0)) original things)
   "Copy what WORLD shows through the matrices VIEW and PROJECTION. THINGS take the place of its actors."
-  (make-instance 'frame :id id :clock (world-clock world) :tick tick :view view :projection projection
+  (make-instance 'frame :id id :clock (world-clock world) :tick tick :revision revision :samples (unless things (samples world))
+    :view (copy-seq view) :projection (copy-seq projection)
     :things (or things (append (list (make-instance 'box-thing :box #(nil 0 -.056 0 200 .1 200 0)))
-                    (loop for box in (shapes world) collect (make-instance 'box-thing :path (aref box 0) :box box))
+                    (loop for box in (shapes world) collect (make-instance 'box-thing :path (aref box 0) :box (copy-seq box)))
                     (loop for actor in (world-actors world)
                           append (show-actor actor world :original original
                                                          :only (when (and (plusp (aref review 2)) (equal selection (actor-path actor))) (aref review 0))))))))
@@ -62,26 +85,6 @@
     (values (packed (math:m4transform-point back (if flat (math:v3 u v 0) (math:v3 0 0 0))))
             (packed (math:v3norm (math:m4transform-dir back (if flat (math:v3 0 0 -1) (math:v3 u v -1))))))))
 
-(defun triangle-depth (points indices origin direction)
-  "How far along the ray the nearest triangle is and its number, or NIL."
-  (declare (type floats points origin direction) (type vector indices) (optimize speed (safety 0)) #+sbcl (sb-ext:muffle-conditions sb-ext:compiler-note))
-  (let ((best 0) (found nil) (limit 1f9) (ox (aref origin 0)) (oy (aref origin 1)) (oz (aref origin 2)) (dx (aref direction 0)) (dy (aref direction 1)) (dz (aref direction 2)))
-    (declare (type single-float limit) (type fixnum best))
-    (loop for i of-type fixnum below (length indices) by 3
-          do (let* ((a (* 3 (the (unsigned-byte 30) (aref indices i)))) (b (* 3 (the (unsigned-byte 30) (aref indices (+ i 1))))) (c (* 3 (the (unsigned-byte 30) (aref indices (+ i 2)))))
-                    (ax (aref points a)) (ay (aref points (+ a 1))) (az (aref points (+ a 2)))
-                    (ux (- (aref points b) ax)) (uy (- (aref points (+ b 1)) ay)) (uz (- (aref points (+ b 2)) az))
-                    (vx (- (aref points c) ax)) (vy (- (aref points (+ c 1)) ay)) (vz (- (aref points (+ c 2)) az))
-                    (px (- (* dy vz) (* dz vy))) (py (- (* dz vx) (* dx vz))) (pz (- (* dx vy) (* dy vx)))
-                    (det (+ (* ux px) (* uy py) (* uz pz))))
-               (unless (< (abs det) 1f-14)
-                 (let* ((tx (- ox ax)) (ty (- oy ay)) (tz (- oz az)) (u (/ (+ (* tx px) (* ty py) (* tz pz)) det)))
-                   (when (<= 0f0 u 1f0)
-                     (let* ((qx (- (* ty uz) (* tz uy))) (qy (- (* tz ux) (* tx uz))) (qz (- (* tx uy) (* ty ux))) (v (/ (+ (* dx qx) (* dy qy) (* dz qz)) det)))
-                       (when (and (>= v 0f0) (<= (+ u v) 1f0))
-                         (let ((depth (/ (+ (* vx qx) (* vy qy) (* vz qz)) det)))
-                           (when (< .05f0 depth limit) (setf limit depth best i found t))))))))))
-    (when found (values limit (floor best 3)))))
 (defun posed-points (prim palette place scale)
   (declare (type floats palette))
   (let* ((points (glb:prim-positions prim)) (joints (glb:prim-joints prim)) (weights (glb:prim-weights prim)) (out (make-array (length points) :element-type 'single-float)))

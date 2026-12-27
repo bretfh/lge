@@ -94,7 +94,8 @@
   ((name :initarg :name :reader restart-title) (kind :initarg :kind :reader restart-kind) (number :initarg :number :reader restart-number)))
 
 (defclass process-run (program)
-  ((image :initarg :image :initform nil :accessor run-image) (id :initform 1 :accessor run-id))
+  ((image :initarg :image :initform nil :accessor run-image) (id :initform 1 :accessor run-id)
+   (inspection :initform nil :accessor window-inspection) (incoming :initform nil :accessor incoming-selection))
   (:documentation "A program that runs in a process of its own."))
 (defclass process-entry-run (process-run entry-run) ())
 (defclass process-window-run (process-run window-run) ())
@@ -118,6 +119,11 @@
 (defgeneric child-class (program)
   (:method ((program entry-run)) 'child-entry-run) (:method ((program window-run)) 'child-window-run)
   (:method ((program test-run)) 'child-test-run) (:method ((program evaluation)) 'child-evaluation))
+
+(defmethod start-program :before ((program process-evaluation))
+  (let ((object (evaluation-object program)))
+    (when (and (typep object 'remote-value) (not (eq (run-image program) (value-image object))))
+      (error "This value belongs to another process."))))
 
 (defmethod start-program ((program process-run))
   (let ((image (or (run-image program) (setf (run-image program) (start-image)))))
@@ -158,10 +164,14 @@
 
 (defclass server (wire)
   ((values :initform (make-array 64 :adjustable t :fill-pointer 0) :reader server-values)
+   (watches :initform (make-hash-table :test #'equal) :reader server-watches)
    (first-program :initform nil :accessor server-program) (ready :initform (impl:make-semaphore :name "first program") :reader server-ready) (root :initform nil :accessor server-root)))
 (defclass wire-console (console) ((server :initarg :server :reader console-server) (id :initarg :id :reader console-id) (unsent :initform (make-string-output-stream) :reader console-unsent)))
 (defclass child ()
-  ((server :initarg :server :reader child-server) (id :initarg :id :reader child-id))
+  ((server :initarg :server :reader child-server) (id :initarg :id :reader child-id)
+   (highlight :initform nil :accessor previous-highlight)
+   (filter :initform nil :accessor previous-filter) (editing :initform nil :accessor child-editing)
+   (handles :initform (make-array 16 :adjustable t :fill-pointer 0) :reader child-handles))
   (:documentation "A program inside the process that Studio started for it."))
 (defclass child-entry-run (child entry-run) ())
 (defclass child-window-run (child window-run) ())
@@ -192,7 +202,9 @@
           (loop for restart in (program-restarts program) collect (list (restart-title restart) (restart-kind restart))))))
 (defmethod open-host ((program child) factory options)
   (let ((rt:*embed* nil))
-    (apply #'app:run (lambda () (setf (server-root (child-server program)) (funcall factory))) options)))
+    (unwind-protect
+         (apply #'app:run (lambda () (setf (server-root (child-server program)) (funcall factory))) options)
+      (setf (server-root (child-server program)) nil (program-hosts program) nil (child-editing program) nil))))
 
 (defmethod answer ((server server) (verb (eql :start)) arguments)
   (destructuring-bind (id class file &rest options &key object &allow-other-keys) arguments
@@ -234,3 +246,51 @@
       (setf (program-thread program) sb-thread:*current-thread*)
       (run-to-end program))
     (sb-ext:exit :code 0 :abort t)))
+
+(defgeneric watch-value (program package text)
+  (:documentation "Read and evaluate a watch in PACKAGE in the running image. Return its value or a diagnostic.")
+  (:method ((program process-run) package text)
+    (unless (member (program-status program) '(:running :paused)) (error "This watch belongs to a run that ended."))
+    (remote (run-image program) (first (ask (run-image program) :watch (run-id program) package text))))
+  (:method (program package text)
+    (declare (ignore program))
+    (handler-case
+        (sb-ext:with-timeout 1/20
+          (let ((*package* (or (find-package package) (error "Unknown package ~A" package))) (*read-eval* nil))
+            (eval (read-from-string text))))
+      (sb-ext:timeout () "Took too long")
+      (error (e) (princ-to-string e)))))
+
+(defmethod answer ((server server) (verb (eql :watch)) arguments)
+  (destructuring-bind (id package text) arguments
+    (let ((program (program-of server id)))
+      (unless (eq program (server-program server)) (error "Wrong process for this watch."))
+      (with-program (program)
+        (let* ((value (watch-value program package text)) (key (list id package text))
+               (index (impl:with-mutex ((wire-lock server))
+                        (let ((slot (or (gethash key (server-watches server))
+                                        (setf (gethash key (server-watches server)) (vector-push-extend nil (server-values server))))))
+                          (setf (aref (server-values server) slot) value)
+                          slot))))
+          (list index (value-text value) (value-type value)))))))
+
+(defgeneric profile-program (program start)
+  (:documentation "Start sampling PROGRAM's image when START is true. Otherwise stop and return the flat profile.")
+  (:method ((program process-run) start)
+    (unless (member (program-status program) '(:running :paused)) (error "The profiled process has ended."))
+    (first (ask (run-image program) :profile (run-id program) start)))
+  (:method (program start)
+    (declare (ignore program))
+    (require :sb-sprof)
+    (if start
+        (progn (uiop:symbol-call :sb-sprof :reset)
+               (uiop:symbol-call :sb-sprof :start-profiling :mode :cpu :threads :all :sample-interval 1/200)
+               t)
+        (progn (uiop:symbol-call :sb-sprof :stop-profiling)
+               (with-output-to-string (out) (uiop:symbol-call :sb-sprof :report :type :flat :max 40 :stream out))))))
+
+(defmethod answer ((server server) (verb (eql :profile)) arguments)
+  (destructuring-bind (id start) arguments
+    (let ((program (program-of server id)))
+      (unless (eq program (server-program server)) (error "Wrong process for the profile."))
+      (profile-program program start))))

@@ -7,33 +7,34 @@
                     (#:gray #:trivial-gray-streams) (#:resource #:lisp-graphics/resource) (#:provider #:lisp-graphics/provider) (#:shape #:lisp-graphics/studio/shape)
                     (#:a #:lisp-graphics/ui/runtime) (#:shown #:lisp-graphics/ui/presentation)
                     (#:d #:lisp-graphics/studio/documents) (#:draft #:lisp-graphics/studio/core))
-  (:export #:project #:open-project #:new-project #:project-name #:project-directory #:project-file
+  (:export #:start #:active-buffer #:project #:open-project #:new-project #:project-name #:project-directory #:project-file
            #:available-systems #:system-file #:systems #:system #:system-name #:system-files #:system-depends-on
            #:system-entry-point #:dependency-directories
            #:component #:read-component #:component-type
            #:source-file #:source-file-name #:source-file-path #:project-files #:project-package
-           #:patched #:data-changes #:changes-label #:item #:item-kind #:item-id #:item-data #:item-value #:item-title #:item-properties #:project-path
+           #:asset-edit #:asset-conflict #:conflicting-values #:proposed-asset-edit #:patched #:data-changes #:changes-label #:item #:item-kind #:item-id #:item-data #:item-value #:item-title #:item-properties #:project-path
            #:change #:change-label #:change-files #:changes #:apply-change #:write-change
            #:system-change #:definition-after #:other-files
            #:can-undo-p #:can-redo-p #:undo #:redo
            #:add-file #:rename-file #:remove-file #:add-dependency #:remove-dependency
-           #:set-entry-point #:add-system #:save-file #:add-handler
+           #:set-entry-point #:add-system #:save-file #:add-handler #:bind-input
            #:template #:templates #:register-template #:template-title #:template-uses #:starting-files #:file-text
            #:run #:test #:load-project #:open-view #:close-view #:stop #:wait
            #:program #:entry-run #:window-run #:test-run #:load-run #:install-changes #:consequence #:consequence-name #:needs-restart #:needs-recompile #:settle #:execute #:start-program
            #:program-status #:program-output #:program-problem #:program-hosts
            #:program-label #:program-places #:program-system #:program-backtrace #:program-frames #:program-restarts #:choose-restart
            #:frame-label #:frame-places #:frame-variables #:with-program #:host-title #:drive-host
-           #:windows #:window-class #:window-package #:window-path #:definition-place #:handler-place
+           #:windows #:window-class #:window-package #:window-path #:definition-place #:window-links #:handler-place
            #:buffer #:project-listener #:unsaved-files #:form-before #:form-after #:selected-definition #:close-buffer #:reload-files #:merge-text #:name-at #:package-at #:find-name
            #:indentation #:indent-lines #:completions #:operator-at #:call-text
            #:match #:match-path #:match-start #:match-end #:match-line #:match-text
            #:uses #:search-project #:find-definitions #:rename-definition
+           #:watch-value #:profile-program #:inspect-window #:window-inspection #:display-value #:live-fields #:live-property #:live-value #:original-value #:temporary-p #:set-value #:keep #:live-source #:live-identity
            #:properties #:check-value #:lisp-file #:text-change #:open-document #:current-text #:attach-document #:read-document #:edit-operation
            #:propose #:group #:preview #:cancel #:commit #:save #:select #:selection #:project-carried #:edit #:edit-group #:draft-change #:change-paths #:project-past #:project-future
            #:project-saving #:project-preview #:pending-save #:recover #:checkpoint #:restore-work #:unsaved-work #:project-undecided #:decide-work
            #:edit-conflict #:conflict-path #:conflict-overlaps #:overlap-line #:overlap-base #:overlap-mine #:overlap-theirs
-           #:project-resources #:resource-uses #:resource-name #:resource-file #:resource-from #:resource-form #:rename-resource #:import-resource #:load-resources
+           #:project-resources #:resource-uses #:resource-name #:resource-file #:resource-from #:resource-path #:resource-form #:rename-resource #:extract-drawing #:import-resource #:load-resources
            #:evaluation #:evaluation-values #:evaluation-package #:evaluation-text
            #:value-text #:value-type #:parts #:remote-value #:process-run #:process-class #:run-image #:image-running-p #:install-in #:restart-title #:restart-kind
            #:lisp-command #:fresh-lisp #:run-to-end
@@ -46,6 +47,7 @@
    (file :initarg :file :reader project-file)
    (buffers :initform (make-hash-table :test 'equal) :reader project-buffers)
    (documents :initform (make-hash-table :test 'equal) :reader project-documents)
+   (runs :initform nil :accessor project-runs)
    (saving :initarg :saving :initform :each-change :accessor project-saving)
    (undecided :initform nil :accessor project-undecided)
    (preview :initform nil :accessor project-preview)
@@ -84,6 +86,19 @@
 
 (defun read-text (path)
   (when (uiop:file-exists-p path) (uiop:read-file-string path :external-format :utf-8)))
+
+(defun write-text (path text)
+  (let ((path (ensure-directories-exist path)))
+    (files:replace-file path (if (stringp text) (files:octets text) text)
+                        :mode (if (uiop:file-exists-p path)
+                                  (logand #o777 (sb-posix:stat-mode (sb-posix:stat (namestring path)))) #o644))))
+
+(defun same-content-p (a b)
+  (if (and (typep a '(vector (unsigned-byte 8))) (typep b '(vector (unsigned-byte 8)))) (equalp a b) (equal a b)))
+(defun content-on-disk-p (path expected)
+  (cond ((null expected) (not (probe-file path)))
+        ((stringp expected) (equal expected (read-text path)))
+        (t (and (uiop:file-exists-p path) (same-content-p expected (alexandria:read-file-into-byte-vector path))))))
 
 (defun definition-text (project)
   (or (read-text (project-file project)) (error "~A is gone" (project-file project))))

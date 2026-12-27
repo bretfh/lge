@@ -202,30 +202,33 @@
 (defmethod tab-title ((tab watch-tab)) "Watch")
 (defmethod tab-prompt ((tab watch-tab) designer) (declare (ignore designer)) "Watch a form")
 
-(defun watched-value (form)
-  (handler-case (sb-ext:with-timeout 1/20 (eval form))
-    (sb-ext:timeout () "Took too long")
-    (error (e) (princ-to-string e))))
+(defun read-watch (watch designer)
+  (destructuring-bind (text package value owner) watch
+    (declare (ignore value))
+    (let ((run (designer-program designer)))
+      (cond ((and owner (or (not (eq owner run)) (not (running-p designer)))) "Run ended")
+            ((and (null owner) (running-p designer) (typep run 'studio:process-run)) "Shared image")
+            (t (handler-case (studio:watch-value owner package text) (error (e) (princ-to-string e))))))))
 
 (defmethod enter ((tab watch-tab) designer text)
-  (let* ((*package* (or (find-package (current-package (tab-of designer 'console-tab) designer)) *package*)) (*read-eval* nil)
-         (form (read-from-string text)))
-    (setf (watch-forms tab) (append (watch-forms tab) (list (list text form (watched-value form)))))))
+  (let* ((package (current-package (tab-of designer 'console-tab) designer))
+         (watch (list text package nil (when (running-p designer) (designer-program designer)))))
+    (setf (third watch) (read-watch watch designer)
+          (watch-forms tab) (append (watch-forms tab) (list watch)))))
 
 (defmethod tab-rows ((tab watch-tab) designer)
   (declare (ignore designer))
-  (loop for watch in (watch-forms tab) for (text nil value) = watch for i from 0
+  (loop for watch in (watch-forms tab) for (text nil value owner) = watch for i from 0
         collect (ui:row (list (dock-button (title "unwatch-~D" i) "×" :unwatch watch :quiet 30) (ui:label text :style :code :width 340)
-                             (value-button (title "watch-~D" i) value)) :height 26 :width :grow)))
+                             (dock-button (title "watch-~D" i) (studio:value-text value) (if owner :inspect-live :inspect) value :item)) :height 26 :width :grow)))
 
 (defmethod perform ((designer designer) (verb (eql :unwatch)) watch)
   (let ((tab (tab-of designer 'watch-tab))) (setf (watch-forms tab) (remove watch (watch-forms tab)))))
 
 (defmethod advance-tab ((tab watch-tab) designer seconds)
-  (declare (ignore designer))
   (when (< 1/2 (incf (watch-elapsed tab) seconds))
     (setf (watch-elapsed tab) 0)
-    (loop for watch in (watch-forms tab) for value = (watched-value (second watch))
+    (loop for watch in (watch-forms tab) for value = (read-watch watch designer)
           do (setf (third watch) value))
     (and (watch-forms tab) t)))
 
@@ -268,7 +271,7 @@
 
 ;;; Profiler
 
-(defclass profile-tab (dock-tab) ((active :initform nil :accessor profiling-p) (report :initform nil :accessor profile-report)))
+(defclass profile-tab (dock-tab) ((owner :initform nil :accessor profile-owner) (active :initform nil :accessor profiling-p) (report :initform nil :accessor profile-report)))
 
 (defmethod tab-title ((tab profile-tab)) "Profile")
 
@@ -276,11 +279,12 @@
   (declare (ignore arg))
   (let ((tab (tab-of designer 'profile-tab)))
     (if (profiling-p tab)
-        (progn (sb-sprof:stop-profiling)
-               (setf (profile-report tab) (with-output-to-string (out) (sb-sprof:report :type :flat :max 40 :stream out))))
-        (progn (sb-sprof:reset)
-               (sb-sprof:start-profiling :mode :cpu :threads :all :sample-interval 1/200)))
-    (setf (profiling-p tab) (not (profiling-p tab)))))
+        (unwind-protect
+             (setf (profile-report tab) (studio:profile-program (profile-owner tab) nil))
+          (setf (profiling-p tab) nil (profile-owner tab) nil))
+        (let ((owner (when (running-p designer) (designer-program designer))))
+          (studio:profile-program owner t)
+          (setf (profile-owner tab) owner (profiling-p tab) t (profile-report tab) nil)))))
 
 (defmethod tab-rows ((tab profile-tab) designer)
   (declare (ignore designer))

@@ -34,8 +34,8 @@
   (when (eq camera :fit)
     (let ((cameras (lisp-graphics/app/runtime:local
                     host :fit-cameras (lambda () (make-hash-table :weakness :key)))))
-      (setf camera (or (gethash world cameras)
-                       (setf (gethash world cameras) (fitted-camera world))))))
+      (setf camera (geo:scene-camera world (or (gethash world cameras)
+                       (setf (gethash world cameras) (fitted-camera world)))))))
   (when camera
     (multiple-value-bind (view projection eye) (geo:view-matrices camera)
       (setf (aref projection 5) (* (aref projection 0) aspect))
@@ -68,9 +68,10 @@
     title))
 (defmethod lisp-graphics/core:render ((scene world-scene) (host lisp-graphics/app:context))
   (when (lisp-graphics/app/runtime:running-p host)
-    (lisp-graphics/render:draw-world host (live-world scene) :camera (camera scene)
+    (lisp-graphics/render:draw-world host (live-world scene) :camera (geo:scene-camera (live-world scene) (camera scene))
                                     :selection (selection scene) :review (review scene)
                                     :original (original scene))
     (when (playing scene)
-      (loop for (path name position gain radius) in (sound:playing-sounds (live-world scene))
-            do (lisp-graphics/audio:emit host path (declared-sound name) :position position :gain gain :ref radius)))))
+      (loop for (path name position gain radius rolloff pitch room) in (sound:playing-sounds (live-world scene))
+            do (lisp-graphics/audio:emit host path (declared-sound name) :position position :gain gain :ref radius
+                                             :rolloff rolloff :pitch pitch :room room)))))

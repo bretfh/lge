@@ -1,7 +1,7 @@
 (defpackage #:lisp-graphics/sdl/audio
   (:use #:cl #:cffi)
   (:local-nicknames (#:sdl #:lisp-graphics/sdl) (#:audio #:lisp-graphics/audio)
-                    (#:app #:lisp-graphics/app) (#:rt #:lisp-graphics/app/runtime)
+                    (#:space #:lisp-graphics/audio/space) (#:app #:lisp-graphics/app) (#:rt #:lisp-graphics/app/runtime)
                     (#:r #:lisp-graphics/render) (#:mix #:lisp-graphics/audio/mix) (#:sound #:lisp-graphics/audio/sound))
   (:export #:make-mixer #:update #:sound-out #:dispose))
 (in-package #:lisp-graphics/sdl/audio)
@@ -13,6 +13,7 @@
  (convert-samples "SDL_ConvertAudioSamples" :bool :pointer :pointer :int :pointer :pointer :pointer)
  (open-stream "SDL_OpenAudioDeviceStream" :pointer :uint32 :pointer :pointer :pointer)
  (stream-gain "SDL_SetAudioStreamGain" :bool :pointer :float)
+ (stream-speed "SDL_SetAudioStreamFrequencyRatio" :bool :pointer :float)
  (resume-stream "SDL_ResumeAudioStreamDevice" :bool :pointer)
  (queued "SDL_GetAudioStreamQueued" :int :pointer)
  (put-data "SDL_PutAudioStreamData" :bool :pointer :pointer :int)
@@ -22,12 +23,16 @@
 
 (defconstant +rate+ 48000)
 (defconstant +block+ 1024)
-(defstruct mixer active enabled camera)
-(defstruct voice stream sound cue samples frames (cursor 0) key)
+(defstruct mixer active enabled camera player music-stream)
+(defstruct voice stream sound cue samples frames (cursor 0) key reflections (pitch 1))
 (defun retire (voice)
   (destroy-stream (voice-stream voice))
   (free-data (voice-samples voice)))
+(defun close-music (mixer)
+  (when (mixer-music-stream mixer) (destroy-stream (shiftf (mixer-music-stream mixer) nil)))
+  (setf (mixer-player mixer) nil))
 (defun dispose (mixer)
+  (close-music mixer)
   (mapc #'retire (shiftf (mixer-active mixer) nil)))
 
 (defun spatial-gains (cue camera)
@@ -51,7 +56,11 @@
 (defun submit-block (voice left right)
   "Queue at most one block. SDL copies the data before this function returns."
   (let* ((pos (voice-cursor voice)) (frames (voice-frames voice))
-         (stream (voice-stream voice)) (data (voice-samples voice)))
+         (stream (voice-stream voice)) (data (voice-samples voice)) (cue (voice-cue voice))
+         (wet (if (audio::emitter-p cue) (float (audio::emitter-room cue) 1f0) 0f0))
+         (room (when (plusp wet) (or (voice-reflections voice)
+                                    (setf (voice-reflections voice) (space:make-reflections +rate+))))))
+    (unless room (setf (voice-reflections voice) nil))
     (with-foreign-object (out :float (* 2 +block+))
       (let ((count 0))
         (loop repeat +block+ do
@@ -59,8 +68,9 @@
             (if (voice-key voice) (setf pos 0) (return)))
           (let* ((index (* 2 pos)) (a (mem-aref data :float index))
                  (b (mem-aref data :float (1+ index))) (mono (* .5 (+ a b))))
-            (setf (mem-aref out :float count) (if left (* mono left) a)
-                  (mem-aref out :float (1+ count)) (if right (* mono right) b)))
+            (let ((l (if left (* mono left) a)) (r (if right (* mono right) b)))
+              (when room (multiple-value-setq (l r) (space:reflect-sample room l r wet)))
+              (setf (mem-aref out :float count) l (mem-aref out :float (1+ count)) r)))
           (incf count 2)
           (incf pos))
         (sdl:checked (put-data stream out (* 4 count)))
@@ -69,14 +79,27 @@
 
 (defun refill (voice camera)
   (let* ((sound (voice-sound voice)) (cue (voice-cue voice)) (stream (voice-stream voice)))
+    (when (and (audio::emitter-p cue) (/= (voice-pitch voice) (audio::emitter-pitch cue)))
+      (sdl:checked (stream-speed stream (float (audio::emitter-pitch cue) 1f0)))
+      (setf (voice-pitch voice) (audio::emitter-pitch cue)))
     (multiple-value-bind (gain left right) (spatial-gains cue camera)
       (sdl:checked (stream-gain stream
                                (float (* gain (audio:cue-gain cue) (sound:gain sound)
                                          (mix:level (sound:bus sound)) (mix:master)) 1f0)))
-      (loop repeat 4 while (and (< (queued stream) (* 3 8 +block+))
+      (loop repeat (ceiling (* 4 (voice-pitch voice))) while (and (< (queued stream) (* 3 8 +block+ (voice-pitch voice)))
                                 (or (voice-key voice) (< (voice-cursor voice) (voice-frames voice))))
             do (submit-block voice left right)))))
 
+(defun playable-bytes (bytes)
+  (flet ((header (tag)
+           (and (>= (length bytes) 4) (loop for c across tag for i from 0 always (= (aref bytes i) (char-code c))))))
+    (let ((kind (cond ((header "OggS") :ogg) ((header "fLaC") :flac))))
+      (if kind
+          (uiop:with-temporary-file (:pathname source :type "audio")
+            (with-open-file (out source :element-type '(unsigned-byte 8) :direction :output :if-exists :supersede)
+              (write-sequence bytes out))
+            (lisp-graphics/score:wav-bytes (lisp-graphics/score::read-compressed source kind)))
+          bytes))))
 (defun decode (bytes spec)
   "Convert a supplied WAV to interleaved stereo floats. The caller owns the returned SDL buffer."
   (with-foreign-objects ((source :uint32 3) (data :pointer) (length :uint32)
@@ -100,7 +123,7 @@
            (setf (mem-aref spec :uint32 0) #+little-endian #x8120 #-little-endian #x9120
                  (mem-aref spec :uint32 1) 2 (mem-aref spec :uint32 2) +rate+)
            (multiple-value-setq (samples frames)
-             (decode (nth (audio:cue-clip cue) (sound:clips sound)) spec))
+             (decode (playable-bytes (nth (audio:cue-clip cue) (sound:clips sound))) spec))
            (when (zerop frames) (error "Empty audio clip"))
            (setf stream (sdl:checked (open-stream #xffffffff spec (null-pointer) (null-pointer))))
            (let ((voice (make-voice :stream stream :sound sound :cue cue :key key
@@ -136,10 +159,10 @@
                 (push new (mixer-active mixer)))
             (error (cause) (warn "Cannot play ~A with SDL WAV decoder. ~A" (audio:cue-name cue) cause)))))))
 
-(defun update (mixer host &optional idle)
+(defun update (mixer host &optional idle (viewer (first (app:viewers host))))
   "Reconcile retained emitters on presentation and keep short queues supplied while idle."
   (if idle (sound-out mixer :same)
-      (let* ((viewer (first (app:viewers host))) (output (r::output-for host viewer)))
+      (let ((output (r::output-for host viewer)))
         (sound-out mixer (loop for (nil . item) in output when (audio::emitter-p item) collect item)
                    :cues (remove-if-not (lambda (event) (typep event 'audio:cue)) (rt:viewer-events host viewer))
                    :camera (cdr (find-if #'r::camera-p output :key #'cdr))))))

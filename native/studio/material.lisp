@@ -1,6 +1,5 @@
 (in-package #:lisp-graphics/studio/native)
 
-(export '(walk-shader walk-uniform walk-layer walk-parameter walk-overlay))
 (defparameter *walk-vertex*
   "layout(location=0) in vec3 position;
 layout(location=1) in vec2 uv;

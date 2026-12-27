@@ -83,6 +83,8 @@ void main(){
           for b = (+ base (ash 1 (mod (1+ axis) 3)))
           for c = (+ base (ash 1 (mod (+ 2 axis) 3)))
           append (list base b c b (+ b c (- base)) c))))
+(defun view-camera ()
+  (if (running) (geo:scene-camera (s:live-world *game*) (s:camera *game*)) (s:camera *game*)))
 (defun matrices (desk aspect)
   (let ((data (make-array 32 :element-type 'single-float)))
     (multiple-value-bind (view proj)
@@ -92,7 +94,7 @@ void main(){
                                      (math:v3 (+ x (sin yaw)) (+ y (tan pitch)) (- z (cos yaw)))
                                      (math:v3 0 1 0))
                       (math:m4perspective 1.1 aspect .05 400)))
-            (geo:view-matrices (s:camera *game*)))
+            (geo:view-matrices (view-camera)))
       (map-into data (lambda (v) (float v 1f0)) view)
       (dotimes (i 16) (setf (aref data (+ 16 i)) (float (aref proj i) 1f0)))
       (unless (eq :walk (desk-page desk)) (setf (aref data 21) (float (* aspect (aref data 16)) 1f0)))
@@ -174,8 +176,11 @@ void main(){
     (setf (desk-blocks desk)
           (gpu:build-pipeline d (concatenate 'string *camera-source* *block-source*)
                               *shade-source* '(3) :instances '(3 3 1 3 1) :uniform t)))
-  (when (or (null (desk-meshes desk)) (s:dirty *game*) (running))
-    (let ((data (geometry)))
+  (when (or (null (desk-meshes desk)) (s:dirty *game*) (running)
+            (and (eq :walk (desk-page desk)) (geo:sky-color (s:live-world *game*))))
+    (let* ((geo::*fog-origin* (when (eq :walk (desk-page desk))
+                                (vector (aref (desk-walk desk) 0) (aref (desk-walk desk) 2))))
+           (data (geometry)))
       (unless (equalp data (desk-last-data desk))
         (destructuring-bind (blocks faces indices pictures atlas) data
           (when (and (plusp (length indices)) (not (desk-faces desk)))
@@ -210,3 +215,20 @@ void main(){
     (when view
       (render-viewport (desk app) d cmd
                        (mapcar (lambda (v) (floor (* v (win:scale app)))) view)))))
+
+(defun scene-listening-position ()
+  (let ((player (find-if #'lisp-graphics/scene/play:player-p (doc:world-actors (s:live-world *game*))))
+        (camera (view-camera)))
+    (if player
+        (multiple-value-bind (x y z) (position-of player) (vector x (+ y 1) z))
+        (vector (aref camera 0) (if (> (length camera) 5) (aref camera 5) 1) (aref camera 1)))))
+
+(defun scene-sound (desk)
+  (lisp-graphics/sdl/audio:sound-out (desk-sounds desk)
+    (when (and (s:playing *game*) (member (desk-page desk) '(:scene :walk)) (not (and *mixer* (mixer-muted *mixer*))))
+      (loop for (path name position gain radius rolloff pitch room) in (lisp-graphics/scene/sound:playing-sounds (s:live-world *game*))
+            collect (lisp-graphics/audio::make-emitter :name (lisp-graphics/scene/presentation:declared-sound name) :clip 0 :position position :gain gain :id path
+                                                         :ref radius :rolloff rolloff :pitch pitch :room room :offset 0)))
+    :camera (let ((matrices (matrices desk 16/9)))
+              (lisp-graphics/render::make-camera :view (subseq matrices 0 16) :projection (subseq matrices 16)
+                                                 :eye (if (eq :walk (desk-page desk)) (subseq (desk-walk desk) 0 3) (scene-listening-position))))))
