@@ -71,7 +71,7 @@
 
 (defclass input-binding (change)
   ((path :initarg :path) (class :initarg :class) (key :initarg :key)
-   (slot :initarg :slot) (mode :initarg :mode)))
+   (slot :initarg :slot) (mode :initarg :mode) (query :initarg :query :initform nil)))
 
 (defmethod change-label ((binding input-binding))
   (with-slots (key slot) binding (format nil "Bind ~A to ~A" key slot)))
@@ -125,6 +125,8 @@
       (unless (and (equal (b:property-text control :id) key)
                    (= 1 (count key (b:controls design) :key #'b:control-key :test #'equal)))
         (error "Give this control a unique ID."))
+      (when (member mode '(:rows :editable-rows))
+        (return-from changes (list (list path text (bind-rows binding design control action)))))
       (when (handler-place project class action) (error "Open the existing ~A handler." action))
       (multiple-value-bind (property event expression test) (input-rule (b:call-operator control) mode)
         (let ((old (b:property-text control event)))
@@ -138,10 +140,11 @@
           (source:read-tree result)
           (list (list path text result)))))))
 
-(defun bind-input (project window key slot mode &key preview)
-  "Bind a field to SLOT and add its handler in one edit. MODE selects :TEXT, :REQUIRED, :BOOLEAN, :INTEGER, :DRAG or :RELEASE."
+(defun bind-input (project window key slot mode &key preview query)
+  "Bind a field to SLOT in one edit. MODE selects :TEXT, :REQUIRED, :BOOLEAN, :INTEGER, :DRAG or :RELEASE.
+For a LIST-VIEW use :ROWS or :EDITABLE-ROWS. QUERY names an optional filter text slot."
   (change project 'input-binding preview :path (window-path window) :class (window-class window)
-          :key key :slot slot :mode mode))
+          :key key :slot slot :mode mode :query query))
 
 (defun menu-actions (text choices)
   (labels ((items (form)
@@ -207,3 +210,67 @@ menu and literal menu choice. :WINDOW is the owner, :ACTION the event or functio
   (let ((windows (windows project)))
     (loop for (path . text) in (current-texts project)
           append (handler-case (linked-views text path windows) (source:unreadable () nil)))))
+
+(defun row-handler (class action slot)
+  (format nil "(defmethod lisp-graphics/ui:handle-action ((self ~A) (action (eql :~A)) event)
+  (let* ((model (slot-value self '~A))
+         (subject (lisp-graphics/ui:event-subject event))
+         (index (and (consp subject) (first subject)))
+         (value (lisp-graphics/ui:event-value event)))
+    (when (and (integerp index) (<= 0 index) (< index (length model))
+               (stringp value) (equal (elt model index) (second subject)))
+      (let ((next (copy-seq model)))
+        (setf (elt next index) value
+              (slot-value self '~A) next))
+      (lisp-graphics/ui:invalidate self))))~%" class action slot slot))
+
+(defun row-builder (prefix key data query action)
+  (with-output-to-string (out)
+    (format out "(let* ((rows (coerce ~A 'vector))" data)
+    (when query
+      (format out "~%              (query ~A)
+              (matches (coerce (loop for row across rows for i from 0
+                                     when (search query (princ-to-string row) :test #'char-equal)
+                                       collect i) 'vector))" query))
+    (format out ")
+         (lambda (n)
+           (let* ((index ~A) (item (aref rows index)))
+             " (if query "(aref matches n)" "n"))
+    (if action
+        (format out "(~Atext-field item :id (format nil ~S index)
+               :subject (list index item) :on-commit :~A :width :grow)" prefix (format nil "~A/~~D" key) action)
+        (format out "(~Alabel (princ-to-string item) :width :grow)" prefix))
+    (write-string ")))" out)))
+
+(defun bind-rows (binding design control action)
+  (with-slots (project path class key slot mode query) binding
+    (unless (eq (b:call-operator control) 'ui:list-view) (error "Choose a list view."))
+    (let* ((text (b:design-text design)) (editable (eq mode :editable-rows))
+           (parameter (first (source:form-items (third (source:form-items (b:design-method design))))))
+           (owner (source:form-text text (first (source:form-items parameter))))
+           (slots (b:binding-slots design))
+           (handler (and editable (row-handler class action slot)))
+           (window (make-instance 'window :class class :package (b:design-package design) :path path)))
+      (unless (and (member slot slots :test #'equal)
+                   (or (not query) (and (not (equal query slot)) (member query slots :test #'equal))))
+        (error "Choose a collection and an optional search slot from this view."))
+      (when editable
+        (multiple-value-bind (file offset) (handler-place project window action)
+          (when file
+            (unless (and (uiop:pathname-equal file path) (eql offset (search handler text :start2 offset)))
+              (error "Keep the existing handler and edit it in source."))
+            (setf handler nil))))
+      (let* ((data (format nil "(slot-value ~A '~A)" owner slot))
+             (search (and query (format nil "(slot-value ~A '~A)" owner query)))
+             (count (if query (format nil "(count-if (lambda (row) (search ~A (princ-to-string row) :test #'char-equal)) ~A)" search data)
+                        (format nil "(length ~A)" data)))
+             (build (row-builder (b:prefix design) key data search (and editable action)))
+             (updated (source:replace-form text (b:property-form control :build) build)))
+        (when editable
+          (setf updated (source:replace-form updated (b:property-form control :row-height) "38")))
+        (setf updated (source:replace-form updated (b:property-form control :count) count))
+        (when handler
+          (let ((at (source:form-end (b:design-method (b:read-design updated class)))))
+            (setf updated (source:splice updated at at (format nil "~%~%~A" handler)))))
+        (source:read-tree updated)
+        updated))))

@@ -13,6 +13,7 @@
    (component-state :initform :normal :accessor extract-state)
    (handlers :initform nil :accessor handler-cache)
    (rename-uses :initform nil :accessor rename-uses)
+   (query :initform nil :accessor list-query)
    (sample :initform nil :accessor design-sample)
    (grid :initform nil :accessor design-grid)
    (mode :initform :layout :accessor page-mode)
@@ -36,7 +37,7 @@
 
 (defun clear-handles (page)
   (setf (active-track page) nil (drag-choice page) nil (resize-gesture page) nil (shown-guides page) nil))
-(defmethod refresh ((page interface-page)) (setf (shown-tree page) nil (design-sample page) nil (handler-cache page) nil (rename-uses page) nil) (clear-handles page))
+(defmethod refresh ((page interface-page)) (setf (shown-tree page) nil (design-sample page) nil (handler-cache page) nil (rename-uses page) nil (list-query page) nil) (clear-handles page))
 (defmethod core:leave ((page interface-page) host) (declare (ignore host)) (release-shown page))
 
 (defun selected-control (page)
@@ -204,7 +205,7 @@
   (if (page-design page)
       (ui:split :id "design-palette-split" :direction :column :sized :second :start 224 :minimum 112 :width :grow :height :grow
                 :sides (list (ui:column (append (window-list (page-designer page))
-                                             (list (db-button "connections" "Views and dialogs" :connections nil :button :grow nil 30)
+                                             (list (db-button "connections" "Views, dialogs and menus" :connections nil :button :grow nil 30)
                                                    (studio-heading "Controls" (studio-text (princ-to-string (length (control-keys page))) "subtle tiny" 34)) (control-tree page))) :width :grow :height :grow :gap 4)
                              (ui:column (list (db-heading "ADD CONTROL")
                                              (rows "design-palette" (loop for (a b) on (design-palette page) by #'cddr
@@ -262,7 +263,9 @@
 (defmethod control-fields ((control b:call) page)
   (let ((args (b:instance-arguments control)))
     (when args (return-from control-fields (append (instance-fields args) (call-next-method)))))
-  (let* ((keys (remove-if (lambda (k) (member k '(:style :stylesheet))) (b:offered-properties control)))
+  (let* ((keys (remove-if (lambda (k) (or (member k '(:style :stylesheet))
+                                           (and (eq 'ui:list-view (b:call-operator control)) (member k '(:count :build)))))
+                          (b:offered-properties control)))
          (layout '(:width :height :gap :padding :align :justify :class))
          (events (remove-if-not (lambda (k) (or (member k '(:subject :disabled)) (uiop:string-prefix-p "ON-" (string k)))) keys)))
     (append
@@ -370,6 +373,7 @@
              (when key (setf (ui:control-state (page-app page) (b:control-key outer)) key)))))
 (defun choose-control (page key)
   (when (design-sample page) (refresh page))
+  (unless (equal key (selected-key page)) (setf (list-query page) nil))
   (let ((control (and (page-design page) (b:find-control (page-design page) key)))) (when control (show-pages page control)))
   (setf (selected-key page) key (style-state page) :normal (style-scope page) :id))
 (defun choose-controls (page controls)

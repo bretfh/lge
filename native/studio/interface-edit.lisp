@@ -237,6 +237,8 @@
   (apply-edit (page-designer page) edit))
 
 (defun data-fields (page control)
+  (when (and (typep control 'b:call) (eq 'ui:list-view (b:call-operator control)))
+    (return-from data-fields (list-binding-fields page control)))
   (let* ((key (data-argument control)) (slots (b:binding-slots (page-design page)))
          (sample (design-sample page)) (text (member key '(:label :text :title))))
     (append
@@ -272,3 +274,53 @@
 (defmethod perform ((page interface-page) (verb (eql :bind-data)) change)
   (destructuring-bind (key slot conversion) change
     (edit-control page (selected-control page) :bind :property key :slot slot :conversion (string-downcase conversion))))
+
+(defun row-slots (page)
+  (loop for slot in (b:binding-slots (page-design page))
+        for (value known) = (multiple-value-list (binding-value page slot))
+        when (and known (typep value 'sequence) (not (stringp value))) collect (cons slot value)))
+
+(defun bound-query (control)
+  (let* ((text (b:design-text (b:control-design control))) (form (b:property-form control :build)))
+    (when (equal "let*" (lisp-graphics/source:head text form))
+      (let* ((bindings (second (lisp-graphics/source:form-items form)))
+             (query (find "query" (lisp-graphics/source:form-items bindings) :test #'equal
+                          :key (lambda (item) (lisp-graphics/source:head text item))))
+             (value (and query (second (lisp-graphics/source:form-items query)))))
+        (when (equal "slot-value" (lisp-graphics/source:head text value))
+          (third (lisp-graphics/source:plain text value)))))))
+
+(defun list-binding-fields (page control)
+  (let* ((edits (row-slots page))
+         (terms (remove-if-not (lambda (slot) (stringp (binding-value page slot))) (b:binding-slots (page-design page))))
+         (filter (find (or (list-query page) (bound-query control)) terms :test #'equal))
+         (term (when filter (binding-value page filter))))
+    (append
+     (list (studio-section "List data" (b:control-key control))
+           (studio-copy "Read a list or vector from this view. Editable rows write text back on Enter."))
+     (when terms
+       (list (studio-section "Filter by text")
+             (ui:choice (cons '(:all "All rows") (loop for name in terms collect (list name name)))
+                        (or filter :all) :id "design-list-query" :on-change :list-query :width :grow)
+             (studio-copy "Bind a text field to the same slot to search as the app runs.")))
+     (if (not edits)
+         (list (studio-copy "Declare a list or vector slot on this class to bind its rows."))
+         (loop for (slot . values) in edits for index from 0
+               for total = (length values)
+               for count = (if term (count-if (lambda (row) (search term (princ-to-string row) :test #'char-equal)) values) total)
+               append (list
+                       (studio-section slot (title "~D of ~D" count total))
+                       (db-row (db-button (title "rows-~D" index) "Read rows" :row-request (list slot :rows filter))
+                               (db-button (title "editable-~D" index) "Edit rows" :row-request
+                                          (list slot :editable-rows filter) :button :grow (not (every #'stringp values)))))))
+     (list (db-button "list-source" "Edit row code" :source)))))
+
+(defmethod perform ((page interface-page) (verb (eql :list-query)) slot)
+  (setf (list-query page) slot))
+(defmethod perform ((page interface-page) (verb (eql :row-request)) request)
+  (destructuring-bind (slot mode query) request
+    (let* ((designer (page-designer page))
+           (edit (studio:bind-input (designer-project designer) (designer-window designer)
+                                    (selected-key page) slot mode :query query :preview t)))
+      (ask page (title "Replace the row builder with ~A rows from ~A~@[ filtered by ~A~]?"
+                       (if (eq mode :editable-rows) "editable" "read-only") slot query) :write-input edit))))
