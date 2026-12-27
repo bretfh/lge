@@ -85,10 +85,11 @@ Omitting a private image on the next render restores the shared texture."
   "Read the last sample's shared draws or include VIEWER's private draws. Treat buffers as immutable."
   (loop for (id . item) in (output-for host viewer) when (draw-p item) collect item))
 
-(defun draw (host name &key pass mesh instances layout data)
+(defun draw (host name &key pass mesh instances layout data packed)
   "Submit a named mesh from CORE:RENDER. Omit INSTANCES for a plain mesh.
 Supply LAYOUT, a row count and octets for instancing. Zero clears the draw.
-Names are local to the rendering node. DATA can be reused after this call."
+Names are local to the rendering node. DATA can be reused after this call,
+unless PACKED says that it is a simple vector which never changes."
   (check-type name string)
   (unless (and (pass:named pass) (eq :draws (pass:kind (pass:named pass))))
     (error "Expected a declared draw pass, got ~S" pass))
@@ -103,7 +104,7 @@ Names are local to the rendering node. DATA can be reused after this call."
            (error "~S expects ~D rows of layout ~S" name instances layout)))
         ((or data layout) (error "Supply an instance count with row data")))
   (rt:submit host name (make-draw :name name :pass pass :mesh mesh :layout layout
-                                  :instances instances :data (copy-seq data))))
+                                  :instances instances :data (if packed data (copy-seq data)))))
 
 (defun camera (host &key projection view eye frame)
   "Set the scene's column-major projection and view matrices and eye XYZ. FRAME is a positive

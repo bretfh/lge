@@ -111,7 +111,7 @@
     (gl "BindBuffer" :uint target :uint id :void)
     (when stream
       (let ((resource (gethash key (device-resources *device*))))
-        (unless (equalp (resource-payload resource) bytes)
+        (unless (or (eq (resource-payload resource) bytes) (equalp (resource-payload resource) bytes))
           (upload target bytes #x88e0))
         (setf (resource-payload resource) bytes)))))
 (defun attributes (layout first divisor)

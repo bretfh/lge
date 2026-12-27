@@ -73,33 +73,10 @@ already in a specialised array and everything the engine sends is."
     (%base64 octets (or count (length octets)))))
 
 (defun single-bits (x)
-  "The IEEE-754 binary32 encoding of X, as an (unsigned-byte 32).
-
-Written out rather than taken from SB-KERNEL, because an engine that can only
-encode a float on one implementation is not an engine. Zero, infinity and NaN
-are named rather than derived: DECODE-FLOAT on any of them either signals or
-answers something that cannot be scaled back."
+  "The IEEE-754 binary32 encoding of X, as an (unsigned-byte 32). Every NaN is the same one."
   (let ((x (float x 1.0)))
-    (cond
-      ((zerop x) (if (minusp (float-sign x)) #x80000000 0))
-      ((lisp-graphics/implementation:float-nan-p x) #x7fc00000)
-      ((lisp-graphics/implementation:float-infinity-p x) (if (plusp x) #x7f800000 #xff800000))
-      (t
-       (let ((sign (if (minusp x) 1 0))
-             (a (abs x)))
-         (multiple-value-bind (significand exponent) (decode-float a)
-           (let ((e (+ exponent 126)))
-             (cond
-               ((> e 254) (logior (ash sign 31) #x7f800000))
-               ((< e 1)
-                (logior (ash sign 31)
-                        (min (round (* (float a 1d0) (expt 2d0 149))) #x7fffff)))
-               (t
-                (let ((mantissa (round (* (- (* significand 2) 1) (expt 2 23)))))
-                  (when (= mantissa (expt 2 23))
-                    (setf mantissa 0
-                          e (1+ e)))
-                  (logior (ash sign 31) (ash e 23) mantissa)))))))))))
+    (if (lisp-graphics/implementation:float-nan-p x) #x7fc00000
+        (ldb (byte 32 0) (lisp-graphics/implementation:single-float-bits x)))))
 
 (defparameter +buffers+ 8
   "How many scratch buffers the pool holds. A slot per thread that encodes at
@@ -238,8 +215,12 @@ allocates every time forever."
 
 (defun %into (out bits width)
   (declare (type (unsigned-byte 32) bits) (type fixnum width))
-  (dotimes (i width out)
-    (vector-push-extend (ldb (byte 8 (* i 8)) bits) out)))
+  (let* ((at (fill-pointer out)) (end (+ at width)))
+    (declare (type fixnum at end))
+    (when (> end (array-dimension out 0)) (adjust-array out (* 2 end)))
+    (setf (fill-pointer out) end)
+    (dotimes (i width out)
+      (setf (aref out (+ at i)) (ldb (byte 8 (* i 8)) bits)))))
 
 (defun f32-into (out x)
   "One single-precision float onto OUT, little-endian, four octets.

@@ -1,7 +1,7 @@
 (defpackage #:lisp-graphics/scene/geometry
   (:use #:cl #:lisp-graphics/scene/document #:lisp-graphics/scene/play)
   (:local-nicknames (#:math #:lisp-graphics/shared/math))
-  (:export #:sky-color #:scene-camera #:view-matrices #:emit-blocks #:emit-surfaces))
+  (:export #:sky-color #:scene-camera #:view-matrices #:emit-blocks #:emit-surfaces #:surfaces #:surface-inputs #:emit-surface))
 (in-package #:lisp-graphics/scene/geometry)
 
 (defun enabled (world kind)
@@ -103,21 +103,35 @@ Return the number of rows."
                (or (hash-table-p (field asset "material")) (field (field asset "artifact") "marks")))
       asset)))
 
+(defun surface-p (actor)
+  (or (smooth-ground-p actor) (and (actor-asset actor) (equal "" (property actor "image")) (not (painted-asset actor)))))
+(defun surfaces (world selected)
+  "Each actor drawn as triangles, with its light and its selection mark."
+  (loop with lighting = (lighting world) for a in (world-actors world)
+        when (surface-p a) collect (list a (actor-light lighting a) (mark (actor-path a) selected))))
+(defun surface-inputs (actor light mark)
+  "Everything that decides the triangles EMIT-SURFACE sends."
+  (list* (actor-asset actor) light mark (property actor "colour") (property actor "scale") (property actor "size") (property actor "cells")
+         (multiple-value-list (position-of actor))))
+
+(defun emit-surface (actor light mark emit)
+  "Send the triangles of one actor to EMIT as EMIT-SURFACES does. Return their number."
+  (multiple-value-bind (points indices colours)
+      (if (smooth-ground-p actor) (ground-surface actor)
+          (values (mesh-points actor) (mesh-indices actor) (field (field (actor-asset actor) "artifact") "colours")))
+    (let ((own (property actor "colour")) (known nil))
+      (flet ((channels (name)
+               (rest (or (assoc name known :test #'equal)
+                         (let ((colour (tint name light)))
+                           (first (push (cons name (loop for i in '(1 3 5) collect (float (channel colour i) 1.0))) known)))))))
+        (loop for i below (length indices) by 3 count t do
+          (dotimes (j 3)
+            (let ((p (* 3 (aref indices (+ i j)))))
+              (funcall emit (aref points p) (aref points (+ p 1)) (aref points (+ p 2)))))
+          (destructuring-bind (r g b) (channels (if (or (null colours) (equal "" (aref colours (/ i 3)))) own (aref colours (/ i 3))))
+            (funcall emit r g b mark)))))))
+
 (defun emit-surfaces (world selected emit)
   "Send each baked triangle to EMIT as three XYZ calls followed by one
 RGB and selection call. Return the number of triangles."
-  (let ((n 0) (lighting (lighting world)))
-    (dolist (a (world-actors world) n)
-      (when (or (smooth-ground-p a) (and (actor-asset a) (equal "" (property a "image")) (not (painted-asset a))))
-        (multiple-value-bind (points indices colours)
-            (if (smooth-ground-p a) (ground-surface a)
-                (values (mesh-points a) (mesh-indices a) (field (field (actor-asset a) "artifact") "colours")))
-          (let* ((own (property a "colour"))
-               (mark (mark (actor-path a) selected)) (light (actor-light lighting a)))
-          (loop for i below (length indices) by 3 do
-            (incf n)
-            (dotimes (j 3)
-              (let ((p (* 3 (aref indices (+ i j)))))
-                (funcall emit (aref points p) (aref points (+ p 1)) (aref points (+ p 2)))))
-            (let ((colour (tint (if (or (null colours) (equal "" (aref colours (/ i 3)))) own (aref colours (/ i 3))) light)))
-              (funcall emit (channel colour 1) (channel colour 3) (channel colour 5) mark)))))))))
+  (loop for (actor light mark) in (surfaces world selected) sum (emit-surface actor light mark emit)))
