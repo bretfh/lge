@@ -1184,9 +1184,13 @@ interruption.
   controller loss and focus release in [[file:../test/app-sdl.lisp][SDL tests]] and [[file:../test/app.lisp][app tests]].
 - [ ] Verify physical controller, touch and shortcut isolation during play.
 
-** ACTIVE 13.2 · The parts around the game
+** VERIFY 13.2 · Compose project behavior
 
-- [ ] Settings, pause, transitions, dialogue and tables, for Lisp and Studio alike.
+- [X] Run a project through Studio with its own settings, pause menu,
+  dialogue, table and transition. [[file:../test/project-flow.lisp][The project test]] drives controls
+  through the running host, checks that elapsed play stops while paused
+  or choosing a reply, then closes and reopens the project entry point.
+  The selected setting and progress survive in the project's save.
 - [X] Version saves, migrate older data and refuse incompatible overwrites in [[file:../test/app.lisp][app tests]].
 
 ** ACTIVE 13.3 · Several players

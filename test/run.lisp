@@ -28,6 +28,11 @@
                                           "--load" (format nil "test/~A.lisp" name)))
                             :directory (file "") :output log :error-output :output :ignore-error-status t)
         (declare (ignore out problem))
+        (when (and (zerop code)
+                   (with-open-file (stream log :external-format :latin-1)
+                     (loop for line = (read-line stream nil) while line
+                           thereis (search "A nested error within --disable-debugger error handling" line))))
+          (setf code 1))
         (values code log (round (- (get-internal-real-time) start) internal-time-units-per-second))))))
 
 (defun chosen (names)
