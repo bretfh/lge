@@ -50,7 +50,7 @@
 (format t "~&PASS a style goes to the control or to the rule that won, as the scope says~%")
 
 (let ((scene (merge-pathnames "my-app/yard.json" *dir*)))
-  (uiop:copy-file "examples/courtyard/project.json" scene)
+  (uiop:copy-file "test/fixtures/yard.json" scene)
   (let* ((shapes (studio:connect *work* :shapes)) (job (provider:submit shapes "shape/box" '(:width 2 :height 3) :mode :preview))
          (data (n::parse-project (uiop:read-file-string scene))) (placed nil) (node nil))
     (assert (member "shape/box" (map 'list (lambda (each) (gethash "id" each)) (provider:operations shapes)) :test #'equal))

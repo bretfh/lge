@@ -1,0 +1,454 @@
+{
+  "version": 1,
+  "name": "Courtyard",
+  "entry": "main",
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Courtyard",
+      "nodes": [
+        {
+          "id": "court",
+          "name": "Courtyard",
+          "type": "Group",
+          "props": {}
+        },
+        {
+          "id": "player",
+          "name": "Player",
+          "type": "Player",
+          "parent": "court",
+          "props": {
+            "x": -2,
+            "z": 2.6
+          }
+        },
+        {
+          "id": "west",
+          "name": "Gate A",
+          "type": "Instance",
+          "parent": "court",
+          "props": {
+            "x": -2,
+            "z": -1,
+            "speed": 1.6
+          },
+          "source": "gate",
+          "target": "lamps"
+        },
+        {
+          "id": "east",
+          "name": "Gate B",
+          "type": "Instance",
+          "parent": "court",
+          "props": {
+            "x": 2,
+            "z": -1,
+            "speed": 0.65,
+            "colour": "#399eab"
+          },
+          "source": "gate",
+          "target": "lamps"
+        },
+        {
+          "id": "westpad",
+          "name": "Switch A",
+          "type": "Switch",
+          "parent": "court",
+          "props": {
+            "x": -2,
+            "z": 1
+          },
+          "target": "west"
+        },
+        {
+          "id": "eastpad",
+          "name": "Switch B",
+          "type": "Switch",
+          "parent": "court",
+          "props": {
+            "x": 2,
+            "z": 1
+          },
+          "target": "east"
+        },
+        {
+          "id": "lamps",
+          "name": "Open events",
+          "type": "Counter",
+          "parent": "court",
+          "props": {
+            "x": -0.24,
+            "y": 1.5,
+            "z": -1
+          }
+        },
+        {
+          "id": "walls",
+          "name": "Stonework",
+          "type": "Group",
+          "parent": "court",
+          "props": {}
+        },
+        {
+          "id": "centre",
+          "name": "Pillar",
+          "type": "Box",
+          "parent": "walls",
+          "props": {
+            "x": 0,
+            "y": 0,
+            "z": -1,
+            "width": 1.1,
+            "height": 1.5,
+            "depth": 0.78,
+            "colour": "#596582",
+            "solid": 1
+          }
+        },
+        {
+          "id": "floor",
+          "name": "Foundation",
+          "type": "Box",
+          "parent": "walls",
+          "props": {
+            "x": 0,
+            "y": -0.22,
+            "z": 0,
+            "width": 10,
+            "height": 0.24,
+            "depth": 7.8,
+            "colour": "#374862",
+            "solid": 0
+          }
+        },
+        {
+          "id": "walll",
+          "name": "Wall",
+          "type": "Box",
+          "parent": "walls",
+          "props": {
+            "x": -4.23,
+            "y": 0,
+            "z": -1,
+            "width": 1.38,
+            "height": 1.3,
+            "depth": 0.78,
+            "colour": "#576887",
+            "solid": 1
+          }
+        },
+        {
+          "id": "capl",
+          "name": "Coping",
+          "type": "Box",
+          "parent": "walls",
+          "props": {
+            "x": -4.23,
+            "y": 1.3,
+            "z": -1,
+            "width": 1.54,
+            "height": 0.18,
+            "depth": 0.9,
+            "colour": "#98aec6",
+            "solid": 1
+          }
+        },
+        {
+          "id": "kerbl",
+          "name": "Border",
+          "type": "Box",
+          "parent": "walls",
+          "props": {
+            "x": -4.84,
+            "y": 0,
+            "z": 1.45,
+            "width": 0.32,
+            "height": 0.32,
+            "depth": 4.9,
+            "colour": "#667c99",
+            "solid": 1
+          }
+        },
+        {
+          "id": "pinel",
+          "name": "Cypress",
+          "type": "Instance",
+          "parent": "court",
+          "props": {
+            "x": -4.15,
+            "z": 2.5
+          },
+          "source": "pine"
+        },
+        {
+          "id": "rearl",
+          "name": "Cypress",
+          "type": "Instance",
+          "parent": "court",
+          "props": {
+            "x": -3.8,
+            "z": -3
+          },
+          "source": "pine"
+        },
+        {
+          "id": "tilel0",
+          "name": "Paving",
+          "type": "Box",
+          "parent": "walls",
+          "props": {
+            "x": -2,
+            "y": 0.02,
+            "z": 3.3,
+            "width": 1.44,
+            "height": 0.035,
+            "depth": 0.62,
+            "colour": "#546686",
+            "solid": 0
+          }
+        },
+        {
+          "id": "tilel1",
+          "name": "Paving",
+          "type": "Box",
+          "parent": "walls",
+          "props": {
+            "x": -2,
+            "y": 0.02,
+            "z": 2.58,
+            "width": 1.44,
+            "height": 0.035,
+            "depth": 0.62,
+            "colour": "#546686",
+            "solid": 0
+          }
+        },
+        {
+          "id": "tilel2",
+          "name": "Paving",
+          "type": "Box",
+          "parent": "walls",
+          "props": {
+            "x": -2,
+            "y": 0.02,
+            "z": 1.8599999999999999,
+            "width": 1.44,
+            "height": 0.035,
+            "depth": 0.62,
+            "colour": "#546686",
+            "solid": 0
+          }
+        },
+        {
+          "id": "wallr",
+          "name": "Wall",
+          "type": "Box",
+          "parent": "walls",
+          "props": {
+            "x": 4.23,
+            "y": 0,
+            "z": -1,
+            "width": 1.38,
+            "height": 1.3,
+            "depth": 0.78,
+            "colour": "#576887",
+            "solid": 1
+          }
+        },
+        {
+          "id": "capr",
+          "name": "Coping",
+          "type": "Box",
+          "parent": "walls",
+          "props": {
+            "x": 4.23,
+            "y": 1.3,
+            "z": -1,
+            "width": 1.54,
+            "height": 0.18,
+            "depth": 0.9,
+            "colour": "#98aec6",
+            "solid": 1
+          }
+        },
+        {
+          "id": "kerbr",
+          "name": "Border",
+          "type": "Box",
+          "parent": "walls",
+          "props": {
+            "x": 4.84,
+            "y": 0,
+            "z": 1.45,
+            "width": 0.32,
+            "height": 0.32,
+            "depth": 4.9,
+            "colour": "#667c99",
+            "solid": 1
+          }
+        },
+        {
+          "id": "piner",
+          "name": "Cypress",
+          "type": "Instance",
+          "parent": "court",
+          "props": {
+            "x": 4.15,
+            "z": 2.5
+          },
+          "source": "pine"
+        },
+        {
+          "id": "rearr",
+          "name": "Cypress",
+          "type": "Instance",
+          "parent": "court",
+          "props": {
+            "x": 3.8,
+            "z": -3
+          },
+          "source": "pine"
+        },
+        {
+          "id": "tiler0",
+          "name": "Paving",
+          "type": "Box",
+          "parent": "walls",
+          "props": {
+            "x": 2,
+            "y": 0.02,
+            "z": 3.3,
+            "width": 1.44,
+            "height": 0.035,
+            "depth": 0.62,
+            "colour": "#546686",
+            "solid": 0
+          }
+        },
+        {
+          "id": "tiler1",
+          "name": "Paving",
+          "type": "Box",
+          "parent": "walls",
+          "props": {
+            "x": 2,
+            "y": 0.02,
+            "z": 2.58,
+            "width": 1.44,
+            "height": 0.035,
+            "depth": 0.62,
+            "colour": "#546686",
+            "solid": 0
+          }
+        },
+        {
+          "id": "tiler2",
+          "name": "Paving",
+          "type": "Box",
+          "parent": "walls",
+          "props": {
+            "x": 2,
+            "y": 0.02,
+            "z": 1.8599999999999999,
+            "width": 1.44,
+            "height": 0.035,
+            "depth": 0.62,
+            "colour": "#546686",
+            "solid": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "gate",
+      "name": "Gate",
+      "nodes": [
+        {
+          "id": "door",
+          "name": "Gate",
+          "type": "Gate",
+          "props": {
+            "colour": "#cb6150"
+          }
+        },
+        {
+          "id": "crest",
+          "name": "Lintel",
+          "type": "Box",
+          "parent": "door",
+          "props": {
+            "x": 0,
+            "y": 2.83,
+            "z": 0,
+            "width": 1.38,
+            "height": 0.14,
+            "depth": 0.48,
+            "colour": "#ffc375",
+            "solid": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "pine",
+      "name": "Cypress",
+      "nodes": [
+        {
+          "id": "tree",
+          "name": "Cypress",
+          "type": "Group",
+          "props": {}
+        },
+        {
+          "id": "wood",
+          "name": "Trunk",
+          "type": "Box",
+          "parent": "tree",
+          "props": {
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "width": 0.34,
+            "height": 1,
+            "depth": 0.34,
+            "colour": "#996443",
+            "solid": 1
+          }
+        },
+        {
+          "id": "leaves",
+          "name": "Crown",
+          "type": "Box",
+          "parent": "tree",
+          "props": {
+            "x": 0,
+            "y": 0.63,
+            "z": 0,
+            "width": 0.96,
+            "height": 1.2,
+            "depth": 0.96,
+            "colour": "#287774",
+            "solid": 1
+          }
+        },
+        {
+          "id": "top",
+          "name": "Tip",
+          "type": "Box",
+          "parent": "tree",
+          "props": {
+            "x": 0,
+            "y": 1.83,
+            "z": 0,
+            "width": 0.66,
+            "height": 0.71,
+            "depth": 0.66,
+            "colour": "#49ab8c",
+            "solid": 1
+          }
+        }
+      ]
+    }
+  ]
+}
