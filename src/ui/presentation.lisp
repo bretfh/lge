@@ -247,4 +247,4 @@
       (when (app-tick app) (funcall (app-tick app) app seconds)))))
 (defmethod core:next-wakeup ((scene ui-scene))
   (let ((app (core:context scene)))
-    (when (and (typep app 'application) (eq scene (app-scene app)) (or (app-tick app) (motion:moving-p app))) .016)))
+    (when (and (typep app 'application) (eq scene (app-scene app)) (or (app-tick app) (motion:moving-p app))) 0)))

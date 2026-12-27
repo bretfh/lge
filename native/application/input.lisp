@@ -38,7 +38,7 @@ The host releases the window and rendering resources on exit."
       (frame app)
       (loop until (app-quit app)
             for delay = (core:wait-time scene)
-            do (poll app (if delay (ceiling (* 1000 delay)) 100))
+            do (poll app (if delay (sdl:time-left (app-window app) delay (/ (- (get-internal-real-time) (app-last-time app)) internal-time-units-per-second)) 100))
                (let ((now (get-internal-real-time)))
                  (core:drive scene :seconds (min .1 (/ (- now (app-last-time app))
                                                       internal-time-units-per-second)))

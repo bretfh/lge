@@ -2,7 +2,7 @@
   (:use #:cl #:cffi)
   (:export #:gl-current #:gl-create #:gl-destroy #:gl-proc #:gl-swap #:ensure-loaded #:wake #:system-pointer #:select-pointer #:free-pointer #:open-window #:close-window #:window-size #:pixel-size
            #:minimum-size #:resize #:next-event #:push-event #:clipboard #:ime #:checked
-           #:driver #:offscreen-p #:bindings #:with-record #:slot #:sub))
+           #:driver #:offscreen-p #:*vsync* #:gl-interval #:time-left #:bindings #:with-record #:slot #:sub))
 (in-package #:lisp-graphics/sdl)
 
 (defmacro bindings (&rest specs)
@@ -33,6 +33,8 @@
  (gl-destroy "SDL_GL_DestroyContext" :bool :pointer)
  (gl-proc "SDL_GL_GetProcAddress" :pointer :string)
  (gl-swap "SDL_GL_SwapWindow" :bool :pointer)
+ (gl-interval "SDL_GL_SetSwapInterval" :bool :int)
+ (window-flags "SDL_GetWindowFlags" :uint64 :pointer)
  (last-error "SDL_GetError" :string)
  (driver "SDL_GetCurrentVideoDriver" :string)
  (create "SDL_CreateWindow" :pointer :string :int :int :uint64)
@@ -63,6 +65,10 @@
     (error "SDL3 failed. ~A" (last-error)))
   value)
 (defun offscreen-p () (equal (driver) "offscreen"))
+(defvar *vsync* nil "True to draw once for each refresh of the display. Otherwise frames come as fast as they are made.")
+(defun time-left (window wait since)
+  "Milliseconds until WAIT seconds have passed, SINCE of them gone. A window nobody can see is drawn at most 60 times a second."
+  (max 0 (floor (* 1000 (- (if (logtest #x4c (window-flags window)) (max wait 1/60) wait) since)))))
 (defvar *wake-event* nil)
 (defvar *gamepads* (make-hash-table))
 (defvar *windows* 0)

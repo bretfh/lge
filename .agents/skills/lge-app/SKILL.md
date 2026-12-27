@@ -92,7 +92,7 @@ Two methods from `core:` make a window move by itself.
 
 ```lisp
 (defmethod core:next-wakeup ((self main))
-  (if (running self) 1/60 (call-next-method)))   ; seconds until the next turn
+  (if (running self) 0 (call-next-method)))   ; seconds until the next turn
 
 (defmethod core:advance ((self main) seconds)
   (call-next-method)                             ; style transitions need this
@@ -100,8 +100,10 @@ Two methods from `core:` make a window move by itself.
 ```
 
 `seconds` is the time that passed and is not constant. For a game that moves in
-steps, add it up and take a step each time there is enough. Return the inherited
-wakeup when nothing moves, so an idle window uses no processor.
+steps, add it up and take a step each time there is enough. Return 0 to draw
+as fast as the machine can, or `1/10` for a clock that needs no more. Return the
+inherited wakeup when nothing moves, so an idle window uses no processor.
+`(app:run ... :vsync t)` draws once for each refresh of the display instead.
 
 ## Keys
 

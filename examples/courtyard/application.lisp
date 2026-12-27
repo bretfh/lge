@@ -27,7 +27,7 @@
   (world:advance (level self) :seconds seconds)
   (core:invalidate self))
 
-(defmethod core:next-wakeup ((self courtyard)) 1/60)
+(defmethod core:next-wakeup ((self courtyard)) 0)
 
 (defmethod core:render ((self courtyard) (host app:context))
   (render:draw-world host (level self) :camera :fit))

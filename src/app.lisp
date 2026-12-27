@@ -268,7 +268,7 @@ With :RATE at launch, accumulate fractional steps and run at most eight steps pe
                      (multiple-value-prog1 (if prior (funcall prior node phase work) (funcall work))
                        (when before (incf draw (- (monotonic-us) before))))))
                  prior)) (cpu (when observe (get-internal-run-time)))
-           (memory (when observe #+sbcl (sb-ext:get-bytes-consed) #-sbcl 0)))
+           (memory (when observe (lisp-graphics/implementation:get-bytes-consed))))
       (apply-edits state)
       (let ((source (if viewer (rt:require-viewer host viewer) (first (session-viewers state)))))
         (dolist (event events)
@@ -294,7 +294,7 @@ With :RATE at launch, accumulate fractional steps and run at most eight steps pe
         (flet ((us (n) (round (* n 1000000) internal-time-units-per-second)))
           (setf (session-sample-cost state)
                 (list (- (monotonic-us) start) (us (- (get-internal-run-time) cpu))
-                      (- #+sbcl (sb-ext:get-bytes-consed) #-sbcl 0 memory) draw)))
+                      (- (lisp-graphics/implementation:get-bytes-consed) memory) draw)))
         (let ((number (1+ (session-sample state))) (*observed-host* host))
           (funcall (session-observer state)
                    (list :sample number :tick (tick host) :elapsed (elapsed host) :seconds seconds
@@ -333,7 +333,7 @@ With :RATE at launch, accumulate fractional steps and run at most eight steps pe
   nil)
 
 (defun run (factory &rest options &key (backend :headless) (width 1280) (height 800)
-                                   rate title port seed frames capture observe clock viewports)
+                                   rate title port seed frames capture observe clock viewports vsync)
   "Call zero-argument FACTORY once. :HEADLESS returns a manually driven host.
 :SDL runs on the calling thread until close. :BROWSER serves locally until STOP.
 Supply :RATE in steps per second to request fixed-step simulation.
@@ -341,8 +341,9 @@ Supply :RATE in steps per second to request fixed-step simulation.
 :CLOCK is an optional zero-argument function returning monotonic seconds for live hosts.
 :OBSERVE receives one read-only plist before presentation, including the initial frame.
 Its :INPUT and :SECONDS can drive another single-viewer session with the same :SEED.
-:SEED initializes a private random state. :FRAMES and :CAPTURE bound an SDL test run."
-  (declare (ignore title port capture))
+:SEED initializes a private random state. :FRAMES and :CAPTURE bound an SDL test run.
+:VSYNC draws once for each refresh of the display. Without it frames come as fast as they are made."
+  (declare (ignore title port capture vsync))
   (when (and rt:*embed* (eq backend :sdl))
     (return-from run (funcall rt:*embed* factory options)))
   (when (and viewports (not (eq backend :headless)))
@@ -354,8 +355,8 @@ Its :INPUT and :SECONDS can drive another single-viewer session with the same :S
   (ecase backend
     (:headless)
     (:sdl (unless (compute-applicable-methods #'rt:start (list :sdl nil nil))
-            (asdf:load-system "lisp-graphics/app-sdl")))
-    (:browser (asdf:load-system "lisp-graphics/app-browser")))
+            (uiop:symbol-call :asdf :load-system "lisp-graphics/app-sdl")))
+    (:browser (uiop:symbol-call :asdf :load-system "lisp-graphics/app-browser")))
   (let ((s (make-session :seed seed :observer observe :clock clock :backend backend :width width :height height :period (and rate (/ rate))
                          :variables (cons '*random-state* (mapcar #'car *locals*))
                          :values (cons (if seed (lisp-graphics/implementation:seeded-state seed) (make-random-state))

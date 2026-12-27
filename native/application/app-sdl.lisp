@@ -48,17 +48,18 @@
             (when (driver-window d) (sdl:close-window (driver-window d))))))))
 
 (defun pump (host options)
-  (let* ((d (rt:driver host)) (window (driver-window d))
+  (let* ((d (rt:driver host)) (window (driver-window d)) (began (app:monotonic-us))
          (limit (getf options :frames)) (last (rt:now host)))
     (app:drive host)
     (loop while (and (rt:running-p host) (or (null limit) (< (app:sample host) limit)))
           for wait = (core:wait-time (app:root host))
           for timeout = (min (if (audio::mixer-active (driver-mixer d)) 15 100)
-                             (if wait (ceiling (* 1000 wait)) 100))
+                             (if wait (sdl:time-left window wait (/ (- (app:monotonic-us) began) 1000000)) 100))
           for events = (loop repeat 128 for ms = timeout then 0
                              for event = (sdl:next-event ms) while event collect event)
           for now = (rt:now host)
-          do (when (find :quit events :key #'first) (return))
+          do (setf began (app:monotonic-us))
+             (when (find :quit events :key #'first) (return))
              (multiple-value-bind (w h) (sdl:window-size window)
                (when (and (plusp (min w h)) (or (/= w (app:width host)) (/= h (app:height host))))
                  (rt:resize host w h)
@@ -73,7 +74,7 @@
 
 (defmethod rt:start ((backend (eql :sdl)) host options)
   (lisp-graphics/implementation:with-float-traps-masked (:invalid :divide-by-zero :overflow :underflow :inexact)
-    (let* ((d (setf (rt:driver host) (make-driver :capture (getf options :capture))))
+    (let* ((sdl:*vsync* (getf options :vsync)) (d (setf (rt:driver host) (make-driver :capture (getf options :capture))))
            (title (getf options :title "Lisp Graphics")))
       (unwind-protect
            (progn
@@ -84,6 +85,7 @@
                    (t (setf (driver-window d) (sdl:open-window title (app:width host)
                                                               (app:height host) :gl t)
                             (driver-context d) (sdl:checked (sdl:gl-create (driver-window d)))
-                            (driver-device d) (graph:make-device))))
+                            (driver-device d) (graph:make-device))
+                      (sdl:gl-interval (if sdl:*vsync* 1 0))))
              (pump host options))
         (app:stop host)))))

@@ -269,12 +269,12 @@
 
 (defun turn (host d last)
   "Take one turn. Answers the time to count from, and how long to rest."
-  (let* ((now (rt:now host)) (interval (app:with-session (host) (core:wait-time (app:root host)))) (due (and interval (>= (- now last) interval)))
+  (let* ((now (rt:now host)) (began (app:monotonic-us)) (wait (app:with-session (host) (core:wait-time (app:root host)))) (interval (if (eql wait 0) 1/60 wait)) (due (and interval (>= (- now last) interval)))
          (events (app:with-session (host) (drain host d))))
     (when (or events due (rt:pending-p host) (driver-joins d) (and (driver-changed d) (driver-viewers d)))
       (app:drive host :events events :seconds (and due (- now last))))
     (values (if (or due (null interval)) now last)
-            (if (and interval (not due)) (- interval (- now last)) (or interval 1/60)))))
+            (if interval (- interval (/ (- (app:monotonic-us) began) 1000000) (if due 0 (- now last))) 1/60))))
 (defun failed (host d cause)
   "Say what went wrong once, and leave the page as it was until the code is mended."
   (let ((text (princ-to-string cause)))

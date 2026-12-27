@@ -33,7 +33,7 @@
   (advance-world scene seconds))
 
 (defmethod lisp-graphics/core:next-wakeup ((scene world-scene))
-  (when (playing scene) (/ 1.0 60)))
+  (when (playing scene) 0))
 
 (defmethod lisp-graphics/core:describe-node ((scene world-scene))
   (append (call-next-method)

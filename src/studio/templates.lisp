@@ -150,7 +150,7 @@
         (y self) (max 20 (min (- *height* 20) (+ (y self) (* *speed* (dy self) seconds)))))
   (core:invalidate self))
 
-(defmethod core:next-wakeup ((self world)) 1/60)
+(defmethod core:next-wakeup ((self world)) 0)
 
 (defmethod core:render ((self world) (host app:context))
   (flet ((scale (value size) (round (* 65535 (/ value size)))))
@@ -202,7 +202,7 @@
   (world:advance (world self) :seconds seconds :keys (keys self))
   (core:invalidate self))
 
-(defmethod core:next-wakeup ((self level)) 1/60)
+(defmethod core:next-wakeup ((self level)) 0)
 
 (defmethod core:render ((self level) (host app:context))
   (render:draw-world host (world self) :camera :fit))

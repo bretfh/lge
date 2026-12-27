@@ -79,7 +79,7 @@
         (ui:invalidate game)))))
 
 (defmethod core:next-wakeup ((game game))
-  (if (eq :playing (state game)) 1/60 (call-next-method)))
+  (if (eq :playing (state game)) (max 0 (- (step-time game) (waited game))) (call-next-method)))
 
 (defmethod core:advance ((game game) seconds)
   (call-next-method)
