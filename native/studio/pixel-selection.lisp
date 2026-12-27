@@ -212,12 +212,12 @@
       (unless (and (eq data (first old)) (eq layer (second old)) (eq mask (third old)) (equal settings (fourth old)))
         (multiple-value-bind (copy moved) (transformed-pixels data layer mask settings)
           (let ((visible (list* :layers (substitute copy layer (getf data :layers)) data)))
-            (setf (selection-preview editor) (list data layer mask (copy-list settings) copy moved (drawing-spans editor visible))))))
+            (setf (selection-preview editor) (list data layer mask (copy-list settings) copy moved visible)))))
       (selection-preview editor))))
 
 (defun selection-picture (editor data)
   (let ((preview (transform-preview editor data)))
-    (if preview (seventh preview) (drawing-spans editor data))))
+    (current-tiles editor (if preview (seventh preview) data))))
 
 (defun paint-selection (editor scale)
   (let* ((tool (drawing-tool editor)) (preview (transform-preview editor (contents editor)))

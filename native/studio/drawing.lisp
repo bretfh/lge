@@ -32,8 +32,8 @@
    (prior-ink :initform nil :accessor selection-paint)
    (export-scale :initform 1 :accessor export-scale)
    (tiles :initform nil :accessor drawing-tiles)
+   (pixels :initform nil :accessor drawing-pixels)
    (snapshot :initform nil :accessor drawing-snapshot)
-   (flattened :initform nil :accessor drawing-flattened)
    (frame :initform nil :accessor drawing-frame)))
 
 (defmethod editor-class ((kind (eql :drawing))) 'drawing-editor)

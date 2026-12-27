@@ -70,3 +70,115 @@
                                   ((array-in-bounds-p pixels sy sx) (aref original sy sx))
                                   (t (aref pixels j i)))))))
                (setf (drawing-previous editor) (list u v pixels original))))))))
+
+(defconstant +drawing-tile+ 64)
+
+(defun damage-region (damage x y width height)
+  (when (and (plusp width) (plusp height))
+    (loop for row from (max 0 (floor y +drawing-tile+))
+          below (min (array-dimension damage 0) (ceiling (+ y height) +drawing-tile+)) do
+      (loop for col from (max 0 (floor x +drawing-tile+))
+            below (min (array-dimension damage 1) (ceiling (+ x width) +drawing-tile+)) do
+        (setf (aref damage row col) t)))))
+
+(defun damage-mark (damage layer mark)
+  (let ((x (getf layer :x)) (y (getf layer :y)))
+    (if (eq :pixels (first mark))
+        (damage-region damage (+ x (second mark)) (+ y (third mark)) (fourth mark) (fifth mark))
+        (let* ((opts (getf layer :options)) (tip (second mark))
+               (weight (getf opts :weight (if (integerp tip) tip (first tip))))
+               (extent (max weight (getf opts :finish 0)))
+               (r (cond ((eq (getf opts :join) :miter) (* 2 extent))
+                        ((eq (getf opts :cap) :square) extent)
+                        (t (ceiling extent 2))))
+               (points (cddr mark)))
+          (loop for (u v) on points by #'cddr minimize u into left maximize u into right
+                minimize v into top maximize v into bottom
+                finally (damage-region damage (+ x left (- r)) (+ y top (- r))
+                                       (+ 1 (- right left) (* 2 r)) (+ 1 (- bottom top) (* 2 r))))))))
+
+(defun damage-layer (damage layer)
+  (when (getf layer :visible)
+    (let ((box (getf (getf layer :options) :path-box)))
+      (when (member (getf layer :kind) '(:rectangle :ellipse :text))
+        (damage-region damage (+ (getf layer :x) (or (first box) 0)) (+ (getf layer :y) (or (second box) 0))
+                       (or (third box) (getf layer :width)) (getf layer :height))))
+    (dolist (mark (getf layer :marks)) (damage-mark damage layer mark))
+    (dolist (curve (getf layer :curves)) (damage-mark damage layer curve))))
+
+(defun rendering-settings (layer)
+  (loop for (key value) on layer by #'cddr
+        unless (member key '(:name :locked :marks :options)) append (list key value) into fields
+        finally (return (list* :options (loop for (key value) on (getf layer :options) by #'cddr
+                                               unless (eq key :group) append (list key value)) fields))))
+
+(defun damage-compound (damage layer layers)
+  (when layer
+    (loop for i from (position layer layers) downto 0
+          for item = (nth i layers)
+          do (damage-layer damage item)
+          while (not (eq :normal (getf (getf item :options) :combine :normal))))))
+
+(defun damage-paint (damage before after)
+  (let ((old (getf before :marks)) (new (getf after :marks)))
+    (loop while (and old new (equal (first old) (first new))) do (pop old) (pop new))
+    (dolist (mark old) (damage-mark damage before mark))
+    (dolist (mark new) (damage-mark damage after mark))))
+
+(defun drawing-damage (before after)
+  (let* ((old (getf before :layers)) (new (getf after :layers))
+         (height (getf after :height)) (width (getf after :width))
+         (damage (make-array (list (ceiling height +drawing-tile+) (ceiling width +drawing-tile+))
+                             :initial-element (or (not (eql height (getf before :height)))
+                                                  (not (eql width (getf before :width)))))))
+    (labels ((identity-key (layer) (getf layer :id))
+             (dependent (layer)
+               (or (getf layer :clip) (not (eq :normal (getf (getf layer :options) :combine :normal))))))
+      (let ((old-ids (mapcar #'identity-key old)) (new-ids (mapcar #'identity-key new)))
+        (cond ((or (not (equal (remove-if-not (lambda (id) (member id new-ids :test #'equal)) old-ids)
+                               (remove-if-not (lambda (id) (member id old-ids :test #'equal)) new-ids)))
+                   (and (or (some #'dependent old) (some #'dependent new))
+                        (not (equal old-ids new-ids))))
+               (dolist (layer old) (damage-layer damage layer))
+               (dolist (layer new) (damage-layer damage layer)))
+              (t
+               (dolist (layer old)
+                 (let ((current (find (identity-key layer) new :key #'identity-key :test #'equal)))
+                   (cond ((equalp layer current))
+                         ((and current (equalp (rendering-settings layer) (rendering-settings current)))
+                          (unless (equal (getf layer :marks) (getf current :marks))
+                            (if (eq :brush (getf layer :kind)) (damage-paint damage layer current)
+                                (progn (damage-layer damage layer) (damage-layer damage current)))))
+                         (t (damage-compound damage layer old) (damage-compound damage current new)))))
+               (dolist (layer new)
+                 (unless (member (identity-key layer) old-ids :test #'equal) (damage-layer damage layer)))))))
+    damage))
+
+(defun cache-tile (pixels stride left top width height spans)
+  (loop for y from top below (+ top height) for from = (* 4 (+ left (* y stride)))
+        do (fill pixels 0 :start from :end (+ from (* 4 width))))
+  (loop for (x y w h color alpha) in spans for a = (or alpha 255)
+        for b = (round (* a (ldb (byte 8 0) color)) 255)
+        for g = (round (* a (ldb (byte 8 8) color)) 255)
+        for r = (round (* a (ldb (byte 8 16) color)) 255) do
+          (loop for row from y below (+ y h) for from = (* 4 (+ x (* row stride))) do
+            (loop for i from from below (+ from (* w 4)) by 4 do
+              (setf (aref pixels i) b (aref pixels (+ i 1)) g (aref pixels (+ i 2)) r (aref pixels (+ i 3)) a)))))
+
+(defun refresh-drawing-tiles (editor data)
+  (let* ((old (drawing-snapshot editor)) (damage (drawing-damage old data))
+         (width (getf data :width)) (height (getf data :height)) prepared changed)
+    (unless (and (eql width (getf old :width)) (eql height (getf old :height)))
+      (setf (drawing-tiles editor) (make-array (array-dimensions damage) :initial-element nil)
+            (drawing-pixels editor) (make-array (* 4 width height) :element-type '(unsigned-byte 8))))
+    (dotimes (row (array-dimension damage 0))
+      (dotimes (col (array-dimension damage 1))
+        (when (aref damage row col)
+          (unless changed
+            (setf prepared (ui::prepare-layers data +drawing-tile+) changed t))
+          (let* ((x (* col +drawing-tile+)) (y (* row +drawing-tile+))
+                 (w (min +drawing-tile+ (- width x))) (h (min +drawing-tile+ (- height y)))
+                 (spans (ui::composite-region prepared x y w h)))
+            (cache-tile (drawing-pixels editor) width x y w h spans)
+            (setf (aref (drawing-tiles editor) row col) spans)))))
+    (setf (drawing-snapshot editor) (copy-tree data))))

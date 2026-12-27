@@ -10,27 +10,18 @@
   (let ((face (getf layer :face)) (opts (getf layer :options)))
     (if opts (cons face opts) face)))
 
-(defun baseline-rows (rows width curves)
-  (let ((path (loop for segment in curves append (cddr (curve-mark (list* 0 1 segment))))))
-    (let* ((ys (coerce (loop for (x y) on path by #'cddr collect y) 'vector))
-           (low (reduce #'min ys)) (height (+ (length rows) (- (reduce #'max ys) low))))
-      (when (or (> height 4096) (> (* width height) 4194304)) (error "Use a shorter baseline."))
-      (let ((out (make-array height)))
-        (dotimes (j height) (setf (aref out j) (make-string (* 2 width) :initial-element #\0)))
-        (dotimes (i width)
-          (let ((offset (- (aref ys (round (* i (1- (length ys))) (max 1 (1- width)))) low)))
-            (loop for line in rows for j from offset do
-              (replace (aref out j) line :start1 (* i 2) :end1 (+ 2 (* i 2)) :start2 (* i 2)))))
-        (coerce out 'list)))))
+(defgeneric path-coverage (surface layer))
 
 (defun typeset-layer (layer)
-  "Refresh the portable glyph coverage of an editable text layer using the installed fonts."
+  "Refresh portable glyph coverage for the editable text or path using installed fonts."
   (let ((surface (p:make 1 1)))
     (unwind-protect
-         (let* ((width (getf layer :width)) (baseline (getf (getf layer :options) :baseline))
-                (rows (p:text-mask surface (getf layer :text) (text-face layer) (getf layer :size) width))
-                (placed (if baseline (baseline-rows rows width baseline) rows)))
-           (setf (getf layer :glyphs) placed (getf layer :height) (length placed)))
+         (multiple-value-bind (rows bounds)
+             (if (getf (getf layer :options) :baseline)
+                 (path-coverage surface layer)
+                 (p:text-mask surface (getf layer :text) (text-face layer) (getf layer :size) (getf layer :width)))
+           (if bounds (setf (getf (getf layer :options) :path-box) bounds) (remf (getf layer :options) :path-box))
+           (setf (getf layer :glyphs) rows (getf layer :height) (length rows)))
       (p:dispose surface)))
   layer)
 
@@ -64,6 +55,11 @@
       (:tracking (check-type value (integer -32 128)))
       (:leading (check-type value (integer 0 256)))
       (:align (check-type value (member :left :center :right :justify)))
+      (:rise (check-type value (integer -512 512)))
+      (:path-box
+       (destructuring-bind (x y width) value
+         (check-type x (integer -32768 32768)) (check-type y (integer -32768 32768))
+         (check-type width (integer 1 4096))))
       (:baseline
        (unless (and (listp value) (<= (length value) 256)
                     (loop for row in value always
@@ -99,7 +95,7 @@
           (when (eq kind :text)
             (check-type text string) (check-type face string) (check-type size (integer 1 512))
             (unless (and (= (length glyphs) height)
-                         (every (lambda (row) (and (stringp row) (= (length row) (* width 2))
+                         (every (lambda (row) (and (stringp row) (= (length row) (* (or (third (getf options :path-box)) width) 2))
                                                   (every (lambda (c) (digit-char-p c 16)) row))) glyphs))
               (error "Invalid text layer coverage.")))
           (check-type color (unsigned-byte 24))
