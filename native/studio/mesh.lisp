@@ -40,7 +40,7 @@
           (loop for (a b) in (and face (shape:face-outline shape face)) collect (cons (seen a) (seen b))))))))
 
 (defstruct model-session asset build history selection gesture (angle -.66d0) (tilt .48d0)
-  (path "shape.model") stamp (references (object)) (plane "Front") (aligned nil) (status "Select a face, then drag up to pull it.") (mode :face)
+  (path "shape.model") stamp saved (references (object)) (plane "Front") (aligned nil) (status "Select a face, then drag up to pull it.") (mode :face)
   vertices stroke (brush-size 10) (tip '((20 100 100 12 0) 0))
   (detail 0) (collision "source")
   (texture "") (shader "") (frequency 8)
@@ -136,7 +136,7 @@
 (defun replace-model (model asset)
   (doc::checked-mesh (object "id" "preview" "asset" asset))
   (unless (plusp (length (shape:shape-triangles (shape:shape-of (field asset "artifact"))))) (error "No triangles"))
-  (push (model-session-asset model) (model-session-history model))
+  (when (model-session-asset model) (push (model-session-asset model) (model-session-history model)))
   (let ((after (shape:shape-of (field asset "artifact"))))
     (setf (model-session-vertices model)
           (when (model-session-vertices model)
@@ -192,6 +192,11 @@
           "color" (model-session-color model) "roughness" (model-session-roughness model)
           "metal" (model-session-metal model) "emission" (model-session-emission model) "opacity" (model-session-opacity model)))
 
+(defun model-text (model)
+  (json:stringify (object "asset" (model-session-asset model) "material" (model-material model)
+                          "detail" (model-session-detail model) "collision" (model-session-collision model)
+                          "references" (model-session-references model))))
+
 (defun model-file (model writep)
   (when (equalp "glb" (pathname-type (model-session-path model)))
     (return-from model-file (binary-model-file model (model-session-path model) writep)))
@@ -200,9 +205,7 @@
     (unless (or (equalp type "model") obj material) (error "Choose .model, .material, .glb or .obj"))
     (if writep
         (let ((text (cond (obj (model-obj model)) (material (json:stringify (model-material model)))
-                          (t (json:stringify (object "asset" (model-session-asset model) "material" (model-material model)
-                                                     "detail" (model-session-detail model) "collision" (model-session-collision model)
-                                                     "references" (model-session-references model)))))))
+                          (t (model-text model)))))
           (when (and old (not (equal (cons file old) (model-session-stamp model)))) (error "File changed or exists. Open it first, or choose another path."))
           (objects:replace-file file (objects:octets text))
           (setf (model-session-stamp model) (cons file text)))
@@ -233,6 +236,9 @@
             (loop for key in '(roughness metal emission opacity)
                   do (setf (slot-value model key) (field properties (string-downcase key)))))
           (setf (model-session-stamp model) (cons file old) (model-session-selection model) nil)))
+    (when (equalp type "model")
+      (setf (model-session-saved model) (model-text model))
+      (resource:poll))
     (setf (model-session-status model) (title "~A ~A" (if writep "Saved" "Opened") file))))
 
 (defun model-button (id label value &optional disabled)
@@ -329,6 +335,7 @@
   (declare (ignore event))
   (let* ((panel (scene-mesh scene)) (model (or (model-work panel)
                                               (setf (model-work panel) (make-model-session :asset (solid-model "shape/box"))))))
+    (unless (model-session-saved model) (setf (model-session-saved model) (model-text model)))
     (multiple-value-bind (w h) (ui:size scene)
       (ui:dialog panel (lambda () (model-view model)) :id "models-view" :width (min 1300 (- w 32)) :height (min 950 (- h 32))))))
 

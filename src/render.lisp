@@ -18,7 +18,7 @@ a static scene. Use SAMPLE-POSE for an engine clip on a registered skeleton.")
   (:import-from #:lisp-graphics/gl/gltf #:read-glb #:read-scene #:joint-of #:anim-named)
   (:import-from #:lisp-graphics/gl/motion #:pose-buffer #:sample-pose #:pose-palette)
   (:export #:shade #:sprites #:draw #:draw-world #:camera #:pose #:draws #:image #:use-image
-           #:draw-name #:draw-pass #:draw-mesh #:draw-layout #:draw-instances #:draw-data
+           #:draw-surface #:draw-name #:draw-pass #:draw-mesh #:draw-layout #:draw-instances #:draw-data
            #:layout #:mesh #:texture #:program #:target #:pass
            #:read-scene #:read-glb #:joint-of #:anim-named
            #:pose-buffer #:sample-pose #:pose-palette))
@@ -39,7 +39,13 @@ a static scene. Use SAMPLE-POSE for an engine clip on a registered skeleton.")
       (documentation 'draw-layout 'function) "Instance row layout name, or NIL for a single mesh."
       (documentation 'draw-instances 'function) "Row count, including zero for an empty batch, or NIL for a single mesh."
       (documentation 'draw-data 'function) "Snapshot of the packed instance bytes. Treat as read-only.")
-(defstruct camera projection view eye frame)
+(defgeneric draw-surface (scene draw)
+  (:documentation "For Studio picking return the resource name and a function of zero-based instance index.
+The function returns world XYZ coordinates and triangle indices for the displayed draw.
+Capture immutable data from DRAW. The function may run after the scene has advanced.")
+  (:method (scene draw) (declare (ignore scene draw)) nil))
+
+(defstruct camera projection view eye frame aspect)
 (defstruct (pose (:conc-name joint-)) skeleton palette packed)
 
 (defun image (name &key width height levels (kind :2d) (layers 1) (texel :rgba8)
@@ -106,13 +112,15 @@ unless PACKED says that it is a simple vector which never changes."
   (rt:submit host name (make-draw :name name :pass pass :mesh mesh :layout layout
                                   :instances instances :data (if packed data (copy-seq data)))))
 
-(defun camera (host &key projection view eye frame)
+(defun camera (host &key projection view eye frame aspect)
   "Set the scene's column-major projection and view matrices and eye XYZ. FRAME is a positive
-integer of your own. A click made while a page shows it has that number in RT:*FRAME*."
+integer of your own. A click made while a page shows it has that number in RT:*FRAME*.
+For a centered letterboxed picture, supply its width/height ASPECT for Studio picking."
+  (when aspect (check-type aspect (real (0))))
   (unless (and (= 16 (length projection) (length view)) (= 3 (length eye)))
     (error "Expected two 4x4 matrices and an XYZ eye"))
   (rt:submit host :camera (make-camera :projection (copy-seq projection)
-                                       :view (copy-seq view) :eye (copy-seq eye) :frame frame)))
+                                       :view (copy-seq view) :eye (copy-seq eye) :frame frame :aspect aspect)))
 
 (defun joint-count (item)
   (/ (length (joint-palette item)) (if (joint-packed item) 12 16)))

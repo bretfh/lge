@@ -4,7 +4,7 @@
   (:local-nicknames (#:geo #:lisp-graphics/scene/geometry) (#:rig #:lisp-graphics/scene/rig) (#:glb #:lisp-graphics/gl/gltf) (#:math #:lisp-graphics/shared/math))
   (:documentation "What one presented frame showed. A click is answered from the frame it was made on, however far the world has moved since.")
   (:export #:frame #:frame-revision #:frame-placement #:frame-material #:frame-id #:frame-clock #:frame-tick #:frame-things #:frame-view #:frame-projection #:take-frame #:camera-frame
-           #:thing #:thing-path #:show-actor #:cast #:hit #:hit-path #:hit-part #:hit-name #:hit-depth #:hit-point #:hit-triangle #:hits #:ray))
+           #:draw-frame #:thing #:thing-path #:show-actor #:cast #:hit #:hit-path #:hit-part #:hit-name #:hit-depth #:hit-point #:hit-triangle #:hits #:ray))
 (in-package #:lisp-graphics/scene/frame)
 
 (deftype floats () '(simple-array single-float (*)))
@@ -12,6 +12,7 @@
   ((id :initarg :id :reader frame-id) (clock :initarg :clock :initform 0 :reader frame-clock) (tick :initarg :tick :initform nil :reader frame-tick)
    (view :initarg :view :reader frame-view) (projection :initarg :projection :reader frame-projection)
    (revision :initarg :revision :initform nil :reader frame-revision)
+   (viewport :initarg :viewport :initform nil :reader frame-viewport)
    (samples :initarg :samples :initform nil :reader frame-samples)
    (things :initarg :things :initform nil :reader frame-things))
   (:documentation "The camera and everything that could be clicked, copied when it was presented."))
@@ -117,6 +118,8 @@
             when depth collect (list depth (rig:part-index part) (rig:part-name part))))))
 (defun hits (frame x y)
   "Everything under X and Y in FRAME, nearest first and as far as the ground. Both go from -1 to 1, right and up."
+  (let ((viewport (frame-viewport frame)))
+    (when (and viewport (or (> (abs x) (car viewport)) (> (abs y) (cdr viewport)))) (return-from hits nil)))
   (multiple-value-bind (origin direction) (ray frame x y)
     (let ((all (sort (loop for thing in (frame-things frame)
                            append (loop for (depth part name triangle) in (cast thing origin direction)
@@ -124,3 +127,34 @@
                                                                     :point (map 'vector (lambda (from along) (+ from (* depth along))) origin direction))))
                      #'< :key #'hit-depth)))
       (subseq all 0 (position nil all :key #'hit-path)))))
+
+(defclass draw-thing (mesh-thing)
+  ((surface :initarg :surface :reader surface-function) (index :initarg :index :reader surface-index)))
+(defun expand-surface (thing)
+  (unless (slot-boundp thing 'points)
+    (multiple-value-bind (points indices) (funcall (surface-function thing) (surface-index thing))
+      (let ((n (/ (length points) 3)))
+        (unless (and (integerp n) (zerop (mod (length indices) 3))
+                     (every (lambda (i) (and (typep i '(unsigned-byte 30)) (< i n))) indices))
+          (error "Invalid surface for ~A" (thing-path thing))))
+      (setf (slot-value thing 'indices) (coerce indices 'vector) (slot-value thing 'points) (packed points)))))
+(defmethod thing-points :before ((thing draw-thing)) (expand-surface thing))
+(defmethod thing-indices :before ((thing draw-thing)) (expand-surface thing))
+
+(defun draw-frame (scene draws view projection &key tick viewport)
+  "Snapshot pickable custom draws. Expand their triangles only when the frame is inspected.
+VIEWPORT is the pair of horizontal and vertical half-extents in normalized device coordinates."
+  (let ((samples (object)) (things nil))
+    (dolist (draw draws)
+      (let ((count (or (lisp-graphics/render:draw-instances draw) 1)))
+        (when (plusp count)
+          (multiple-value-bind (resource surface) (lisp-graphics/render:draw-surface scene draw)
+            (when surface
+              (dotimes (i count)
+                (let* ((name (lisp-graphics/render:draw-name draw))
+                       (path (if (lisp-graphics/render:draw-instances draw) (format nil "~A[~D]" name i) name)))
+                  (setf (gethash path samples) (list nil :resource resource))
+                  (push (make-instance 'draw-thing :path path :surface surface :index i) things))))))))
+    (when things
+      (make-instance 'frame :id (or tick 0) :viewport viewport :view (copy-seq view) :projection (copy-seq projection)
+                     :samples samples :tick tick :things (nreverse things)))))

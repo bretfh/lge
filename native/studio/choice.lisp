@@ -83,6 +83,8 @@
            (revision (d:reference-image reference)))
       (when (and revision (not (equal revision (and resource (resource:published-revision resource)))))
         (error "~A changed since this frame. Select it again." name))
+      (when (and resource (model-resource-p resource))
+        (return-from open-picked-asset (open-model-editor scene (studio:resource-path project form))))
       (act scene :navigate (if (member kind '(:sprite :map :particles :voice :score)) kind :assets))
       (setf (panel-picked panel) name (panel-wanted panel) "")
       (if (and resource (editor-class kind) (uiop:file-exists-p (resource:file resource)))

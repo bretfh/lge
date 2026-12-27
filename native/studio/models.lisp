@@ -1,5 +1,15 @@
 (in-package #:lisp-graphics/studio/native)
 
+(defun open-model-editor (scene path)
+  (let* ((panel (scene-mesh scene)) (current (model-work panel)) (file (namestring path)))
+    (cond ((and current (not (equal (model-session-saved current) (model-text current))))
+           (unless (and (equal file (model-session-path current)) (equal file (car (model-session-stamp current))))
+             (error "Save the changes to ~A in Models first." (model-session-path current))))
+          (t (let ((model (make-model-session :path file)))
+               (model-file model nil)
+               (setf (model-work panel) model))))
+    (act scene :models nil)))
+
 (defun model-uv-layout (shape width height)
   (let* ((size (max 1 (- (min width height) 32))) (left (/ (- width size) 2)) (bottom (/ (+ height size) 2)))
     (loop for tri in (shape:shape-triangles shape) for uv = (shape:corner-uv tri)
