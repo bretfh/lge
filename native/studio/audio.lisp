@@ -32,12 +32,13 @@
     (if (placement-room space)
         (lisp-graphics/audio/space:reflect-sample (placement-room space) l r (placement-wet space))
         (values l r))))
-(defstruct mixer stream failed pcm again transport placement (offset 0) (frames 0) muted)
+(defstruct mixer stream failed pcm again transport placement owner tail (tail-offset 0) (offset 0) (frames 0) muted)
 (defvar *mixer* nil)
 (defun stop-audio ()
   (when *mixer*
     (when (mixer-stream *mixer*) (clear-audio (mixer-stream *mixer*)))
-    (setf (mixer-pcm *mixer*) nil (mixer-offset *mixer*) 0 (mixer-transport *mixer*) nil (mixer-placement *mixer*) nil)))
+    (setf (mixer-owner *mixer*) nil (mixer-tail *mixer*) nil
+          (mixer-pcm *mixer*) nil (mixer-offset *mixer*) 0 (mixer-transport *mixer*) nil (mixer-placement *mixer*) nil)))
 (defun close-audio ()
   (when (and *mixer* (mixer-stream *mixer*)) (destroy-audio (shiftf (mixer-stream *mixer*) nil))))
 (defun ensure-audio ()
@@ -65,7 +66,14 @@
             (assert (= (length samples) (* 2 n)))
             (cffi:with-pointer-to-vector-data (ptr samples)
               (when (put-audio stream ptr (* n 8)) (incf (mixer-frames *mixer*) n)))))))))
-(defun mix-frames (count)
+(defun blend-tail (tail left right)
+  (let* ((i (mixer-tail-offset *mixer*))
+         (mix (/ (float i 1f0) (- (length tail) 2))))
+    (when (>= (incf (mixer-tail-offset *mixer*) 2) (length tail)) (setf (mixer-tail *mixer*) nil))
+    (values (+ (* (- 1f0 mix) (aref tail i)) (* mix left))
+            (+ (* (- 1f0 mix) (aref tail (1+ i))) (* mix right)))))
+
+(defun mix-frames (count &optional preview)
   (let* ((out (make-array (* 2 count) :element-type 'single-float :initial-element 0f0))
          (pcm (mixer-pcm *mixer*)) (at (mixer-offset *mixer*)) (transport (mixer-transport *mixer*))
          (range (and transport (tr:loop-range transport)))
@@ -75,25 +83,38 @@
     (dotimes (i count)
       (when (>= at frames) (if (and (or range (mixer-again *mixer*)) (< start frames)) (setf at start) (return (setf (mixer-pcm *mixer*) nil at 0))))
       (let ((left (aref pcm (* 2 at))) (right (aref pcm (1+ (* 2 at)))) (place (mixer-placement *mixer*)))
+        (when (mixer-tail *mixer*) (multiple-value-setq (left right) (blend-tail (mixer-tail *mixer*) left right)))
         (when place (multiple-value-setq (left right) (place-frame place left right)))
         (setf (aref out (* 2 i)) (max -1f0 (min 1f0 left)) (aref out (1+ (* 2 i))) (max -1f0 (min 1f0 right))))
       (incf at))
-    (when transport
+    (when (and transport (not preview))
       (if (mixer-pcm *mixer*) (tr:scrub transport at :sample) (tr:stop transport)))
     (setf (mixer-offset *mixer*) at)
     out))
-(defun play-samples (samples &key (left 1) (right 1) again (at 0) transport placement)
+(defun play-samples (samples &key (left 1) (right 1) again (at 0) transport placement owner)
   "Play single floats, left and right in turn, from the frame AT. AGAIN starts over at the end."
   (stop-audio)
   (change-samples samples :left left :right right)
   (when transport (tr:scrub transport at :sample) (tr:play transport) (setf at (round (tr:time-in transport :sample))))
-  (setf (mixer-offset *mixer*) at (mixer-again *mixer*) again (mixer-transport *mixer*) transport (mixer-placement *mixer*) placement))
+  (setf (mixer-owner *mixer*) owner (mixer-offset *mixer*) at (mixer-again *mixer*) again (mixer-transport *mixer*) transport (mixer-placement *mixer*) placement))
 (defun change-samples (samples &key (left 1) (right 1))
   "Go on with SAMPLES from the moment that is playing."
   (setf (mixer-pcm *mixer*)
         (if (and (= 1 left) (= 1 right)) samples
             (let ((out (copy-seq samples)))
               (dotimes (i (length out) out) (setf (aref out i) (* (aref out i) (float (if (evenp i) left right) 1f0))))))))
+
+(defun replace-audition (pcm clock again)
+  (let* ((playing (tr:playing-p (mixer-transport *mixer*)))
+         (tail (when playing
+                 (let ((*mixer* (copy-mixer *mixer*)))
+                   (setf (mixer-placement *mixer*) nil)
+                   (mix-frames (round score:+rate+ 200) t)))))
+    (tr:scrub clock (mixer-offset *mixer*) :sample)
+    (when playing (tr:play clock))
+    (setf (mixer-tail *mixer*) tail (mixer-tail-offset *mixer*) 0
+          (mixer-pcm *mixer*) pcm (mixer-transport *mixer*) clock (mixer-again *mixer*) again
+          (mixer-offset *mixer*) (round (tr:time-in clock :sample)))))
 
 (defvar *input-device* #xfffffffe)
 (defvar *monitor-input* nil)

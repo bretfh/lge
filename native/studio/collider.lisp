@@ -63,6 +63,11 @@
 (defun without-notes (part)
   (make-instance 'score:part :name (score:part-name part) :gain (score:part-gain part) :pan (score:part-pan part) :clips (score:part-clips part)))
 (defvar *patch-hz* nil)
+(defvar *audition-hz* nil)
+
+(defmethod studio::voice-on ((synth (eql :collider)) voice)
+  (let ((*audition-hz* (score:setting voice :hz)))
+    (call-next-method)))
 
 (defun read-graph (text)
   (when (> (length text) 1024) (error "Use at most 1024 characters."))
@@ -144,7 +149,7 @@
          (pitch (* 440 (expt 2.0 (/ (- (score:note-pitch note) 69) 12)))))
     (multiple-value-bind (voice hz duration) (score::instrument-values (score:part-voice part) points pitch seconds)
       (multiple-value-bind (name settings) (patch voice)
-        (append (list "/s_new" name -1 0 1 "hz" (float (or *patch-hz* hz) 1.0) "amp" (float (* 1/3 (score:part-gain part) (score:note-gain note)) 1.0)
+        (append (list "/s_new" name -1 0 1 "hz" (float (or *patch-hz* *audition-hz* hz) 1.0) "amp" (float (* 1/3 (score:part-gain part) (score:note-gain note)) 1.0)
                       "pan" (float (score:part-pan part) 1.0))
                 (when settings (list* "held" (float (max 0.002 duration) 1.0) settings)))))))
 (defun note-messages (score parts from to)
