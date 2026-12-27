@@ -43,7 +43,7 @@
     (destructuring-bind (program . arguments) (apply #'studio:lisp-command :tools (native (truename store)) arguments)
       (let ((path (write-text (file-of handoff "mcp.json")
                               (json:stringify (scene:object "mcpServers" (scene:object "lge" (scene:object "command" program "args" (coerce arguments 'vector) "env" (scene:object "LGE_STUDIO_TOKEN" secret)))) :pretty t))))
-        #+sbcl (sb-posix:chmod (native path) #o600)))))
+        (lisp-graphics/files:make-private path)))))
 
 (defgeneric letter (handoff)
   (:documentation "The request as text for whoever does the work.")

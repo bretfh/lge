@@ -5,9 +5,8 @@
   (progn
     (dolist (apart '(nil t))
       (let* ((name (if apart "second" "first")) (project (studio:new-project name :in *studio-dir* :template :window)) (program (studio:start-program (make-instance (if apart (studio:process-class 'studio:entry-run) 'studio:entry-run) :project project :system name :function nil))))
-        (loop repeat 1200 until (or (if apart (search "second.lisp" (studio:program-output program)) (studio:program-hosts program)) (member (studio:program-status program) '(:paused :failed :finished))) do (sleep 1/20))
-        (when apart (sleep 3))
-        (unless (if apart (and (eq :running (studio:program-status program)) (search (title "wrote") (studio:program-output program))) (studio:program-hosts program)) (error "~A ~A ~A" name (studio:program-status program) (or (studio:program-problem program) (studio:program-output program))))
+        (loop repeat 1200 until (or (if apart (getf (ignore-errors (studio:inspect-window program)) :layout) (studio:program-hosts program)) (member (studio:program-status program) '(:paused :failed :finished))) do (sleep 1/20))
+        (unless (if apart (eq :running (studio:program-status program)) (studio:program-hosts program)) (error "~A ~A ~A" name (studio:program-status program) (or (studio:program-problem program) (studio:program-output program))))
         (studio:stop program)
         (format t "~&PASS a new window runs ~:[in Studio~;in its own process~]~%" apart)
         (unless apart

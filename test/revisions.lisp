@@ -4,7 +4,7 @@
   (:use #:cl #:lisp-graphics/scene)
   (:local-nicknames (#:s #:lisp-graphics/studio/store) (#:r #:lisp-graphics/studio/review)
                     (#:o #:lisp-graphics/studio/objects) (#:c #:lisp-graphics/studio/core)
-                    (#:bt #:bordeaux-threads)))
+                    (#:impl #:lisp-graphics/implementation)))
 (in-package #:lisp-graphics/test/revisions)
 
 (defparameter *dir* (uiop:ensure-directory-pathname (uiop:getenv "LGE_TEST_DIR")))
@@ -107,11 +107,11 @@
     (let* ((race (s:fork *dir* "Race"))
            (threads (loop for copy in (list race (s:checkout *dir* (s:draft-id race)))
                           collect (let ((draft copy))
-                                    (bt:make-thread
+                                    (impl:make-thread
                                      (lambda ()
                                        (handler-case (field (c:commit draft (change draft "west" 4)) "status")
                                          (c:operation-error (e) (field (c:error-data e) "code")))))))))
-      (assert (equal '("committed" "stale-draft") (sort (mapcar #'bt:join-thread threads) #'string<))))
+      (assert (equal '("committed" "stale-draft") (sort (mapcar #'impl:join-thread threads) #'string<))))
     (format t "~&Three-way conflicts, rejection, stale review, deleted target and concurrent writers passed.~%")
     (let ((old (c:context w)) (journal (s:journal *dir*)))
       (dolist (phase '(:scene :before-switch))

@@ -116,10 +116,10 @@
 (defun update-drag (req)
   "Solve outside the game lock. A superseded request cannot overwrite a newer preview."
   (multiple-value-bind (d serial request recipe)
-      (bordeaux-threads:with-lock-held ((display:scene-lock *game*)) (prepare req))
+      (lisp-graphics/implementation:with-mutex ((display:scene-lock *game*)) (prepare req))
     (when d
       (let ((result (recipes:solve recipe)))
-        (bordeaux-threads:with-lock-held ((display:scene-lock *game*))
+        (lisp-graphics/implementation:with-mutex ((display:scene-lock *game*))
           (when (and (eq d (gesture *work*)) (= serial (stroke-serial d)))
             (let* ((key (selected *work*)) (preview (stroke-preview d))
                    (keys (reach:solved-keys request result (locate (stroke-world d) key)

@@ -3,7 +3,7 @@
   (:shadow #:rename-file #:export)
   (:local-nicknames (#:source #:lisp-graphics/source) (#:files #:lisp-graphics/files)
                     (#:app #:lisp-graphics/app) (#:rt #:lisp-graphics/app/runtime)
-                    (#:b #:lisp-graphics/builder) (#:ui #:lisp-graphics/ui) (#:ed #:lisp-graphics/editor) (#:impl #:lisp-graphics/implementation)
+                    (#:b #:lisp-graphics/builder) (#:ui #:lisp-graphics/ui) (#:ed #:lisp-graphics/editor) (#:impl #:lisp-graphics/implementation) (#:introspection #:lisp-graphics/introspection)
                     (#:gray #:trivial-gray-streams) (#:resource #:lisp-graphics/resource) (#:provider #:lisp-graphics/provider) (#:shape #:lisp-graphics/studio/shape)
                     (#:a #:lisp-graphics/ui/runtime) (#:shown #:lisp-graphics/ui/presentation)
                     (#:d #:lisp-graphics/studio/documents) (#:draft #:lisp-graphics/studio/core))
@@ -91,7 +91,7 @@
   (let ((path (ensure-directories-exist path)))
     (files:replace-file path (if (stringp text) (files:octets text) text)
                         :mode (if (uiop:file-exists-p path)
-                                  (logand #o777 (sb-posix:stat-mode (sb-posix:stat (namestring path)))) #o644))))
+                                  (files:mode path) #o644))))
 
 (defun same-content-p (a b)
   (if (and (typep a '(vector (unsigned-byte 8))) (typep b '(vector (unsigned-byte 8)))) (equalp a b) (equal a b)))

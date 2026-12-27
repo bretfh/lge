@@ -1,6 +1,6 @@
 (defpackage #:files
   (:use #:cl)
-  (:local-nicknames (#:ui #:lisp-graphics/ui) (#:app #:lisp-graphics/app))
+  (:local-nicknames (#:ui #:lisp-graphics/ui) (#:app #:lisp-graphics/app) (#:disk #:lisp-graphics/files))
   (:export #:start))
 (in-package #:files)
 
@@ -19,12 +19,11 @@
    (message :initform "" :accessor message)))
 
 (defun item (pathname)
-  (let* ((path (string-right-trim "/" (uiop:native-namestring pathname)))
-         (stat (ignore-errors (sb-posix:stat path))))
+  (let ((path (string-right-trim "/" (uiop:native-namestring pathname))))
     (make-instance 'item :path path :name (subseq path (1+ (position #\/ path :from-end t)))
                          :folderp (uiop:directory-pathname-p pathname)
-                         :size (if stat (sb-posix:stat-size stat) 0)
-                         :date (if stat (+ (sb-posix:stat-mtime stat) (encode-universal-time 0 0 0 1 1 1970 0)) 0))))
+                         :size (or (ignore-errors (disk:size path)) 0)
+                         :date (or (ignore-errors (file-write-date pathname)) 0))))
 
 (defun size-text (item)
   (let ((size (size item)))
@@ -38,7 +37,7 @@
     (declare (ignore second))
     (format nil "~D-~2,'0D-~2,'0D ~2,'0D:~2,'0D" year month day hour minute)))
 
-(defun native (path) (sb-ext:parse-native-namestring path))
+(defun native (path) (uiop:parse-native-namestring path))
 
 (defun text-lines (path)
   (with-open-file (in (native path) :external-format '(:utf-8 :replacement #\?))
@@ -128,14 +127,14 @@
 (defun rename-to (self old name)
   (let ((new (concatenate 'string (folder self) name)))
     (when (or (equal "" name) (find #\/ name)) (error "That is not a name."))
-    (when (ignore-errors (sb-posix:lstat new)) (error "There is already something called ~A." name))
-    (if old (sb-posix:rename old new) (sb-posix:mkdir new #o777))
+    (when (or (disk:link-p new) (probe-file (native new))) (error "There is already something called ~A." name))
+    (if old (disk:move old new) (ensure-directories-exist (uiop:ensure-directory-pathname (native new))))
     (visit self (folder self) new)))
 
 (defun destroy (path)
-  (if (and (uiop:directory-exists-p (native path)) (not (ignore-errors (sb-posix:readlink path))))
-      (sb-ext:delete-directory (uiop:ensure-directory-pathname (native path)) :recursive t)
-      (sb-posix:unlink path)))
+  (if (and (uiop:directory-exists-p (native path)) (not (disk:link-p path)))
+      (uiop:delete-directory-tree (uiop:ensure-directory-pathname (native path)) :validate t)
+      (disk:remove-link path)))
 
 (defun act (self verb event)
   (let ((item (chosen self)))

@@ -119,13 +119,6 @@
     (impl:signal-semaphore (program-requested program))
     nil))
 
-(defun contain-exit ()
-  #+sbcl
-  (unless (sb-int:encapsulated-p 'sb-ext:exit 'program)
-    (sb-int:encapsulate 'sb-ext:exit 'program
-                        (lambda (function &rest args)
-                          (if *program* (throw 'program-end :finished) (apply function args))))))
-
 (defun record-problem (program condition)
   (setf (program-problem program) condition
         (program-backtrace program) (with-output-to-string (out)
@@ -185,13 +178,12 @@
   (when (member (program-status program) '(:running :paused))
     (setf (program-status program) status)
     (dolist (host (program-hosts program)) (close-view program host))
-    #+sbcl (ignore-errors
-            (sb-thread:interrupt-thread (program-thread program) (lambda () (when *stoppable* (throw 'program-end status))))))
+    (ignore-errors (impl:interrupt-thread (program-thread program) (lambda () (when *stoppable* (throw 'program-end status))))))
   program))
 
 (defgeneric start-program (program)
   (:method ((program program))
-  (contain-exit)
+  (introspection:contain-exit (lambda () (when *program* (throw 'program-end :finished))))
   (setf (program-thread program)
         (impl:make-thread (lambda () (run-to-end program))
                           :name (format nil "~A ~A" (program-label program) (program-system program))))
@@ -305,18 +297,18 @@
          (let ((specializers (find-if #'consp (cddr name))))
            (if specializers (list :method (second name) specializers) (second name))))))
 
+(defun form-placed (place forms)
+  "The form at PLACE, a number and an offset of which one may be missing."
+  (destructuring-bind (number offset) place
+    (if number (nth number forms) (find-if (lambda (form) (and offset (> (source:form-end form) offset))) forms))))
 (defun name-places (project name)
   (if (and (consp name) (eq :method (first name)))
       (multiple-value-bind (path at) (definition-place project (rest name))
         (when path (list (cons path (source:line-at (read-text path) at)))))
-      #+sbcl
-      (loop for kind in '(:function :macro)
-            append (loop for source in (ignore-errors (sb-introspect:find-definition-sources-by-name name kind))
-                         for path = (own-path project (sb-introspect:definition-source-pathname source))
-                         for text = (and path (read-text path))
-                         for d = (and text (nth (or (first (sb-introspect:definition-source-form-path source)) 0)
-                                                (source:read-tree text)))
-                         when path collect (cons path (if d (source:line-at text (source:form-start d)) 1))))))
+      (loop for (file . place) in (introspection:definition-places name '(:function :macro))
+            for path = (own-path project file) for text = (and path (read-text path))
+            for d = (and text (form-placed place (source:read-tree text)))
+            when path collect (cons path (if d (source:line-at text (source:form-start d)) 1)))))
 
 (defun frame-title (name)
   (let ((name (frame-name name)))
@@ -326,23 +318,13 @@
 (defun variable-name (symbol)
   (if (symbol-package symbol) (symbol-name symbol) (string-right-trim "0123456789" (symbol-name symbol))))
 
-(defun frame-variables-of (frame)
-  #+sbcl
-  (let ((location (sb-di:frame-code-location frame)))
-    (loop for variable across (or (ignore-errors (sb-di::debug-fun-debug-vars (sb-di:frame-debug-fun frame))) #())
-          when (eq :valid (ignore-errors (sb-di:debug-var-validity variable location)))
-            collect (cons (variable-name (sb-di:debug-var-symbol variable))
-                          (sb-di:debug-var-value variable frame)))))
-
 (defun frames (project)
-  #+sbcl
   (ignore-errors
-   (loop for frame = (sb-di:top-frame) then (sb-di:frame-down frame) while frame repeat 120
-         for name = (sb-di:debug-fun-name (sb-di:frame-debug-fun frame))
+   (loop for (name . variables) in (introspection:stack 120)
          for places = (let ((name (frame-name name))) (and name (name-places project name)))
          when places
            collect (make-instance 'frame :label (frame-title name)
-                                         :places places :variables (frame-variables-of frame)))))
+                                         :places places :variables (loop for (symbol . value) in variables collect (cons (variable-name symbol) value))))))
 
 (defun output-places (project text)
   (let ((files (mapcar #'source-file-path (lisp-files project))))
@@ -367,5 +349,5 @@
         do (when (and (uiop:file-exists-p fasl)
                       (or (= (file-write-date path) (file-write-date fasl))
                           (and old (not (equal text old)) (< (file-write-date path) (file-write-date fasl)))))
-             #+sbcl (sb-posix:utime (namestring fasl) 0 0))
+             (uiop:delete-file-if-exists fasl))
            (setf (gethash key *loaded*) text)))

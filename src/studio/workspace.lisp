@@ -22,7 +22,7 @@ the LGE checkout. Set an explicit project path for long-lived work."
 
 (defun disk-revision (text)
   "Return a revision token for project TEXT or a missing file."
-  (if text (lisp-graphics/serve/digest:hash-of (sb-ext:string-to-octets text :external-format :utf-8))
+  (if text (lisp-graphics/serve/digest:hash-of (babel:string-to-octets text :encoding :utf-8))
       "new"))
 
 (defun disk (path)

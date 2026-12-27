@@ -213,7 +213,7 @@
             (sb-thread:signal-semaphore resume))
           (loop repeat 200
                 for state = (if (eq action :revoke)
-                                (bordeaux-threads:with-lock-held (e::*lock*)
+                                (lisp-graphics/implementation:with-mutex (e::*lock*)
                                   (c::copy-data (gethash (e::job-key link id job) e::*jobs*)))
                                 (tool "job_status" key))
                 when (eq action :cancel) do (assert (equal "cancelled" (field state "status"))) (return)

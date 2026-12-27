@@ -1,13 +1,12 @@
 (defpackage #:lisp-graphics/studio/evaluation
   (:use #:cl #:lisp-graphics/scene)
   (:local-nicknames (#:s #:lisp-graphics/studio/store) (#:a #:lisp-graphics/studio/sessions)
-                    (#:c #:lisp-graphics/studio/core) (#:o #:lisp-graphics/studio/objects)
-                    (#:bt #:bordeaux-threads) (#:json #:com.inuoe.jzon))
+                    (#:c #:lisp-graphics/studio/core) (#:o #:lisp-graphics/studio/objects) (#:impl #:lisp-graphics/implementation) (#:json #:com.inuoe.jzon))
   (:documentation "Short, cancellable scene checks in the standalone tool process.")
   (:export #:start-job #:job-status #:cancel-job #:findings #:seek-frame))
 (in-package #:lisp-graphics/studio/evaluation)
 
-(defvar *lock* (bt:make-lock "Studio jobs"))
+(defvar *lock* (impl:make-mutex :name "Studio jobs"))
 (defvar *jobs* (object))
 
 (defun rows (session draft)
@@ -28,20 +27,20 @@
 (defun job-status (session draft job)
   "Read live progress or a verified result after reconnecting."
   (a::authorize session "evaluate")
-  (let ((entry (bt:with-lock-held (*lock*) (gethash (job-key session draft job) *jobs*))))
-    (if entry (bt:with-lock-held (*lock*) (c::copy-data entry))
+  (let ((entry (impl:with-mutex (*lock*) (gethash (job-key session draft job) *jobs*))))
+    (if entry (impl:with-mutex (*lock*) (c::copy-data entry))
         (let ((item (find (concatenate 'string "check/" job) (rows session draft)
                           :key (lambda (x) (field x "label")) :test #'equal)))
           (unless item (c::reject "unknown-job" "job" "Job unavailable or interrupted. Run the check again."))
           (object "job" job "status" "complete" "evidence" item
-                  "result" (json:parse (sb-ext:octets-to-string
+                  "result" (json:parse (babel:octets-to-string
                                        (s:read-evidence (a::session-dir session) item)
-                                       :external-format :utf-8)))))))
+                                       :encoding :utf-8)))))))
 
 (defun cancel-job (session draft job)
   "Request cancellation before a job starts publishing evidence."
   (a::authorize session "evaluate")
-  (bt:with-lock-held (*lock*)
+  (impl:with-mutex (*lock*)
     (let ((entry (gethash (job-key session draft job) *jobs*)))
       (unless entry (c::reject "unknown-job" "job" "This job is not running."))
       (when (equal "running" (field entry "status")) (setf (gethash "status" entry) "cancelled"))
@@ -55,7 +54,7 @@
       (unless (locate world target) (error "Unknown trigger target"))
       (trigger world target))
     (dotimes (i ticks)
-      (bt:with-lock-held (*lock*)
+      (impl:with-mutex (*lock*)
         (unless (equal "running" (field entry "status")) (return-from simulate nil))
         (setf (gethash "tick" entry) i))
       (advance world 1/120))
@@ -84,7 +83,7 @@ Check the terminal observation first. This returns simulation state only."
                          "observe" (map 'vector (lambda (row) (field row "path")) (field end "observations")))))
       (when (plusp (length target)) (setf (gethash "trigger" args) target))
       (handler-case
-          (sb-ext:with-timeout 5
+          (lisp-graphics/implementation:with-timeout 5
             (unless (equal (o:encode end) (o:encode (simulate draft args entry)))
               (c::reject "divergence" "job" "The terminal observation changed. Run the scenario again."))
             (setf (gethash "ticks" args) tick)
@@ -92,12 +91,12 @@ Check the terminal observation first. This returns simulation state only."
               (a::authorize session "evaluate")
               (setf (gethash "capability" out) "replay" (gethash "job" out) job)
               out))
-        (sb-ext:timeout () (c::reject "limit" "job" "Replay exceeded five seconds."))))))
+        (lisp-graphics/implementation:timeout () (c::reject "limit" "job" "Replay exceeded five seconds."))))))
 
 (defun work (session draft args entry)
   (handler-case
-      (let ((result (sb-ext:with-timeout 5 (simulate draft args entry))))
-        (bt:with-lock-held (*lock*)
+      (let ((result (lisp-graphics/implementation:with-timeout 5 (simulate draft args entry))))
+        (impl:with-mutex (*lock*)
           (unless (and result (equal "running" (field entry "status"))) (return-from work))
           (setf (gethash "status" entry) "recording"))
         (let ((bytes (o:octets (o:encode result))))
@@ -105,11 +104,11 @@ Check the terminal observation first. This returns simulation state only."
           (let ((item (a:with-scope (session)
                         (s:archive-evidence (a::session-dir session) draft
                                             (concatenate 'string "check/" (field entry "job")) bytes))))
-            (bt:with-lock-held (*lock*)
+            (impl:with-mutex (*lock*)
               (setf (gethash "status" entry) "complete" (gethash "result" entry) result
                     (gethash "tick" entry) (field result "ticks") (gethash "evidence" entry) item)))))
-    ((or error sb-ext:timeout) (e)
-      (bt:with-lock-held (*lock*)
+    ((or error lisp-graphics/implementation:timeout) (e)
+      (impl:with-mutex (*lock*)
         (unless (equal "cancelled" (field entry "status"))
           (setf (gethash "status" entry) "failed"
                 (gethash "problem" entry)
@@ -129,7 +128,7 @@ in a fresh world. Completed reports are durable evidence on that revision."
     (unless (and (typep (field args "ticks" 0) '(integer 0 600)) (vectorp paths)
                  (not (stringp paths)) (<= (length paths) 16) (every #'stringp paths))
       (c::reject "limit" "ticks" "Use 0 to 600 ticks and up to 16 actor IDs."))
-    (bt:with-lock-held (*lock*)
+    (impl:with-mutex (*lock*)
       (when (>= (loop for item being the hash-values of *jobs*
                       count (member (field item "status") '("running" "recording") :test #'equal)) 2)
         (c::reject "busy" "job" "Wait for a check to finish."))
@@ -138,5 +137,5 @@ in a fresh world. Completed reports are durable evidence on that revision."
               unless (member (field item "status") '("running" "recording") :test #'equal)
                 do (remhash key *jobs*) (return)))
       (setf (gethash (job-key session id job) *jobs*) entry))
-    (bt:make-thread (lambda () (work session draft args entry)) :name "Studio scene check")
+    (impl:make-thread (lambda () (work session draft args entry)) :name "Studio scene check")
     (object "job" job "draft" id "root" (c::draft-root draft))))

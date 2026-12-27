@@ -1,6 +1,8 @@
 #!/bin/sh
 # Bootstrap the upstream Common Lisp implementation, with its full library and libffi.
 set -eu
+# The libraries of our own profile would give guix the wrong Guile.
+guix() { env -u LD_LIBRARY_PATH guix "$@"; }
 repo=${MISER_SRC:-../miser}
 rev=bd780c860505283998e5b43f3e8892ef234556e7
 dir=${LGE_MISER_BUILD:-"$PWD/output/miser-cl"}
@@ -12,6 +14,7 @@ git -C "$repo" archive "$rev" src tools modules Makefile LICENSE tests/bench/dep
 guix shell --no-grafts gcc-toolchain make sbcl libffi pkg-config -- make -C "$dir" -j3 CC=gcc FFI=1 release >&2
 # Only patch dependency sources in this build, never in the user's checkout.
 for lib in cffi trivial-features trivial-gray-streams global-vars closer-mop float-features fset opticl; do
+    rm -rf "$dir/libs/$lib"
     mkdir -p "$dir/libs/$lib"
     cp -RL "$GUIX_ENVIRONMENT/share/common-lisp/sbcl/$lib/." "$dir/libs/$lib/"
     chmod -R u+w "$dir/libs/$lib"

@@ -31,8 +31,7 @@ happen."))
   (d:put! *faults* nil))
 
 (defvar *backtrace-function*
-  #+sbcl (lambda () (with-output-to-string (s) (sb-debug:print-backtrace :stream s :count 25)))
-  #-sbcl nil
+  (lambda () (with-output-to-string (s) (uiop:print-backtrace :stream s :count 25)))
   "Optional host function returning a stack trace as a string.")
 
 (defun %backtrace ()

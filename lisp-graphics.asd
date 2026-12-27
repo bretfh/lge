@@ -23,6 +23,11 @@
   :depends-on (#+miser #:miser-thread)
   :components ((:file "src/implementation")))
 
+(asdf:defsystem #:lisp-graphics/introspection
+  :description "What a development tool asks of the Lisp it runs in"
+  :depends-on (#+sbcl #:sb-introspect)
+  :components ((:file "src/introspection")))
+
 (asdf:defsystem #:lisp-graphics/core
   :description "Compose scenes and drive their lifecycle"
   :pathname "src/"
@@ -51,7 +56,7 @@
 
 (asdf:defsystem #:lisp-graphics/files
   :description "Atomic writes for local tools"
-  :depends-on (#:sb-posix #:cffi)
+  :depends-on (#:cffi #:babel)
   :components ((:file "src/files")))
 
 (asdf:defsystem #:lisp-graphics/math
@@ -65,8 +70,7 @@
 
 (asdf:defsystem #:lisp-graphics/draft
   :description "Propose, validate and undo changes to a private project"
-  :depends-on (#:lisp-graphics/math #:lisp-graphics/resource #:lisp-graphics/world #:lisp-graphics/digest #:bordeaux-threads
-               #:ironclad #:lisp-graphics/files)
+  :depends-on (#:lisp-graphics/math #:lisp-graphics/resource #:lisp-graphics/world #:lisp-graphics/digest #:lisp-graphics/implementation #:lisp-graphics/files)
   :pathname "src/"
   :components ((:module "studio"
                 :components ((:file "registry")
@@ -374,20 +378,20 @@
 (asdf:defsystem #:lisp-graphics/project
   :description "Open, create, change, run and test ordinary ASDF systems"
   :depends-on (#:lisp-graphics/source #:lisp-graphics/resource #:lisp-graphics/builder #:lisp-graphics/app #:lisp-graphics/files #:lisp-graphics/draft
-               #:lisp-graphics/editor #:trivial-gray-streams #:sb-introspect)
+               #:lisp-graphics/editor #:lisp-graphics/implementation #:lisp-graphics/introspection #:trivial-gray-streams #:closer-mop)
   :pathname "src/studio/" :serial t
   :components ((:file "project") (:file "templates") (:file "merge") (:file "changes") (:file "windows") (:file "values") (:file "selection") (:file "program") (:file "process") (:file "code") (:file "edits") (:file "history") (:file "properties") (:file "live-process") (:file "resources") (:file "assets") (:file "jobs") (:file "panel") (:file "documentation") (:file "guide")))
 
 (asdf:defsystem #:lisp-graphics/builder
   :description "Edit windows and artwork in their Lisp source"
-  :depends-on (#:lisp-graphics/ui #:lisp-graphics/source #:sb-introspect)
+  :depends-on (#:lisp-graphics/ui #:lisp-graphics/source #:lisp-graphics/introspection #:closer-mop)
   :pathname "src/" :serial t
   :components ((:file "builder") (:file "builder/artwork") (:file "builder/view") (:file "builder/extract") (:file "builder/rules") (:file "builder/holders")))
 
 (asdf:defsystem #:lisp-graphics/studio
   :description "Studio on the main-thread SDL application runtime"
   :depends-on (#:lisp-graphics/app-sdl #:lisp-graphics/canvas #:lisp-graphics/score #:lisp-graphics/film #:lisp-graphics/project #:lisp-graphics/editor
-               #:lisp-graphics/workspace #:lisp-graphics/team #:lisp-graphics/handoff #:lisp-graphics/packaging #:cl-ppcre #:sb-sprof)
+               #:lisp-graphics/workspace #:lisp-graphics/team #:lisp-graphics/handoff #:lisp-graphics/packaging #:cl-ppcre)
   :pathname "native/studio/" :serial t
   :components ((:file "workspace") (:file "style") (:file "controls")
                (:file "pose") (:file "take") (:file "projects") (:file "tools") (:file "audio")
@@ -405,7 +409,7 @@
 
 (asdf:defsystem #:lisp-graphics/packaging
   :description "Build a system into programs that need no Lisp"
-  :depends-on (#:lisp-graphics/project #:alexandria #:sb-posix)
+  :depends-on (#:lisp-graphics/project #:lisp-graphics/files #:alexandria #:cffi)
   :components ((:file "native/packaging")))
 
 (asdf:defsystem #:lisp-graphics/studio-app-tools
@@ -422,7 +426,7 @@
 
 (asdf:defsystem #:lisp-graphics/help
   :description "Read-only task and signature lookup in the current image"
-  :depends-on (#:sb-introspect)
+  :depends-on (#:lisp-graphics/introspection)
   :components ((:file "src/help")))
 
 (asdf:defsystem #:lisp-graphics/network

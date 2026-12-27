@@ -2,7 +2,7 @@
 (asdf:load-system :lisp-graphics/studio-core)
 (defpackage #:lisp-graphics/test/operations
   (:use #:cl #:lisp-graphics/scene)
-  (:local-nicknames (#:op #:lisp-graphics/studio/core) (#:bt #:bordeaux-threads)
+  (:local-nicknames (#:op #:lisp-graphics/studio/core) (#:impl #:lisp-graphics/implementation)
                     (#:json #:com.inuoe.jzon)))
 (in-package #:lisp-graphics/test/operations)
 
@@ -127,12 +127,12 @@
 (let* ((d (op:open-draft (sample)))
        (a (speed-edit d 2)) (b (speed-edit d 3))
        (threads (mapcar (lambda (req)
-                          (bt:make-thread
+                          (impl:make-thread
                            (lambda ()
                              (handler-case (field (op:commit d req) "status")
                                (op:operation-error (e) (field (op:error-data e) "code"))))))
                         (list a b))))
-  (assert (equal (sort (mapcar #'bt:join-thread threads) #'string<) '("committed" "stale-draft")))
+  (assert (equal (sort (mapcar #'impl:join-thread threads) #'string<) '("committed" "stale-draft")))
   (assert (= 1 (op:generation d) (length (op:history d)))))
 (format t "~&Two writers from the same generation produced one commit and one conflict.~%")
 

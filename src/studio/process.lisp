@@ -27,9 +27,11 @@
   (:method :around (task &rest arguments) (if *own-command* (apply *own-command* task arguments) (call-next-method)))
   (:method ((task (eql :process)) &rest arguments)
     (declare (ignore arguments))
-    (fresh-lisp "(require :sb-posix)" "(progn (defvar cl-user::*messages* (sb-posix:dup 1)) (sb-posix:dup2 2 1))"
+    (fresh-lisp "(asdf:load-system :lisp-graphics/files)" "(progn (defvar cl-user::*messages* (uiop:symbol-call :lisp-graphics/files :duplicate-descriptor 1)) (uiop:symbol-call :lisp-graphics/files :duplicate-descriptor 2 1))"
                 "(asdf:load-system :lisp-graphics/project)" "(asdf:load-system :lisp-graphics/app-sdl)" "(lisp-graphics/studio::serve cl-user::*messages*)")))
 (defun fresh-lisp (&rest forms)
+  #+miser
+  (list* (lisp-graphics/introspection:own-program) (loop for form in (list* "(require \"miser-thread\")" "(require \"miser-gray\")" "(require \"miser-ffi\")" "(require \"asdf\")" forms) append (list "-e" form)))
   #+sbcl
   (list* (namestring sb-ext:*runtime-pathname*) "--core" (namestring sb-ext:*core-pathname*) "--noinform" "--no-sysinit" "--no-userinit" "--disable-debugger"
          (loop for form in (cons "(require :asdf)" forms) append (list "--eval" form))))
@@ -232,20 +234,19 @@
                  (handler-case (send server id :answer nil (answer server verb arguments)) (error (e) (send server id :answer (princ-to-string e))))
                  (handler-case (if (eq verb :start) (answer server verb (cons id arguments)) (answer (program-of server id) verb arguments))
                    (error (e) (send server id :status :failed (princ-to-string e) nil nil nil))))))
-  #+sbcl (sb-ext:exit :code 0 :abort t))
+  (introspection:quit))
 
 (defun serve (messages)
   "Run what the Studio on standard input asks for, on this thread. Answer on the file descriptor MESSAGES."
-  #+sbcl
-  (let ((server (make-instance 'server :in (sb-sys:make-fd-stream 0 :input t :external-format :utf-8 :buffering :line)
-                                       :out (sb-sys:make-fd-stream messages :output t :external-format :utf-8 :buffering :full))))
-    (contain-exit)
+  (let ((server (make-instance 'server :in (introspection:descriptor-stream 0 :input)
+                                       :out (introspection:descriptor-stream messages :output))))
+    (introspection:keep-variables)
     (impl:make-thread (lambda () (obey server)) :name "Studio")
     (impl:wait-on-semaphore (server-ready server))
     (let ((program (server-program server)))
-      (setf (program-thread program) sb-thread:*current-thread*)
+      (setf (program-thread program) impl:*current-thread*)
       (run-to-end program))
-    (sb-ext:exit :code 0 :abort t)))
+    (introspection:quit)))
 
 (defgeneric watch-value (program package text)
   (:documentation "Read and evaluate a watch in PACKAGE in the running image. Return its value or a diagnostic.")
@@ -255,10 +256,10 @@
   (:method (program package text)
     (declare (ignore program))
     (handler-case
-        (sb-ext:with-timeout 1/20
+        (impl:with-timeout 1/20
           (let ((*package* (or (find-package package) (error "Unknown package ~A" package))) (*read-eval* nil))
             (eval (read-from-string text))))
-      (sb-ext:timeout () "Took too long")
+      (impl:timeout () "Took too long")
       (error (e) (princ-to-string e)))))
 
 (defmethod answer ((server server) (verb (eql :watch)) arguments)
@@ -281,13 +282,7 @@
     (first (ask (run-image program) :profile (run-id program) start)))
   (:method (program start)
     (declare (ignore program))
-    (require :sb-sprof)
-    (if start
-        (progn (uiop:symbol-call :sb-sprof :reset)
-               (uiop:symbol-call :sb-sprof :start-profiling :mode :cpu :threads :all :sample-interval 1/200)
-               t)
-        (progn (uiop:symbol-call :sb-sprof :stop-profiling)
-               (with-output-to-string (out) (uiop:symbol-call :sb-sprof :report :type :flat :max 40 :stream out))))))
+    (if start (introspection:start-profile) (introspection:finish-profile))))
 
 (defmethod answer ((server server) (verb (eql :profile)) arguments)
   (destructuring-bind (id start) arguments

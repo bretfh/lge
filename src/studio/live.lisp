@@ -1,6 +1,6 @@
 (defpackage #:lisp-graphics/studio/live
   (:use #:cl #:lisp-graphics/scene)
-  (:local-nicknames (#:c #:lisp-graphics/studio/core) (#:o #:lisp-graphics/studio/objects) (#:si #:sb-introspect))
+  (:local-nicknames (#:c #:lisp-graphics/studio/core) (#:o #:lisp-graphics/studio/objects))
   (:documentation "Developer-only Lisp inspection, semantic recordings and live redefinition.
 No source editor or Lisp evaluator is exposed through MCP.")
   (:export #:inspect-node #:definition #:callers #:redefine #:image-changes
@@ -20,12 +20,10 @@ No source editor or Lisp evaluator is exposed through MCP.")
             (map 'vector (lambda (row) (c::resolved doc scene id (aref row 0))) (field (catalogue) type)))))
 
 (defun definition (symbol)
-  "Return SBCL source location for a function or macro. Positions may be absent
+  "Return the source location of a function or macro. Positions may be absent
 for generated definitions. Only local LGE source files get a browser excerpt."
-  (let* ((fun (or (macro-function symbol) (and (fboundp symbol) (symbol-function symbol))))
-         (source (when fun (ignore-errors (si:find-definition-source fun))))
-         (path (when source (si:definition-source-pathname source)))
-         (offset (when source (si:definition-source-character-offset source))))
+  (destructuring-bind (&optional path form offset) (first (lisp-graphics/introspection:definition-places symbol '(:function :macro :generic-function)))
+    (declare (ignore form))
     (when (and path (probe-file path) (uiop:subpathp (truename path) *source-root*))
       (let* ((text (uiop:read-file-string path)) (pos (min (or offset 0) (length text)))
              (start (or (position-if-not (lambda (ch) (member ch '(#\Space #\Tab #\Return #\Newline)))
@@ -36,11 +34,7 @@ for generated definitions. Only local LGE source files get a browser excerpt."
 
 (defun callers (symbol)
   "List known named compiled callers. Compiler inlining can hide call sites."
-  (remove-duplicates
-   (append (loop for (name . source) in (ignore-errors (si:who-calls symbol))
-                 when (symbolp name) collect name)
-           (loop for fun in (ignore-errors (si:find-function-callers (symbol-function symbol)))
-                 for name = (sb-kernel:%fun-name fun) when (symbolp name) collect name))))
+  (remove-duplicates (lisp-graphics/introspection:callers symbol)))
 
 (defun image-changes ()
   "List definitions and recorded operations installed only in this Lisp image."

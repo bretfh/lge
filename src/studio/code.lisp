@@ -71,7 +71,7 @@
 (defun package-at (text position) (ignore-errors (source:package-before text position)))
 
 (defun lambda-list (symbol)
-  #+sbcl (and symbol (fboundp symbol) (sb-introspect:function-lambda-list symbol)))
+  (and symbol (fboundp symbol) (introspection:lambda-list symbol)))
 
 (defparameter *bodies*
   '(("let" . 1) ("let*" . 1) ("flet" . 1) ("labels" . 1) ("macrolet" . 1) ("symbol-macrolet" . 1) ("lambda" . 1) ("block" . 1)
@@ -186,16 +186,12 @@
         (image-definitions (find-name name package)))))
 
 (defun image-definitions (symbol)
-  #+sbcl
   (when symbol
     (remove-duplicates
-     (loop for kind in '(:function :macro :generic-function :method :class :structure :condition :variable :constant)
-           append (loop for source in (ignore-errors (sb-introspect:find-definition-sources-by-name symbol kind))
-                        for path = (ignore-errors (probe-file (sb-introspect:definition-source-pathname source)))
-                        for text = (and path (read-text path))
-                        for form = (and text (nth (or (first (sb-introspect:definition-source-form-path source)) 0)
-                                                  (source:read-tree text :partial t)))
-                        when form append (matches-in path text (list (cons (source:form-start form) (source:form-end form))))))
+     (loop for (file . place) in (introspection:definition-places symbol '(:function :macro :generic-function :method :class :structure :condition :variable :constant))
+           for path = (ignore-errors (probe-file file)) for text = (and path (read-text path))
+           for form = (and text (form-placed place (source:read-tree text :partial t)))
+           when form append (matches-in path text (list (cons (source:form-start form) (source:form-end form)))))
      :key (lambda (match) (cons (match-path match) (match-start match))) :test #'equal :from-end t)))
 
 (defgeneric completions (project text position)

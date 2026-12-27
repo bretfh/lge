@@ -114,10 +114,10 @@ LIMIT bounds retained observations. LAUNCH holds JSON launch parameters and reso
       input))
 
 (defun cpu-us ()
-  #+linux
+  #+(and sbcl linux)
   (multiple-value-bind (s ns) (sb-unix:clock-gettime sb-unix:clock-thread-cputime-id)
     (+ (* s 1000000) (floor ns 1000)))
-  #-linux (round (* (get-internal-run-time) 1000000) internal-time-units-per-second))
+  #-(and sbcl linux) (round (* (get-internal-run-time) 1000000) internal-time-units-per-second))
 
 (defun measured-step (run tick seconds data)
   "Measure only the original recording. Reconstruction and state comparisons
@@ -125,7 +125,7 @@ exclude profiling metadata."
   (let ((spans nil) (*child-cpu* 0))
     (declare (special *child-cpu*))
     (flet ((measure (label thunk)
-             (let ((name (string label)) (start (cpu-us)) (bytes (sb-ext:get-bytes-consed))
+             (let ((name (string label)) (start (cpu-us)) (bytes (lisp-graphics/implementation:get-bytes-consed))
                    (nested 0))
                (multiple-value-prog1
                    (let ((*child-cpu* 0))
@@ -138,12 +138,12 @@ exclude profiling metadata."
                    (incf (second entry))
                    (incf (third entry) cost)
                    (incf (fourth entry) (max 0 (- cost nested)))
-                   (incf (fifth entry) (- (sb-ext:get-bytes-consed) bytes)))))))
+                   (incf (fifth entry) (- (lisp-graphics/implementation:get-bytes-consed) bytes)))))))
       (let* ((lisp-graphics/run/trace:*observer* #'measure)
-             (wall (lisp-graphics/run/trace:now)) (start (cpu-us)) (bytes (sb-ext:get-bytes-consed))
+             (wall (lisp-graphics/run/trace:now)) (start (cpu-us)) (bytes (lisp-graphics/implementation:get-bytes-consed))
              (result (evaluate-step (run-adapter run) (run-world run) seconds data))
              (cpu (- (cpu-us) start)) (elapsed (- (lisp-graphics/run/trace:now) wall))
-             (allocated (- (sb-ext:get-bytes-consed) bytes)))
+             (allocated (- (lisp-graphics/implementation:get-bytes-consed) bytes)))
         (object "tick" tick "seconds" seconds "input" data "observation" (copy-value result)
                 "micros" elapsed "cpuUs" cpu "allocated" allocated
                 "spans" (map 'vector

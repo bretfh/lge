@@ -192,8 +192,8 @@
 (defun binding-value (page slot)
   (let* ((component (shown-component page))
          (class (class-of component))
-         (name (find slot (sb-mop:class-slots class) :key #'sb-mop:slot-definition-name :test #'string-equal))
-         (symbol (when name (sb-mop:slot-definition-name name))))
+         (name (find slot (closer-mop:class-slots class) :key #'closer-mop:slot-definition-name :test #'string-equal))
+         (symbol (when name (closer-mop:slot-definition-name name))))
     (when (and symbol (slot-boundp component symbol)) (values (slot-value component symbol) t))))
 
 (defun slot-conversions (page slot key)

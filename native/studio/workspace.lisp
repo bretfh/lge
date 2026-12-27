@@ -6,7 +6,7 @@
                     (#:rig #:lisp-graphics/scene/rig) (#:math #:lisp-graphics/shared/math)
                     (#:glb #:lisp-graphics/gl/gltf) (#:tr #:lisp-graphics/studio/transport)
                     (#:pose #:lisp-graphics/studio/pose) (#:r #:lisp-graphics/studio/replay)
-                    (#:json #:com.inuoe.jzon) (#:sys #:sb-sys) (#:host #:sb-alien)
+                    (#:json #:com.inuoe.jzon)
                     (#:b #:lisp-graphics/builder) (#:objects #:lisp-graphics/studio/objects)
                     (#:ed #:lisp-graphics/editor)
                     (#:css #:lisp-graphics/ui/style)

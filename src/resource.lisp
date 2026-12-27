@@ -145,7 +145,7 @@ NOTES is a list such as (:LICENSE \"CC0\" :AUTHOR \"Ana\"). With KEEP false it s
 (defun hash (text) (digest:hash-of (babel:string-to-octets text :encoding :utf-8)))
 (defun full-path (resource)
   (if (or (null (system resource)) (uiop:absolute-pathname-p (path resource))) (merge-pathnames (path resource) (uiop:getcwd))
-      (asdf:system-relative-pathname (system resource) (path resource))))
+      (uiop:symbol-call :asdf :system-relative-pathname (system resource) (path resource))))
 (defun type-of-file (path) (or (pathname-type path) "bin"))
 
 (defgeneric revision (name)

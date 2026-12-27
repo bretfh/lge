@@ -9,7 +9,7 @@
 (defun substitute-subseq (text) (let ((at (search ":style" text))) (declare (ignorable at)) (format nil "~A~%(defun helper () 1)~%" text)))
 (ensure-directories-exist *team-folder*)
 (setf *studio-dir* (merge-pathnames "studio/" *team-folder*))
-(sb-posix:setenv "XDG_CACHE_HOME" (uiop:native-namestring (merge-pathnames "cache/" *team-folder*)) 1)
+(setf (uiop:getenv "XDG_CACHE_HOME") (uiop:native-namestring (merge-pathnames "cache/" *team-folder*)))
 (unwind-protect
      (let* ((project (studio:new-project "lantern" :template :window :in *team-folder*)) (folder (studio:project-directory project)) (asd (studio:project-file project)) (window (studio:window-path (first (studio:windows project))))
             (scene (make-pathname :type "json" :defaults asd)))

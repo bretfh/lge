@@ -55,8 +55,7 @@
         (when home (find-symbol (string-left-trim ":" (subseq name (or colon 0))) home))))))
 
 (defun lambda-list-of (symbol)
-  #+sbcl (sb-introspect:function-lambda-list symbol)
-  #-sbcl (nth-value 2 (function-lambda-expression (fdefinition symbol))))
+  (lisp-graphics/introspection:lambda-list symbol))
 
 (defun constructor-p (symbol)
   (and symbol (fboundp symbol) (not (macro-function symbol)) (not (special-operator-p symbol))

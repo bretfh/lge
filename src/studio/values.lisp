@@ -10,8 +10,7 @@
   (:method (value) (value-text (type-of value))))
 
 (defun slots-of (value)
-  #+sbcl
-  (loop for slot in (sb-mop:class-slots (class-of value)) for name = (sb-mop:slot-definition-name slot)
+  (loop for slot in (closer-mop:class-slots (class-of value)) for name = (closer-mop:slot-definition-name slot)
         when (slot-boundp value name) collect (cons (string-downcase name) (slot-value value name))))
 
 (defgeneric parts (value)

@@ -153,7 +153,7 @@ Return :QUIT for q or Q. Errors signal conditions to Lisp callers."
            (a (or first dot)) (z (or end a)))
       (cond
         ((and (not first) (equal op "w"))
-         (save b) (format output "~D~%" (length (sb-ext:string-to-octets (text b) :external-format :utf-8))))
+         (save b) (format output "~D~%" (length (lisp-graphics/files:octets (text b)))))
         ((and (not first) (equal op "u")) (undo b))
         ((and (not first) (member op '("q" "Q") :test #'equal))
          (when (and (equal op "q") (modified-p b)) (error "Unsaved changes"))
@@ -208,9 +208,8 @@ Return :QUIT for q or Q. Errors signal conditions to Lisp callers."
 external changes and atomically replaces the file under a directory lock."
   (let ((path (truename pathname)))
     (labels ((read-current ()
-               (let ((mode (sb-posix:stat-mode (sb-posix:lstat (namestring path)))))
-                 (unless (sb-posix:s-isreg mode) (error "Expected a regular file"))
-                 (values (uiop:read-file-string path :external-format :utf-8) mode)))
+               (unless (uiop:file-exists-p path) (error "Expected a regular file"))
+               (values (uiop:read-file-string path :external-format :utf-8) (lisp-graphics/files:mode path)))
              (write-current (new old)
                (lisp-graphics/files:locked
                 (uiop:pathname-directory-pathname path)

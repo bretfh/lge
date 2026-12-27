@@ -15,7 +15,7 @@
 (defun knots () 5)
 (defun load-cargo (hull) (restart-case (error \"Too heavy\") (use-value (v) :interactive (lambda () (list (read *query-io*))) (setf *speed* v))) hull)
 (defun start () (format t \"casting off~%\") (load-cargo (make-instance 'hull)) (format t \"speed ~A~%\" *speed*) (loop until (= 6 (funcall (quote knots))) do (sleep .01)) (format t \"six knots~%\"))
-(defun sink () (sb-ext:exit :abort t :code 3))")
+(defun sink () (uiop:quit 3 nil))")
 (put "window.lisp" "(defpackage :harbor (:use :cl) (:local-nicknames (:ui :lisp-graphics/ui) (:app :lisp-graphics/app)) (:export :start))
 (in-package :harbor)
 (defclass main (ui:component) ((speed :type (integer 0 20) :initform 4)))

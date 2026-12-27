@@ -1,6 +1,6 @@
 (defpackage #:lisp-graphics/studio/core
   (:use #:cl #:lisp-graphics/scene/document)
-  (:local-nicknames (#:json #:com.inuoe.jzon) (#:bt #:bordeaux-threads)
+  (:local-nicknames (#:json #:com.inuoe.jzon) (#:impl #:lisp-graphics/implementation)
                     (#:d #:lisp-graphics/studio/documents))
   (:import-from #:lisp-graphics/studio/registry
                 #:operation-error #:error-data #:reject #:copy-data
@@ -19,14 +19,16 @@ run the same operation. No running game or browser is required.")
 (in-package #:lisp-graphics/studio/core)
 
 (defun fingerprint (text)
-  (lisp-graphics/serve/digest:hash-of (sb-ext:string-to-octets text :external-format :utf-8)))
+  (lisp-graphics/serve/digest:hash-of (babel:string-to-octets text :encoding :utf-8)))
 
-(defun token () (ironclad:byte-array-to-hex-string (ironclad:random-data 16)))
+(defun token ()
+  (with-open-file (in "/dev/urandom" :element-type '(unsigned-byte 8))
+    (format nil "~(~{~2,'0X~}~)" (loop repeat 16 collect (read-byte in)))))
 
 (defstruct (draft (:constructor %draft))
   "One in-memory writer. History holds the changes that lead back, never a copy of the document."
   (id (token)) version head (generation 0) past future log checkpoint root listener
-  (lock (bt:make-recursive-lock "Studio writer")) (receipts (object)) receipt-order)
+  (lock (impl:make-mutex :name "Studio writer")) (receipts (object)) receipt-order)
 (defun draft-document (draft) (d:document-data (draft-version draft)))
 
 (defclass entry ()
@@ -47,7 +49,7 @@ run the same operation. No running game or browser is required.")
 (defun resolve-property (draft scene node key)
   "Read an effective property by stable IDs, including schema and origin.
 An explicit override remains distinguishable even when equal to the default."
-  (bt:with-recursive-lock-held ((draft-lock draft))
+  (impl:with-recursive-lock ((draft-lock draft))
     (copy-data (resolved (draft-document draft) scene node key))))
 
 (defgeneric open-draft (project)
@@ -63,19 +65,19 @@ Each draft has an independent identity, generation, history and retry log.")
 
 (defun project (draft)
   "Return a detached project for inspection, simulation or saving."
-  (bt:with-recursive-lock-held ((draft-lock draft)) (copy-data (draft-document draft))))
+  (impl:with-recursive-lock ((draft-lock draft)) (copy-data (draft-document draft))))
 
 (defun generation (draft)
   "Return the monotonic edit counter. Undo and redo also advance it."
-  (bt:with-recursive-lock-held ((draft-lock draft)) (draft-generation draft)))
+  (impl:with-recursive-lock ((draft-lock draft)) (draft-generation draft)))
 
 (defun head (draft)
   "Return the canonical content ID. Use GENERATION to reject stale writes."
-  (bt:with-recursive-lock-held ((draft-lock draft)) (copy-seq (draft-head draft))))
+  (impl:with-recursive-lock ((draft-lock draft)) (copy-seq (draft-head draft))))
 
 (defun history (draft)
   "List the last hundred committed changes, newest first. Redo entries are excluded."
-  (bt:with-recursive-lock-held ((draft-lock draft))
+  (impl:with-recursive-lock ((draft-lock draft))
     (map 'vector (lambda (entry) (copy-data (entry-record entry))) (draft-past draft))))
 
 (defvar *image-revision* "source")
@@ -86,7 +88,7 @@ Each draft has an independent identity, generation, history and retry log.")
 
 (defun context (draft)
   "Capture the draft ID, generation and head atomically for an editor view."
-  (bt:with-recursive-lock-held ((draft-lock draft)) (copy-data (stamp draft))))
+  (impl:with-recursive-lock ((draft-lock draft)) (copy-data (stamp draft))))
 
 (defun check-stamp (draft request)
   (let ((current (stamp draft)))
@@ -133,7 +135,7 @@ Each draft has an independent identity, generation, history and retry log.")
   "Address an edit in DRAFT to SCENE and NODE, or to a reference given as SCENE.
 INPUTS is a string-keyed object matching DESCRIBE-OPERATION. Keep the same request
 for retries. Pass CONTEXT from an earlier view to reject an edit whose inputs changed since."
-  (bt:with-recursive-lock-held ((draft-lock draft))
+  (impl:with-recursive-lock ((draft-lock draft))
     (let* ((op (lookup operation)) (given (typep scene 'd:reference))
            (reference (if given scene (d:reference nil :scene-node node :within scene)))
            (scope (request-scope draft reference))
@@ -197,7 +199,7 @@ for retries. Pass CONTEXT from an earlier view to reject an edit whose inputs ch
             (description (operation-description op)) (version (field description "version")))
        (unless (and (stringp *request-id*) (<= 1 (length *request-id*) 128))
          (reject "invalid-request" "request" "Use a nonempty request ID of up to 128 characters."))
-       (bt:with-recursive-lock-held ((draft-lock draft))
+       (impl:with-recursive-lock ((draft-lock draft))
          (let ((receipt (gethash *request-id* (draft-receipts draft))))
            (when receipt
              (unless (equal (car receipt) text)
@@ -271,7 +273,7 @@ A stale generation, invalid edit or reused ID signals OPERATION-ERROR."
 
 (defun revise (draft document)
   "Take DOCUMENT as it stands elsewhere, such as a file someone typed in. History keeps its place."
-  (bt:with-recursive-lock-held ((draft-lock draft))
+  (impl:with-recursive-lock ((draft-lock draft))
     (let ((was (draft-version draft)))
       (setf (draft-version draft) document (draft-head draft) (head-of document)
             (draft-log draft) (recent (lambda (now) (declare (ignore now)) was) (draft-log draft)))
@@ -279,7 +281,7 @@ A stale generation, invalid edit or reused ID signals OPERATION-ERROR."
       document)))
 
 (defun travel (draft backward context)
-  (bt:with-recursive-lock-held ((draft-lock draft))
+  (impl:with-recursive-lock ((draft-lock draft))
     (when context (check-stamp draft context))
     (let ((entry (first (if backward (draft-past draft) (draft-future draft)))))
       (when entry

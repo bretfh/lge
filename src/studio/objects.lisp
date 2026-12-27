@@ -34,7 +34,7 @@ array order is significant, and JZON writes round-trippable JSON scalars."
       (emit value))))
 
 (defun digest (bytes)
-  (ironclad:byte-array-to-hex-string (ironclad:digest-sequence :sha256 bytes)))
+  (lisp-graphics/serve/digest:sha-256 bytes))
 
 (defun content-id (value)
   "Identify a JSON value by SHA-256 of its canonical UTF-8 bytes."
@@ -71,10 +71,10 @@ array order is significant, and JZON writes round-trippable JSON scalars."
 
 (defun get-object (dir key)
   "Decode a verified immutable Studio JSON object."
-  (let ((text (sb-ext:octets-to-string (get-bytes dir key) :external-format :utf-8)))
+  (let ((text (babel:octets-to-string (get-bytes dir key) :encoding :utf-8)))
     (json:parse text :max-string-length (max 1 (length text)))))
 
-(defvar *staged* (make-hash-table :test 'eq #+sbcl :weakness #+sbcl :key #+sbcl :synchronized #+sbcl t))
+(defvar *staged* (make-hash-table :test 'eq :weakness :key :synchronized t))
 (defun put-asset (dir asset)
   (let ((known (gethash asset *staged*)))
     (if (and (equal dir (car known)) (probe-file (blob dir (cdr known)))) (cdr known)

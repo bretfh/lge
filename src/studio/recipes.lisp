@@ -98,14 +98,14 @@
 (defun submit (req)
   "Start a build and return its job. Call FINISH with it when it ends."
   (multiple-value-bind (op recipe expected)
-      (bordeaux-threads:with-lock-held ((s:scene-lock *game*)) (prepare req))
+      (lisp-graphics/implementation:with-mutex ((s:scene-lock *game*)) (prepare req))
     (let ((provider (provider-of op)))
       (provider:start-job (make-instance 'build :provider provider :operation (field op "label") :inputs recipe :request req :op op :expected expected)
                           (lambda (job) (provider:perform provider (identity-of op) recipe job))))))
 (defun finish (job)
   "Put what JOB made into the scene, unless the scene has moved on."
   (let ((result (provider:result job)))
-    (bordeaux-threads:with-lock-held ((s:scene-lock *game*))
+    (lisp-graphics/implementation:with-mutex ((s:scene-lock *game*))
       (publish (build-op job) (build-request job) result (build-expected job)))))
 (defun evaluate (req)
   "Build and put the result into the scene before returning."

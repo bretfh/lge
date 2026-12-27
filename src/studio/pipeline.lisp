@@ -6,7 +6,7 @@
 
 (defclass pipeline (provider:provider)
   ((worker :initarg :worker :accessor worker)
-   (lock :initform (bordeaux-threads:make-lock "mesh provider") :reader lock)
+   (lock :initform (lisp-graphics/implementation:make-mutex :name "mesh provider") :reader lock)
    (operations :initform nil :accessor operations))
   (:default-initargs :name :3dpipeline)
   (:documentation "A 3dpipeline checkout running as a local process."))
@@ -25,7 +25,7 @@
   (unless (worker pipeline) (error "The provider process is offline"))
   (let ((out (uiop:process-info-input (worker pipeline))) (in (uiop:process-info-output (worker pipeline))))
     (handler-case
-        (sb-ext:with-timeout timeout
+        (lisp-graphics/implementation:with-timeout timeout
           (when (equal (field message "action") "describe")
             (loop for line = (read-line in nil nil)
                   until (equal line "3dpipeline/provider/1")
@@ -35,7 +35,7 @@
           (let ((line (read-line in nil nil)))
             (unless line (error "Provider exited before returning a result"))
             (json:parse line)))
-      (sb-ext:timeout () (shutdown pipeline) (error "Provider timeout. Baked geometry retained."))
+      (lisp-graphics/implementation:timeout () (shutdown pipeline) (error "Provider timeout. Baked geometry retained."))
       (error (e) (shutdown pipeline) (error "Provider transport failed. ~A" e)))))
 
 (defmethod provider:operations ((pipeline pipeline)) (when (worker pipeline) (operations pipeline)))
@@ -44,12 +44,12 @@
   (when (listp recipe)
     (setf recipe (shape:recipe recipe) (gethash "operation" recipe) operation
           (gethash "version" recipe) (field (or (find operation (operations pipeline) :key (lambda (each) (field each "id")) :test #'equal) (error "The provider has no ~A" operation)) "version")))
-  (bordeaux-threads:with-lock-held ((lock pipeline))
+  (lisp-graphics/implementation:with-mutex ((lock pipeline))
     (let ((answer (exchange pipeline (object "action" "build" "recipe" recipe) 15)))
       (when (field answer "error") (error "~A" (field answer "error")))
       answer)))
 (defmethod provider:disconnect ((pipeline pipeline))
-  (bordeaux-threads:with-lock-held ((lock pipeline)) (shutdown pipeline)))
+  (lisp-graphics/implementation:with-mutex ((lock pipeline)) (shutdown pipeline)))
 
 (defun start (directory &rest systems)
   "The provider in the 3dpipeline checkout at DIRECTORY, with the ASDF files SYSTEMS loaded into it."

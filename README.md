@@ -144,7 +144,9 @@ See the [ASDF systems](lisp-graphics.asd) and [runnable examples](test/examples)
 `make test` runs every test and `make test SUITE=engine` one suite, or a test by its
 name. GitHub runs the same on each push: Linux with guix at the commit in
 `channels.scm`, macOS with the SBCL and libraries that `make deps` fetches. A `v*`
-tag runs `make release` for each and publishes Studio.
+tag runs `make release` for each and publishes Studio. With
+`LGE_LISP=miser` the Linux program is made with Miser: a third of the download, but
+Studio draws much more slowly.
 
 ## Guix channel
 

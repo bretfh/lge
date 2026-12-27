@@ -239,30 +239,30 @@
 (defmethod tab-title ((tab thread-tab)) "Threads")
 
 (defun stack-of (thread)
-  (if (eq thread sb-thread:*current-thread*)
-      (with-output-to-string (out) (sb-debug:print-backtrace :stream out :count 40))
-      (let ((text nil) (done (sb-thread:make-semaphore)))
-        (sb-thread:interrupt-thread thread (lambda ()
-                                             (setf text (with-output-to-string (out) (sb-debug:print-backtrace :stream out :count 40)))
-                                             (sb-thread:signal-semaphore done)))
-        (sb-thread:wait-on-semaphore done :timeout 1/2)
+  (if (eq thread lisp-graphics/implementation:*current-thread*)
+      (with-output-to-string (out) (uiop:print-backtrace :stream out :count 40))
+      (let ((text nil) (done (lisp-graphics/implementation:make-semaphore)))
+        (lisp-graphics/implementation:interrupt-thread thread (lambda ()
+                                             (setf text (with-output-to-string (out) (uiop:print-backtrace :stream out :count 40)))
+                                             (lisp-graphics/implementation:signal-semaphore done)))
+        (lisp-graphics/implementation:wait-on-semaphore done :timeout 1/2)
         (or text "This thread is not answering"))))
 
 (defmethod perform ((designer designer) (verb (eql :stack)) name)
-  (let ((thread (find name (sb-thread:list-all-threads) :key #'thread-name :test #'equal)))
+  (let ((thread (find name (lisp-graphics/implementation:list-all-threads) :key #'thread-name :test #'equal)))
     (when thread (setf (shown-stack (tab-of designer 'thread-tab)) (cons thread (stack-of thread))))))
 
 (defmethod tab-rows ((tab thread-tab) designer) (declare (ignore designer)) (when (shown-stack tab) (text-rows (cdr (shown-stack tab)))))
 (defmethod tab-view ((tab thread-tab) designer)
   (declare (ignore designer))
   (list (ui:split :id "design-threads-split" :start 480 :width :grow :height :grow
-                  :sides (list (ui:table :id "design-threads" :items (sb-thread:list-all-threads) :key-of #'thread-name
+                  :sides (list (ui:table :id "design-threads" :items (lisp-graphics/implementation:list-all-threads) :key-of #'thread-name
                                          :columns `((:name "Thread" :value ,#'thread-name)
-                                                    (:state "State" :width 90 :value ,(lambda (thread) (if (sb-thread:thread-alive-p thread) "running" "finished"))))
+                                                    (:state "State" :width 90 :value ,(lambda (thread) (if (lisp-graphics/implementation:thread-alive-p thread) "running" "finished"))))
                                          :selected (when (shown-stack tab) (thread-name (car (shown-stack tab)))) :on-select :stack :width :grow :height :grow)
                                (call-next-method)))))
-(defun thread-name (thread) (title "~A~@[ ~A~]" (or (sb-thread:thread-name thread) "Thread")
-                                   (let ((same (remove (sb-thread:thread-name thread) (sb-thread:list-all-threads) :key #'sb-thread:thread-name :test-not #'equal)))
+(defun thread-name (thread) (title "~A~@[ ~A~]" (or (lisp-graphics/implementation:thread-name thread) "Thread")
+                                   (let ((same (remove (lisp-graphics/implementation:thread-name thread) (lisp-graphics/implementation:list-all-threads) :key #'lisp-graphics/implementation:thread-name :test-not #'equal)))
                                      (when (cdr same) (position thread same)))))
 
 (defmethod advance-tab ((tab thread-tab) designer seconds)

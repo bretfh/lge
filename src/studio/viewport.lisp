@@ -35,7 +35,7 @@ THINGS are what it shows in place of the scene, if anything."
                  (if (run-id *work*) (lisp-graphics/scene/geometry:scene-camera (s:live-world *game*) (s:camera *game*)) (s:camera *game*)))
              (setf (aref projection 5) (* 8/5 (aref projection 0)))
              (present-frame view projection)))))
-(defvar *scene-markers* (make-hash-table :test 'eq #+sbcl :weakness #+sbcl :key))
+(defvar *scene-markers* (make-hash-table :test 'eq :weakness :key))
 
 (defun mark-actors (frame markers)
   "Keep the visible actor markers with the exact frame on which the editor drew them."

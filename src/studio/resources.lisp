@@ -76,7 +76,7 @@
   (cond ((find-if (lambda (form) (registers-p text form)) (source:read-tree text :partial t))
          (let* ((form (find-if (lambda (form) (registers-p text form)) (source:read-tree text :partial t)))
                 (head (source:form-text text (first (source:form-items form))))) (subseq head 0 (position #\: head))))
-        ((assoc "RESOURCE" (sb-ext:package-local-nicknames (or (package-at text (length text)) :cl-user)) :test #'string=) "resource")
+        ((assoc "RESOURCE" (lisp-graphics/implementation:package-local-nicknames (or (package-at text (length text)) :cl-user)) :test #'string=) "resource")
         (t "lisp-graphics/resource")))
 (defun check-resource-name (text name)
   (unless (and (plusp (length name)) (every #'name-char-p name) (not (find #\: name))) (error "~S cannot name a resource" name))

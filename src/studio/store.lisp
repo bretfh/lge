@@ -1,7 +1,7 @@
 (defpackage #:lisp-graphics/studio/store
   (:use #:cl #:lisp-graphics/scene)
   (:local-nicknames (#:o #:lisp-graphics/studio/objects) (#:c #:lisp-graphics/studio/core)
-                    (#:json #:com.inuoe.jzon) (#:bt #:bordeaux-threads) (#:d #:lisp-graphics/studio/documents))
+                    (#:json #:com.inuoe.jzon) (#:impl #:lisp-graphics/implementation) (#:d #:lisp-graphics/studio/documents))
   (:documentation "Durable Studio drafts. CREATE-STORE imports a v1 document into
 a separate directory. CHECKOUT resumes work. SAVE publishes the working draft.")
   (:export #:create-store #:open-store #:drafts #:checkout #:fork #:save #:published
@@ -229,7 +229,7 @@ the last completed Working edit, including unsaved work and excluding previews."
 (defun save (dir draft)
   "Publish the current Working root. No private draft can publish.
 The content ID stays stable across saves of unchanged authored content."
-  (bt:with-recursive-lock-held ((c::draft-lock draft))
+  (impl:with-recursive-lock ((c::draft-lock draft))
     (transact dir "save"
       (lambda (state)
         (let ((row (check-writer state draft)))
@@ -249,7 +249,7 @@ The content ID stays stable across saves of unchanged authored content."
 
 (defun archive-evidence (dir draft label bytes)
   "Attach immutable evidence to the exact checked-out revision. Return its handle."
-  (bt:with-recursive-lock-held ((c::draft-lock draft))
+  (impl:with-recursive-lock ((c::draft-lock draft))
     (transact dir (object "action" "evidence" "draft" (draft-id draft))
       (lambda (state)
         (let* ((row (check-writer state draft))
@@ -270,7 +270,7 @@ The content ID stays stable across saves of unchanged authored content."
 (defun subject (dir draft scene node &key path)
   "Identify a node independently of its label or ordinal. PATH is an optional
 expanded actor path in SCENE. ROOT pins the exact source revision."
-  (bt:with-recursive-lock-held ((c::draft-lock draft))
+  (impl:with-recursive-lock ((c::draft-lock draft))
     (let* ((state (manifest dir)) (row (check-writer state draft))
            (doc (c::draft-document draft)))
       (c::target-node doc scene node)

@@ -123,7 +123,7 @@
    (map 'vector (lambda (path)
                   (vector (from-project project path)
                           (if (uiop:file-exists-p path)
-                              (ironclad:byte-array-to-hex-string (ironclad:digest-file :sha256 path))
+                              (lisp-graphics/serve/digest:sha-256 (alexandria:read-file-into-byte-vector path))
                               "missing")))
         (check-inputs project))))
 

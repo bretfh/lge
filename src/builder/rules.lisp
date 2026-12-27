@@ -114,7 +114,7 @@
     (if colon (subseq name 0 (1+ colon)) "ui:")))
 
 (defun widget-classes (class)
-  (loop for child in (#+sbcl sb-mop:class-direct-subclasses #-sbcl closer-mop:class-direct-subclasses class)
+  (loop for child in (closer-mop:class-direct-subclasses class)
         append (cons child (widget-classes child))))
 
 (defun palette (package)

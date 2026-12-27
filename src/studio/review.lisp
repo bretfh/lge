@@ -1,7 +1,7 @@
 (defpackage #:lisp-graphics/studio/review
   (:use #:cl #:lisp-graphics/scene)
   (:local-nicknames (#:o #:lisp-graphics/studio/objects) (#:c #:lisp-graphics/studio/core)
-                    (#:s #:lisp-graphics/studio/store) (#:d #:lisp-graphics/studio/documents) (#:bt #:bordeaux-threads))
+                    (#:s #:lisp-graphics/studio/store) (#:d #:lisp-graphics/studio/documents) (#:impl #:lisp-graphics/implementation))
   (:documentation "Review private drafts against the current developer draft.")
   (:export #:compare-draft #:preview-review #:accept-review))
 (in-package #:lisp-graphics/studio/review)
@@ -40,7 +40,7 @@
 (defun compare-draft (dir working id)
   "Read the base, current and proposed values for private draft ID in DIR.
 Rows sharing a group must be decided together. Keep the result for review."
-  (bt:with-recursive-lock-held ((c::draft-lock working))
+  (impl:with-recursive-lock ((c::draft-lock working))
     (values (plan dir working id))))
 
 (defun combine (dir working review decisions)
@@ -79,7 +79,7 @@ Rows sharing a group must be decided together. Keep the result for review."
   "Validate and return a detached combined project and change. DECISIONS
 maps group IDs to keep, take or an object containing a replacement value.
 Unspecified ready rows are taken. Conflicts require an explicit choice."
-  (bt:with-recursive-lock-held ((c::draft-lock working))
+  (impl:with-recursive-lock ((c::draft-lock working))
     (c::checked (lambda ()
                   (multiple-value-bind (changes record) (combine dir working review decisions)
                     (values (c::preview-value (d:check-document (d:apply-changes (c:draft-version working) changes))) record))))))
@@ -87,7 +87,7 @@ Unspecified ready rows are taken. Conflicts require an explicit choice."
 (defun accept-review (dir working review &optional (decisions (object)))
   "Validate the selected combination again and journal one undoable edit.
 Close the proposal in the same transaction. Only STORE:SAVE publishes it."
-  (bt:with-recursive-lock-held ((c::draft-lock working))
+  (impl:with-recursive-lock ((c::draft-lock working))
     (c::checked
      (lambda ()
        (multiple-value-bind (changes change) (combine dir working review decisions)

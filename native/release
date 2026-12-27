@@ -1,5 +1,6 @@
 #!/bin/sh
 # Make Studio for people without Lisp: an archive for Linux, or an app for macOS.
+# LGE_LISP=miser makes the Linux program with Miser: a third of the download, and slower to draw.
 set -eu
 version=${1:?give a version} signer=${2:-} out=output/release
 mkdir -p "$out"
@@ -40,8 +41,11 @@ if [ ! -e "$out/libSDL3.so.0" ]; then
         patchelf --remove-rpath "$1/libSDL3.so.0"
     ' sh "$out"
 fi
-./lge lisp --script native/studio/package.lisp "$out/lge-studio"
-guix shell --no-grafts patchelf -- patchelf --remove-rpath --set-interpreter /lib64/ld-linux-x86-64.so.2 "$out/lge-studio"
+lisp=${LGE_LISP:-sbcl}
+LGE_LISP=$lisp ./lge lisp --script native/studio/package.lisp "$out/lge-studio"
+if [ "$lisp" = sbcl ]; then
+    guix shell --no-grafts patchelf -- patchelf --remove-rpath --set-interpreter /lib64/ld-linux-x86-64.so.2 "$out/lge-studio"
+fi
 
 # Run it where there is no Lisp, no source and no guix profile of its own.
 guix shell -CF --no-grafts --no-cwd --expose="$PWD/$out/lge-studio=/opt/studio" --expose="$PWD/native/studio/release-check.lisp=/opt/check.lisp" \
@@ -50,4 +54,4 @@ guix shell -CF --no-grafts --no-cwd --expose="$PWD/$out/lge-studio=/opt/studio" 
                 SDL_AUDIO_DRIVER=dummy SDL_VIDEO_DRIVER=offscreen LP_NUM_THREADS=3 MESA_SHADER_CACHE_DISABLE=true "$@"; }
     run /opt/studio --self-test
     run LGE_STUDIO_PLUGIN=/opt/check.lisp /opt/studio --self-test'
-./lge lisp --script tools/studio-release.lisp "$version" "$signer"
+LGE_LISP=sbcl ./lge lisp --script tools/studio-release.lisp "$version" "$signer"

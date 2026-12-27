@@ -85,8 +85,7 @@ Use LOOKUP for one structured result, or TASKS to choose an entry point.")
 
 (defun location (symbol)
   (ignore-errors
-    (let* ((source (sb-introspect:find-definition-source (fdefinition symbol)))
-           (path (sb-introspect:definition-source-pathname source))
+    (let* ((path (first (first (lisp-graphics/introspection:definition-places symbol '(:function :macro :generic-function)))))
            (root (asdf:system-source-directory :lisp-graphics))
            (file (and path (uiop:subpathp (truename path) (truename root)))))
       (when file
@@ -100,7 +99,7 @@ Use LOOKUP for one structured result, or TASKS to choose an entry point.")
     (let ((*package* (symbol-package symbol)) (*print-case* :downcase)
           (*print-pretty* nil) (*print-level* 4) (*print-length* 40))
       (format nil "(~A~{ ~S~})" (string-downcase (symbol-name symbol))
-              (sb-introspect:function-lambda-list symbol)))))
+              (lisp-graphics/introspection:lambda-list symbol)))))
 
 (defun lookup (name)
   "Resolve a public name such as ui:button to a string-keyed record.

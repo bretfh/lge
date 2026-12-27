@@ -53,7 +53,7 @@
                      :gap 8)))))
 (defun check-lines (item proposed)
   (cons (title "~A on ~A" (field item "label") (if (equal proposed (field item "root")) "this proposal" "an earlier revision"))
-        (handler-case (uiop:split-string (json:stringify (json:parse (sb-ext:octets-to-string (lisp-graphics/studio/store:read-evidence (store) item) :external-format :utf-8)) :pretty t) :separator '(#\Newline))
+        (handler-case (uiop:split-string (json:stringify (json:parse (babel:octets-to-string (lisp-graphics/studio/store:read-evidence (store) item) :encoding :utf-8)) :pretty t) :separator '(#\Newline))
           (error () (list "This report could not be read.")))))
 (defun checks (review)
   (let ((lines (loop for item across (field review "evidence" #()) when (<= (field item "bytes") 32768) append (check-lines item (field review "proposed")))))

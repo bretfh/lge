@@ -56,3 +56,14 @@
          (format t "~&PASS ~A loaded first, active hosts, public API and exact asset bytes~%"
                  (if native-first "SDL" "browser")))
     (app:stop host)))
+
+(let ((seen nil))
+  (labels ((visit (name)
+             (unless (member name seen :test #'equal)
+               (push name seen)
+               (dolist (each (asdf:system-depends-on (asdf:find-system name)))
+                 (let ((each (if (listp each) (car (last each)) each)))
+                   (assert (not (uiop:string-prefix-p "sb-" each)) () "~A needs ~A, which Miser does not have" name each)
+                   (when (uiop:string-prefix-p "lisp-graphics" each) (visit each)))))))
+    (visit "lisp-graphics/app-sdl") (visit "lisp-graphics/canvas")))
+(format t "~&PASS a program needs nothing that only SBCL has~%")

@@ -18,7 +18,7 @@
                                    (string-equal (window-package window) (package-name (symbol-package name)))))
              (windows project))))
 
-(defvar *shown* (make-hash-table :test 'eq #+sbcl :weakness #+sbcl :key #+sbcl :synchronized #+sbcl t))
+(defvar *shown* (make-hash-table :test 'eq :weakness :key :synchronized t))
 (defgeneric show-in (project host)
   (:method (project host) (when project (setf (gethash host *shown*) project)) host))
 
@@ -44,7 +44,7 @@
       (values found box))))
 
 (defstruct painted-frame entries pictures)
-(defvar *painted-frames* (make-hash-table :test 'eq #+sbcl :weakness #+sbcl :key #+sbcl :synchronized #+sbcl t))
+(defvar *painted-frames* (make-hash-table :test 'eq :weakness :key :synchronized t))
 (defvar *picture-host* nil)
 (defvar *painting-frame* nil)
 (defvar *picture-versions* nil)

@@ -205,15 +205,14 @@
 (defgeneric live-fields (program host object)
   (:documentation "Editable instance slots declared by the selected component in PROGRAM, bound to this run and HOST.")
   (:method ((program program) host (object standard-object))
-    #+sbcl
     (let* ((class (class-name (class-of object))) (definitions (live-definitions (program-project program)))
            (package (symbol-package class)))
       (append
-      (loop for slot in (sb-mop:class-direct-slots (class-of object))
-            for key = (sb-mop:slot-definition-name slot)
-            when (and (eq :instance (sb-mop:slot-definition-allocation slot)) (slot-boundp object key))
+      (loop for slot in (closer-mop:class-direct-slots (class-of object))
+            for key = (closer-mop:slot-definition-name slot)
+            when (and (eq :instance (closer-mop:slot-definition-allocation slot)) (slot-boundp object key))
               append (let* ((value (slot-value object key))
-                            (property (field-description key (sb-mop:slot-definition-type slot) value)))
+                            (property (field-description key (closer-mop:slot-definition-type slot) value)))
                        (when property
                          (list (active-field 'live-field program host object key property definitions)))))
       (loop for key in (remove-duplicates
@@ -299,7 +298,7 @@
    (label :initarg :label) (files-to-write :initarg :files :reader changes)))
 (defmethod change-label ((change keep-change)) (slot-value change 'label))
 (defmethod write-change ((project project) (change keep-change))
-  (let ((field (or (sb-ext:weak-pointer-value (kept-field change)) (error "The selected instance is gone."))))
+  (let ((field (or (lisp-graphics/implementation:weak-pointer-value (kept-field change)) (error "The selected instance is gone."))))
     (unless (and (eq project (program-project (field-program field))) (equal (live-value field) (kept-value change)))
       (error "The preview is out of date. Select the value again."))
     (check-live-source project field)
@@ -309,7 +308,7 @@
     change))
 
 (defmethod travel :after ((project project) (change keep-change) backward)
-  (let ((field (sb-ext:weak-pointer-value (kept-field change))))
+  (let ((field (lisp-graphics/implementation:weak-pointer-value (kept-field change))))
     (when (and field (eq :running (program-status (field-program field))) (eq project (program-project (field-program field))))
       (let ((from (if backward (kept-value change) (kept-before change)))
             (to (if backward (kept-before change) (kept-value change))))
@@ -346,5 +345,5 @@
           (check-live-source project field)
           (when (and form (literal-initializer-p form text (original-value field)))
             (let ((after (source:replace-form text form (literal-text value))))
-              (change project 'keep-change preview :field (sb-ext:make-weak-pointer field) :label (format nil "Keep ~(~A~)" (field-key field))
+              (change project 'keep-change preview :field (lisp-graphics/implementation:make-weak-pointer field) :label (format nil "Keep ~(~A~)" (field-key field))
                       :before (original-value field) :value value :files (list (list path text after))))))))))

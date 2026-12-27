@@ -24,7 +24,7 @@
            (assert (null (ignore-errors (release "1.0"))))
            (assert (null (ignore-errors (release "1.1" :signer "true")))))
          (format t "~&PASS a release has its program, notices, checksums and signature, and is never overwritten~%"))
-       (sb-posix:setenv "XDG_DATA_HOME" (uiop:native-namestring (at "share/")) 1) (sb-posix:setenv "HOME" (uiop:native-namestring *dir*) 1)
+       (setf (uiop:getenv "XDG_DATA_HOME") (uiop:native-namestring (at "share/"))) (setf (uiop:getenv "HOME") (uiop:native-namestring *dir*))
        (let* ((installation (make-instance 'lisp-graphics/run/install:installation :name "Raft" :title "The Raft" :executable (at "program"))) (places (lisp-graphics/run/install:places installation)))
          (assert (uiop:subpathp (getf places :command) *dir*)) (assert (uiop:subpathp (getf places :program) *dir*))
          (assert (lisp-graphics/run/install:asked installation '("--install")))

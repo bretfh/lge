@@ -24,13 +24,15 @@ thunk once and preserve its values. Independent of the global trace ring.")
 
 (declaim (inline now))
 (defun now ()
+  #+miser (floor (* (get-internal-real-time) 1000000) internal-time-units-per-second)
+  #+sbcl
   (multiple-value-bind (seconds nanos) (sb-unix:clock-gettime sb-unix:clock-monotonic)
     (+ (* seconds 1000000) (floor nanos 1000))))
 
 (defun keep (name lane start end depth)
   "Record a span. ATOMIC-INCF returns the previous count, already zero based."
   (let* ((ring *ring*)
-         (k (mod (sb-ext:atomic-incf (car (ring-at ring))) +size+)))
+         (k (mod (lisp-graphics/implementation:atomic-incf (car (ring-at ring))) +size+)))
     (setf (svref (ring-names ring) k) name
           (svref (ring-lanes ring) k) lane
           (aref (ring-starts ring) k) start
@@ -43,7 +45,7 @@ thunk once and preserve its values. Independent of the global trace ring.")
         (depth *depth*))
     (multiple-value-prog1 (let ((*depth* (1+ depth)))
                             (if *observer* (funcall *observer* name thunk) (funcall thunk)))
-      (keep name (sb-thread:thread-name sb-thread:*current-thread*) start (now) depth))))
+      (keep name (lisp-graphics/implementation:thread-name lisp-graphics/implementation:*current-thread*) start (now) depth))))
 
 (defmacro span ((name) &body body)
   (let ((work (gensym)))

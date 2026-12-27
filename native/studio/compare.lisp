@@ -3,7 +3,7 @@
 (defclass version ()
   ((path :initarg :path :reader version-path) (octets :initarg :octets :reader version-octets) (label :initarg :label :reader version-label))
   (:documentation "What a file held at one time. OCTETS is NIL when it was not there."))
-(defun version-text (version) (when (version-octets version) (sb-ext:octets-to-string (coerce (version-octets version) '(vector (unsigned-byte 8))) :external-format :utf-8)))
+(defun version-text (version) (when (version-octets version) (babel:octets-to-string (coerce (version-octets version) '(vector (unsigned-byte 8))) :encoding :utf-8)))
 (defun version-type (version) (intern (string-upcase (or (pathname-type (version-path version)) "")) :keyword))
 (defun textual-p (version) (or (null (version-octets version)) (not (or (find 0 (version-octets version)) (null (ignore-errors (version-text version)))))))
 

@@ -3,14 +3,19 @@
   (:documentation "Implementation services used by the same application on SBCL and Miser.")
   (:import-from #+sbcl #:sb-thread #+miser #:miser-thread
                 #:make-mutex #:with-mutex #:holding-mutex-p #:make-thread #:join-thread
-                #:make-semaphore #:signal-semaphore #:wait-on-semaphore)
+                #:make-semaphore #:signal-semaphore #:wait-on-semaphore
+                #:*current-thread* #:interrupt-thread #:list-all-threads #:thread-name #:thread-alive-p)
+  (:import-from #+sbcl #:sb-ext #+miser #:miser-thread #:with-timeout #:timeout)
+  (:import-from #+sbcl #:sb-ext #+miser #:miser-ext #:get-bytes-consed #:make-weak-pointer #:weak-pointer-value #:package-local-nicknames)
   (:import-from #+sbcl #:sb-ext #+miser #:miser-thread #:compare-and-swap #:atomic-incf)
   (:import-from #+sbcl #:sb-ext #+miser #:miser-ext #:float-nan-p #:float-infinity-p)
-  (:import-from #+sbcl #:sb-kernel #+miser #:miser-ext #:make-single-float)
+  (:import-from #+sbcl #:sb-kernel #+miser #:miser-ext #:make-single-float #:single-float-bits)
   (:import-from #+sbcl #:sb-int #+miser #:miser-ext #:with-float-traps-masked)
   (:export #:make-mutex #:with-mutex #:make-thread #:join-thread #:with-recursive-lock
            #:make-semaphore #:signal-semaphore #:wait-on-semaphore #:compare-and-swap #:atomic-incf
-           #:float-nan-p #:float-infinity-p #:make-single-float #:with-float-traps-masked
+           #:float-nan-p #:float-infinity-p #:make-single-float #:single-float-bits #:with-float-traps-masked
+           #:*current-thread* #:interrupt-thread #:list-all-threads #:thread-name #:thread-alive-p #:with-timeout #:timeout
+           #:get-bytes-consed #:make-weak-pointer #:weak-pointer-value #:package-local-nicknames
            #:seeded-state #:global-value #:running-functions))
 (in-package #:lisp-graphics/implementation)
 
