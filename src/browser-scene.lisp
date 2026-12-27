@@ -5,13 +5,18 @@
                     (#:sock #:lisp-graphics/serve/socket) (#:view #:lisp-graphics/wire/view)
                     (#:pose #:lisp-graphics/wire/pose) (#:skin #:lisp-graphics/gl/skin))
   (:import-from #:lisp-graphics/scene/display #:advance-world
-                #:view-frame #:draw-frame #:surface-frame #:picture-frame #:surface-changed-p #:key-change)
-  (:import-from #:lisp-graphics/scene/rig #:rigs #:figure-frame #:figures #:figures-palette #:declare-figures #:rig-stream #:rig-kind #:rig-skeleton)
+                #:view-frame #:draw-frames #:surface-frames #:picture-frames #:surface-changed-p #:key-change)
+  (:import-from #:lisp-graphics/scene/rig #:rigs #:figure-frames #:figures #:figures-palette #:declare-figures #:rig-stream #:rig-kind #:rig-skeleton)
   (:export #:browser-game #:ensure-client #:run-project))
 (in-package #:lisp-graphics/browser-scene)
 
 (defclass browser-game (scene-game) ()
   (:documentation "A scene game that broadcasts camera, geometry and pose updates."))
+
+(defun send-draws (frames mesh id)
+  "Send FRAMES, pairs of a pass and its draws of MESH, to the client ID or to everyone when it is NIL."
+  (loop for (pass . frame) in frames for key = (view:draws-key pass mesh)
+        do (if id (sock:send-to id frame :key key) (sock:broadcast frame :key key))))
 
 (defun rig-frames (g id)
   "Send the current poses and placements of the figures of every model. Supply a
@@ -28,7 +33,7 @@ client ID to initialize that viewer, or NIL to broadcast a frame."
             (let ((palette (figures-palette rig world (original g))))
               (send (pose:pose :skeleton stream :clip "source" :joints joints :palette (pose:pack-palette palette joints))
                     (concatenate 'string "pose/" stream))))
-          (send (figure-frame g rig) (view:draws-key kind kind)))))))
+          (send-draws (figure-frames g rig) kind id))))))
 
 (defmethod game:greet ((g browser-game) id)
   (call-next-method)
@@ -36,10 +41,10 @@ client ID to initialize that viewer, or NIL to broadcast a frame."
     (progn
       (sock:send-to id (view:grab :lock nil))
       (sock:send-to id (view-frame g) :key view:+view-key+)
-      (sock:send-to id (surface-frame g) :key (view:draws-key "surfaces" "facet"))
-      (sock:send-to id (picture-frame g) :key (view:draws-key "pictures" "facet"))
+      (send-draws (surface-frames g) "facet" id)
+      (send-draws (picture-frames g) "facet" id)
       (rig-frames g id)
-      (sock:send-to id (draw-frame g) :key (view:draws-key "objects" "unit")))))
+      (send-draws (draw-frames g) "unit" id))))
 
 (defmethod game:tick ((g browser-game) seconds)
   (bordeaux-threads:with-lock-held ((scene-lock g))
@@ -49,10 +54,10 @@ client ID to initialize that viewer, or NIL to broadcast a frame."
         (unless (eq (dirty g) :pose)
           (when (dirty g) (sock:broadcast (view-frame g) :key view:+view-key+))
           (when (or (surface-changed-p g) (dirty g))
-            (sock:broadcast (surface-frame g) :key (view:draws-key "surfaces" "facet")))
+            (send-draws (surface-frames g) "facet" nil))
           (when (some #'lisp-graphics/scene/picture:picture-of (world-actors (live-world g)))
-            (sock:broadcast (picture-frame g) :key (view:draws-key "pictures" "facet")))
-          (sock:broadcast (draw-frame g) :key (view:draws-key "objects" "unit")))
+            (send-draws (picture-frames g) "facet" nil))
+          (send-draws (draw-frames g) "unit" nil))
         (rig-frames g nil)))
     (setf (dirty g) nil)))
 

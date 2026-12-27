@@ -62,12 +62,15 @@
                           (string #\Null)) :encoding :utf-8)
             (alexandria:read-file-into-byte-vector path)))))
 
+(defun texture-count (sampled)
+  "How many textures a fragment shader reads. SAMPLED is a number, NIL for none or anything else for one."
+  (cond ((integerp sampled) sampled) (sampled 1) (t 0)))
 (defun shader (d source stage uniform &optional sampled)
   (let* ((metal (equal "metal" (driver d))) (bytes (shader-bytes source stage metal)))
     (with-pointer-to-vector-data (p bytes)
       (with-foreign-string (entry (if metal "main0" "main"))
         (with-record (info shader-info size (length bytes) code p entry entry stage stage
-                           format (if metal +msl+ +spirv+) uniforms (if uniform 1 0) samplers (if sampled 1 0))
+                           format (if metal +msl+ +spirv+) uniforms (if uniform 1 0) samplers (texture-count sampled))
           (checked (new-shader (device-ptr d) info)))))))
 (defstruct pipeline handle vertex-size instance-size uniform fragment-uniform sampled)
 (defun stride (widths)
@@ -155,13 +158,16 @@ Supply GLSL 450 strings or precompiled stage octets for the active driver."
 (defun sampler (d)
   (with-record (info sampler-info) (checked (make-sampler (device-ptr d) info))))
 (defun free-sampler (d sampler) (drop-sampler (device-ptr d) sampler))
-(defun draw (d cmd meshes rect &optional matrix texture sampler)
-  "Draw indexed meshes into a framebuffer-pixel viewport, retaining the surrounding UI."
+(defun draw (d cmd meshes rect &optional matrix textures sampler (output (device-output d)) (depth (device-depth d))
+                                 (width (device-w d)) (height (device-h d)))
+  "Draw indexed meshes into a framebuffer-pixel viewport, retaining the surrounding UI.
+TEXTURES is one texture or a list, bound in order. Give OUTPUT, DEPTH and their size to clear and draw a texture."
   (destructuring-bind (x y w h) rect
     (assert (and (<= 0 x) (<= 0 y) (plusp w) (plusp h)
-                 (<= (+ x w) (device-w d)) (<= (+ y h) (device-h d))))
-    (with-record (color color-target texture (device-output d))
-      (with-record (z depth-target texture (device-depth d) clear 1f0 load 1 store 1
+                 (<= (+ x w) width) (<= (+ y h) height)))
+    (with-record (color color-target texture output load (if (eq output (device-output d)) 0 1))
+      (dotimes (i 4) (setf (mem-aref (sub color color-target clear) :float i) 1f0))
+      (with-record (z depth-target texture depth clear 1f0 load 1 store 1
                       stencil-load 2 stencil-store 1)
         (let ((pass (checked (begin-render cmd color 1 z))))
           (unwind-protect
@@ -181,10 +187,14 @@ Supply GLSL 450 strings or precompiled stage octets for the active driver."
                          (check-type fragment (simple-array single-float (*)))
                          (with-pointer-to-vector-data (p fragment) (push-fragment cmd 0 p (* 4 (length fragment))))))
                      (bind-pipeline pass (pipeline-handle pipe))
-                     (when (and texture (pipeline-sampled pipe))
-                       (with-foreign-object (pair :pointer 2)
-                         (setf (mem-aref pair :pointer 0) texture (mem-aref pair :pointer 1) sampler)
-                         (bind-texture pass 0 pair 1)))
+                     (let ((n (texture-count (pipeline-sampled pipe)))
+                           (textures (if (listp textures) textures (list textures))))
+                       (when (and textures (plusp n))
+                         (with-foreign-object (pairs :pointer (* 2 n))
+                           (loop for i below n
+                                 do (setf (mem-aref pairs :pointer (* 2 i)) (or (nth i textures) (error "A pipeline needs ~D textures" n))
+                                          (mem-aref pairs :pointer (1+ (* 2 i))) sampler))
+                           (bind-texture pass 0 pairs n))))
                      (loop for buf in (list (mesh-vertex mesh) (mesh-instances mesh))
                            for i from 0 when buf do
                              (let ((entry (mem-aptr v '(:struct binding) i)))

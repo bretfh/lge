@@ -13,7 +13,8 @@ void projectPoint(){
 }
 ")
 (defparameter *block-source*
-  "layout(location=0) in vec3 point;
+  "layout(location=4) flat out vec4 box;
+layout(location=0) in vec3 point;
 layout(location=1) in vec3 base;
 layout(location=2) in vec3 extent;
 layout(location=3) in float angle;
@@ -23,7 +24,7 @@ void main(){
   float c=cos(angle), s=sin(angle);
   p=point*extent;
   p.xz=mat2(c,-s,s,c)*p.xz;
-  p+=base; rgb=tint; tag=mark; local=point;
+  p+=base; rgb=tint; tag=mark; local=point; box=vec4(extent,angle);
   projectPoint();
 }")
 (defparameter *face-source*
@@ -31,28 +32,67 @@ void main(){
 layout(location=1) in vec3 tint;
 layout(location=2) in float mark;
 void main(){p=point; rgb=tint; tag=mark; local=vec3(0); projectPoint();}")
-(defparameter *shade-source*
-  "#version 450
+(defparameter *shade-head*
+  "layout(set=3,binding=0) uniform Camera { mat4 view; mat4 projection; };
+#define u_camera view
+#define u_projection projection
+#define SUN_FROM_TOP
 layout(location=0) in vec3 p;
 layout(location=1) in vec3 rgb;
 layout(location=2) in vec3 local;
 layout(location=3) flat in float tag;
 layout(location=0) out vec4 frag;
-void main(){
-  vec3 n=normalize(cross(dFdy(p),dFdx(p)));
-  vec3 col=rgb*(.73+.36*dot(n,normalize(vec3(-.45,.85,.35))));
+")
+(defparameter *shade-body*
+  "void main(){
+  vec3 col;
   if(tag<0.){
     vec2 lines=abs(fract(p.xz-.5)-.5)/max(fwidth(p.xz),vec2(.0001));
     col=mix(rgb,vec3(.37,.46,.55),.44*(1.-min(min(lines.x,lines.y),1.)));
     if(abs(p.z)<.019) col=vec3(.61,.29,.34);
     if(abs(p.x)<.019) col=vec3(.23,.51,.65);
+    col*=.62+.38*sunShadow(p,vec3(0.,1.,0.));
     col=mix(col,vec3(.093,.112,.15),smoothstep(10.,35.,length(p.xz)));
-  }else if(tag>0.){
-    vec3 d=(.5-abs(local))/max(fwidth(local),vec3(.0001));
-    float edge=min(max(d.x,d.y),min(max(d.x,d.z),max(d.y,d.z)));
-    col=mix(col,vec3(.52,.76,1.),tag>1.?.22:1.-smoothstep(.65,1.8,edge));
+  }else{
+    col=daylight(rgb,NORMAL,p);
+    if(tag>0.){
+      vec3 d=(.5-abs(local))/max(fwidth(local),vec3(.0001));
+      float edge=min(max(d.x,d.y),min(max(d.x,d.z),max(d.y,d.z)));
+      col=mix(col,vec3(.52,.76,1.),tag>1.?.22:1.-smoothstep(.65,1.8,edge));
+    }
   }
   frag=vec4(col,1.);
+}")
+(defun shade-source (body &key (head "") (sun 0))
+  "A Vulkan fragment shader of BODY after the engine's daylight. SUN is the binding of the sun's view."
+  (format nil "#version 450~%layout(set=2,binding=~D) uniform highp sampler2D u_sunlight;~%~A~A~A~A~A~A"
+          sun *shade-head* head day:*sun* day:*light* day:*rounded* body))
+(defparameter *block-shade*
+  (shade-source *shade-body* :head "layout(location=4) flat in vec4 box;
+#define NORMAL roundedNormal(p,local,box.xyz,box.w)
+"))
+(defparameter *face-shade* (shade-source *shade-body* :head "#define NORMAL facetNormal(p)
+"))
+(defparameter *sun-camera-source*
+  (concatenate 'string "#version 450
+layout(set=1,binding=0) uniform Camera { mat4 view; mat4 projection; };
+#define u_camera view
+#define u_projection projection
+layout(location=0) out vec3 p;
+layout(location=1) out vec3 rgb;
+layout(location=2) out vec3 local;
+layout(location=3) flat out float tag;
+" day:*sun* "void projectPoint(){
+  vec4 s=sunView(p);
+  gl_Position=tag<0.?vec4(2.,2.,2.,1.):vec4(s.xy,.5+.5*s.z,1.);
+}
+"))
+(defparameter *sun-shade*
+  "#version 450
+layout(location=0) out vec4 frag;
+void main(){
+  float d=clamp(gl_FragCoord.z,0.,1.)*255.;
+  frag=vec4(floor(d)/255.,fract(d),0.,1.);
 }")
 (defparameter *picture-vertex*
   "layout(location=0) in vec3 point;
@@ -62,19 +102,12 @@ layout(location=3) in float mark;
 layout(location=4) in float layer;
 void main(){p=point; rgb=tint; tag=mark; local=vec3(uv,layer); projectPoint();}")
 (defparameter *picture-shade*
-  "#version 450
-layout(set=2,binding=0) uniform sampler2DArray pictures;
-layout(location=0) in vec3 p;
-layout(location=1) in vec3 rgb;
-layout(location=2) in vec3 local;
-layout(location=3) flat in float tag;
-layout(location=0) out vec4 frag;
-void main(){
+  (shade-source "void main(){
   vec4 c=texture(pictures,vec3(fract(local.xy),local.z));
   if(c.a<.5) discard;
-  vec3 n=normalize(cross(dFdy(p),dFdx(p)));
-  frag=vec4(mix(c.rgb*rgb,vec3(.52,.76,1.),tag*.4)*(.73+.36*dot(n,normalize(vec3(-.45,.85,.35)))),1.);
-}")
+  frag=vec4(daylight(mix(c.rgb*rgb,vec3(.52,.76,1.),tag*.4),facetNormal(p),p),1.);
+}" :head "layout(set=2,binding=1) uniform sampler2DArray pictures;
+"))
 (defparameter *corners*
   (loop for i below 8 append (loop for j below 3 collect (if (logbitp j i) .5 -.5))))
 (defparameter *indices*
@@ -133,7 +166,7 @@ void main(){
   (let ((world (s:live-world *game*)) (selected (s:selection *game*)) (pictures (stream-data))
         (blocks (stream-data)) (faces (stream-data)) (points nil)
         (indices (make-array 256 :element-type '(unsigned-byte 32) :adjustable t :fill-pointer 0)))
-    (geo:emit-blocks (pic:plain-shapes world) selected (lambda (&rest row) (apply #'emit-values blocks row)))
+    (geo:emit-blocks (pic:plain-shapes world) selected (lambda (&rest row) (apply #'emit-values blocks row)) :grid (not (running)))
     (geo:emit-surfaces world selected
        (lambda (x y z &optional mark)
          (if mark
@@ -156,26 +189,55 @@ void main(){
   (let ((desk (desk app)) (d (win:device app)))
     (release-walk desk d)
     (dolist (mesh (desk-meshes desk)) (gpu:release-mesh d mesh))
-    (dolist (pipeline (list (desk-blocks desk) (desk-faces desk) (desk-pictures desk)))
+    (dolist (pipeline (list* (desk-blocks desk) (desk-faces desk) (desk-pictures desk) (mapcar #'cdr (desk-shades desk))))
       (when pipeline (gpu:release-pipeline d pipeline)))
     (when (desk-sampler desk) (gpu:free-sampler d (shiftf (desk-sampler desk) nil)))
     (when (desk-atlas desk) (gpu:release-texture d (rest (shiftf (desk-atlas desk) nil))))
-    (setf (desk-pictures desk) nil)
+    (mapc (lambda (texture) (gpu:release-texture d texture)) (shiftf (desk-sun desk) nil))
+    (setf (desk-pictures desk) nil (desk-shades desk) nil)
     (setf (desk-blocks desk) nil (desk-faces desk) nil (desk-meshes desk) nil (desk-last-data desk) nil)))
+(defun lit-mesh (d cmd pipeline vertices indices &optional instances)
+  "A mesh whose vertex and fragment shaders both read the camera."
+  (let ((mesh (gpu:mesh d cmd pipeline vertices indices instances)))
+    (setf (gpu:mesh-parameters mesh) (lambda (matrix) (values matrix matrix)))
+    mesh))
+(defun shade-pipeline (desk d pipeline)
+  "The pipeline that draws what PIPELINE draws into the sun's view."
+  (or (cdr (assoc pipeline (desk-shades desk)))
+      (destructuring-bind (source layout &optional instances)
+          (cond ((eq pipeline (desk-blocks desk)) (list *block-source* '(3) '(3 3 1 3 1)))
+                ((eq pipeline (desk-faces desk)) (list *face-source* '(3 3 1)))
+                (t (list *picture-vertex* '(3 2 3 1 1))))
+        (let ((shade (gpu:build-pipeline d (concatenate 'string *sun-camera-source* source) *sun-shade* layout
+                                         :instances instances :uniform t)))
+          (push (cons pipeline shade) (desk-shades desk))
+          shade))))
+(defun draw-sun (desk d cmd matrix)
+  "Draw the scene as the sun sees it and return that texture."
+  (let ((size day:*shadow-size*))
+    (unless (desk-sun desk)
+      (setf (desk-sun desk) (list (gpu:texture d size size) (gpu:texture d size size :depth t))))
+    (destructuring-bind (color depth) (desk-sun desk)
+      (gpu:draw d cmd (loop for mesh in (desk-meshes desk)
+                            collect (let ((copy (gpu::copy-mesh mesh)))
+                                      (setf (gpu:mesh-pipeline copy) (shade-pipeline desk d (gpu:mesh-pipeline mesh)))
+                                      copy))
+                (list 0 0 size size) matrix nil nil color depth size size)
+      color)))
 (defun picture-mesh (desk d cmd vertices atlas)
   (unless (desk-pictures desk)
-    (setf (desk-pictures desk) (gpu:build-pipeline d (concatenate 'string *camera-source* *picture-vertex*) *picture-shade* '(3 2 3 1 1) :uniform t :sampled t)
-          (desk-sampler desk) (gpu:sampler d)))
+    (setf (desk-pictures desk) (gpu:build-pipeline d (concatenate 'string *camera-source* *picture-vertex*) *picture-shade* '(3 2 3 1 1) :uniform t :fragment-uniform t :sampled 2)))
   (unless (eq atlas (first (desk-atlas desk)))
     (let ((texture (gpu:rgba-layers d cmd (pic:atlas-bytes atlas) (pic:atlas-size atlas) (pic:atlas-layers atlas))))
       (when (desk-atlas desk) (gpu:release-texture d (rest (desk-atlas desk))))
       (setf (desk-atlas desk) (cons atlas texture))))
-  (gpu:mesh d cmd (desk-pictures desk) vertices (coerce (loop for i below (/ (length vertices) 10) collect i) 'vector)))
+  (lit-mesh d cmd (desk-pictures desk) vertices (coerce (loop for i below (/ (length vertices) 10) collect i) 'vector)))
 (defun sync-scene (desk d cmd)
+  (unless (desk-sampler desk) (setf (desk-sampler desk) (gpu:sampler d)))
   (unless (desk-blocks desk)
     (setf (desk-blocks desk)
           (gpu:build-pipeline d (concatenate 'string *camera-source* *block-source*)
-                              *shade-source* '(3) :instances '(3 3 1 3 1) :uniform t)))
+                              *block-shade* '(3) :instances '(3 3 1 3 1) :uniform t :fragment-uniform t :sampled t)))
   (when (or (null (desk-meshes desk)) (s:dirty *game*) (running)
             (and (eq :walk (desk-page desk)) (geo:sky-color (s:live-world *game*))))
     (let* ((geo::*fog-origin* (when (eq :walk (desk-page desk))
@@ -186,11 +248,11 @@ void main(){
           (when (and (plusp (length indices)) (not (desk-faces desk)))
             (setf (desk-faces desk)
                   (gpu:build-pipeline d (concatenate 'string *camera-source* *face-source*)
-                                      *shade-source* '(3 3 1) :uniform t)))
-          (let ((new (list (gpu:mesh d cmd (desk-blocks desk) *corners* *indices* blocks))))
+                                      *face-shade* '(3 3 1) :uniform t :fragment-uniform t :sampled t)))
+          (let ((new (when (plusp (length blocks)) (list (lit-mesh d cmd (desk-blocks desk) *corners* *indices* blocks)))))
             (handler-case
                 (progn
-                  (when (plusp (length indices)) (push (gpu:mesh d cmd (desk-faces desk) faces indices) new))
+                  (when (plusp (length indices)) (push (lit-mesh d cmd (desk-faces desk) faces indices) new))
                   (when atlas (push (picture-mesh desk d cmd pictures atlas) new)))
               (error (e) (dolist (mesh new) (gpu:release-mesh d mesh)) (error e)))
             (dolist (mesh (desk-meshes desk)) (gpu:release-mesh d mesh))
@@ -208,7 +270,8 @@ void main(){
     (if (and (eq (desk-page desk) :walk) (desk-walker desk))
         (draw-walk (desk-walker desk) device cmd rect matrix)
         (progn (sync-scene desk device cmd)
-               (gpu:draw device cmd (desk-meshes desk) rect matrix (rest (desk-atlas desk)) (desk-sampler desk))))))
+               (gpu:draw device cmd (desk-meshes desk) rect matrix
+                         (list (draw-sun desk device cmd matrix) (rest (desk-atlas desk))) (desk-sampler desk))))))
 
 (defun render-scene (app d cmd)
   (let ((view (ui:bounds app "viewport")))

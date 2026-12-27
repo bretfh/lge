@@ -177,7 +177,7 @@ The kind includes the file revision to prevent silent retargeting of saved indic
         :min-filter :nearest :mag-filter :nearest)
       (unless had
         (figure-mesh rig)
-        (lisp-graphics/gl/pass:pass kind :target "screen" :program "skin-preview" :priority 2
+        (lisp-graphics/scene/daylight:shaded-pass kind "skin-preview" :priority 2
           :textures (list (cons (pose:palette-texture stream) "u_pose")) :depth-test t :depth-write t :cull nil))
       (setf (gethash kind *figures*) (max 1 count))
       t)))
@@ -188,8 +188,8 @@ The kind includes the file revision to prevent silent retargeting of saved indic
   (lisp-graphics/gl/layout:deflayout "weighted" (point 3 :f32) (bones 4 :f32) (influence 4 :f32) (part 1 :f32))
   (lisp-graphics/gl/layout:deflayout "figures" (base 3 :f32) (angle 1 :f32) (factor 1 :f32)
                             (tint 3 :f32) (review 3 :f32) (row 1 :f32))
-  (lisp-graphics/gl/program:program "skin-preview" :uniforms '("u_projection" "u_camera" "u_pose")
-    :vertex "layout(location=0) in vec3 point;
+  (lisp-graphics/scene/daylight:lit-program "skin-preview" :uniforms '("u_pose")
+    :inputs "layout(location=0) in vec3 point;
 layout(location=1) in vec4 bones;
 layout(location=2) in vec4 influence;
 layout(location=3) in float part;
@@ -199,22 +199,24 @@ layout(location=6) in float factor;
 layout(location=7) in vec3 tint;
 layout(location=8) in vec3 review;
 layout(location=9) in float row;
-uniform mat4 u_camera,u_projection;
 uniform highp sampler2D u_pose;
-out vec3 p,rgb;
-void main(){
+"
+    :place "vec3 place(){
   vec4 v=vec4(point,1.);
-  p=vec3(0.);
-  float weight=0.;
-  for(int i=0;i<4;i++){
-    int j=int(bones[i]);
-    for(int k=0;k<3;k++)
-      p[k]+=influence[i]*dot(texelFetch(u_pose,ivec2(k,j+int(row)),0),v);
-    if(j==int(review.y)) weight+=influence[i];
-  }
+  vec3 p=vec3(0.);
+  for(int i=0;i<4;i++) for(int k=0;k<3;k++)
+    p[k]+=influence[i]*dot(texelFetch(u_pose,ivec2(k,int(bones[i])+int(row)),0),v);
   float s=sin(angle),c=cos(angle);
   p.xz=mat2(c,-s,s,c)*p.xz;
-  p=base+p*factor;
+  return base+p*factor;
+}
+"
+    :cut "  if(review.z>0. && part!=review.x) s=vec4(2.,2.,2.,1.);"
+    :vertex "out vec3 p,rgb;
+void main(){
+  p=place();
+  float weight=0.;
+  for(int i=0;i<4;i++) if(int(bones[i])==int(review.y)) weight+=influence[i];
   rgb=review.y>=0.?mix(vec3(.14,.2,.38),vec3(1.,.35,.06),weight):
       (part==review.x?vec3(1.,.67,.2):tint);
   gl_Position=u_projection*u_camera*vec4(p,1.);
@@ -222,10 +224,7 @@ void main(){
 }"
     :fragment "in vec3 p,rgb;
 out vec4 frag;
-void main(){
- vec3 n=normalize(cross(dFdx(p),dFdy(p)));
- frag=vec4(rgb*(.56+.54*max(0.,dot(n,normalize(vec3(-.5,.8,.4))))),1.);
-}"))
+void main(){ frag=vec4(daylight(rgb,facetNormal(p),p),1.); }"))
 
 (defmethod lisp-graphics/game/protocol:setup :after ((scene scene-game))
   (let ((world (live-world scene))) (dolist (rig (rigs-in world)) (declare-figures rig (length (figures world rig))))))
@@ -336,9 +335,9 @@ function of ACTOR that answers its matrices. Copy the result before sampling the
              (floats out at))
     (packed out)))
 
-(defun figure-frame (g rig)
+(defun figure-frames (g rig)
   (let ((world (live-world g)))
-    (view:draws :pass (rig-kind rig) :mesh (rig-kind rig) :instances (length (figures world rig)) :layout "figures"
+    (lisp-graphics/scene/display::shaded-draws (rig-kind rig) (rig-kind rig) :instances (length (figures world rig)) :layout "figures"
                 :data (placement rig world (selection g) (review g)))))
 
 (defun rig-source (rig)

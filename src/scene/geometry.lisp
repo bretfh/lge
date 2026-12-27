@@ -83,16 +83,19 @@ The native player and wire encoder use the same projection and rows."
     (multiple-value-bind (x y z) (position-of actor)
       (funcall lighting (actor-path actor) (vector x y z)))))
 
-(defun emit-blocks (boxes selected emit)
-  "Call EMIT with the 11 components of each block row, starting with the grid.
-Mark SELECTED and its descendants by path. Return the number of rows."
-  (funcall emit 0 -.056 0 200 .1 200 0 .146 .178 .224 -1)
+(defun emit-blocks (boxes selected emit &key grid sky)
+  "Call EMIT with the 11 components of each block row. GRID puts the editing grid first.
+SKY is an RGB integer that fills the background. Mark SELECTED and its descendants by path.
+Return the number of rows."
+  (when sky
+    (funcall emit 0 0 0 1 1 1 0 (/ (ldb (byte 8 16) sky) 255) (/ (ldb (byte 8 8) sky) 255) (/ (ldb (byte 8 0) sky) 255) -2))
+  (when grid (funcall emit 0 -.056 0 200 .1 200 0 .146 .178 .224 -1))
   (dolist (box boxes)
     (destructuring-bind (id x y z w h d yaw colour solid) (coerce box 'list)
       (declare (ignore solid))
       (funcall emit x y z w h d yaw (channel colour 1) (channel colour 3)
                (channel colour 5) (mark id selected))))
-  (1+ (length boxes)))
+  (+ (if sky 1 0) (if grid 1 0) (length boxes)))
 
 (defun painted-asset (actor)
   (let ((asset (actor-asset actor)))

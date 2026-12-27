@@ -197,7 +197,7 @@
          (recipes:evaluate request))
     (recipes:disconnect))
   (let* ((doc (parse-project (json:stringify (m:document m:*work*))))
-         (world (instantiate doc)) (mesh (find-if #'actor-asset (world-actors world)))
+         (world (instantiate doc)) (mesh (find-if #'actor-asset (world-actors world) :from-end t))
          (parent (lisp-graphics/scene/document:actor-parent mesh)) (game (make-instance 'scene-game :world world))
          (before (aref (mesh-points mesh) 0)))
     (assert (display::surface-changed-p game))

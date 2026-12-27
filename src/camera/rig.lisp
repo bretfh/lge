@@ -67,17 +67,20 @@ where the page believes the player is until the server says.")
   (returning nil) (input nil))
 
 (defun look! (rig dx dy)
+  "Turn RIG by mouse movement DX, DY in counts."
   (setf (rig-yaw rig) (wrap-angle (- (rig-yaw rig) (* dx (rig-per rig))))
         (rig-pitch rig) (clamp (- (rig-pitch rig) (* dy (rig-per rig)))
                                (rig-pitch-lo rig) (rig-pitch-hi rig)))
   rig)
 
 (defun zoom! (rig notches)
+  "Move the wanted distance by NOTCHES of the wheel. TICK! glides to it."
   (setf (rig-want rig) (clamp (+ (rig-want rig) (* notches (rig-notch rig)))
                               (rig-zoom-lo rig) (rig-zoom-hi rig)))
   rig)
 
 (defun place! (rig x y z dt)
+  "Put the pivot at X, Y, Z, usually the head of the body it follows. Call every frame."
   (setf (rig-x rig) x
         (rig-z rig) z
         (rig-y rig) (if (rig-lift rig)
@@ -86,6 +89,7 @@ where the page believes the player is until the server says.")
   rig)
 
 (defun follow! (rig facing dt buttons held)
+  "Swing back behind a body facing FACING when its movement starts. BUTTONS is 0 and HELD lists its movement keys."
   (let ((input (cons buttons held))
         (offset (wrap-angle (- (rig-yaw rig) facing))))
     (cond ((or (/= 0 buttons) (null held))
@@ -103,6 +107,7 @@ where the page believes the player is until the server says.")
     rig))
 
 (defun direction (rig)
+  "Unit X, Y, Z from the pivot to the eye."
   (let ((yaw (rig-yaw rig)) (pitch (rig-pitch rig)))
     (values (* (sin yaw) (cos pitch)) (- (sin pitch)) (* (cos yaw) (cos pitch)))))
 
@@ -114,6 +119,7 @@ where the page believes the player is until the server says.")
             (+ (rig-z rig) (- (* shoulder (sin yaw))) (* rise (sin pitch) (cos yaw))))))
 
 (defun tick! (rig dt &optional ray)
+  "Advance zoom by DT. RAY keeps the eye out of walls: called with an origin, a direction and a reach, it answers a distance or NIL."
   (let* ((want (rig-want rig))
          (step (* (rig-glide rig) dt))
          (zoom (+ (rig-zoom rig) (clamp (- want (rig-zoom rig)) (- step) step)))
@@ -132,12 +138,14 @@ where the page believes the player is until the server says.")
   rig)
 
 (defun eye (rig)
+  "X, Y, Z of the eye."
   (let ((boom (or (rig-boom rig) (rig-zoom rig))))
     (multiple-value-bind (ox oy oz) (%origin rig)
       (multiple-value-bind (dx dy dz) (direction rig)
         (values (+ ox (* boom dx)) (+ oy (* boom dy)) (+ oz (* boom dz)))))))
 
 (defun frame (rig projection &key seq drift blend)
+  "The view to send to a browser for RIG through PROJECTION."
   (let ((boom (or (rig-boom rig) (rig-zoom rig)))
         (x (rig-x rig)) (y (rig-y rig)) (z (rig-z rig)))
     (view:view :projection projection
@@ -147,5 +155,6 @@ where the page believes the player is until the server says.")
                :boom boom :shoulder (rig-shoulder rig) :rise (rig-rise rig) :blend blend)))
 
 (defun steer (rig)
+  "What a page needs to turn RIG itself between frames."
   (view:steer :yaw-per-count (- (rig-per rig)) :pitch-per-count (- (rig-per rig))
               :pitch-min (rig-pitch-lo rig) :pitch-max (rig-pitch-hi rig)))

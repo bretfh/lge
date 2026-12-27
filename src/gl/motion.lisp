@@ -1,6 +1,8 @@
 (defpackage #:lisp-graphics/gl/motion
-  (:use #:cl)
+  (:use #:cl #:lisp-graphics/gl/turn)
   (:local-nicknames (#:skin #:lisp-graphics/gl/skin) (#:sample #:lisp-graphics/gl/sample))
+  (:documentation "Character animation at play time: change clips smoothly, layer an attack over
+a walk, keep feet from sliding, put hands on weapons, and recoil. A pose is ten floats a joint.")
   (:export #:+joint-floats+ #:pose-buffer #:velocity-buffer
            #:sample-pose #:sample-velocity #:pose-palette
            #:inertializer #:make-inertializer #:inertializer-halflife
@@ -22,6 +24,7 @@ Reuse the buffer across samples of clips with this skeleton."
   (make-array (* +joint-floats+ (skin:joint-count skeleton)) :element-type 'single-float :initial-element 0.0))
 
 (defun velocity-buffer (skeleton)
+  "Allocate a writable velocity for SKELETON, for SAMPLE-VELOCITY and TRANSITION."
   (make-array (* 6 (skin:joint-count skeleton)) :element-type 'single-float :initial-element 0.0))
 
 (defun sample-pose (clip time out)
@@ -37,37 +40,8 @@ Write local translation, quaternion and scale for each joint and return OUT."
         (sample:quat (and track (lisp-graphics/gl/skin::track-rotate track)) now out (+ at 3))
         (sample:vec3 (and track (lisp-graphics/gl/skin::track-scale track)) now out (+ at 7) 1.0)))))
 
-(defun q* (ax ay az aw bx by bz bw)
-  (sample:q* ax ay az aw bx by bz bw))
-
-(defun q-inverse (x y z w) (values (- x) (- y) (- z) w))
-
-(defun q-abs (x y z w)
-  (if (minusp w) (values (- x) (- y) (- z) (- w)) (values x y z w)))
-
-(defun q-rotate (qx qy qz qw vx vy vz)
-  (let* ((tx (* 2.0 (- (* qy vz) (* qz vy))))
-         (ty (* 2.0 (- (* qz vx) (* qx vz))))
-         (tz (* 2.0 (- (* qx vy) (* qy vx)))))
-    (values (+ vx (* qw tx) (- (* qy tz) (* qz ty)))
-            (+ vy (* qw ty) (- (* qz tx) (* qx tz)))
-            (+ vz (* qw tz) (- (* qx ty) (* qy tx))))))
-
-(defun scaled-angle-axis (x y z w)
-  (let ((length (sqrt (+ (* x x) (* y y) (* z z)))))
-    (if (< length 1.0e-8)
-        (values (* 2.0 x) (* 2.0 y) (* 2.0 z))
-        (let ((k (/ (* 2.0 (acos (max -1.0 (min 1.0 w)))) length)))
-          (values (* k x) (* k y) (* k z))))))
-
-(defun from-scaled-angle-axis (x y z)
-  (sample:from-scaled-angle-axis x y z))
-
-(defun angle-axis (angle ax ay az)
-  (let ((s (sin (* .5 angle))))
-    (values (* s ax) (* s ay) (* s az) (cos (* .5 angle)))))
-
 (defun sample-velocity (clip time dt out)
+  "How fast each joint of CLIP moves and turns at TIME, measured over DT seconds, written into OUT."
   (declare (type floats out))
   (let* ((skeleton (skin:clip-skeleton clip))
          (n (skin:joint-count skeleton))
@@ -114,6 +88,7 @@ single-float buffer of sixteen values per joint suitable for skinning."
   skeleton (halflife .1) pose velocity previous position-offset velocity-offset rotation-offset spin-offset started)
 
 (defun make-inertializer (skeleton &key (halflife .1))
+  "What a figure of SKELETON needs to change clips smoothly. HALFLIFE is how many seconds halve the difference."
   (let ((n (skin:joint-count skeleton)))
     (flet ((floats (k) (make-array (* k n) :element-type 'single-float :initial-element 0.0)))
       (let ((rotations (floats 4)))
@@ -125,6 +100,7 @@ single-float buffer of sixteen values per joint suitable for skinning."
                             :rotation-offset rotations :spin-offset (floats 3))))))
 
 (defun transition (in pose velocity)
+  "Call once when the clip changes, with the new clip's POSE and VELOCITY. INERTIALIZE then hides the jump."
   (declare (type floats pose velocity))
   (when (inertializer-started in)
     (let ((out (inertializer-pose in)) (out-velocity (inertializer-velocity in))
@@ -152,6 +128,7 @@ single-float buffer of sixteen values per joint suitable for skinning."
             (* e (- v (* j1 y dt))))))
 
 (defun inertialize (in pose dt)
+  "Call every frame with the current clip's POSE. Return the smoothed pose to draw, which IN owns."
   (declare (type floats pose))
   (let* ((out (inertializer-pose in)) (previous (inertializer-previous in))
          (out-velocity (inertializer-velocity in))
@@ -199,6 +176,7 @@ single-float buffer of sixteen values per joint suitable for skinning."
     (values (aref pose (+ a 3)) (aref pose (+ a 4)) (aref pose (+ a 5)) (aref pose (+ a 6)))))
 
 (defun world-joint (skeleton pose j)
+  "Position X, Y, Z and rotation quaternion of joint J in the figure's own space."
   (let ((parents (skin:parents skeleton)) (chain '()))
     (loop for k = j then (aref parents k) until (minusp k) do (push k chain))
     (let ((qx 0.0) (qy 0.0) (qz 0.0) (qw 1.0) (px 0.0) (py 0.0) (pz 0.0))
@@ -211,20 +189,12 @@ single-float buffer of sixteen values per joint suitable for skinning."
             (multiple-value-call #'q* (values qx qy qz qw) (local-rotation pose k)))))
       (values px py pz qx qy qz qw))))
 
-(defun v- (ax ay az bx by bz) (values (- ax bx) (- ay by) (- az bz)))
-(defun dot3 (ax ay az bx by bz) (+ (* ax bx) (* ay by) (* az bz)))
-(defun cross3 (ax ay az bx by bz)
-  (values (- (* ay bz) (* az by)) (- (* az bx) (* ax bz)) (- (* ax by) (* ay bx))))
-(defun unit3 (x y z)
-  (let ((l (sqrt (+ (* x x) (* y y) (* z z)))))
-    (if (< l 1.0e-8) (values 0.0 0.0 0.0) (values (/ x l) (/ y l) (/ z l)))))
-(defun clamped-acos (x) (acos (max -1.0 (min 1.0 x))))
-
 (defun set-local-rotation (pose j x y z w)
   (let ((a (* j +joint-floats+)))
     (setf (aref pose (+ a 3)) x (aref pose (+ a 4)) y (aref pose (+ a 5)) z (aref pose (+ a 6)) w)))
 
 (defun two-bone (skeleton pose root mid end tx ty tz px py pz &key (slack 1.0e-3))
+  "Bend an arm or leg in POSE so joint END reaches TX, TY, TZ. PX, PY, PZ is a point the knee or elbow aims at if the limb is straight."
   (multiple-value-bind (ax ay az rqx rqy rqz rqw) (world-joint skeleton pose root)
     (multiple-value-bind (bx by bz mqx mqy mqz mqw) (world-joint skeleton pose mid)
       (multiple-value-bind (cx cy cz) (world-joint skeleton pose end)
@@ -286,10 +256,12 @@ single-float buffer of sixteen values per joint suitable for skinning."
   (offset (vector 0.0 0.0 0.0)) (offset-velocity (vector 0.0 0.0 0.0)))
 
 (defun make-foot-lock (x y z &key (halflife .1) (radius .2) (height y))
+  "Keep one foot from sliding. Past RADIUS from where it was planted it lets go."
   (%make-foot-lock :halflife (float halflife 1.0) :radius (float radius 1.0) :height (float height 1.0)
                    :point (vector x y z) :target (vector x y z) :position (vector x y z)))
 
 (defun foot-lock-update (lock x y z contact dt)
+  "Give the animated foot X, Y, Z and whether it touches the ground. Return where to put it, for TWO-BONE."
   (let* ((input (vector x y z))
          (target (foot-lock-target lock))
          (input-velocity (map 'vector (lambda (a b) (/ (- a b) (+ dt 1.0e-8))) input target))
@@ -320,20 +292,15 @@ single-float buffer of sixteen values per joint suitable for skinning."
     (values (aref position 0) (aref position 1) (aref position 2))))
 
 (defun joint-mask (skeleton roots &key (weight 1.0) (mask (make-array (skin:joint-count skeleton) :element-type 'single-float :initial-element 0.0)))
+  "A weight per joint, WEIGHT for ROOTS and everything under them. Mask the spine for an attack over moving legs."
   (let ((names (skin:joints skeleton)) (parents (skin:parents skeleton)))
     (dotimes (j (skin:joint-count skeleton) mask)
       (when (loop for k = j then (aref parents k) until (minusp k)
                   thereis (member (aref names k) roots :test #'string=))
         (setf (aref mask j) (float weight 1.0))))))
 
-(defun nlerp (ax ay az aw bx by bz bw s)
-  (let* ((sign (if (minusp (+ (* ax bx) (* ay by) (* az bz) (* aw bw))) -1.0 1.0))
-         (x (+ (* (- 1.0 s) ax) (* s sign bx))) (y (+ (* (- 1.0 s) ay) (* s sign by)))
-         (z (+ (* (- 1.0 s) az) (* s sign bz))) (w (+ (* (- 1.0 s) aw) (* s sign bw)))
-         (l (sqrt (+ (* x x) (* y y) (* z z) (* w w)))))
-    (values (/ x l) (/ y l) (/ z l) (/ w l))))
-
 (defun blend-masked (base overlay mask out)
+  "Mix OVERLAY over BASE by MASK into OUT, such as an attack or a cast on a figure that keeps walking."
   (declare (type floats base overlay mask out))
   (dotimes (j (length mask) out)
     (let ((a (* j +joint-floats+)) (s (aref mask j)))
@@ -343,6 +310,7 @@ single-float buffer of sixteen values per joint suitable for skinning."
         (multiple-value-call #'nlerp (local-rotation base j) (local-rotation overlay j) s)))))
 
 (defun additive-delta (pose reference out)
+  "What POSE adds to REFERENCE, written into OUT for APPLY-ADDITIVE. For leaning, breathing and flinching."
   (declare (type floats pose reference out))
   (dotimes (j (floor (length pose) +joint-floats+) out)
     (let ((a (* j +joint-floats+)))
@@ -354,6 +322,7 @@ single-float buffer of sixteen values per joint suitable for skinning."
           (multiple-value-call #'q* (multiple-value-call #'q-inverse (local-rotation reference j)) (local-rotation pose j)))))))
 
 (defun apply-additive (base delta mask out &key (weight 1.0))
+  "Add DELTA to BASE where MASK allows, scaled by WEIGHT, into OUT."
   (declare (type floats base delta mask out))
   (dotimes (j (length mask) out)
     (let ((a (* j +joint-floats+)) (s (* weight (aref mask j))))
@@ -365,11 +334,13 @@ single-float buffer of sixteen values per joint suitable for skinning."
           (multiple-value-call #'nlerp (values 0.0 0.0 0.0 1.0) (local-rotation delta j) s))))))
 
 (defun socket (skeleton pose j ox oy oz &optional (rx 0.0) (ry 0.0) (rz 0.0) (rw 1.0))
+  "Where something held by joint J stands: position and rotation of the offset OX, OY, OZ from it."
   (multiple-value-bind (px py pz qx qy qz qw) (world-joint skeleton pose j)
     (multiple-value-bind (dx dy dz) (q-rotate qx qy qz qw ox oy oz)
       (multiple-value-call #'values (+ px dx) (+ py dy) (+ pz dz) (q* qx qy qz qw rx ry rz rw)))))
 
 (defun set-world-rotation (skeleton pose j x y z w)
+  "Turn joint J of POSE to a rotation given in the figure's own space."
   (let ((parent (aref (skin:parents skeleton) j)))
     (multiple-value-call #'set-local-rotation pose j
       (if (minusp parent)
@@ -380,6 +351,7 @@ single-float buffer of sixteen values per joint suitable for skinning."
     pose))
 
 (defun reach (skeleton pose root mid end tx ty tz qx qy qz qw px py pz)
+  "Put a hand on a point and turn it to a rotation, as TWO-BONE and SET-WORLD-ROTATION do. For grips."
   (two-bone skeleton pose root mid end tx ty tz px py pz :slack 0.0)
   (set-world-rotation skeleton pose end qx qy qz qw))
 
@@ -387,11 +359,13 @@ single-float buffer of sixteen values per joint suitable for skinning."
   (halflife .08) (x (vector 0.0 0.0 0.0)) (v (vector 0.0 0.0 0.0)))
 
 (defun spring-kick (spring vx vy vz)
+  "Push SPRING by a velocity, as a shot or a blow does."
   (let ((v (spring-v spring)))
     (incf (aref v 0) vx) (incf (aref v 1) vy) (incf (aref v 2) vz)
     spring))
 
 (defun spring-update (spring dt)
+  "Advance SPRING by DT and return its X, Y, Z offset as it settles back to rest."
   (let ((x (spring-x spring)) (v (spring-v spring)))
     (dotimes (c 3)
       (multiple-value-bind (nx nv) (decay (aref x c) (aref v c) (spring-halflife spring) dt)

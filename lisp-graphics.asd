@@ -220,7 +220,7 @@
                              (:file "target") (:file "texture")
                              (:file "mip") (:file "glyphs")
                              (:file "font") (:file "text")
-                             (:file "pass") (:file "sample") (:file "skin") (:file "motion")
+                             (:file "pass") (:file "sample") (:file "skin") (:file "turn") (:file "motion")
                              (:file "obj") (:file "gltf")))
                (:module "camera"
                 :serial t
@@ -303,7 +303,7 @@
   :depends-on (#:lisp-graphics/world #:lisp-graphics/render #:lisp-graphics/game #:lisp-graphics/digest #:lisp-graphics/audio #:lisp-graphics/sprite #:lisp-graphics/files)
   :serial t :pathname "src/"
   :components ((:module "scene-implementation" :pathname "scene/" :serial t
-                :components ((:file "geometry") (:file "picture") (:file "animation") (:file "display") (:file "rig") (:file "rig/binding") (:file "rig/performance") (:file "frame") (:file "still")))
+                :components ((:file "daylight") (:file "geometry") (:file "picture") (:file "animation") (:file "display") (:file "rig") (:file "rig/binding") (:file "rig/performance") (:file "frame") (:file "still")))
                (:file "scene") (:file "scene/presentation")))
 
 (asdf:defsystem #:lisp-graphics/browser-scene

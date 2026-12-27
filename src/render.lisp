@@ -135,8 +135,8 @@ without a skeleton. Declare a 3 by N palette texture for those rows."
                           :palette (map '(simple-array single-float (*))
                                         (lambda (v) (float v 1f0)) palette)))))
 
-(defgeneric draw-world (host world &key camera selection review original)
-  (:documentation "Present WORLD with a fitted or explicit camera. Load lisp-graphics/scene for this method."))
+(defgeneric draw-world (host world &key camera selection review original grid)
+  (:documentation "Present WORLD with a fitted or explicit camera. GRID shows the editing grid. Load lisp-graphics/scene for this method."))
 
 (defun shade (host pass entity)
   "Snapshot the uniform slots of shader ENTITY for PASS on this frame."

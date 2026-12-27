@@ -109,10 +109,10 @@ argument of the file it lives in.")
 (shader:define-class-shader (skinned :vertex 10)
   "uniform highp sampler2D u_palette;"
   "mat4 bone(int j) {"
-  "  return mat4(texelFetch(u_palette, ivec2(0, j), 0),"
-  "              texelFetch(u_palette, ivec2(1, j), 0),"
-  "              texelFetch(u_palette, ivec2(2, j), 0),"
-  "              texelFetch(u_palette, ivec2(3, j), 0));"
+  "  return transpose(mat4(texelFetch(u_palette, ivec2(0, j), 0),"
+  "                        texelFetch(u_palette, ivec2(1, j), 0),"
+  "                        texelFetch(u_palette, ivec2(2, j), 0),"
+  "                        vec4(0.0, 0.0, 0.0, 1.0)));"
   "}"
   "mat4 skin(uvec4 joints, vec4 weights) {"
   "  return bone(int(joints.x)) * weights.x + bone(int(joints.y)) * weights.y"
@@ -627,20 +627,16 @@ railing turns solid at distance."
       layers)))
 
 (defparameter *caption*
-  (concatenate 'string
-               "The engine measured this line and broke it itself, to a "
-               "column in the target's own pixels, which is the one thing "
-               "a DOM overlay can never be asked to do.")
+  "Press W A S D to fly. The engine wrapped this line."
   "A sentence long enough to need wrapping and mixed enough to prove the
 alphabet. Lowercase, capitals and punctuation in one line, because a font that
 only ever draws EXIT and three digits is what horror-lge already had.")
 
 (defparameter *label* "cube one")
 
-(defparameter *hud-column* 300
-  "How wide the HUD may run, in the offscreen target's pixels. Three hundred of
-the target's three hundred and twenty, so a wrapped line stops short of the edge
-and a line that did not wrap would visibly run off it.")
+(defparameter *hud-column* 116
+  "How wide the HUD may run, in the offscreen target's pixels. Under half of the
+target's three hundred and twenty, so the scene keeps the rest of the picture.")
 
 (defparameter *hud-at* '(8 24)
   "Where the top left of the HUD goes, in the offscreen target's pixels. Down
@@ -678,9 +674,9 @@ first line so that a still picture says whether the thing is running."
           *clock*
           (font:wrap (font:named font:+built-in+) *caption* *hud-column*)))
 
-(defparameter *menu-wide* 156
+(defparameter *menu-wide* 118
   "How wide the menu panel is, in the offscreen target's pixels. The wrapping
-line inside it is broken to 144 -- this less its padding -- and nothing here
+line inside it is broken to 106 -- this less its padding -- and nothing here
 knows that number, which is the whole difference between measuring and guessing.")
 
 (defvar *last-press*

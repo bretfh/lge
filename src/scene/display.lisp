@@ -1,7 +1,7 @@
 (defpackage #:lisp-graphics/scene/display
   (:use #:cl #:lisp-graphics/scene/document #:lisp-graphics/scene/play)
   (:local-nicknames (#:game #:lisp-graphics/game/protocol)
-                    (#:view #:lisp-graphics/wire/view)
+                    (#:view #:lisp-graphics/wire/view) (#:day #:lisp-graphics/scene/daylight)
                     (#:geo #:lisp-graphics/scene/geometry) (#:pic #:lisp-graphics/scene/picture))
   (:export #:world-scene #:scene-game
            #:live-world #:playing #:held-keys #:camera #:selection #:dirty #:scene-lock
@@ -95,28 +95,26 @@
     (floats v 0 1 2)
     (lisp-graphics/gl/mesh:mesh "facet" :layout "surface-corner" :verts (packed v)
                        :indices #(0 1 2) :bounds '(-1 -1 -1 1 1 1)))
-  (lisp-graphics/gl/program:program "surface" :uniforms '("u_projection" "u_camera")
-    :vertex "layout(location=0) in float corner;
+  (day:lit-program "surface"
+    :inputs "layout(location=0) in float corner;
 layout(location=1) in vec3 a;
 layout(location=2) in vec3 b;
 layout(location=3) in vec3 c;
 layout(location=4) in vec3 tint;
 layout(location=5) in float mark;
-uniform mat4 u_projection,u_camera;
-out vec3 pos,colour;
+"
+    :place "vec3 place(){ return corner<.5?a:corner<1.5?b:c; }
+"
+    :vertex "out vec3 pos,colour;
 void main(){
-  pos=corner<.5?a:corner<1.5?b:c;
+  pos=place();
   colour=mix(tint,vec3(1.,.76,.25),mark*.52);
   gl_Position=u_projection*u_camera*vec4(pos,1.);
 }"
     :fragment "in vec3 pos,colour;
 out vec4 frag;
-void main(){
-  vec3 n=normalize(cross(dFdx(pos),dFdy(pos)));
-  frag=vec4(colour*(.68+.45*dot(n,normalize(vec3(-.45,.85,.35)))),1.);
-}")
-  (lisp-graphics/gl/pass:pass "surfaces" :program "surface" :target "screen"
-                     :priority 1 :depth-test t :depth-write t :cull nil))
+void main(){ frag=vec4(daylight(colour,facetNormal(pos),pos),1.); }")
+  (day:shaded-pass "surfaces" "surface" :priority 1 :depth-test t :depth-write t :cull nil))
 
 (defun surface-changed-p (g)
   (let ((state (loop for a in (world-actors (live-world g))
@@ -127,68 +125,83 @@ void main(){
       (setf (surface-state g) state)
       t)))
 
-(defun surface-frame (g)
+(defun shaded-draws (pass mesh &rest options)
+  "The draws of MESH in PASS and in the pass that casts its shadow, each paired with the pass."
+  (loop for name in (list pass (day:shade-name pass))
+        collect (cons name (apply #'view:draws :pass name :mesh mesh options))))
+
+(defun surface-frames (g)
   (let* ((out (octets))
          (n (geo:emit-surfaces (live-world g) (selection g)
                                (lambda (&rest row) (apply #'floats out row)))))
-    (view:draws :pass "surfaces" :mesh "facet" :layout "surface-data" :instances n :data (packed out))))
+    (shaded-draws "surfaces" "facet" :layout "surface-data" :instances n :data (packed out))))
 
-(defun picture-frame (g)
+(defun picture-frames (g)
   (let ((out (octets)) (world (live-world g)))
     (pic:send-image (pic:atlas-for world))
     (let ((n (pic:emit-pictures world (selection g) (lambda (&rest row) (apply #'floats out row)))))
-      (view:draws :pass "pictures" :mesh "facet" :layout "picture-data" :instances n :data (packed out)))))
+      (shaded-draws "pictures" "facet" :layout "picture-data" :instances n :data (packed out)))))
 
 (defun declare-world ()
   (lisp-graphics/gl/layout:deflayout "corner" (point 3 :f32))
   (lisp-graphics/gl/layout:deflayout "units" (base 3 :f32) (size 3 :f32)
                             (angle 1 :f32) (tint 3 :f32) (mark 1 :f32))
   (lisp-graphics/gl/target:deftarget "screen" :width 1280 :height 800)
+  (day:declare-daylight)
   (cube)
   (setup-surfaces)
   (pic:declare-pictures)
-  (lisp-graphics/gl/program:program "blocks"
-    :uniforms '("u_projection" "u_camera")
-    :vertex "layout(location=0) in vec3 point;
+  (day:lit-program "blocks"
+    :inputs "layout(location=0) in vec3 point;
 layout(location=1) in vec3 base;
 layout(location=2) in vec3 extent;
 layout(location=3) in float angle;
 layout(location=4) in vec3 tint;
 layout(location=5) in float mark;
-uniform mat4 u_projection, u_camera;
-out vec3 p, rgb, local;
-flat out float tag;
-void main(){
-  float c=cos(angle), s=sin(angle);
-  p=point*extent;
+"
+    :place "vec3 place(){
+  float c=cos(angle),s=sin(angle);
+  vec3 p=point*extent;
   p.xz=mat2(c,-s,s,c)*p.xz;
-  p+=base; rgb=tint; tag=mark; local=point;
-  gl_Position=u_projection*u_camera*vec4(p,1.);
+  return p+base;
+}
+"
+    :cut "  if(mark<0.) s=vec4(2.,2.,2.,1.);"
+    :vertex "out vec3 p,rgb,local;
+flat out vec3 size;
+flat out vec2 tag;
+void main(){
+  p=place(); rgb=tint; tag=vec2(mark,angle); local=point; size=extent;
+  gl_Position=mark<-1.5?vec4(point.xy*2.,.9999,1.):u_projection*u_camera*vec4(p,1.);
 }"
-    :fragment "in vec3 p, rgb, local;
-flat in float tag;
+    :fragment "in vec3 p,rgb,local;
+flat in vec3 size;
+flat in vec2 tag;
 out vec4 frag;
 void main(){
-  vec3 n=normalize(cross(dFdx(p),dFdy(p)));
-  vec3 col=rgb*(.72+.36*dot(n,normalize(vec3(-.45,.85,.35))));
-  if(tag<0.){
+  vec3 col;
+  if(tag.x<-1.5) col=rgb*mix(1.04,.84,local.y+.5);
+  else if(tag.x<0.){
     vec2 lines=abs(fract(p.xz-.5)-.5)/max(fwidth(p.xz),vec2(.0001));
     col=mix(rgb,vec3(.37,.46,.55),.44*(1.-min(min(lines.x,lines.y),1.)));
     if(abs(p.z)<.019) col=vec3(.61,.29,.34);
     if(abs(p.x)<.019) col=vec3(.23,.51,.65);
+    col*=.62+.38*sunShadow(p,vec3(0.,1.,0.));
     col=mix(col,vec3(.093,.112,.15),smoothstep(10.,35.,length(p.xz)));
-  }else if(tag>0.){
-    vec3 a=abs(local);
-    vec3 d=(.5-a)/max(fwidth(local),vec3(.0001));
-    float edge=min(max(d.x,d.y),min(max(d.x,d.z),max(d.y,d.z)));
-    col=mix(col,vec3(1.,.76,.25),1.-smoothstep(1.,2.,edge));
+  }else{
+    col=daylight(rgb,roundedNormal(p,local,size,tag.y),p);
+    if(tag.x>0.){
+      vec3 a=abs(local);
+      vec3 d=(.5-a)/max(fwidth(local),vec3(.0001));
+      float edge=min(max(d.x,d.y),min(max(d.x,d.z),max(d.y,d.z)));
+      col=mix(col,vec3(1.,.76,.25),1.-smoothstep(1.,2.,edge));
+    }
   }
   frag=vec4(col,1.);
 }")
   (setup-rig)
-  (lisp-graphics/gl/pass:pass "objects" :program "blocks" :target "screen"
-                     :clear '(.093 .112 .15 1) :clear-mask '(:colour :depth)
-                     :depth-test t :depth-write t :cull nil))
+  (day:shaded-pass "objects" "blocks" :clear '(.093 .112 .15 1) :clear-mask '(:colour :depth)
+                   :depth-test t :depth-write t :cull nil))
 
 (defmethod game:setup ((g scene-game)) (declare-world))
 
@@ -196,11 +209,12 @@ void main(){
   (multiple-value-bind (view projection eye) (geo:view-matrices (geo:scene-camera (live-world g) (camera g)))
     (view:view :projection projection :camera view :eye eye)))
 
-(defun draw-frame (g)
+(defun draw-frames (g)
   (let* ((out (octets))
          (n (geo:emit-blocks (pic:plain-shapes (live-world g)) (selection g)
-                             (lambda (&rest row) (apply #'floats out row)))))
-    (view:draws :pass "objects" :mesh "unit" :instances n :layout "units" :data (packed out))))
+                             (lambda (&rest row) (apply #'floats out row))
+                             :grid (not (playing g)) :sky (geo:sky-color (live-world g)))))
+    (shaded-draws "objects" "unit" :instances n :layout "units" :data (packed out))))
 
 (defun key-change (g code down)
   (if down

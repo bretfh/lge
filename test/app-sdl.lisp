@@ -94,3 +94,37 @@
                do (assert (equalp wanted got))))
     (lisp-graphics/sdl:close-window window)))
 (format t "~&PASS gamepad and finger records round-trip through the SDL queue~%")
+
+(defun lit-scene (sky)
+  (let ((json (format nil "{\"version\":1,\"name\":\"Light\",\"entry\":\"main\",\"scenes\":[{\"id\":\"main\",\"name\":\"Light\",\"nodes\":[
+{\"id\":\"root\",\"name\":\"Root\",\"type\":\"Group\",\"props\":{}},
+{\"id\":\"floor\",\"name\":\"Floor\",\"type\":\"Floor\",\"parent\":\"root\",\"props\":{\"width\":8,\"depth\":8,\"colour\":\"#b0b0b0\"}},
+~@[{\"id\":\"sky\",\"name\":\"Sky\",\"type\":\"Sky\",\"parent\":\"root\",\"props\":{\"colour\":\"~A\",\"fog\":0,\"ambient\":1}},
+~]{\"id\":\"post\",\"name\":\"Post\",\"type\":\"Box\",\"parent\":\"root\",\"props\":{\"height\":3,\"colour\":\"#b0b0b0\"}}]}]}" sky)))
+    (lisp-graphics/world:make-world (lisp-graphics/world:parse-project json))))
+(defclass lit-view (lisp-graphics/core:scene) ((world :initarg :world :reader lit-world)))
+(defmethod lisp-graphics/core:render ((self lit-view) (host lisp-graphics/app:context))
+  (lisp-graphics/render:draw-world host (lit-world self)))
+(defun lit-colors (sky &rest points)
+  "The RGB sums drawn at each world point, and at the top left corner for :CORNER."
+  (let ((world (lit-scene sky)) (out nil))
+    (lisp-graphics/app:run (lambda () (make-instance 'lit-view :world world)) :backend :sdl :width 640 :height 400 :frames 1
+      :capture
+      (lambda (host)
+        (multiple-value-bind (bytes w h) (lisp-graphics/app-sdl:read-pixels host)
+          (multiple-value-bind (view projection)
+              (lisp-graphics/scene/geometry:view-matrices (lisp-graphics/scene/presentation::fitted-camera world 640/400))
+            (setf (aref projection 5) (* (aref projection 0) 640/400))
+            (let ((matrix (lisp-graphics/shared/math:m4mul projection view)))
+              (flet ((color (x y) (let ((at (* 4 (+ x (* w y))))) (loop for i below 3 collect (aref bytes (+ at i))))))
+                (setf out (loop for point in points
+                                collect (if (eq point :corner) (color 4 4)
+                                            (flet ((row (k) (+ (aref matrix (+ k 12)) (loop for i below 3 sum (* (elt point i) (aref matrix (+ k (* 4 i))))))))
+                                              (color (floor (* w (+ 1/2 (/ (row 0) 2)))) (floor (* h (- 1/2 (/ (row 1) 2)))))))))))))))
+    out))
+(destructuring-bind (lit shaded corner) (lit-colors nil '(-1.2 0 .93) '(1.2 0 -.93) :corner)
+  (assert (< (reduce #'+ shaded) (* .8 (reduce #'+ lit))) () "No shadow beside the post: ~A lit, ~A shaded" lit shaded)
+  (assert (every (lambda (a b) (<= (abs (- a b)) 1)) corner '(24 29 38)) () "A running scene shows the editing grid: ~A" corner)
+  (destructuring-bind (sky) (lit-colors "#c04020" :corner)
+    (assert (and (not (equal sky corner)) (> (max (first sky) (third sky)) (* 2 (second sky)))) () "The sky is ~A" sky)))
+(format t "~&PASS a running scene has sunlight, shadows, its sky and no editing grid~%")

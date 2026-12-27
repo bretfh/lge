@@ -1,6 +1,6 @@
 (defpackage #:lisp-graphics/scene/picture
   (:use #:cl #:lisp-graphics/scene/document #:lisp-graphics/scene/play)
-  (:local-nicknames (#:geo #:lisp-graphics/scene/geometry) (#:resource #:lisp-graphics/resource) (#:tex #:lisp-graphics/gl/texture))
+  (:local-nicknames (#:geo #:lisp-graphics/scene/geometry) (#:resource #:lisp-graphics/resource) (#:tex #:lisp-graphics/gl/texture) (#:day #:lisp-graphics/scene/daylight))
   (:documentation "Resources drawn on boxes and meshes. Every picture a scene uses is a layer of one texture.")
   (:export #:register-material-shader #:material-shaders #:bake-surface
            #:picture-of #:plain-shapes #:emit-pictures #:picture-state #:atlas #:atlas-for #:atlas-size #:atlas-layers #:atlas-bytes #:declare-pictures #:current-image #:send-image #:+row+))
@@ -222,8 +222,8 @@ corners, three UV pairs, a tint, the selection mark and a texture layer. Return 
   (lisp-graphics/gl/layout:deflayout "picture-data" (a 3 :f32) (b 3 :f32) (c 3 :f32) (ua 2 :f32) (ub 2 :f32) (uc 2 :f32) (tint 3 :f32) (mark 1 :f32) (layer 1 :f32))
   (setf *sent* nil)
   (send-image *atlas*)
-  (lisp-graphics/gl/program:program "pictures" :uniforms '("u_projection" "u_camera" "u_pictures")
-    :vertex "layout(location=0) in float corner;
+  (day:lit-program "pictures" :uniforms '("u_pictures")
+    :inputs "layout(location=0) in float corner;
 layout(location=1) in vec3 a;
 layout(location=2) in vec3 b;
 layout(location=3) in vec3 c;
@@ -233,11 +233,13 @@ layout(location=6) in vec2 uc;
 layout(location=7) in vec3 tint;
 layout(location=8) in float mark;
 layout(location=9) in float layer;
-uniform mat4 u_projection,u_camera;
-out vec3 pos,colour,at;
+"
+    :place "vec3 place(){ return corner<.5?a:corner<1.5?b:c; }
+"
+    :vertex "out vec3 pos,colour,at;
 out float chosen;
 void main(){
-  pos=corner<.5?a:corner<1.5?b:c;
+  pos=place();
   at=vec3(corner<.5?ua:corner<1.5?ub:uc,layer);
   colour=tint; chosen=mark;
   gl_Position=u_projection*u_camera*vec4(pos,1.);
@@ -249,8 +251,7 @@ out vec4 frag;
 void main(){
   vec4 c=texture(u_pictures,at);
   if(c.a<.5) discard;
-  vec3 n=normalize(cross(dFdx(pos),dFdy(pos)));
-  frag=vec4(mix(c.rgb*colour,vec3(1.,.76,.25),chosen*.4)*(.72+.36*dot(n,normalize(vec3(-.45,.85,.35)))),1.);
+  frag=vec4(daylight(mix(c.rgb*colour,vec3(1.,.76,.25),chosen*.4),facetNormal(pos),pos),1.);
 }")
-  (lisp-graphics/gl/pass:pass "pictures" :program "pictures" :target "screen" :priority 1 :depth-test t :depth-write t :cull nil
+  (day:shaded-pass "pictures" "pictures" :priority 1 :depth-test t :depth-write t :cull nil
                                          :textures '(("pictures" . "u_pictures"))))

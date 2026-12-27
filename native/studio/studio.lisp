@@ -365,7 +365,7 @@
 (defun draw-scene (host width height)
   (let* ((desk (scene-desk (app:root host))) (aspect (/ width height)) (walking (eq :walk (desk-page desk))))
     (lisp-graphics/render:draw-world host (s:live-world *game*) :camera nil :selection (s:selection *game*)
-                                     :review (s:review *game*) :original (s:original *game*) :aspect aspect)
+                                     :review (s:review *game*) :original (s:original *game*) :aspect aspect :grid (not (running)))
     (let ((matrices (matrices desk aspect)))
       (lisp-graphics/render:camera host :view (subseq matrices 0 16) :projection (subseq matrices 16) :frame (frame:frame-id (note-frame desk matrices))
                                         :eye (if walking (subseq (desk-walk desk) 0 3) (nth-value 2 (geo:view-matrices (view-camera))))))

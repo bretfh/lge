@@ -2,7 +2,7 @@
   (:use #:cl #:lisp-graphics/scene #:lisp-graphics/studio/model)
   (:import-from #:lisp-graphics/studio #:start #:active-buffer)
   (:local-nicknames (#:ui #:lisp-graphics/ui) (#:win #:lisp-graphics/window/host) (#:p #:lisp-graphics/paint) (#:gpu #:lisp-graphics/gpu)
-                    (#:s #:lisp-graphics/scene/display) (#:geo #:lisp-graphics/scene/geometry)
+                    (#:s #:lisp-graphics/scene/display) (#:geo #:lisp-graphics/scene/geometry) (#:day #:lisp-graphics/scene/daylight)
                     (#:rig #:lisp-graphics/scene/rig) (#:math #:lisp-graphics/shared/math)
                     (#:glb #:lisp-graphics/gl/gltf) (#:tr #:lisp-graphics/studio/transport)
                     (#:pose #:lisp-graphics/studio/pose) (#:r #:lisp-graphics/studio/replay)
@@ -51,7 +51,7 @@
   designer code last-tools place trail
   (page :scene) problem rotation orbit (walk (vector 0.0 2.0 6.0 0.0 -.18)) held
   (panel :projects) (project-name "") project-folder (find-system "")
-  walker blocks faces meshes pictures atlas sampler (sounds (lisp-graphics/sdl/audio:make-mixer)) last-data (accumulator 0.0) (changed 0) pressed)
+  walker blocks faces meshes pictures atlas sampler sun shades (sounds (lisp-graphics/sdl/audio:make-mixer)) last-data (accumulator 0.0) (changed 0) pressed)
 (defclass studio-view (ui:component) ()
   (:documentation "A part of Studio. A message it does not know goes to the part around it."))
 (defclass editor-scene (studio-view)

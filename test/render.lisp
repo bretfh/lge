@@ -334,6 +334,7 @@
         declares the sampler it reads"
        (let ((p (program:named "arm")))
          (and p (search "texelFetch(u_palette" (program:vertex p))
+              (not (search "ivec2(3" (program:vertex p)))
               (search "uniform highp sampler2D u_palette" (program:vertex p))
               (member "u_palette" (program:uniforms p) :test #'string=)
               (member "u_projection" (program:uniforms p) :test #'string=))))
