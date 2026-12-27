@@ -199,7 +199,7 @@
                       (title "Revision  ~A" (subseq (resource:revision resource) 0 (min 8 (length (resource:revision resource))))))))
             (let ((problem (or (second (assoc (studio:resource-name form) (panel-problems panel) :test #'equal)) (and resource (resource:problem resource))))) (when problem (list problem)))
             (loop for (key value) on (and resource (resource:notes resource)) by #'cddr collect (title "~@(~A~)   ~A" key value))
-            (when (and resource (eq state :ready) (not (editor-class (resource:kind resource))))
+            (when (and resource (eq state :ready) (not (editable-resource-p resource)))
               (list (case (resource:kind resource)
                       (:midi "Import as a new editable score. The original MIDI stays intact.")
                       (:brush "Choose this brush from the brush list in Drawings.")
@@ -343,7 +343,7 @@
        (db-row (if (and resource (eq (resource:kind resource) :midi))
                    (ui:button "Import MIDI" :id "resource-edit" :value name :on-activate :open :width :grow :style :primary :disabled (not ready))
                    (ui:button "Edit" :id "resource-edit" :subject name :on-activate :edit :width :grow :style :primary
-                              :disabled (null (and ready resource (editor-class (resource:kind resource))))))
+                              :disabled (null (and ready resource (editable-resource-p resource)))))
                (when (and resource (member :sound (resource:makes resource)))
                  (ui:button "Play" :id "resource-play" :subject name :on-activate :play :width :grow :disabled (not ready)))
                (when (and resource (member :image (resource:makes resource)))
