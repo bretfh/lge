@@ -63,6 +63,20 @@
   (assert (eq :original (first (lisp-graphics/test/app-controls:result root)))))
 (format t "~&PASS portable SDL counter, tab and commit through the window queue~%")
 
+#+miser
+(defun check-gl-signature-reuse (device)
+  (let ((lisp-graphics/sdl/graph::*device* device))
+    (flet ((allocated (call)
+             (assert (zerop (funcall call)))
+             (let ((start (miser-ext:get-bytes-consed)))
+               (dotimes (i 4096) (funcall call))
+               (- (miser-ext:get-bytes-consed) start))))
+      (let ((fixed (allocated (lambda () (lisp-graphics/sdl/graph::gl "GetError" :uint))))
+            (dynamic (allocated (lambda () (cffi:foreign-funcall-pointer
+                                            (lisp-graphics/sdl/graph::procedure "glGetError") () :uint)))))
+        (assert (< fixed dynamic))
+        (format t "~&PASS Miser GL signature reuse, ~D bytes vs ~D over 4096 calls~%" fixed dynamic)))))
+
 (let ((first nil) (budget nil) (count 0))
   (lisp-graphics/app:run #'courtyard:make-courtyard :backend :sdl :width 320 :height 200
     :frames 24 :clock (constantly 0) :rate 60
@@ -74,7 +88,9 @@
              (live (hash-table-count (lisp-graphics/sdl/graph:device-resources device)))
              (bytes (lisp-graphics/app-sdl:read-pixels host)))
         (incf count)
-        (unless first (setf first bytes budget live))
+        (unless first
+          #+miser (check-gl-signature-reuse device)
+          (setf first bytes budget live))
         (assert (and (equalp first bytes) (= live budget) (plusp live)))
         (assert (if (member count '(1 9 17)) (plusp uploads) (zerop uploads)))
         (when (member count '(8 16))
