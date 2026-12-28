@@ -14,14 +14,14 @@
     (method git-fetch)
     (uri (git-reference
            (url "https://github.com/bretfh/lge.git")
-           (commit "7683af4d734ba1a08669f6fe49633e42abb6ba11")))
-    (file-name "lisp-graphics-7683af4-checkout")
-    (sha256 (base32 "1iclbghq05wywj89j15m6rca23vxm9qgpfzs2ndgk2zrp03mr678"))))
+           (commit "37f49146c108e31c59265b35d553c168c0b2e9ec")))
+    (file-name "lisp-graphics-37f4914-checkout")
+    (sha256 (base32 "0x20kngsjl89gjh9syzzi5yxwzkhii7km3xahvbv099dl6y7dn8c"))))
 
 (define-public lisp-graphics-embed
   (package
     (name "lisp-graphics-embed")
-    (version (git-version "0.1.0" "1" "7683af4"))
+    (version (git-version "0.1.0" "1" "37f4914"))
     (source lisp-graphics-source)
     (build-system gnu-build-system)
     (native-inputs (list (specification->package "pkg-config")))
