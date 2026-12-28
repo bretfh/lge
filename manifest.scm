@@ -2,7 +2,7 @@
 
 (use-modules (guix profiles) (gnu packages))
 (add-to-load-path (string-append (dirname (current-filename)) "/guix"))
-(use-modules (lge2 packages jscl) (lge2 packages collider))
+(use-modules (lge packages jscl) (lge packages collider))
 
 (concatenate-manifests
  (list (specifications->manifest

@@ -240,10 +240,6 @@
   :description "Time simulation and replay spans"
   :components ((:file "src/run/trace")))
 
-(asdf:defsystem #:lisp-graphics/build-paths
-  :description "Pass project paths to external builds"
-  :components ((:file "src/build/paths")))
-
 (asdf:defsystem #:lisp-graphics/ecs
   :description "Component storage, systems and worker scheduling"
   :depends-on (#:lisp-graphics/app #:lisp-graphics/data #:alexandria)

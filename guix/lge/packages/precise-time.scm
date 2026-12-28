@@ -1,4 +1,4 @@
-(define-module (lge2 packages precise-time)
+(define-module (lge packages precise-time)
   #:use-module (guix packages)
   #:use-module (guix git-download)
   #:use-module (guix build-system asdf)

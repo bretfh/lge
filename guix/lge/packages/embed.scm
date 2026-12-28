@@ -1,5 +1,5 @@
 ;;; SPDX-License-Identifier: GPL-3.0-or-later
-(define-module (lge2 packages embed)
+(define-module (lge packages embed)
   #:use-module (gnu packages)
   #:use-module (guix packages)
   #:use-module (guix git-download)
@@ -35,13 +35,9 @@
           (add-after 'install 'install-scene-sources
             (lambda _
               (let ((root (string-append #$output "/share/lisp-graphics/")))
-                (for-each
-                 (lambda (file) (install-file file (string-append root (dirname file))))
-                 '("src/core.lisp" "src/app/runtime.lisp" "src/app/context.lisp"
-                   "src/run/fault.lisp" "src/gl/registry.lisp" "src/ui/metrics.lisp"
-                   "src/ui/widget.lisp" "src/ui/layout.lisp" "src/ui/runtime.lisp"
-                   "src/ui/events.lisp" "src/ui/input.lisp" "src/ui/style.lisp"
-                   "src/ui/presentation.lisp"))))))))
+                (for-each (lambda (file) (install-file file (string-append root (dirname file))))
+                          (append '("src/core.lisp" "src/paint.lisp" "src/run/fault.lisp" "src/gl/registry.lisp")
+                                  (find-files "src/app") (find-files "src/ui")))))))))
     (home-page "https://github.com/bretfh/lge")
     (synopsis "Lisp Graphics scenes and SDL3 support for embedded editors")
     (description "This package provides the portable scene and widget sources,

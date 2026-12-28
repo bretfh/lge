@@ -1,4 +1,5 @@
 (defpackage #:lisp-graphics/studio/app
+  (:nicknames #:lisp-graphics/studio/native)
   (:use #:cl #:lisp-graphics/scene #:lisp-graphics/studio/model)
   (:import-from #:lisp-graphics/studio #:start #:active-buffer)
   (:local-nicknames (#:ui #:lisp-graphics/ui) (#:win #:lisp-graphics/window/host) (#:p #:lisp-graphics/paint) (#:gpu #:lisp-graphics/gpu)

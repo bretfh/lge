@@ -1,10 +1,9 @@
 ;;; Optional sound design tools for the native editor.
-(define-module (lge2 packages collider)
+(define-module (lge packages collider)
   #:use-module (guix packages)
   #:use-module (guix gexp)
   #:use-module (guix build-system cmake)
-  #:use-module (gnu packages audio)
-  #:use-module (gnu packages lisp-xyz))
+  #:use-module (gnu packages audio))
 
 (define-public scsynth-headless
   (package
@@ -48,27 +47,3 @@
     (synopsis "SuperCollider audio server and synthesis plug-ins")
     (description "This build of SuperCollider provides scsynth and its standard
 unit generators for live OSC control and offline rendering without the IDE.")))
-
-(define-public sbcl-cl-collider-headless
-  (package
-    (inherit sbcl-cl-collider)
-    (name "sbcl-cl-collider-headless")
-    (inputs
-     (modify-inputs (package-inputs sbcl-cl-collider)
-       (replace "supercollider" scsynth-headless)
-       (delete "jack")))
-    (arguments
-     (list
-      #:asd-systems ''("cl-collider")
-      #:phases
-      #~(modify-phases %standard-phases
-          (add-after 'unpack 'locate-server
-            (lambda* (#:key inputs #:allow-other-keys)
-              ;; The upstream command is an argv list. Avoid a PATH lookup
-              ;; (and any dependency on the external 'which' utility).
-              (substitute* "server.lisp"
-                (("/usr/local/lib/SuperCollider/plugins")
-                 (search-input-directory inputs "/lib/SuperCollider/plugins"))
-                ((".*uiop:run-program .*which.*scsynth.*")
-                 (string-append "\"" (search-input-file inputs "/bin/scsynth") "\"\n"))))))))
-    (synopsis "Common Lisp client for the headless SuperCollider server")))
