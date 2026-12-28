@@ -1,42 +1,29 @@
 #!/bin/sh
-# Bootstrap the upstream Common Lisp implementation, with its full library and libffi.
+# Fetch the pinned Miser, and give it the few libraries of ocicl.csv that need a change to run on it.
 set -eu
-# The libraries of our own profile would give guix the wrong Guile.
-guix() { env -u LD_LIBRARY_PATH guix "$@"; }
-repo=${MISER_SRC:-../miser}
-rev=bd780c860505283998e5b43f3e8892ef234556e7
+version=v0.5.0
+sum=a3c28d6cff0005e5535b4551adf60dd9584dc946dc00ff66bd1f57d322dbc625
 dir=${LGE_MISER_BUILD:-"$PWD/output/miser-cl"}
-test -e "$dir/ready" && test "$dir/ready" -nt native/miser/libraries.patch &&
-    test "$dir/ready" -nt "$0" && test -x "$dir/build/miser" && exit 0
+stamp=$(cat native/miser/libraries.patch native/miser/bootstrap ocicl.csv | sha256sum)
+if [ "$(cat "$dir/ready" 2>/dev/null)" = "$stamp" ]; then exit 0; fi
+rm -rf "$dir/miser" "$dir/libs" "$dir/fasl"
 mkdir -p "$dir/libs"
-git -C "$repo" cat-file -e "$rev^{commit}"
-git -C "$repo" archive "$rev" src tools modules Makefile LICENSE tests/bench/deps/asdf tests/bench/deps/cffi tests/bench/deps/closer-mop tests/bench/deps/global-vars | tar xf - -C "$dir"
-guix shell --no-grafts gcc-toolchain make sbcl libffi pkg-config -- make -C "$dir" -j3 CC=gcc FFI=1 release >&2
-# Only patch dependency sources in this build, never in the user's checkout.
-for lib in cffi trivial-features trivial-gray-streams global-vars closer-mop float-features fset opticl; do
-    rm -rf "$dir/libs/$lib"
-    mkdir -p "$dir/libs/$lib"
-    from=$(awk -F, -v lib="$lib" '$1 == lib { sub(/^ */, "", $3); sub(/\/.*/, "", $3); print $3 }' ocicl.csv)
-    cp -RL "ocicl/$from/." "$dir/libs/$lib/"
-    chmod -R u+w "$dir/libs/$lib"
+zip="$dir/miser-$version.zip"
+if ! echo "$sum  $zip" | sha256sum -c --status 2>/dev/null; then
+    curl -fsSL "https://github.com/coalton-lang/miser/releases/download/$version/miser-linux-x64-glibc-$version.zip" -o "$zip"
+    echo "$sum  $zip" | sha256sum -c --status
+fi
+unzip -oq "$zip" -d "$dir"
+cp "$dir/miser/toolkit/miser-vm" "$dir/vm-linux"
+if [ ! -e /lib64/ld-linux-x86-64.so.2 ]; then
+    loader=$(patchelf --print-interpreter "$(command -v patchelf)")
+    for program in miser toolkit/miser-vm; do patchelf --set-interpreter "$loader" "$dir/miser/$program"; done
+fi
+for lib in $(sed -n 's,^--- a/\([^/]*\)/.*,\1,p' native/miser/libraries.patch | sort -u); do
+    case $lib in jzon) name=com.inuoe.jzon ;; *) name=$lib ;; esac
+    from=$(awk -F, -v lib="$name" '$1 == lib { sub(/^ */, "", $3); sub(/\/.*/, "", $3); print $3 }' ocicl.csv)
+    cp -RL "ocicl/$from" "$dir/libs/$lib"
 done
-cp "$(guix build --no-grafts -S cl-asdf)" "$dir/libs/asdf.lisp"
-chmod u+w "$dir/libs/asdf.lisp"
-patch -s --batch --no-backup-if-mismatch -p1 -d "$dir/libs" <"$dir/tests/bench/deps/asdf/miser.patch"
-patch -s --batch -p1 -d "$dir/libs/global-vars" <"$dir/tests/bench/deps/global-vars/miser.patch"
-# Reinstall the upstream ports even when bootstrapping over an older build.
-install_port() {
-    awk -v path="a/$2" '/^diff --git/ { emit = ($3 == path) }
-        emit && /^\+/ && !/^\+\+\+ / { print substr($0,2) }' \
-        "$dir/tests/bench/deps/$1/miser.patch" >"$dir/libs/$1/$2"
-    test -s "$dir/libs/$1/$2"
-}
-install_port closer-mop closer-miser.lisp
-install_port cffi src/cffi-miser.lisp
-install_port cffi src/cffi-miser-fsbv.lisp
-sed -n '/^diff --git a\/closer-mop-packages/,$p' "$dir/tests/bench/deps/closer-mop/miser.patch" |
-    patch -s --batch -p1 -d "$dir/libs/closer-mop"
+chmod -R u+w "$dir/libs"
 patch -s --batch --no-backup-if-mismatch -p1 -d "$dir/libs" <native/miser/libraries.patch
-(cd "$dir" && build/miser -e '(require "miser-thread")' \
-    -e '(compile-file "libs/asdf.lisp" :output-file (merge-pathnames "build/modules/asdf.tape"))')
-touch "$dir/ready"
+printf '%s\n' "$stamp" >"$dir/ready"

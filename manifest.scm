@@ -7,5 +7,5 @@
 (concatenate-manifests
  (list (specifications->manifest
         '("sbcl" "node" "sdl3" "pango" "cairo" "font-dejavu" "glslang" "spirv-cross"
-          "vulkan-loader" "libsoup" "patchelf"))
+          "vulkan-loader" "libsoup" "openssl" "patchelf"))
        (packages->manifest (list jscl scsynth-headless))))

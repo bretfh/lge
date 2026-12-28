@@ -7,7 +7,7 @@ if [ -n "${MISER:-}" ]; then
     vm=$MISER
 else
     sh native/miser/bootstrap
-    vm=$LGE_MISER_BUILD/build/miser
+    vm=$LGE_MISER_BUILD/miser/miser
 fi
 export CL_SOURCE_REGISTRY="$PWD/:$PWD/examples//:$LGE_MISER_BUILD/libs//:$PWD/ocicl//${CL_SOURCE_REGISTRY:+:$CL_SOURCE_REGISTRY}"
 export ASDF_OUTPUT_TRANSLATIONS="/:$LGE_MISER_BUILD/fasl/"

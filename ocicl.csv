@@ -17,6 +17,7 @@ cffi-libffi, ghcr.io/ocicl/cffi@sha256:b858314ff5e7730a912d7c77ff7f6417fd24c5a64
 cffi-tests, ghcr.io/ocicl/cffi@sha256:b858314ff5e7730a912d7c77ff7f6417fd24c5a64152c504a977360dabb1df9e, cffi-20261224-8182074/cffi-tests.asd
 cffi-toolchain, ghcr.io/ocicl/cffi@sha256:b858314ff5e7730a912d7c77ff7f6417fd24c5a64152c504a977360dabb1df9e, cffi-20261224-8182074/cffi-toolchain.asd
 cffi-uffi-compat, ghcr.io/ocicl/cffi@sha256:b858314ff5e7730a912d7c77ff7f6417fd24c5a64152c504a977360dabb1df9e, cffi-20261224-8182074/cffi-uffi-compat.asd
+chipz, ghcr.io/ocicl/chipz@sha256:728e692ac428060e49361b3b942994ba3d0d54c6b861b2f3bb814599f8f839f3, chipz-20261226-4e2d5f7/chipz.asd
 chunga, ghcr.io/ocicl/chunga@sha256:a2558d54ac5d4ccdbf49d7b51fcb074762d77e263ec67245f6d2928477b6d19a, chunga-20250814-1310e96/chunga.asd
 cl-base64, ghcr.io/ocicl/cl-base64@sha256:702412dbc1ed825e275fb23e22c29527eb786bf644e47c7621bf0dbb34e17c7e, cl-base64-20240503-80496b7/cl-base64.asd
 cl-base64-tests, ghcr.io/ocicl/cl-base64@sha256:702412dbc1ed825e275fb23e22c29527eb786bf644e47c7621bf0dbb34e17c7e, cl-base64-20240503-80496b7/cl-base64-tests.asd
@@ -139,6 +140,7 @@ parse-number, ghcr.io/ocicl/parse-number@sha256:11f3f9f512871e1f96cea6b8260aa361
 pathname-utils, ghcr.io/ocicl/pathname-utils@sha256:c7940f4ba5227ee18d646a834cb2af6bf916546e9bc9100153bd7e68d06404df, pathname-utils-20261218-bdcda54/pathname-utils.asd
 pathname-utils-test, ghcr.io/ocicl/pathname-utils@sha256:c7940f4ba5227ee18d646a834cb2af6bf916546e9bc9100153bd7e68d06404df, pathname-utils-20261218-bdcda54/pathname-utils-test.asd
 pileup, ghcr.io/ocicl/pileup@sha256:b8a6dbe128c2b331e7b5855697af447d8d011327860e79c43a782102fbc880c5, pileup-20240503-f269473/pileup.asd
+png-read, ghcr.io/ocicl/png-read@sha256:a28e485d0dd3b9bab9f1c24b778827e430131c95b6a51f436aa403613b205e06, png-read-20240503-ec29f38/png-read.asd
 pngload, ghcr.io/ocicl/pngload@sha256:3a7ea5b2d783568b41284179153c0c10540509f26d8c7e4478c8009f532bf1f4, pngload-20240828-aef35ca/pngload.asd
 pngload.test, ghcr.io/ocicl/pngload@sha256:3a7ea5b2d783568b41284179153c0c10540509f26d8c7e4478c8009f532bf1f4, pngload-20240828-aef35ca/pngload.test.asd
 precise-time, ghcr.io/ocicl/precise-time@sha256:8f94fc63e714aff0bce7301c3ab3160933d4096e773bed335884d97f00dde812, precise-time-20261218-8d13d69/precise-time.asd
