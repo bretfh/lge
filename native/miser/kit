@@ -9,7 +9,7 @@ mkdir -p "$kit"
 cp "$vm" "$kit/vm-guix"
 cp "$LGE_MISER_BUILD/vm-linux" "$kit/vm-linux-x86_64"
 patchelf --set-rpath "$GUIX_ENVIRONMENT/lib" "$kit/vm-guix"
-if [ ! -e "$kit/engine.mir" ] || [ -n "$(find lisp-graphics.asd native/miser native/engine.lisp native/application src -newer "$kit/engine.mir" \
+if [ ! -e "$kit/engine.mir" ] || [ -n "$(find lisp-graphics.asd native/miser tools/engine.lisp src -newer "$kit/engine.mir" \
         ! -path 'src/studio*' ! -path 'src/client*' ! -path native/miser/kit -type f)" ]; then
-    LGE_LISP=miser ./lge lisp --script native/engine.lisp
+    LGE_LISP=miser ./lge lisp --script tools/engine.lisp
 fi

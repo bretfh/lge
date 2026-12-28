@@ -116,7 +116,7 @@ recent Linux. See [building with Miser](native/miser/README.md).
 ## Sound
 
 A score is notes and clips in a file. Studio plays it with the engine's own
-instruments, or live with [SuperCollider](native/studio/collider.lisp), so a change
+instruments, or live with [SuperCollider](src/studio/collider.lisp), so a change
 is heard while it plays. **Freeze** writes what you hear to a sound file. The game
 plays that file and needs no SuperCollider. Set `LGE_SCSYNTH` to use another
 `scsynth` than the one from Guix.
@@ -176,10 +176,10 @@ guix build -L guix sbcl-lisp-graphics sbcl-lisp-graphics-sdl lisp-graphics-embed
 | `lisp-graphics-embed` | Clients like [Symacs](https://github.com/bretfh/symacs) that own the event loop |
 
 The embedded package installs the scene, viewer and widget sources in
-`share/lisp-graphics` and the [SDL3 raster host](native/embed/lge-sdl.h)
+`share/lisp-graphics` and the [SDL3 raster host](src/embed/lge-sdl.h)
 in `include` and `lib`. Link with `-llge-sdl -lSDL3 -lcairo`. Drive SDL from
 the main thread and draw in logical coordinates between `lge_begin` and
-`lge_present`. The [two-window test](native/embed/check.c) covers resizing,
+`lge_present`. The [two-window test](src/embed/check.c) covers resizing,
 pixel readback and teardown.
 
 The [package source](guix/lge2/packages/embed.scm) pins a Git commit and

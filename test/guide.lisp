@@ -1,6 +1,6 @@
 (require :asdf)
 (asdf:load-system :lisp-graphics/studio)
-(in-package #:lisp-graphics/studio/native)
+(in-package #:lisp-graphics/studio/app)
 (sb-ext:add-package-local-nickname "A" "LISP-GRAPHICS/UI/RUNTIME")
 
 (dolist (place (append (mapcar #'first *panels*) '(:first :interface :art-page :lisp-page :running-page :scene :sprite :map :particles :film :score :walk)))

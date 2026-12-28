@@ -1,6 +1,6 @@
 (require :asdf)
 (asdf:load-system :lisp-graphics/studio)
-(in-package #:lisp-graphics/studio/native)
+(in-package #:lisp-graphics/studio/app)
 
 (defparameter *dir* (ensure-directories-exist (merge-pathnames (title "lge-release-~36R/" (random (expt 36 8) (make-random-state t))) (uiop:temporary-directory))))
 (defun at (name) (merge-pathnames name *dir*))

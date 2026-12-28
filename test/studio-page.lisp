@@ -4,7 +4,7 @@
 (load "test/live-harness.lisp")
 (defpackage #:lisp-graphics/test/studio-page
   (:use #:cl)
-  (:local-nicknames (#:page #:lisp-graphics/test/live-harness) (#:studio #:lisp-graphics/studio/native) (#:rt #:lisp-graphics/ui/runtime)))
+  (:local-nicknames (#:page #:lisp-graphics/test/live-harness) (#:studio #:lisp-graphics/studio/app) (#:rt #:lisp-graphics/ui/runtime)))
 (in-package #:lisp-graphics/test/studio-page)
 
 (defun shown (id) (format nil "document.querySelector('[data-id=\"~A\"]')" id))

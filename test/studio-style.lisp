@@ -1,5 +1,5 @@
 (handler-bind ((warning #'muffle-warning)) (let ((*standard-output* (make-broadcast-stream))) (asdf:load-system :lisp-graphics/studio)))
-(in-package #:lisp-graphics/studio/native)
+(in-package #:lisp-graphics/studio/app)
 
 (let ((inside '("lisp-graphics/ui/runtime" "lisp-graphics/ui/presentation" "lisp-graphics/ui/layout" "lisp-graphics/ui/widget")))
   (dolist (part (asdf:component-children (asdf:find-system :lisp-graphics/studio)))

@@ -14,7 +14,7 @@ chmod +x "$root/MacOS/Studio"
     "$(pkg-config --variable=libdir sdl3)/libSDL3.0.dylib" \
     "$(pkg-config --variable=libdir cairo)/libcairo.2.dylib" \
     "$(pkg-config --variable=libdir pangocairo)/libpangocairo-1.0.0.dylib"
-./lge lisp --script native/studio/package.lisp "$root/Resources/studio.core"
+./lge lisp --script tools/studio-package.lisp "$root/Resources/studio.core"
 codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"
 (cd / && "$root/MacOS/Studio" --self-test)

@@ -1,5 +1,5 @@
 (asdf:load-system :lisp-graphics/studio)
-(in-package #:lisp-graphics/studio/native)
+(in-package #:lisp-graphics/studio/app)
 
 (defun overlapping-gates ()
   (let ((run (r:start (tr:scene-adapter (document *work*) "main") (draft:head (writer *work*)))))

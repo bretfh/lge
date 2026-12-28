@@ -28,7 +28,7 @@
     (propagated-inputs (map specification->package '("cairo" "sdl3")))
     (arguments
      (list
-      #:make-flags #~(list "-C" "native/embed" "CC=gcc" (string-append "PREFIX=" #$output))
+      #:make-flags #~(list "-C" "src/embed" "CC=gcc" (string-append "PREFIX=" #$output))
       #:phases
       #~(modify-phases %standard-phases
           (delete 'configure)

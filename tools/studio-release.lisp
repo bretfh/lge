@@ -1,6 +1,6 @@
 (require :asdf)
 (asdf:load-system :lisp-graphics/studio)
-(in-package #:lisp-graphics/studio/native)
+(in-package #:lisp-graphics/studio/app)
 (destructuring-bind (&optional (version "") (signer "")) (uiop:command-line-arguments)
   (when (equal version "") (error "Give the release a version, such as tools/workflow release 1.0"))
   (format t "~&~{~A~%~}" (mapcar #'uiop:native-namestring

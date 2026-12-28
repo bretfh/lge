@@ -35,7 +35,7 @@ building interfaces and simulating games.  The base system runs headlessly.")
            #~(modify-phases %standard-phases
                (add-after 'unpack 'resolve-native-libraries
                  (lambda* (#:key inputs #:allow-other-keys)
-                   (substitute* '("native/application/sdl.lisp" "native/application/paint.lisp")
+                   (substitute* '("src/sdl.lisp" "src/window/cairo.lisp")
                      (("lib(SDL3|cairo|pangocairo-1.0)\\.so\\.[02]" lib)
                       (search-input-file inputs (string-append "/lib/" lib)))))))))
     (inputs (append (map specification->package '("sdl3" "cairo" "pango" "sbcl-babel"

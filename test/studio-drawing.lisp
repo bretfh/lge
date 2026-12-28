@@ -1,5 +1,5 @@
 (asdf:load-system :lisp-graphics/studio)
-(in-package #:lisp-graphics/studio/native)
+(in-package #:lisp-graphics/studio/app)
 
 (let* ((bottom (ui:drawing-layer :rectangle "Shadow" :color #xff0000))
        (top (ui:drawing-layer :rectangle "Light" :color #x0000ff))

@@ -1,6 +1,6 @@
 ---
 name: lge-engine
-description: Change LGE itself - the engine under src/ and native/, Studio, its tests, build or release. Skip for a project that only uses LGE.
+description: Change LGE itself - the engine and Studio under src/, its tests, build or release. Skip for a project that only uses LGE.
 ---
 
 # Change the engine or Studio
@@ -20,8 +20,8 @@ call and use it from there.
 | `src/canvas.lisp`, `src/render.lisp`, `src/resource.lisp` | Drawing and assets |
 | `src/studio/` | What Studio knows about projects, documents, git and checks |
 | `src/builder.lisp`, `src/builder/` | Windows read from source and written back |
-| `native/application/` | SDL, GPU, Cairo and audio |
-| `native/studio/` | Studio's pages and panels |
+| `src/app-sdl.lisp`, `src/window/`, `src/sdl/`, `src/gpu/` | The window side: SDL, GPU, Cairo and audio |
+| `src/studio/app/` | Studio's pages and panels |
 | `src/client/`, `src/serve/` | The browser side, compiled by JSCL, and its server |
 
 ## Write it the way it is written
@@ -45,7 +45,7 @@ call and use it from there.
 | --- | --- |
 | Anything | `./lge check check` |
 | `src/ui` | `./lge check widget page app-parity` |
-| `native/`, `src/studio`, Studio | `./lge check studio` |
+| `src/window`, `src/sdl`, `src/studio` | `./lge check studio` |
 | `src/client`, `src/serve` | `./lge check browser` |
 | Exported names or docstrings | `./lge check documentation` |
 

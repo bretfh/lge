@@ -78,7 +78,7 @@ an accessible name. A text label is preferable to an unfamiliar icon.
 
 ** Type, spacing and color
 
-The stylesheet in native/studio/style.lisp owns both themes. Use title
+The stylesheet in src/studio/app/style.lisp owns both themes. Use title
 18 px for context, strong 15 px for sections, body 14 px for labels and
 actions, and tiny 13 px for secondary metadata. Use 34 px actions, a
 40 px inspector stride, 4–6 px inside groups, and 10–14 px outer padding.

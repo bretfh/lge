@@ -1,5 +1,5 @@
 (asdf:load-system :lisp-graphics/studio)
-(in-package #:lisp-graphics/studio/native)
+(in-package #:lisp-graphics/studio/app)
 
 (defun sample-effect (effect time)
   (let ((all nil))

@@ -68,8 +68,8 @@
     (format t "PASS ~A ~A swapchain, OS pointer, keyboard, text, wheel and resize~%"
             (sdl:driver) (gpu:driver (app-device app)))))
 
-(lisp-graphics/studio/native:with-project ((merge-pathnames "window-test.json" (uiop:getenv "LGE_TEST_DIR")))
-  (with-app (app (lisp-graphics/studio/native:editor))
+(lisp-graphics/studio/app:with-project ((merge-pathnames "window-test.json" (uiop:getenv "LGE_TEST_DIR")))
+  (with-app (app (lisp-graphics/studio/app:editor))
     (when *wayland* (sway "output" "HEADLESS-1" "mode" "1280x800"))
     (let ((window (prepare-window app "^LGE Studio$")))
       (press-control app window "node/player")

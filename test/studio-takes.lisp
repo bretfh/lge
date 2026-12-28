@@ -1,5 +1,5 @@
 (asdf:load-system :lisp-graphics/studio)
-(in-package #:lisp-graphics/studio/native)
+(in-package #:lisp-graphics/studio/app)
 
 (defun haul (price)
   (let* ((adapter (lisp-graphics/studio/replay:make-adapter "Haul" "1" (lambda (seed) (vector seed))
@@ -73,7 +73,7 @@
     (reject (object "key" "branch" "value" "true"))
     (assert (equal "false" (cell "after" "change" "observation")))
     (reset-take)
-    (setf *path* (truename "native/studio/take.lisp"))
+    (setf *path* (truename "src/studio/app/take.lisp"))
     (assert (and (zerop (field (take-state) "available")) (null (field (take-state) "info"))))
     (reject (object "key" "build"))
     (format t "Native replay passed navigation, branching, restoration, rebuild, capture and project isolation.~%")))

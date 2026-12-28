@@ -90,8 +90,7 @@ Use LOOKUP for one structured result, or TASKS to choose an entry point.")
            (file (and path (uiop:subpathp (truename path) (truename root)))))
       (when file
         (let ((relative (namestring file)))
-          (when (or (uiop:string-prefix-p "src/" relative)
-                    (uiop:string-prefix-p "native/" relative))
+          (when (uiop:string-prefix-p "src/" relative)
             relative))))))
 
 (defun signature (symbol)

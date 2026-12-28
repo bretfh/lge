@@ -1,6 +1,6 @@
 (require :asdf)
-(unless (find-package :lisp-graphics/studio/native) (asdf:load-system :lisp-graphics/studio))
-(in-package #:lisp-graphics/studio/native)
+(unless (find-package :lisp-graphics/studio/app) (asdf:load-system :lisp-graphics/studio))
+(in-package #:lisp-graphics/studio/app)
 (sb-ext:add-package-local-nickname "A" "LISP-GRAPHICS/UI/RUNTIME")
 (load "test/music-steps.lisp")
 

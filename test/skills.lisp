@@ -57,7 +57,7 @@
                                 :output :string :error-output :output)))
     (assert (search "\"Start\"" said)) (assert (search "\"Pause\"" said)))
   (assert (= 420 (lisp-graphics/paint:picture-size picture))))
-(in-package #:lisp-graphics/studio/native)
+(in-package #:lisp-graphics/studio/app)
 (start :path "examples/egg/egg.asd"
        :check (lambda ()
                 (first-page *editor*) (win:frame *editor*)

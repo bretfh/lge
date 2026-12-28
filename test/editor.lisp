@@ -4,7 +4,7 @@
   (:local-nicknames (#:ed #:lisp-graphics/editor)))
 (in-package #:editor-test)
 
-(assert (notany #'find-package '(:lisp-graphics/ui :lisp-graphics/studio/native :lisp-graphics/scene)))
+(assert (notany #'find-package '(:lisp-graphics/ui :lisp-graphics/studio/app :lisp-graphics/scene)))
 (defun rejected (thunk)
   (assert (handler-case (progn (funcall thunk) nil) (error () t))))
 (defun batch (buffer commands)

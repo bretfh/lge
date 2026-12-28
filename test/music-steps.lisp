@@ -1,4 +1,4 @@
-(in-package #:lisp-graphics/studio/native)
+(in-package #:lisp-graphics/studio/app)
 
 (defmacro exercise-music ()
   '(progn

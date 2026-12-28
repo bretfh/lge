@@ -20,7 +20,7 @@
   (loop repeat 6000 thereis (first (studio:program-hosts program))
         do (unless (eq :running (studio:program-status program)) (finished program) (return)) (sleep .01)))
 
-(assert (notany #'find-package '(:lisp-graphics/studio/native :lisp-graphics/sdl)))
+(assert (notany #'find-package '(:lisp-graphics/studio/app :lisp-graphics/sdl)))
 
 (let ((text "#| a |# (defun a (x) #\\( \"b ) \\\" \" '(1 . 2)) ; (
 #+sbcl (defmethod (setf b) (v (x (eql :c)) y) #\\Space |odd ) name|) #-sbcl (defvar d) #.(boom)"))

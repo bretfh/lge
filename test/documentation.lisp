@@ -3,7 +3,7 @@
 (asdf:load-system :lisp-graphics/workspace)
 (asdf:load-system :lisp-graphics/browser-scene)
 (assert (not (find-package :lisp-graphics/sdl)))
-(assert (not (find-package :lisp-graphics/studio/native)))
+(assert (not (find-package :lisp-graphics/studio/app)))
 (asdf:load-system :lisp-graphics/studio-mcp)
 (asdf:load-system :lisp-graphics/handoff)
 (load (merge-pathnames "examples.lisp" *load-truename*))

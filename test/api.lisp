@@ -3,7 +3,7 @@
   (:use #:cl)
   (:local-nicknames (#:studio #:lisp-graphics/studio) (#:ui #:lisp-graphics/ui) (#:app #:lisp-graphics/app) (#:draft #:lisp-graphics/draft)
                     (#:d #:lisp-graphics/studio/documents) (#:source #:lisp-graphics/source) (#:ed #:lisp-graphics/editor)
-                    (#:provider #:lisp-graphics/provider) (#:n #:lisp-graphics/studio/native)))
+                    (#:provider #:lisp-graphics/provider) (#:n #:lisp-graphics/studio/app)))
 (in-package #:api-check)
 
 (defparameter *dir* (uiop:ensure-directory-pathname (or (uiop:getenv "LGE_TEST_DIR") (error "Use ./lge check"))))
