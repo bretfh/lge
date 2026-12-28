@@ -6,6 +6,11 @@
   (:documentation "Play scores in Studio on a SuperCollider server, and make sound files with it."))
 (in-package #:lisp-graphics/studio/collider)
 
+(defun existing-folders (paths)
+  "The folders of PATHS that are there. scsynth reports an error for any other."
+  (loop for path in paths for folder = (and path (uiop:directory-exists-p path)) when folder collect (uiop:native-namestring folder)))
+(setf sc::*sc-plugin-paths* (existing-folders sc::*sc-plugin-paths*))
+
 (defparameter *bank*
   (list
    (defsynth glass ((hz 440) (amp 0.1) (pan 0))

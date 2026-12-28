@@ -3,6 +3,7 @@
   (:use #:cl)
   (:local-nicknames (#:score #:lisp-graphics/score) (#:studio #:lisp-graphics/studio/native) (#:collider #:lisp-graphics/studio/collider)))
 (in-package #:lisp-graphics/test/collider)
+(assert (equal (list (uiop:native-namestring (truename "test/"))) (collider::existing-folders '("test/" nil "~/no-such-folder/"))))
 
 (defun tune (gain &key (loop t))
   (make-instance 'score:score :bpm 120 :beats 4 :loop loop
