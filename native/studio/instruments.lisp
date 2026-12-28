@@ -134,11 +134,21 @@
 (defun patch-text (editor)
   (or (studio:current-text (panel-project editor) (patch-file editor)) "(sin-osc.ar hz)"))
 
+(defun collider-installed-p ()
+  "True where cl-collider can load. On macOS it needs the SuperCollider application."
+  #-darwin t
+  #+darwin (some #'uiop:directory-exists-p '("/Applications/SuperCollider.app/" "/Applications/SuperCollider/SuperCollider.app/")))
+(defun load-collider ()
+  "Load the part of Studio that plays scores with SuperCollider."
+  (unless (find-package :lisp-graphics/studio/collider)
+    (unless (collider-installed-p) (error "Install SuperCollider in Applications to use it here."))
+    (asdf:load-system :lisp-graphics/collider)))
+
 (defun patch-samples (editor voice &optional (text (patch-text editor)))
   (let ((stamp (list text (copy-tree (score:voice-form voice)))))
     (unless (equal (first (pending-patch editor)) stamp)
       (unless (trusted-p (panel-project editor)) (error "Trust this project before loading SuperCollider."))
-      (unless (find-package :lisp-graphics/studio/collider) (asdf:load-system :lisp-graphics/collider))
+      (load-collider)
       (let ((samples (uiop:symbol-call :lisp-graphics/studio/collider :render-instrument text voice)))
         (setf (pending-patch editor) (list stamp samples))))
     (second (pending-patch editor))))

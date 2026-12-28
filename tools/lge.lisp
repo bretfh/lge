@@ -31,7 +31,8 @@
   (format t "~&~A~%" (uiop:native-namestring (call :lisp-graphics/studio :project-directory (call :lisp-graphics/studio :new-project name :template (intern (string-upcase kind) :keyword))))))
 
 (defcommand :studio "[PROJECT] [--browser]" "Open Studio on a project, or on its Projects page." (&rest arguments)
-  (load-systems (if (asdf:find-system :cl-collider nil) :lisp-graphics/collider :lisp-graphics/studio))
+  (load-systems :lisp-graphics/studio)
+  (when (and (asdf:find-system :cl-collider nil) (call :lisp-graphics/studio/native :collider-installed-p)) (load-systems :lisp-graphics/collider))
   (call :lisp-graphics/studio/native :run-studio (loop for argument in arguments for folder = (project-folder argument) collect (if folder (namestring folder) argument))))
 
 (defcommand :run "[PROJECT]" "Run a project." (&optional project)
