@@ -33,13 +33,16 @@
         (unless apart
           (finished-program project name)
           (let* ((made (make-release (make-instance 'release :name name :version "1.0" :executable (built-program) :folder (studio:build-folder *export*))))
-                 (program (merge-pathnames (title "~A-1.0-linux-~(~A~)/~A" name (machine-type) name) (studio:build-folder *export*))))
+                 (stem (string-right-trim "/" (namestring (merge-pathnames (title "~A-1.0-" name) (studio:build-folder *export*)))))
+                 (program (packaging:program-in (find-if (lambda (folder) (uiop:string-prefix-p stem (namestring folder))) (uiop:subdirectories (studio:build-folder *export*))) name)))
             (assert (every #'probe-file made))
             (assert (starts-p program))
-            (uiop:run-program (list (namestring program) "--install"))
-            (assert (starts-p (merge-pathnames ".local/bin/first" (user-homedir-pathname))))
-            (uiop:run-program (list (namestring program) "--uninstall")))
-          (format t "~&PASS it is built, released, installed and started~%"))))
+            #+linux
+            (progn
+              (uiop:run-program (list (namestring program) "--install"))
+              (assert (starts-p (merge-pathnames ".local/bin/first" (user-homedir-pathname))))
+              (uiop:run-program (list (namestring program) "--uninstall"))))
+          (format t "~&PASS it is built, released~A and started~%" #+linux ", installed" #-linux ""))))
     (assert (starts-p (finished-program (studio:new-project "third" :in *studio-dir* :template :3d) "third")))
     (format t "~&PASS a 3D game is built and draws~%")))
 (setf *studio-dir* (ensure-directories-exist (merge-pathnames "work/" (user-homedir-pathname))))

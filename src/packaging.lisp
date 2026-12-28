@@ -1,7 +1,7 @@
 (defpackage #:lisp-graphics/packaging
   (:use #:cl)
   (:local-nicknames (#:studio #:lisp-graphics/studio))
-  (:export #:*lisp* #:bake #:playable-file)
+  (:export #:*lisp* #:bake #:program-in #:seal #:playable-file)
   (:documentation "Turn a system into programs that need no Lisp. The Lisp that builds one saves itself with the system in it."))
 (in-package #:lisp-graphics/packaging)
 
@@ -37,11 +37,22 @@
     (flet ((name (file) (uiop:native-namestring (engine-file file))))
       (list "env" "LGE_LISP=miser" (name "lge") "lisp" "-l" (name "tools/engine.lisp") "load.lisp"))))
 
+(defun program-in (folder name)
+  "The program called NAME in FOLDER, which on macOS can be inside an application, or NIL."
+  (loop for form in '("~A" "~:*~A.app/Contents/MacOS/~A") for file = (uiop:file-exists-p (merge-pathnames (format nil form name) folder)) when file return file))
+(defun seal (folder)
+  "Sign the applications in FOLDER, unless this is not macOS. Without a signature it does not start them."
+  (dolist (each (uiop:subdirectories folder))
+    (when (uiop:string-suffix-p (first (last (pathname-directory each))) ".app")
+      (uiop:run-program (list "codesign" "--force" "--sign" "-" (string-right-trim "/" (uiop:native-namestring each))) :error-output :interactive))))
+
 (defun save-program (lisp work folder name)
   "Build the program in WORK and put it in FOLDER as NAME, with its libraries when it has its own."
-  (run-in work (program-command lisp))
-  (loop for (from to) in `(("program" ,name) ("lib/" "lib/")) for made = (merge-pathnames from work)
-        when (or (uiop:file-exists-p made) (uiop:directory-exists-p made)) do (rename-file made (merge-pathnames to folder))))
+  (let ((made (ensure-directories-exist (merge-pathnames "program/" work))))
+    (run-in work (program-command lisp))
+    (seal made)
+    (uiop:run-program (list "sh" "-c" "mv \"$1\"* \"$2\"" "sh" (uiop:native-namestring made) (uiop:native-namestring folder)) :error-output :interactive))
+  (or (program-in folder name) (error "~A did not save" name)))
 
 (defun bake (folder name &optional (lisp *lisp*))
   "Make the program called NAME in FOLDER, where STUDIO:EXPORT has described the system."
@@ -51,7 +62,7 @@
 
 (defun playable-file (build)
   "The program made by BUILD, once there is one."
-  (uiop:file-exists-p (merge-pathnames (studio:build-name build) (studio:build-folder build))))
+  (program-in (studio:build-folder build) (studio:build-name build)))
 
 (defclass program-build (studio:build) ((lisp :initform *lisp* :reader build-lisp)))
 (defmethod studio:built-file ((build program-build)) (playable-file build))

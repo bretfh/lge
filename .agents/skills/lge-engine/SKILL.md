@@ -23,6 +23,8 @@ call and use it from there.
 | `src/app-sdl.lisp`, `src/window/`, `src/sdl/`, `src/gpu/` | The window side: SDL, GPU, Cairo and audio |
 | `src/studio/app/` | Studio's pages and panels |
 | `src/client/`, `src/serve/` | The browser side, compiled by JSCL, and its server |
+| `src/packaging.lisp`, `src/deploy.lisp`, `tools/` | Building programs and Studio itself, and the script behind each command |
+| `tools/miser/` | Starting Miser, and the changes a few libraries need for it |
 
 ## Write it the way it is written
 

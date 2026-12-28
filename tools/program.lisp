@@ -14,6 +14,7 @@
           ((lisp-graphics/run/install:asked
             (make-instance 'lisp-graphics/run/install:installation :name *name* :icon (application-icon)) arguments))
           (t (lisp-graphics/run/report:call-with-reports *start* :application *name* :revision *revision*)))))
+(defparameter *program* (ensure-directories-exist (merge-pathnames (format nil "program/~A" *name*) (uiop:getcwd))))
 ;; A program finds its C libraries where they were when it was built, or else where the system keeps them.
 (when (uiop:getenvp "LD_LIBRARY_PATH")
   (setf cffi:*foreign-library-directories*
@@ -30,14 +31,14 @@
         (dolist (each (list name `(setf ,name))) (when (fboundp each) (hold (fdefinition each)))))))
   "Stripping drops every method on a symbol whose specializer nothing holds, though calls still reach it.")
 #+miser
-(miser-exe:save-executable "program" :toplevel (lambda () (setf *literals* nil) (start-application)) :level 3)
+(miser-exe:save-executable *program* :toplevel (lambda () (setf *literals* nil) (start-application)) :level 3)
 #+sbcl
-(when (find-package :lisp-graphics/deploy) (uiop:symbol-call :lisp-graphics/deploy :save "program" #'start-application))
+(when (find-package :lisp-graphics/deploy) (uiop:symbol-call :lisp-graphics/deploy :save *program* #'start-application :title *name*))
 #-miser
 (let ((folders cffi:*foreign-library-directories*))
   (dolist (library sb-alien::*shared-objects*)
     (let* ((name (sb-alien::shared-object-namestring library))
            (file (unless (find #\/ name) (some (lambda (folder) (uiop:file-exists-p (merge-pathnames name folder))) folders))))
       (when file (setf (sb-alien::shared-object-namestring library) (uiop:native-namestring (truename file))))))
-  (sb-ext:save-lisp-and-die "program" :executable t :save-runtime-options t
+  (sb-ext:save-lisp-and-die *program* :executable t :save-runtime-options t
     :toplevel (lambda () (asdf:clear-configuration) (uiop:call-image-restore-hook) (start-application) (finish-output) (sb-ext:exit))))

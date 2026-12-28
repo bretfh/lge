@@ -36,8 +36,15 @@ jobs:
       - name: Studio opens without SuperCollider
         run: ./lge studio --self-test
       - run: brew install --cask supercollider
-      - run: ./lge check native-gpu native-ui native-api canvas score app-sdl native-studio designer studio-editors studio-layout studio-style studio-walk studio-metal
-      - run: sh native/release "$(git describe --tags --always)"
+      - run: ./lge check native-gpu native-ui native-api canvas score app-sdl export native-studio designer studio-editors studio-layout studio-style studio-walk studio-metal
+      - run: tools/mac "$(git describe --tags --always)"
+      - name: The app makes games without LGE's source or Homebrew's libraries
+        run: |
+          brew uninstall --ignore-dependencies sdl3 cairo pango
+          mkdir "$RUNNER_TEMP/apart" && cp -R "output/release/LGE Studio.app" test/packaged-studio.lisp "$RUNNER_TEMP/apart"
+          mv src lisp-graphics.asd "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/apart"
+          HOME="$PWD" LGE_STUDIO_PLUGIN="$PWD/packaged-studio.lisp" "LGE Studio.app/Contents/MacOS/LGE Studio" --self-test
       - uses: actions/upload-artifact@v4
         if: github.ref == 'refs/heads/main'
         with:
