@@ -13,25 +13,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [engine, browser, studio]
-    name: linux ${{ matrix.suite }}
+        step: [check engine, check browser, check studio, try]
+    name: linux ${{ matrix.step }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          repository: bretfh/misericorde
-          path: output/misericorde
-          persist-credentials: false
-      - name: Install Dagger
-        run: |
-          curl -fsSL https://github.com/dagger/dagger/releases/download/v1.0.0/dagger_v1.0.0_linux_amd64.tar.gz -o "$RUNNER_TEMP/dagger.tar.gz"
-          echo "c904337c5b2bb118dfbb56531a36e927bc32310211a13550c2c23bcb2de7db9d  $RUNNER_TEMP/dagger.tar.gz" | sha256sum -c -
-          sudo tar -xzf "$RUNNER_TEMP/dagger.tar.gz" -C /usr/local/bin dagger
-      - run: tools/workflow check ${{ matrix.suite }}
-        env:
-          MISERICORDE: output/misericorde
+      - uses: ./.github/dagger
+      - run: tools/workflow ${{ matrix.step }}
 
   mac:
     runs-on: macos-15

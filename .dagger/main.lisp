@@ -13,6 +13,12 @@
 
 (defun sh (container script) (dagger:with-exec container (list "/bin/sh" "-ec" script)))
 
+(defun told (container script)
+  "Run SCRIPT and give what it wrote, or fail with the end of that and without the backtraces."
+  (dagger:stdout (sh container (format nil "( set -e
+~A
+) >/tmp/log 2>&1 || { grep -vE '^ *[0-9]+: ' /tmp/log | tail -c 60000 >&2; exit 1; }; cat /tmp/log" script))))
+
 (defun packages (container &rest names)
   (sh container (format nil "apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -qy --no-install-recommends ~{~A~^ ~} && rm -rf /var/lib/apt/lists" names)))
 
@@ -43,6 +49,21 @@ cmake -S /sdl -B /build -DCMAKE_BUILD_TYPE=MinSizeRel -DSDL_SHARED=ON -DSDL_STAT
   -DSDL_OFFSCREEN=ON -DSDL_OPENGL=ON
 cmake --build /build -j\"$(nproc)\"
 mkdir /out && cp -L /build/libSDL3.so.0 /out/ && strip /out/libSDL3.so.0")
+      (dagger:subdirectory "/out")))
+
+(defun cairo ()
+  "Cairo without X11, which LGE does not draw with and a graphics driver brings its own copy of."
+  (-> (debian)
+      (packages "build-essential" "python3" "ninja-build" "pkg-config" "libpixman-1-dev" "libpng-dev" "libfreetype-dev" "libfontconfig-dev" "zlib1g-dev")
+      (dagger:with-file "/tmp/cairo.tar.xz" (download "https://cairographics.org/releases/cairo-1.18.4.tar.xz"
+                                                      "445ed8208a6e4823de1226a74ca319d3600e83f6369f99b14265006599c32ccb"))
+      (dagger:with-file "/tmp/meson.tar.gz" (download "https://github.com/mesonbuild/meson/releases/download/1.9.1/meson-1.9.1.tar.gz"
+                                                      "4e076606f2afff7881d195574bddcd8d89286f35a17b4977a216f535dc0c74ac"))
+      (sh "mkdir /cairo /meson && tar -xJf /tmp/cairo.tar.xz -C /cairo --strip-components=1 && tar -xzf /tmp/meson.tar.gz -C /meson --strip-components=1
+python3 /meson/meson.py setup /build /cairo --buildtype=release --auto-features=disabled -Dfontconfig=enabled -Dfreetype=enabled -Dpng=enabled -Dzlib=enabled
+python3 /meson/meson.py compile -C /build cairo
+mkdir /out && find /build/src -maxdepth 1 -type f -name 'libcairo.so.2.*' -exec cp {} /out/libcairo.so.2 ';'
+strip /out/libcairo.so.2")
       (dagger:subdirectory "/out")))
 
 (defun jscl ()
@@ -78,9 +99,46 @@ mkdir /out && cp -L /build/libSDL3.so.0 /out/ && strip /out/libSDL3.so.0")
   "Run LGE's own tests. SUITES names some of them, and is empty for all."
   (-> (environment source)
       (dagger:with-directory "/lge" source)
-      (sh (format nil "./lge check ~A >/tmp/log 2>&1 || { grep -vE '^ *[0-9]+: ' /tmp/log | tail -c 60000 >&2; exit 1; }; cat /tmp/log" suites))
-      dagger:stdout))
+      (told (format nil "./lge check ~A" suites))))
+
+(defun studio (source)
+  "Studio and what it needs in one folder, to run on a Linux with nothing but a graphics driver and a font."
+  (-> (environment source)
+      (packages "patchelf")
+      (dagger:with-directory "/opt/cairo" (cairo))
+      (dagger:with-env-variable "LGE_LIBRARIES" "/opt/cairo:/usr/local/lib/lge")
+      (dagger:with-env-variable "LD_LIBRARY_PATH" "/opt/cairo:/usr/local/lib/lge")
+      (dagger:with-directory "/lge" source)
+      (sh "mkdir -p /out/lge-studio && SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy ./lge lisp --script native/studio/package.lisp /out/lge-studio/lge-studio && rm -rf /out/lge-studio/build")
+      (dagger:subdirectory "/out/lge-studio")))
+
+(defun release (source version)
+  "The finished Studio as an archive to give to people, with its checksum."
+  (-> (environment source)
+      (dagger:with-directory "/lge" source)
+      (dagger:with-directory "/lge/output/release" (studio source))
+      (dagger:with-exec (list "./lge" "lisp" "--script" "tools/studio-release.lisp" version))
+      (sh "mkdir /dist && cp output/release/*.tar.gz output/release/*.sha256 /dist/")
+      (dagger:subdirectory "/dist")))
+
+(defun try (source)
+  "Run the finished Studio where there is no Lisp, no source, no SDL, no Cairo and no Pango, and make a game with it."
+  (-> (debian)
+      (packages "libvulkan1" "mesa-vulkan-drivers" "libegl1" "libgles2" "libgl1-mesa-dri" "libegl-mesa0" "fonts-dejavu-core")
+      (dagger:with-directory "/opt/lge" (studio source))
+      (dagger:with-file "/opt/check.lisp" (dagger:file source "native/studio/release-check.lisp"))
+      (dagger:with-env-variable "HOME" "/root")
+      (dagger:with-env-variable "SDL_VIDEO_DRIVER" "offscreen")
+      (dagger:with-env-variable "SDL_AUDIO_DRIVER" "dummy")
+      (told "! ldconfig -p | grep -E 'libSDL3|libcairo|libpango'
+ls -l /opt/lge /opt/lge/lib; du -sh /opt/lge
+ldd /opt/lge/lib/* | grep 'not found' && exit 1
+/opt/lge/lge-studio --self-test
+LGE_STUDIO_PLUGIN=/opt/check.lisp /opt/lge/lge-studio --self-test")))
 
 (dagger:register 'systems '((source :directory)) :directory)
 (dagger:register 'environment '((source :directory)) :container)
+(dagger:register 'studio '((source :directory)) :directory)
+(dagger:register 'release '((source :directory) (version :string)) :directory)
+(dagger:register 'try '((source :directory)) :string)
 (dagger:register 'check '((source :directory) (suites :string)) :string)

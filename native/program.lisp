@@ -33,6 +33,8 @@
 #+miser
 (miser-exe:save-the-world "program.mir" :toplevel (lambda () (setf *literals* nil) (start-application)) :level 3 :exit t
   :drop-packages (mapcar #'package-name (remove-if-not #'tool-package-p (list-all-packages))))
+#+sbcl
+(when (find-package :lisp-graphics/deploy) (uiop:symbol-call :lisp-graphics/deploy :save "program" #'start-application))
 #-miser
 (let ((folders (remove nil (uiop:getenv-absolute-directories "LD_LIBRARY_PATH"))))
   (setf cffi:*foreign-library-directories* (append cffi:*foreign-library-directories* folders))

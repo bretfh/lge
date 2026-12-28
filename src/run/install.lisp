@@ -1,12 +1,12 @@
 (defpackage #:lisp-graphics/run/install
   (:use #:cl)
   (:documentation "Put a finished application in a person's menu and take it out again.")
-  (:export #:installation #:places #:install #:uninstall #:asked))
+  (:export #:installation #:places #:install #:uninstall #:asked #:folders-of))
 (in-package #:lisp-graphics/run/install)
 
 (defclass installation ()
   ((name :initarg :name :reader name-of) (title :initarg :title :reader title-of) (icon :initarg :icon :initform nil :reader icon-of)
-   (executable :initarg :executable :initform (truename "/proc/self/exe") :reader executable-of) (category :initarg :category :initform "Game" :reader category-of))
+   (executable :initarg :executable :initform (probe-file "/proc/self/exe") :reader executable-of) (category :initarg :category :initform "Game" :reader category-of))
   (:documentation "One application for one person. ICON is a PNG file or NIL."))
 (defmethod initialize-instance :after ((installation installation) &key)
   (unless (slot-boundp installation 'title) (setf (slot-value installation 'title) (name-of installation)))
@@ -27,6 +27,10 @@
   (let ((command (getf (places installation) :command)))
     (or (not (occupied-p command)) (equal (link-target command) (native (getf (places installation) :program))))))
 
+(defun folders-of (executable)
+  "The folders beside EXECUTABLE that it needs, its C libraries and what it serves to browsers."
+  (loop for name in '("lib/" "client/") for folder = (uiop:directory-exists-p (merge-pathnames name (uiop:pathname-directory-pathname executable))) when folder collect folder))
+
 (defgeneric install (installation)
   (:documentation "Copy the program for this person, with a command and a menu entry. Installing a newer one replaces it.")
   (:method ((installation installation))
@@ -35,6 +39,10 @@
       (dolist (path (list program command entry)) (ensure-directories-exist path))
       (run "install" "-m755" "-T" (native (executable-of installation)) (format nil "~A.new" (native program)))
       (run "mv" "-fT" (format nil "~A.new" (native program)) (native program))
+      (dolist (folder (folders-of (executable-of installation)))
+        (let ((copy (string-right-trim "/" (native (merge-pathnames (format nil "~A/" (first (last (pathname-directory folder)))) (uiop:pathname-directory-pathname program))))))
+          (run "rm" "-rf" copy)
+          (run "cp" "-R" (string-right-trim "/" (native folder)) copy)))
       (run "ln" "-sfnT" (native program) (native command))
       (when (icon-of installation) (ensure-directories-exist icon) (run "install" "-m644" "-T" (native (icon-of installation)) (native icon)))
       (with-open-file (out entry :direction :output :if-exists :supersede :external-format :utf-8)
@@ -45,12 +53,16 @@
   (:documentation "Remove what INSTALL put there. Saved work and reports stay.")
   (:method ((installation installation))
     (unless (mine-p installation) (error "~A belongs to something else" (native (getf (places installation) :command))))
+    (dolist (folder (folders-of (getf (places installation) :program))) (run "rm" "-rf" (native folder)))
     (loop for (nil path) on (places installation) by #'cddr do (run "rm" "-f" (native path)))
     (uiop:run-program (list "rmdir" (native (uiop:pathname-directory-pathname (getf (places installation) :program)))) :ignore-error-status t)
     installation))
 
 (defgeneric asked (installation arguments)
   (:documentation "Do what --install or --uninstall in ARGUMENTS asks. False when neither is there.")
+  (:method :before ((installation installation) arguments)
+    (when (and (null (executable-of installation)) (intersection '("--install" "--uninstall") arguments :test #'equal))
+      (error "This works on Linux. On macOS, drag the application to Applications or to the Trash.")))
   (:method ((installation installation) arguments)
     (cond ((member "--install" arguments :test #'equal) (format t "~&~A is installed. Start it from the menu or with ~A~%" (title-of installation) (install installation)) t)
           ((member "--uninstall" arguments :test #'equal) (uninstall installation) (format t "~&~A is removed. Your files are still there.~%" (title-of installation)) t))))

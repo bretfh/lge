@@ -1,0 +1,16 @@
+name: Dagger
+description: The pinned Dagger, and misericorde, for tools/workflow
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@v4
+      with:
+        repository: bretfh/misericorde
+        path: output/misericorde
+        persist-credentials: false
+    - shell: bash
+      run: |
+        curl -fsSL https://github.com/dagger/dagger/releases/download/v1.0.0/dagger_v1.0.0_linux_amd64.tar.gz -o "$RUNNER_TEMP/dagger.tar.gz"
+        echo "c904337c5b2bb118dfbb56531a36e927bc32310211a13550c2c23bcb2de7db9d  $RUNNER_TEMP/dagger.tar.gz" | sha256sum -c -
+        sudo tar -xzf "$RUNNER_TEMP/dagger.tar.gz" -C /usr/local/bin dagger
+        echo "MISERICORDE=output/misericorde" >> "$GITHUB_ENV"

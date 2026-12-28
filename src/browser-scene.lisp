@@ -68,10 +68,11 @@ client ID to initialize that viewer, or NIL to broadcast a frame."
       (when (playing g)
         (key-change g (lisp-graphics/wire/scene:act-name frame) (lisp-graphics/wire/scene:act-down frame))))))
 
+(defvar *shipped-client* nil "A folder that holds the compiled client, in a program that came without its source.")
 (defun ensure-client ()
   "Build the scene browser client if missing or stale. This sets the client
 build root to output/scene-client/ under the LGE system directory."
-  (setf lisp-graphics/build/client:*root* (asdf:system-relative-pathname :lisp-graphics "output/scene-client/"))
+  (setf lisp-graphics/build/client:*root* (or *shipped-client* (asdf:system-relative-pathname :lisp-graphics "output/scene-client/")))
   (when (or (lisp-graphics/build/client:stale-sources)
             (not (probe-file (merge-pathnames "static/jscl.js" (lisp-graphics/build/client:root)))))
     (lisp-graphics/build/jscl:compile-client)))

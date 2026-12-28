@@ -1,5 +1,6 @@
 #!/bin/sh
-# Run one step of .dagger/main.lisp, here as on GitHub: tools/workflow check engine
+# Run one step of .dagger/main.lisp, here as on GitHub, such as
+# tools/workflow check engine, or tools/workflow release 1.0 for output/release
 # It needs dagger, a running engine or docker, and misericorde beside this folder or in MISERICORDE.
 set -eu
 cd "$(dirname "$0")/.."
@@ -11,5 +12,8 @@ if ! cmp -s .dagger/main.lisp "$work/module/main.lisp"; then "$sdk/tools/module"
 rm -rf "$work/source"; mkdir -p "$work/source"
 git -c core.quotePath=off ls-files -co --exclude-standard | while IFS= read -r file; do if [ -e "$file" ]; then printf '%s\n' "$file"; fi; done |
     tar -c --no-recursion -T - | tar -x -C "$work/source"
-case $step in check) set -- --suites="$*" ;; esac
+case $step in
+    check) set -- --suites="$*" ;;
+    release) set -- --version="${1:?give a version}" export --path=output/release ;;
+esac
 exec dagger api call -m "$work/module" "$step" --source="$work/source" "$@"

@@ -108,8 +108,9 @@ Headless mode drives the same scene without opening a display.
 LGE_LISP=miser ./lge lisp -i    # a Miser REPL
 ~~~
 
-An SBCL program holds its Lisp and uses the libraries of the computer it was
-built on. A Miser program is smaller, and one of the two it makes runs on any
+An SBCL program holds its Lisp. Made in a downloaded Studio, it also has its C libraries
+beside it and runs on other Linux systems. Made with `./lge build`, it uses those of the
+computer it was built on. A Miser program is smaller, and one of the two it makes runs on any
 recent Linux. See [building with Miser](native/miser/README.md).
 
 ## Sound
@@ -145,9 +146,9 @@ See the [ASDF systems](lisp-graphics.asd) and [runnable examples](test/examples)
 name. `tools/workflow check engine` runs it in a clean Debian, with
 [Dagger](https://dagger.io) and `misericorde` in `../misericorde` or `MISERICORDE`. GitHub
 runs the same steps on each push, and `./lge check` itself on macOS.
-`sh native/release VERSION` packages Studio, and a `v*` tag publishes it. With
-`LGE_LISP=miser` the Linux program is made with Miser: a third of the download, but
-Studio draws much more slowly.
+`tools/workflow release VERSION` packages Studio for Linux in one folder with its libraries, and
+`tools/workflow try` runs that where nothing else is installed. `sh native/release VERSION` makes the
+macOS app, and a `v*` tag publishes both.
 
 ## Guix channel
 

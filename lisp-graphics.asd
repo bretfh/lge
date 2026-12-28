@@ -412,6 +412,11 @@
   :depends-on (#:lisp-graphics/project #:lisp-graphics/files #:alexandria #:cffi)
   :components ((:file "native/packaging")))
 
+(asdf:defsystem #:lisp-graphics/deploy
+  :description "Save a program with the C libraries it opens beside it"
+  :depends-on (#:lisp-graphics/app-sdl #:deploy)
+  :components ((:file "native/deploy")))
+
 (asdf:defsystem #:lisp-graphics/studio-app-tools
   :description "Scoped inspection and replay for an isolated SDL application"
   :depends-on (#:lisp-graphics/demo #:lisp-graphics/studio-mcp)

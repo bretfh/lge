@@ -1,57 +1,21 @@
 #!/bin/sh
-# Make Studio for people without Lisp: an archive for Linux, or an app for macOS.
-# LGE_LISP=miser makes the Linux program with Miser: a third of the download, and slower to draw.
+# Make Studio for people without Lisp, as an app for macOS. Linux has tools/workflow release.
 set -eu
-version=${1:?give a version} signer=${2:-} out=output/release
+version=${1:?give a version} out=output/release
+[ "$(uname)" = Darwin ] || { echo "On Linux, use tools/workflow release $version" >&2; exit 1; }
 mkdir -p "$out"
 
-if [ "$(uname)" = Darwin ]; then
-    app="$PWD/$out/LGE Studio.app" root="$PWD/$out/LGE Studio.app/Contents"
-    rm -rf "$app"
-    mkdir -p "$root/MacOS" "$root/Frameworks" "$root/Resources"
-    cp native/gpu/start-mac "$root/MacOS/Studio"
-    chmod +x "$root/MacOS/Studio"
-    ./lge lisp --script native/gpu/bundle.lisp "$root" \
-        "$(pkg-config --variable=libdir sdl3)/libSDL3.0.dylib" \
-        "$(pkg-config --variable=libdir cairo)/libcairo.2.dylib" \
-        "$(pkg-config --variable=libdir pangocairo)/libpangocairo-1.0.0.dylib"
-    ./lge lisp --script native/studio/package.lisp "$root/Resources/studio.core"
-    codesign --force --sign - "$app"
-    codesign --verify --deep --strict "$app"
-    (cd / && "$root/MacOS/Studio" --self-test)
-    ditto -c -k --keepParent "$app" "$out/lge-studio-$version-darwin-$(uname -m).zip"
-    exit
-fi
-
-if [ ! -e "$out/libSDL3.so.0" ]; then
-    mkdir -p "$out/sdl"
-    tar -xf "$(guix build -S sdl3 --no-grafts)" --strip-components=1 -C "$out/sdl"
-    guix shell --no-grafts alsa-lib pulseaudio vulkan-loader gcc-toolchain pkg-config cmake make patchelf wayland wayland-protocols \
-        libxkbcommon libx11 libxext libxrandr libxcursor libxi libxfixes mesa -- sh -ec '
-        cmake -S "$1/sdl" -B "$1/sdl/build" -DCMAKE_BUILD_TYPE=MinSizeRel -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
-            -DCMAKE_C_FLAGS="-ffunction-sections -fdata-sections" -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TEST_LIBRARY=OFF -DSDL_TESTS=OFF \
-            -DSDL_AUDIO=ON -DSDL_DUMMYAUDIO=ON -DSDL_DISKAUDIO=OFF -DSDL_JACK=OFF -DSDL_SNDIO=OFF -DSDL_PIPEWIRE=OFF \
-            -DSDL_PULSEAUDIO=ON -DSDL_PULSEAUDIO_SHARED=ON -DSDL_ALSA=ON -DSDL_ALSA_SHARED=ON \
-            -DSDL_JOYSTICK=OFF -DSDL_HAPTIC=OFF -DSDL_SENSOR=OFF -DSDL_CAMERA=OFF -DSDL_GPU=ON -DSDL_RENDER=OFF -DSDL_VULKAN=ON \
-            -DSDL_HIDAPI=OFF -DSDL_KMSDRM=OFF -DSDL_X11=ON -DSDL_X11_SHARED=ON -DSDL_X11_XSCRNSAVER=OFF -DSDL_X11_XTEST=OFF \
-            -DSDL_WAYLAND=ON -DSDL_WAYLAND_SHARED=ON -DSDL_WAYLAND_LIBDECOR=OFF -DSDL_OFFSCREEN=ON -DSDL_OPENGLES=OFF -DSDL_OPENGL=OFF
-        cmake --build "$1/sdl/build" --target SDL3-static -j"$(nproc)"
-        gcc -shared -Wl,-z,defs,-soname,libSDL3.so.0 -Wl,--whole-archive "$1/sdl/build/libSDL3.a" -Wl,--no-whole-archive \
-            -lm -ldl -pthread -o "$1/libSDL3.so.0"
-        patchelf --remove-rpath "$1/libSDL3.so.0"
-    ' sh "$out"
-fi
-lisp=${LGE_LISP:-sbcl}
-LGE_LISP=$lisp ./lge lisp --script native/studio/package.lisp "$out/lge-studio"
-if [ "$lisp" = sbcl ]; then
-    guix shell --no-grafts patchelf -- patchelf --remove-rpath --set-interpreter /lib64/ld-linux-x86-64.so.2 "$out/lge-studio"
-fi
-
-# Run it where there is no Lisp, no source and no guix profile of its own.
-guix shell -CF --no-grafts --no-cwd --expose="$PWD/$out/lge-studio=/opt/studio" --expose="$PWD/native/studio/release-check.lisp=/opt/check.lisp" \
-    mesa libffi sdl3 -e '(list (@ (gnu packages gcc) gcc) "lib")' zstd:lib pango cairo font-dejavu vulkan-loader bash-minimal coreutils tar gzip -- sh -ec '
-    run() { env -i PATH="$PATH" HOME=/tmp/person XDG_DATA_DIRS="$GUIX_ENVIRONMENT/share" LD_LIBRARY_PATH="$GUIX_ENVIRONMENT/lib" \
-                SDL_AUDIO_DRIVER=dummy SDL_VIDEO_DRIVER=offscreen LP_NUM_THREADS=3 MESA_SHADER_CACHE_DISABLE=true "$@"; }
-    run /opt/studio --self-test
-    run LGE_STUDIO_PLUGIN=/opt/check.lisp /opt/studio --self-test'
-LGE_LISP=sbcl ./lge lisp --script tools/studio-release.lisp "$version" "$signer"
+app="$PWD/$out/LGE Studio.app" root="$PWD/$out/LGE Studio.app/Contents"
+rm -rf "$app"
+mkdir -p "$root/MacOS" "$root/Frameworks" "$root/Resources"
+cp native/gpu/start-mac "$root/MacOS/Studio"
+chmod +x "$root/MacOS/Studio"
+./lge lisp --script native/gpu/bundle.lisp "$root" \
+    "$(pkg-config --variable=libdir sdl3)/libSDL3.0.dylib" \
+    "$(pkg-config --variable=libdir cairo)/libcairo.2.dylib" \
+    "$(pkg-config --variable=libdir pangocairo)/libpangocairo-1.0.0.dylib"
+./lge lisp --script native/studio/package.lisp "$root/Resources/studio.core"
+codesign --force --sign - "$app"
+codesign --verify --deep --strict "$app"
+(cd / && "$root/MacOS/Studio" --self-test)
+ditto -c -k --keepParent "$app" "$out/lge-studio-$version-darwin-$(uname -m).zip"
