@@ -31,6 +31,12 @@ runs:
     # Homebrew's ocicl runs on whichever sbcl comes first, so it goes before ours does.
     - shell: bash
       run: ocicl install && cp ocicl.csv ocicl/installed.csv
+    # The compiler of the browser client, at the commit .dagger/main.lisp uses.
+    - shell: bash
+      run: |
+        git clone -q https://github.com/jscl-project/jscl "$RUNNER_TEMP/jscl"
+        git -C "$RUNNER_TEMP/jscl" checkout -q 896f66eb75ae004ec5b21a3d6587a9171475f4ac
+        echo "JSCL_HOME=$RUNNER_TEMP/jscl/" >> "$GITHUB_ENV"
     - shell: bash
       env:
         VERSION: 2.6.8
