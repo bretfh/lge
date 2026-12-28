@@ -13,7 +13,7 @@
 ;; Resolve each entry point on its owning context. SDL may return different
 ;; addresses after a window is closed and a new one opened.
 (defstruct device (procedures (make-hash-table :test 'equal))
-                  (resources (make-hash-table :test 'equal)) (epoch 0) (uploaded 0))
+                  (resources (make-hash-table :test 'equal)) (epoch 0) (uploaded 0) arrays)
 (defvar *device*)
 (defun procedure (name)
   (let ((cache (device-procedures *device*)))
@@ -102,7 +102,9 @@
              (gl "AttachShader" :uint program :uint shader :void)))
       (gl "DeleteShader" :uint shader :void))))
 (defun link-program (program)
-  (let ((id (gl "CreateProgram" :uint)) (name (prog:name program)) (ok nil))
+  (let ((id (gl "CreateProgram" :uint)) (name (prog:name program)) (ok nil)
+        (prog:*version* (if sdl:*desktop-gl* "#version 410 core" prog:*version*))
+        (prog:*precision* (if sdl:*desktop-gl* "" prog:*precision*)))
     (unwind-protect
          (progn
            (attach-stage id name (prog:vertex program) #x8b31)
@@ -218,8 +220,10 @@
         (depth (and (tgt:depth target) (generate "Renderbuffers"))))
     (gl "BindFramebuffer" :uint #x8d40 :uint fb :void)
     (gl "BindTexture" :uint #xde1 :uint color :void)
-    (gl "TexStorage2D" :uint #xde1 :int 1 :uint (format-code (tgt:colour target))
-        :int width :int height :void)
+    (let ((kind (tgt:colour target)))
+      (gl "TexImage2D" :uint #xde1 :int 0 :int (format-code kind) :int width :int height :int 0
+          :uint (case kind (:r8 #x1903) ((:rgb8 :r11f-g11f-b10f) #x1907) (t #x1908))
+          :uint (if (member kind '(:r8 :rgb8 :rgba8)) #x1401 #x1406) :pointer (null-pointer) :void))
     (parameter #xde1 #x2800 :nearest) (parameter #xde1 #x2801 :nearest)
     (parameter #xde1 #x2802 :clamp-to-edge) (parameter #xde1 #x2803 :clamp-to-edge)
     (gl "FramebufferTexture2D" :uint #x8d40 :uint #x8ce0 :uint #xde1 :uint color :int 0 :void)
@@ -311,6 +315,8 @@
          (images (loop for (node . item) in output when (typep item 'tex:texture) collect item))
          (targets nil))
     (setf (device-uploaded device) 0)
+    (unless (device-arrays device)
+      (gl "BindVertexArray" :uint (setf (device-arrays device) (generate "VertexArrays")) :void))
     (check :begin-frame)
     (incf (device-epoch device))
     (dolist (target (tgt:targets))

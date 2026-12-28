@@ -2,7 +2,7 @@
   (:use #:cl #:cffi)
   (:export #:gl-current #:gl-create #:gl-destroy #:gl-proc #:gl-swap #:ensure-loaded #:wake #:system-pointer #:select-pointer #:free-pointer #:open-window #:close-window #:window-size #:pixel-size
            #:minimum-size #:resize #:next-event #:push-event #:clipboard #:ime #:checked
-           #:driver #:offscreen-p #:*vsync* #:gl-interval #:time-left #:bindings #:with-record #:slot #:sub))
+           #:driver #:offscreen-p #:*vsync* #:*desktop-gl* #:gl-interval #:time-left #:bindings #:with-record #:slot #:sub))
 (in-package #:lisp-graphics/sdl)
 
 (defmacro bindings (&rest specs)
@@ -85,6 +85,8 @@
 (defun ensure-loaded ()
   "Load the SDL shared library once, without opening a window."
   (unless (foreign-library-loaded-p 'sdl3) (use-foreign-library sdl3)))
+(defvar *desktop-gl* #+darwin t #-darwin nil
+  "True where OpenGL 4.1 stands in for OpenGL ES, as macOS has only the first.")
 (defun open-window (title width height &key gl hidden)
   (ensure-loaded)
   (checked (init #x20))
@@ -94,7 +96,7 @@
           (error "Could not reserve an SDL wake event. ~A" (last-error)))
         (when gl
           ;; GLES 3.0 accepts the same GLSL ES sources as WebGL 2.
-          (dolist (attribute '((20 4) (17 3) (18 0) (6 24) (7 8)))
+          (dolist (attribute (if *desktop-gl* '((20 1) (17 4) (18 1) (6 24) (7 8)) '((20 4) (17 3) (18 0) (6 24) (7 8))))
             (checked (apply #'gl-attribute attribute))))
         (prog1 (checked (create title width height (logior #x2020 (if gl 2 0) (if (or hidden (offscreen-p)) 8 0))))
           (when (zerop *windows*) (setf *pad-support* (init #x2000)))
