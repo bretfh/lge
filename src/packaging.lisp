@@ -39,7 +39,7 @@
 
 (defun program-in (folder name)
   "The program called NAME in FOLDER, which on macOS can be inside an application, or NIL."
-  (loop for form in '("~A" "~:*~A.app/Contents/MacOS/~A") for file = (uiop:file-exists-p (merge-pathnames (format nil form name) folder)) when file return file))
+  (loop for form in '("~A" "~A.app/Contents/MacOS/~:*~A") for file = (uiop:file-exists-p (merge-pathnames (format nil form name) folder)) when file return file))
 (defun seal (folder)
   "Sign the applications in FOLDER, unless this is not macOS. Without a signature it does not start them."
   (dolist (each (uiop:subdirectories folder))
