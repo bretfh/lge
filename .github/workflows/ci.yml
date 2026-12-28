@@ -43,8 +43,10 @@ jobs:
         with:
           fetch-depth: 0
       - uses: ./.github/mac
-      - run: brew install --cask supercollider
       - run: defaults write com.apple.dock autohide -bool true && killall Dock; swift .github/mac/screen.swift
+      - name: Studio opens without SuperCollider
+        run: ./lge studio --self-test
+      - run: brew install --cask supercollider
       - run: ./lge check native-gpu native-ui native-api canvas score app-sdl native-studio designer studio-editors studio-layout studio-style studio-walk studio-metal
       - run: sh native/release "$(git describe --tags --always)"
       - uses: actions/upload-artifact@v4
