@@ -143,7 +143,7 @@ For the browser, evaluate the first three forms and run the following. Visit [Co
 See the [ASDF systems](lisp-graphics.asd) and [runnable examples](test/examples).
 `./lge check` runs every test and `./lge check engine` one suite, or a test by its
 name. `tools/workflow check engine` runs it in a clean Debian, with
-[Dagger](https://dagger.io) and `cl-dagger` in `../cl-dagger` or `CL_DAGGER`. GitHub
+[Dagger](https://dagger.io) and `misericorde` in `../misericorde` or `MISERICORDE`. GitHub
 runs the same steps on each push, and `./lge check` itself on macOS.
 `sh native/release VERSION` packages Studio, and a `v*` tag publishes it. With
 `LGE_LISP=miser` the Linux program is made with Miser: a third of the download, but

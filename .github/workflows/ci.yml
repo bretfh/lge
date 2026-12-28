@@ -21,8 +21,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          repository: bretfh/cl-dagger
-          path: output/cl-dagger
+          repository: bretfh/misericorde
+          path: output/misericorde
           persist-credentials: false
       - name: Install Dagger
         run: |
@@ -31,7 +31,7 @@ jobs:
           sudo tar -xzf "$RUNNER_TEMP/dagger.tar.gz" -C /usr/local/bin dagger
       - run: tools/workflow check ${{ matrix.suite }}
         env:
-          CL_DAGGER: output/cl-dagger
+          MISERICORDE: output/misericorde
 
   mac:
     runs-on: macos-15

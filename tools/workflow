@@ -1,11 +1,11 @@
 #!/bin/sh
 # Run one step of .dagger/main.lisp, here as on GitHub: tools/workflow check engine
-# It needs dagger, a running engine or docker, and cl-dagger beside this folder or in CL_DAGGER.
+# It needs dagger, a running engine or docker, and misericorde beside this folder or in MISERICORDE.
 set -eu
 cd "$(dirname "$0")/.."
-sdk=${CL_DAGGER:-../cl-dagger} work=${XDG_CACHE_HOME:-$HOME/.cache}/lge/workflow
+sdk=${MISERICORDE:-../misericorde} work=${XDG_CACHE_HOME:-$HOME/.cache}/lge/workflow
 step=${1:?name a step, such as check}; shift
-test -x "$sdk/tools/module" || { echo "There is no cl-dagger in $sdk. Set CL_DAGGER to its folder." >&2; exit 1; }
+test -x "$sdk/tools/module" || { echo "There is no misericorde in $sdk. Set MISERICORDE to its folder." >&2; exit 1; }
 if ! cmp -s .dagger/main.lisp "$work/module/main.lisp"; then "$sdk/tools/module" lge .dagger/main.lisp "$work/module"; fi
 # What git knows of this folder, with the changes not yet committed.
 rm -rf "$work/source"; mkdir -p "$work/source"
