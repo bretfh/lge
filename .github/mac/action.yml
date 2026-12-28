@@ -28,6 +28,9 @@ runs:
     - if: runner.arch == 'X64'
       shell: bash
       run: brew install ocicl
+    # Homebrew's ocicl runs on whichever sbcl comes first, so it goes before ours does.
+    - shell: bash
+      run: ocicl install && cp ocicl.csv ocicl/installed.csv
     - shell: bash
       env:
         VERSION: 2.6.8
