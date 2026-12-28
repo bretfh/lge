@@ -1,0 +1,36 @@
+--- a/closer-miser.lisp
++++ b/closer-miser.lisp
+@@ -0,0 +1,6 @@
++(in-package :closer-mop)
++
++;;; Miser's MOP, which CLOSER-MOP uses and exports, is closer-mop's interface.
++
++(eval-when (:compile-toplevel :load-toplevel :execute)
++  (pushnew :closer-mop *features*))
+--- a/closer-mop.asd
++++ b/closer-mop.asd
+@@ -9,3 +9,3 @@
+   ((:file "closer-mop-packages")
+-   (:file "closer-mop-shared")
++   (:file "closer-mop-shared" :if-feature (:not :miser))
+    #+clisp
+@@ -26,2 +26,3 @@
+      (:file "closer-mezzano"   :if-feature :mezzano)
++     (:file "closer-miser"     :if-feature :miser)
+      (:file "closer-sbcl"      :if-feature :sbcl)
+--- a/closer-mop-packages.lisp
++++ b/closer-mop-packages.lisp
+@@ -3,3 +3,3 @@
+ (defpackage #:closer-mop
+-  (:use #:common-lisp #+lispworks #:lispworks)
++  (:use #:common-lisp #+lispworks #:lispworks #+miser #:miser-mop)
+   (:nicknames #:c2mop)
+@@ -21,3 +21,3 @@
+ 
+-  #-(or clisp scl mezzano sicl)
++  #-(or clisp scl mezzano sicl miser)
+   (:import-from
+@@ -35,2 +35,3 @@
+ 
++  #-miser
+   (:import-from

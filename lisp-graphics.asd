@@ -414,7 +414,7 @@
 
 (asdf:defsystem #:lisp-graphics/packaging
   :description "Build a system into programs that need no Lisp"
-  :depends-on (#:lisp-graphics/project #:lisp-graphics/files #:alexandria #:cffi)
+  :depends-on (#:lisp-graphics/project)
   :components ((:file "src/packaging")))
 
 (asdf:defsystem #:lisp-graphics/deploy

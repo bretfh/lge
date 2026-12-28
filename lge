@@ -10,7 +10,7 @@ if ! cmp -s "$LGE_ROOT/ocicl.csv" "$LGE_ROOT/ocicl/installed.csv"; then
     (cd "$LGE_ROOT" && ocicl install >&2 && cp ocicl.csv ocicl/installed.csv)
 fi
 start='
-    if [ "${LGE_LISP:-sbcl}" = miser ]; then exec sh "$LGE_ROOT/native/miser/launch" "$@"; fi
+    if [ "${LGE_LISP:-sbcl}" = miser ]; then exec sh "$LGE_ROOT/tools/miser/start" "$@"; fi
     export CL_SOURCE_REGISTRY="$LGE_ROOT/:$LGE_ROOT/examples//:$LGE_ROOT/ocicl//${CL_SOURCE_REGISTRY:+:$CL_SOURCE_REGISTRY}"
     export ASDF_OUTPUT_TRANSLATIONS="/:${LGE_FASL_DIR:-$LGE_ROOT/output/fasl}/"
     exec sbcl --noinform --no-userinit --no-sysinit --eval "(require :asdf)" "$@"'
