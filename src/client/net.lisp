@@ -60,7 +60,7 @@ firmly, and a page that reloaded for that would be a page reloading for ever."
     (if (equal (%remembered) theirs)
         (complain (concatenate 'string "reloaded once and still refused at schema "
                                theirs "; the server's bundle is older than its "
-                               "image. Run make client there"))
+                               "image. Run lge client there"))
         (progn (%remember theirs)
                (%reload)))))
 
@@ -131,7 +131,7 @@ a host written into it is a bundle that only works on one machine."
       (complain (concatenate 'string
                              "this bundle is schema " (clstring (#j:String ours))
                              " and the server is " (clstring (#j:String theirs))
-                             "; run make client")))))
+                             "; run lge client")))))
 
 (defun %fault (parsed)
   (complain (concatenate 'string (fault-about parsed) ": " (fault-detail parsed))))

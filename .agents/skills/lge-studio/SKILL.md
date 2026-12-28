@@ -75,8 +75,7 @@ good. Use these when the change is about a selection or must be one undoable ste
   (list (lisp-graphics/provider:status job) (lisp-graphics/provider:result job) (studio:build-log job)))
 ```
 
-The result is one Linux program that needs no Lisp. It is built with guix, and
-the first build also needs a checkout of Miser at `../miser` or in `MISER_SRC`.
+The result is one Linux program that needs no Lisp. It is built with guix.
 Run it with `--self-test` and the two `SDL_` variables set to check that it
 starts. Building for the browser is not possible yet.
 

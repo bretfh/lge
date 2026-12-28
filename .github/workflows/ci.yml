@@ -1,5 +1,4 @@
-# The make targets. Linux runs them from guix at the commit in channels.scm,
-# macOS with the SBCL and libraries that Makefile and ocicl.csv pin.
+# Linux runs the steps of .dagger/main.lisp, as tools/workflow does anywhere. macOS runs lge itself.
 name: CI
 
 on:
@@ -14,28 +13,25 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: engine
-          - name: browser
-          - name: studio
-    name: linux ${{ matrix.name }}
+        suite: [engine, browser, studio]
+    name: linux ${{ matrix.suite }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
-      - uses: ./.github/guix
-      - run: make test SUITE=${{ matrix.name }}
-      - name: Build the release and check it without guix's own profile
-        if: matrix.name == 'studio'
-        run: make release
-      - uses: actions/upload-artifact@v4
-        if: matrix.name == 'studio' && github.ref == 'refs/heads/main'
-        with:
-          name: lge-studio-linux
-          path: output/release/*.tar.gz
-          if-no-files-found: error
+          repository: bretfh/cl-dagger
+          path: output/cl-dagger
+          persist-credentials: false
+      - name: Install Dagger
+        run: |
+          curl -fsSL https://github.com/dagger/dagger/releases/download/v1.0.0/dagger_v1.0.0_linux_amd64.tar.gz -o "$RUNNER_TEMP/dagger.tar.gz"
+          echo "c904337c5b2bb118dfbb56531a36e927bc32310211a13550c2c23bcb2de7db9d  $RUNNER_TEMP/dagger.tar.gz" | sha256sum -c -
+          sudo tar -xzf "$RUNNER_TEMP/dagger.tar.gz" -C /usr/local/bin dagger
+      - run: tools/workflow check ${{ matrix.suite }}
+        env:
+          CL_DAGGER: output/cl-dagger
 
   mac:
     runs-on: macos-15
@@ -47,8 +43,8 @@ jobs:
         with:
           fetch-depth: 0
       - uses: ./.github/mac
-      - run: make test SUITE="native-gpu native-ui native-api canvas score app-sdl native-studio designer studio-editors studio-layout studio-style studio-walk studio-metal"
-      - run: make release
+      - run: ./lge check native-gpu native-ui native-api canvas score app-sdl native-studio designer studio-editors studio-layout studio-style studio-walk studio-metal
+      - run: sh native/release "$(git describe --tags --always)"
       - uses: actions/upload-artifact@v4
         if: github.ref == 'refs/heads/main'
         with:

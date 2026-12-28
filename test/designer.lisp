@@ -615,5 +615,5 @@
       (rejects "entry point" (lambda () (press "confirm"))))
     (format t "~&PASS new, draw, design, restyle, copy, handle, run, restart, edit while running, add, undo and review~%")))
 
-(let ((*studio-dir* (uiop:ensure-directory-pathname (or (uiop:getenv "LGE_TEST_DIR") (error "Use make test")))))
+(let ((*studio-dir* (uiop:ensure-directory-pathname (or (uiop:getenv "LGE_TEST_DIR") (error "Use ./lge check")))))
   (start :path (merge-pathnames "initial.json" *studio-dir*) :width 1600 :height 1000 :check #'exercise-designer))

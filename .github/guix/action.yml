@@ -1,15 +1,8 @@
 name: Guix
-description: The pinned guix, Miser and a software Vulkan driver
+description: The pinned guix, ocicl and a software Vulkan driver
 runs:
   using: composite
   steps:
-    - uses: actions/checkout@v4
-      with:
-        repository: coalton-lang/miser
-        ref: bd780c860505283998e5b43f3e8892ef234556e7
-        path: output/miser-source
-        fetch-depth: 0
-        persist-credentials: false
     - uses: actions/cache@v4
       with:
         path: ~/.cache/guix

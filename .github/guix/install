@@ -25,4 +25,7 @@ guix="$HOME/.config/guix/current/bin"
 vulkan=$("$guix/guix" shell mesa -- sh -c 'readlink -f "$GUIX_ENVIRONMENT/share/vulkan/icd.d/lvp_icd.x86_64.json"')
 test -s "$vulkan"
 { echo "$HOME/.guix-profile/bin"; echo "$guix"; } >> "$GITHUB_PATH"
-{ echo "MISER_SRC=$PWD/output/miser-source"; echo "VK_DRIVER_FILES=$vulkan"; echo "LP_NUM_THREADS=3"; } >> "$GITHUB_ENV"
+{ echo "VK_DRIVER_FILES=$vulkan"; echo "LP_NUM_THREADS=3"; } >> "$GITHUB_ENV"
+curl -fsSL https://github.com/ocicl/ocicl/releases/download/v2.21.0/ocicl_2.21.0-1_amd64.deb -o "$RUNNER_TEMP/ocicl.deb"
+echo "396a900748b9c9cfa568df81bb464f2b821b14f10211a4e3156ae79f780584ed  $RUNNER_TEMP/ocicl.deb" | sha256sum -c -
+sudo apt-get install -y "$RUNNER_TEMP/ocicl.deb"

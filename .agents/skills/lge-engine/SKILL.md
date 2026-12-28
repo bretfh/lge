@@ -34,7 +34,7 @@ call and use it from there.
 - No comments and no explaining prose under `src/`. Exported calls get a short
   docstring that says what they do.
 - A file is at most 400 lines, ASCII, and its package is named for its path.
-- Common Lisp only. Libraries come through guix and `ocicl.csv`.
+- Common Lisp only. Every Lisp library is pinned in `ocicl.csv`. `ocicl install NAME` adds one.
 - No code that reads old formats unless someone asks.
 
 `test/check.lisp` and `test/documentation.lisp` enforce most of this.
@@ -43,19 +43,20 @@ call and use it from there.
 
 | After changing | Run |
 | --- | --- |
-| Anything | `make test SUITE=check` |
-| `src/ui` | `make test SUITE="widget page app-parity"` |
-| `native/`, `src/studio`, Studio | `make test SUITE=studio` |
-| `src/client`, `src/serve` | `make test SUITE=browser` |
-| Exported names or docstrings | `make test SUITE=documentation` |
+| Anything | `./lge check check` |
+| `src/ui` | `./lge check widget page app-parity` |
+| `native/`, `src/studio`, Studio | `./lge check studio` |
+| `src/client`, `src/serve` | `./lge check browser` |
+| Exported names or docstrings | `./lge check documentation` |
 
-`SUITE` takes the names of suites and of files under `test/`. `test/run.lisp`
-lists them. `LGE_TEST_ROOT=DIR` keeps the logs and pictures. A new test is a file
+It takes the names of suites and of files under `test/`, and runs everything without
+one. `test/run.lisp` lists them. `LGE_TEST_ROOT=DIR` keeps the logs and pictures. A new test is a file
 and its name in that list.
 
 Run the ones that cover the change, not all of them. Never delete the compiled
 cache to fix a problem, and never stop a process you did not start. GitHub runs
-the full set on Linux and macOS for each push.
+the full set for each push, and `tools/workflow check engine` runs a suite here the way
+it does: in Debian, by [.dagger/main.lisp](../../../.dagger/main.lisp).
 
 A control that works in SDL has to work in the browser from the same source. A
 bug is fixed with a test that fails without the fix. Say which checks you ran.

@@ -1,5 +1,5 @@
 ;;; Run test/native-window.lisp on an X server of its own. Run it with
-;;; guix shell xorg-server xdotool -- make test SUITE=native-x11
+;;; guix shell xorg-server xdotool -- ./lge check native-x11
 (require :asdf)
 (let* ((server (uiop:launch-program '("Xvfb" "-nolisten" "tcp" "-screen" "0" "1280x800x24" "-displayfd" "1") :output :stream))
        (display (format nil ":~A" (read-line (uiop:process-info-output server)))))

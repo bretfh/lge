@@ -24,6 +24,21 @@ runs:
       shell: bash
       env:
         HOMEBREW_NO_AUTO_UPDATE: 1
-      run: brew install sdl3 cairo pango glslang spirv-cross pkgconf
+      run: brew install sdl3 cairo pango glslang spirv-cross pkgconf ocicl
+    - if: runner.arch == 'X64'
+      shell: bash
+      run: brew install ocicl
     - shell: bash
-      run: make deps
+      env:
+        VERSION: 2.6.8
+      run: |
+        case "$RUNNER_ARCH" in
+          ARM64) arch=arm64 sum=3dd212e073fcc78e57877ac6cf3d1435aae1fdf4fb233311d72adddbd98e6fff ;;
+          *) arch=x86-64 sum=d12fe2e92a220b7211b00112a5efbadbc1316185e2463fb7179cc7dc8f698086 ;;
+        esac
+        cd "$RUNNER_TEMP"
+        curl -fsSL "https://github.com/roswell/sbcl_bin/releases/download/$VERSION/sbcl-$VERSION-$arch-darwin-binary.tar.bz2" -o sbcl.tar.bz2
+        echo "$sum  sbcl.tar.bz2" | shasum -a 256 -c -
+        mkdir sbcl-source && tar -xjf sbcl.tar.bz2 -C sbcl-source --strip-components=1
+        (cd sbcl-source && INSTALL_ROOT="$RUNNER_TEMP/sbcl" sh install.sh >/dev/null)
+        echo "$RUNNER_TEMP/sbcl/bin" >> "$GITHUB_PATH"

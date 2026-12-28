@@ -1,0 +1,15 @@
+#!/bin/sh
+# Run one step of .dagger/main.lisp, here as on GitHub: tools/workflow check engine
+# It needs dagger, a running engine or docker, and cl-dagger beside this folder or in CL_DAGGER.
+set -eu
+cd "$(dirname "$0")/.."
+sdk=${CL_DAGGER:-../cl-dagger} work=${XDG_CACHE_HOME:-$HOME/.cache}/lge/workflow
+step=${1:?name a step, such as check}; shift
+test -x "$sdk/tools/module" || { echo "There is no cl-dagger in $sdk. Set CL_DAGGER to its folder." >&2; exit 1; }
+if ! cmp -s .dagger/main.lisp "$work/module/main.lisp"; then "$sdk/tools/module" lge .dagger/main.lisp "$work/module"; fi
+# What git knows of this folder, with the changes not yet committed.
+rm -rf "$work/source"; mkdir -p "$work/source"
+git -c core.quotePath=off ls-files -co --exclude-standard | while IFS= read -r file; do if [ -e "$file" ]; then printf '%s\n' "$file"; fi; done |
+    tar -c --no-recursion -T - | tar -x -C "$work/source"
+case $step in check) set -- --suites="$*" ;; esac
+exec dagger api call -m "$work/module" "$step" --source="$work/source" "$@"

@@ -1,5 +1,5 @@
 ;;; Keep a virtual pointer alive on a private headless Sway seat across input tests.
-;;; guix shell sway wtype wlrctl -- make test SUITE=native-wayland
+;;; guix shell sway wtype wlrctl -- ./lge check native-wayland
 (require :asdf)
 (require :sb-posix)
 (require :sb-bsd-sockets)

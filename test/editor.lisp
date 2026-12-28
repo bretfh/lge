@@ -34,7 +34,7 @@
   (rejected (lambda () (batch b "w")))
   (assert (and (equal disk "external") (ed:modified-p b)))
   (batch b "Q"))
-(let* ((dir (uiop:ensure-directory-pathname (or (uiop:getenv "LGE_TEST_DIR") (error "Use make test"))))
+(let* ((dir (uiop:ensure-directory-pathname (or (uiop:getenv "LGE_TEST_DIR") (error "Use ./lge check"))))
        (path (merge-pathnames "editor.txt" dir)))
   (with-open-file (out path :direction :output :if-exists :error) (write-string "é" out))
   (lisp-graphics/files:set-mode path #o750)

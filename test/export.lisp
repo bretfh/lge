@@ -13,7 +13,7 @@
     (dolist (word words) (assert (search word output) () "~A" output)))
   (format t "~&PASS ~A builds and starts by itself~%" system))
 
-(let* ((dir (uiop:ensure-directory-pathname (or (uiop:getenv "LGE_TEST_DIR") (error "Use make test"))))
+(let* ((dir (uiop:ensure-directory-pathname (or (uiop:getenv "LGE_TEST_DIR") (error "Use ./lge check"))))
        (*studio-dir* dir) (*path* (merge-pathnames "initial.json" dir)))
   (with-project (*path*)
     (dolist (template '(:console :window :2d :3d))

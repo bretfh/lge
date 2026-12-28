@@ -185,7 +185,7 @@ to send nothing."
               (fault (of-type frames "fault")))
          (and fault
               (string= "schema" (frame:read-of "fault" "about" fault))
-              (search "make client" (frame:read-of "fault" "detail" fault)))))
+              (search "lge client" (frame:read-of "fault" "detail" fault)))))
 
 (check "a refused client is dropped rather than left connected"
        (progn (sleep 0.3)

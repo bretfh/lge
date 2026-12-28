@@ -3,7 +3,7 @@
 (in-package #:lisp-graphics/window/host)
 
 (defparameter *wayland* (equal (uiop:getenv "SDL_VIDEO_DRIVER") "wayland"))
-(defparameter *test-display* (or (uiop:getenv "LGE_TEST_DISPLAY") (error "Use make test")))
+(defparameter *test-display* (or (uiop:getenv "LGE_TEST_DISPLAY") (error "Use ./lge check")))
 (if *wayland*
     (progn
       (assert (null (uiop:getenv "DISPLAY")))

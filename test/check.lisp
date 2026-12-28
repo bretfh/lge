@@ -821,26 +821,6 @@ the wire one vocabulary."
                               :textures (list (cons "nope" "u_nope")))))
             (null (pass:named "check-unbound"))))
 
-(check "no makefile target is defined twice"
-       (let* ((lines (lines-of (merge-pathnames "Makefile" (root))))
-              (names (loop :for line :in lines
-                           :for colon := (position #\: line)
-                           :when (and colon (plusp colon)
-                                      (alpha-char-p (char line 0))
-                                      (not (search ".PHONY" line))
-                                      (not (find #\= line :end colon)))
-                             :collect (subseq line 0 colon)))
-              (twice (remove-duplicates
-                      (remove-if (lambda (n) (= 1 (count n names :test #'string=)))
-                                 names)
-                      :test #'string=)))
-         (when twice
-           (fail "defined more than once in the Makefile: ~{~a~^ ~}. Make keeps ~
-                  the last recipe and warns on stderr, where a test suite never ~
-                  looks: the target runs and does something else"
-                 twice))
-         (null twice)))
-
 (check "a rig's eye is where the orbit matrix puts the camera"
        (let ((rig (lisp-graphics/camera/rig:make-rig :x 3.0 :y 2.0 :z -1.0 :yaw 0.7 :pitch -0.3
                                             :zoom 6.0 :want 6.0 :shoulder 0.5 :rise 1.2)))

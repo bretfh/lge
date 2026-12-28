@@ -66,7 +66,7 @@ from.
 ENSURE-DIRECTORIES-EXIST BEFORE THE COPY. static/ holds two build outputs and
 both are ignored, so the directory is not in the repository and a fresh clone
 or a fresh worktree does not have one. COMPILE-APPLICATION makes it, but it
-makes it after this runs, so without this line the very first make client on a
+makes it after this runs, so without this line the very first lge client on a
 new checkout fails inside the copy and reports a missing directory rather than
 anything to do with the client."
   (ensure-loaded)

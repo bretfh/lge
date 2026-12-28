@@ -205,7 +205,7 @@ first shader and mesh are ready. Use SEND-TO for startup traffic."
       (format t "~&; refused a client at schema ~a; this image is ~a~%" theirs ours)
       (shake:fault :about "schema"
                    :detail (format nil "the client was built from ~a and this ~
-                                        image is ~a; run make client" theirs ours)))))
+                                        image is ~a; run lge client" theirs ours)))))
 
 (defun %dispatch (server id text)
   (let* ((parsed (jzon:parse text))

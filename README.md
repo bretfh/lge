@@ -8,8 +8,9 @@ Working with a coding agent? [AGENTS.md](AGENTS.md) points it at the skills.
 
 ## Try it
 
-`./lge` is the one command. On Linux it takes everything it needs from GNU
-Guix. Elsewhere run `make deps` once. The first run compiles for a few minutes.
+`./lge` is the one command. Its Lisp libraries come from [ocicl](https://github.com/ocicl/ocicl),
+pinned in `ocicl.csv`. SBCL, SDL3, Cairo and Pango come from GNU Guix where there is one. Elsewhere
+install them with ocicl, glslang and SPIRV-Cross first. The first run compiles for a few minutes.
 
 ~~~sh
 ./lge new harbor        # start a project in this folder
@@ -109,8 +110,7 @@ LGE_LISP=miser ./lge lisp -i    # a Miser REPL
 
 An SBCL program holds its Lisp and uses the libraries of the computer it was
 built on. A Miser program is smaller, and one of the two it makes runs on any
-recent Linux. The first Miser build needs the pinned revision in a local checkout at
-`../miser` or `MISER_SRC`. See [building with Miser](native/miser/README.md).
+recent Linux. See [building with Miser](native/miser/README.md).
 
 ## Sound
 
@@ -141,10 +141,11 @@ For the browser, evaluate the first three forms and run the following. Visit [Co
 ```
 
 See the [ASDF systems](lisp-graphics.asd) and [runnable examples](test/examples).
-`make test` runs every test and `make test SUITE=engine` one suite, or a test by its
-name. GitHub runs the same on each push: Linux with guix at the commit in
-`channels.scm`, macOS with the SBCL and libraries that `make deps` fetches. A `v*`
-tag runs `make release` for each and publishes Studio. With
+`./lge check` runs every test and `./lge check engine` one suite, or a test by its
+name. `tools/workflow check engine` runs it in a clean Debian, with
+[Dagger](https://dagger.io) and `cl-dagger` in `../cl-dagger` or `CL_DAGGER`. GitHub
+runs the same steps on each push, and `./lge check` itself on macOS.
+`sh native/release VERSION` packages Studio, and a `v*` tag publishes it. With
 `LGE_LISP=miser` the Linux program is made with Miser: a third of the download, but
 Studio draws much more slowly.
 
