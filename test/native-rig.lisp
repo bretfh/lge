@@ -1,5 +1,5 @@
 (asdf:load-system :lisp-graphics/studio)
-(in-package #:lisp-graphics/studio/native)
+(in-package #:lisp-graphics/studio/app)
 (sb-ext:add-package-local-nickname "A" "LISP-GRAPHICS/UI/RUNTIME")
 (load-rig (or (uiop:getenv "LGE_RIG") (error "Provide an animated GLB in LGE_RIG")))
 (with-project ((merge-pathnames "rig-test.json" (uiop:getenv "LGE_TEST_DIR")))

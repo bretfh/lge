@@ -1,6 +1,6 @@
 (require :asdf)
-(unless (find-package :lisp-graphics/studio/native) (asdf:load-system :lisp-graphics/studio))
-(in-package #:lisp-graphics/studio/native)
+(unless (find-package :lisp-graphics/studio/app) (asdf:load-system :lisp-graphics/studio))
+(in-package #:lisp-graphics/studio/app)
 (sb-ext:add-package-local-nickname "A" "LISP-GRAPHICS/UI/RUNTIME")
 
 (let ((models (directory (merge-pathnames "*-rig.glb" (uiop:ensure-directory-pathname (or (uiop:getenv "LGE_MODELS") (error "Set LGE_MODELS to a folder of rigged models")))))))

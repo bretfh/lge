@@ -13,12 +13,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        step: [check engine, check browser, check studio, try]
+        step: [check engine, check browser, check studio, miser, try]
     name: linux ${{ matrix.step }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/dagger
       - run: tools/workflow ${{ matrix.step }}
 
@@ -28,7 +28,7 @@ jobs:
     env:
       SDL_VIDEO_DRIVER: cocoa
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - uses: ./.github/mac
@@ -36,8 +36,15 @@ jobs:
       - name: Studio opens without SuperCollider
         run: ./lge studio --self-test
       - run: brew install --cask supercollider
-      - run: ./lge check native-gpu native-ui native-api canvas score app-sdl native-studio designer studio-editors studio-layout studio-style studio-walk studio-metal
-      - run: sh native/release "$(git describe --tags --always)"
+      - run: ./lge check native-gpu native-ui native-api canvas score app-sdl export native-studio designer studio-editors studio-layout studio-style studio-walk studio-metal
+      - run: tools/mac "$(git describe --tags --always)"
+      - name: The app makes games without LGE's source or Homebrew's libraries
+        run: |
+          brew uninstall --ignore-dependencies sdl3 cairo pango
+          mkdir "$RUNNER_TEMP/apart" && cp -R "output/release/LGE Studio.app" test/packaged-studio.lisp "$RUNNER_TEMP/apart"
+          mv src lisp-graphics.asd "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/apart"
+          HOME="$PWD" LGE_STUDIO_PLUGIN="$PWD/packaged-studio.lisp" "LGE Studio.app/Contents/MacOS/LGE Studio" --self-test
       - uses: actions/upload-artifact@v4
         if: github.ref == 'refs/heads/main'
         with:

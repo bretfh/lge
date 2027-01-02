@@ -1,8 +1,8 @@
 (require :asdf)
-(unless (find-package :lisp-graphics/studio/native) (asdf:load-system :lisp-graphics/studio))
+(unless (find-package :lisp-graphics/studio/app) (asdf:load-system :lisp-graphics/studio))
 (require :asdf)
 (asdf:load-system :lisp-graphics/studio)
-(in-package #:lisp-graphics/studio/native)
+(in-package #:lisp-graphics/studio/app)
 (sb-ext:add-package-local-nickname "A" "LISP-GRAPHICS/UI/RUNTIME")
 
 (defun set-speed (node value) (command "choose" "key" node) (command "property" "key" "speed" "value" value))

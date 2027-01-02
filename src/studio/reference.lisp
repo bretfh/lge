@@ -8,12 +8,12 @@
   "Format the callable signature of SYMBOL when the image has argument information."
   (lisp-graphics/help::signature symbol))
 
-(defun usage (name)
-  (let ((info (lisp-graphics/help:lookup name)))
+(defun usage (name &optional catalog)
+  (let ((info (lisp-graphics/help:lookup name :catalog catalog)))
     (when (gethash "system" info)
       (with-output-to-string (out)
         (format out "~%~%Load ~A" (gethash "system" info))
-        (dolist (key '("example" "effect" "related" "source"))
+        (dolist (key '("example" "effect" "related" "source" "stability"))
           (when (gethash key info)
             (format out "~%~A  ~A" (string-capitalize key) (gethash key info))))))))
 
@@ -27,9 +27,12 @@
     (format s "~%~%Example inputs~%~A~%~%Use lisp-graphics/draft:make-request with a draft, scene ID, node ID and input object."
             (com.inuoe.jzon:stringify (gethash "example" entry)))))
 
-(defun entries (query)
+(defun engine-entries (query)
   "Rank documented operations and Lisp definitions matching the plain text QUERY."
   (let* ((task (assoc query (lisp-graphics/help:tasks) :test #'string-equal))
+         (matches (unless (or task (equal "" query) (position #\: query))
+                    (loop for (nil call) in (lisp-graphics/help:tasks :query query)
+                          collect (gethash "name" (lisp-graphics/help:lookup call)))))
          (query (or (second task) query))
          (colon (position #\: query))
          (info (and colon (lisp-graphics/help:lookup query)))
@@ -41,11 +44,13 @@
          (found nil))
     (flet ((consider (object type label name short)
              (let ((doc (if type (documentation object type) (operation-help object))))
-               (when (and doc (every (lambda (word)
-                                       (or (search word name :test #'char-equal)
-                                           (search word doc :test #'char-equal)))
-                                     words))
+               (when (and doc (or (member name matches :test #'equal)
+                                  (every (lambda (word)
+                                           (or (search word name :test #'char-equal)
+                                               (search word doc :test #'char-equal)))
+                                         words)))
                  (push (list (cond ((or (string-equal query name) (string-equal query short)) 0)
+                                   ((member name matches :test #'equal) 1)
                                    ((search query name :test #'char-equal) 1)
                                    (t 2))
                              name label object
@@ -79,3 +84,15 @@
                       (if (= (length a) (length b)) (string< a b) (< (length a) (length b))))
               :key #'second)
         #'< :key #'first)))))
+
+(defun entries (query &key catalog)
+  "Rank documented operations and definitions for QUERY. Include tasks from CATALOG when supplied."
+  (append
+   (when catalog
+     (loop for (title name) in (lisp-graphics/help:tasks :query query :catalog catalog)
+           for info = (lisp-graphics/help:lookup name :catalog catalog)
+           for colon = (position #\: name)
+           for sym = (find-symbol (string-upcase (subseq name (1+ colon))) (string-upcase (subseq name 0 colon)))
+           when (and sym (equal (gethash "status" info) "available"))
+             collect (list 0 name title sym (concatenate 'string (gethash "doc" info) (usage name catalog)))))
+   (engine-entries query)))

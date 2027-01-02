@@ -3,9 +3,10 @@ description: The pinned Dagger, and misericorde, for tools/workflow
 runs:
   using: composite
   steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         repository: bretfh/misericorde
+        ref: 8e1e19fcdaef735ae034d560dd88861262b6f950
         path: output/misericorde
         persist-credentials: false
     - shell: bash

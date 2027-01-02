@@ -242,10 +242,10 @@ available on DOM surfaces. Browser viewers must retain independent state.
 | Input, focus and presentation | [[file:../src/ui/input.lisp][input]], [[file:../src/ui/presentation.lisp][presentation]], [[file:../src/ui/runtime.lisp][runtime]] |
 | Panes, trees, tables, timelines | [[file:../src/ui/components.lisp][components]], [[file:../src/ui/tables.lisp][tables]] |
 | Dialogs, focus, clipboard, bounds and drawing a view inside a widget | [[file:../src/ui/host.lisp][host]] |
-| Studio's own look | [[file:../native/studio/style.lisp][stylesheet]] |
-| SDL | [[file:../native/application/application.lisp][controls]], [[file:../native/application/paint.lisp][paint]] |
+| Studio's own look | [[file:../src/studio/app/style.lisp][stylesheet]] |
+| SDL | [[file:../src/window/host.lisp][controls]], [[file:../src/window/cairo.lisp][paint]] |
 | Browser | [[file:../src/ui/page.lisp][elements and CSS]], [[file:../src/client/dom.lisp][client]], [[file:../src/app-browser.lisp][application]] |
-| Windows as source | [[file:../src/builder/view.lisp][reader and writer]], [[file:../native/studio/interface.lisp][designer]] |
+| Windows as source | [[file:../src/builder/view.lisp][reader and writer]], [[file:../src/studio/app/interface.lisp][designer]] |
 
 * What Studio must let us do
 

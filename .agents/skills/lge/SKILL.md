@@ -1,99 +1,76 @@
 ---
 name: lge
-description: What LGE and LGE Studio are, and how to start, run, test, look at and build a project with them. Use first for any request to make an application, tool or game with LGE, or when unsure where something goes.
+description: Start or resume a Lisp Graphics Environment project, discover public APIs, choose an ASDF template and verify the first interaction. Use for LGE onboarding or choosing a workflow.
 ---
 
-# LGE from the outside
+# Start with a working program
 
-LGE is a Common Lisp engine for applications and games. Studio is its IDE.
-A project is an ordinary ASDF system in its own folder, and the engine is a
-library it depends on. Someone can open the same folder in Studio at any time,
-so there is nothing to convert or export for it.
+Use the checkout's `lge` launcher. It resolves the pinned Lisp dependencies
+and runs the requested command. Allow time for first compilation. For a
+fresh installation see the [README](../../../README.md). Start from the
+engine root for the examples below.
 
-Everything is a command of `./lge` in the engine's checkout. `./lge help` lists
-them. A project is named by its folder. The first run compiles for a few minutes.
+## Find the next operation
 
-## 1. Start the project
-
-```sh
-cd /home/me/code && /path/to/lge new egg window
-```
-
-This writes `/home/me/code/egg/` with `egg.asd` and `egg.lisp`. It is what Studio's Projects page does.
-
-| Kind | For |
+| Need | Command |
 | --- | --- |
-| `window` | Applications, tools, and any game that also has menus or buttons |
-| `2d` | Many moving sprites drawn by the GPU, no controls |
-| `3d` | A 3D scene with actors, edited on Studio's Scene page |
-| `console` | No window |
-| `blank` | An empty system |
+| List commands or common tasks | `./lge help` or `./lge help --tasks` |
+| Search by topic or browse a package | `./lge help camera` or `./lge help ui:` |
+| Inspect the arguments of public calls | `./lge help ui:button ui:handle-action` |
+| Browse Studio's built-in guides | `./lge help --guide` or `./lge help --guide first` |
+| Find supported calls and systems | `./lge help --stable --json` |
+| Read a call from an automated tool | `./lge help --json ui:button` |
+| Start a fresh Lisp | `./lge lisp` |
+| Attach to a running Studio or project | `./lge repl status`, then `./lge repl --session bot` on an enabled host. See [live debugging](../lge-debug/SKILL.md). |
 
-Start from `window` unless there is a reason not to. A board, a chart or a
-whole 2D game is drawn inside a window with `ui:surface`.
+At the REPL, load the relevant project systems and `lisp-graphics/help`.
+Use `(lisp-graphics/help:lookup "ui:button")` for a string-keyed record.
+Check the returned status before using a signature. A missing result can
+mean the owning system is absent from the image. To document a project’s
+own exports, follow [lge-extend](../lge-extend/SKILL.md).
 
-## 2. Write it
+## Open or create
 
-Read the `lge-app` skill, and `lge-3d` for anything with a 3D world. Keep the code
-small. A small game or tool is one
-source file, and snake is under 100 lines (`examples/snake/`). Build what was
-asked for and stop: no extra modes, settings, animations or helper layers. Split
-a file only when it has grown past a few hundred lines. That limits code, not
-quality: when the request is for a full game or a beautiful one, that is what was asked for.
+For existing work, read the project's instructions, ASDF systems, entry
+point and tests first. Studio and the command line use the same files.
+A folder, an explicit `.asd` or a registered system name can identify a
+project. Use an explicit file when a folder contains several systems.
 
-## 3. Run, press and look
-
-`lge look` calls the system's entry point out of sight, does the steps in order on
-a clock of its own and ends. A two second wait takes no time.
+For a new project, create it beside the engine in an unused directory.
+Pick a name distinct from the example systems.
 
 ```sh
-./lge look /home/me/code/egg controls click:start wait:2 shot:/tmp/egg.png key:space
+lge="$PWD/lge"
+(cd .. && "$lge" new lantern window)
+"$lge" look ../lantern controls click:start
 ```
 
-| Step | Does |
+The window template's Start handler prints a greeting. Change the button,
+handler or drawing in `lantern.lisp`, then exercise it again.
+
+| Template | Starting point |
 | --- | --- |
-| `controls` | Prints the ID, kind, title, bounds and state of every visible control |
-| `click:ID` or `click:X,Y` | Presses a control or a point |
-| `key:NAME` | Presses and releases a key, such as `space`, `up`, `w` or `Enter` |
-| `down:NAME`, `up:NAME` | Holds a key and lets it go |
-| `type:TEXT` | Types into the focused field |
-| `wait:SECONDS` | Lets the program run |
-| `shot:FILE.png` | Saves what the window shows |
+| `window` | Controls and layout, with room for a custom `ui:surface` |
+| `illustration` | A window with editable artwork |
+| `2d` | A moving GPU sprite with directional input |
+| `3d` | A scene document with a player and floor |
+| `console` or `blank` | A terminal program or minimal entry point |
 
-Open the PNG and look at it. A program that passes its tests can still be ugly
-or empty. Look at each screen it has, and at an awkward size or a long name.
+## Prove one interaction
 
-## 4. Test it
-
-A starter or a toy does not need a test file. Pressing through it with
-`lge look` is enough. When there are rules worth protecting, add one
-`test.lisp` in a `NAME/test` system connected with `:in-order-to`.
+For a known example, exercise the timer and inspect its visible controls.
 
 ```sh
-./lge test /home/me/code/egg
+./lge look examples/egg controls click:start wait:90 controls
 ```
 
-## 5. Give it to the person
+The controls listing should change from Start to Pause. For the
+actual project, choose a meaningful action, append `shot:PATH.png` with
+a fresh output path, and inspect the result. Use `./lge look PROJECT`
+with no steps to list input options. Console programs use `./lge run PROJECT`.
 
-- On their screen: `./lge run /home/me/code/egg`
-- In Studio, designer open on it: `./lge studio /home/me/code/egg`
-- As one program without a Lisp: `./lge build /home/me/code/egg`
-
-These open windows on the person's screen, apart from `build`. Do it when they ask.
-
-## Where to read
-
-- `./lge help WORD` first, before writing a helper: it searches the whole engine.
-- `./lge help NAME...` for any call. `ui:` with
-  nothing after it lists the package. Packages worth listing: `ui:` `app:`
-  `canvas:` `core:` `resource:` `render:` `audio:` `studio:`.
-- `src/studio/templates.lisp` has the code of every template.
-- `examples/` has finished games and `test/examples/` short programs that are
-  run by the tests.
-- `docs/Studio.org` says what each page of Studio does.
-- `docs/UI.org` is a design proposal. Where it disagrees with help, help is right.
-
-## Done means
-
-It starts from its entry point, you have looked at a picture of every screen, and
-its test passes if it has one. Say plainly what you did not check.
+Run `./lge test PROJECT` for project checks. Verify that the intended
+checks were discovered. Connect a project's test system with ASDF
+`:in-order-to` when adding durable tests. Use `./lge run PROJECT` or
+`./lge studio PROJECT` for a requested interactive session. See the
+[workflow table](../../../AGENTS.md) for specific domains.

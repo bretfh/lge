@@ -4,7 +4,7 @@
   (:local-nicknames (#:geo #:lisp-graphics/scene/geometry) (#:rig #:lisp-graphics/scene/rig) (#:glb #:lisp-graphics/gl/gltf) (#:math #:lisp-graphics/shared/math))
   (:documentation "What one presented frame showed. A click is answered from the frame it was made on, however far the world has moved since.")
   (:export #:frame #:frame-revision #:frame-placement #:frame-material #:frame-id #:frame-clock #:frame-tick #:frame-things #:frame-view #:frame-projection #:take-frame #:camera-frame
-           #:draw-frame #:thing #:thing-path #:show-actor #:cast #:hit #:hit-path #:hit-part #:hit-name #:hit-depth #:hit-point #:hit-triangle #:hits #:ray))
+           #:draw-frame #:thing #:thing-path #:show-actor #:cast #:hit #:hit-path #:hit-part #:hit-name #:hit-depth #:hit-point #:hit-triangle #:hit-source #:hits #:ray))
 (in-package #:lisp-graphics/scene/frame)
 
 (deftype floats () '(simple-array single-float (*)))
@@ -24,6 +24,7 @@
    (scale :initarg :scale :reader thing-scale) (only :initarg :only :reader thing-only) (posed :initform nil :accessor thing-posed)))
 (defclass hit ()
   ((path :initarg :path :reader hit-path) (part :initarg :part :initform nil :reader hit-part) (name :initarg :name :initform nil :reader hit-name)
+   (source :initarg :source :initform nil :reader hit-source)
    (depth :initarg :depth :reader hit-depth) (point :initarg :point :reader hit-point) (triangle :initarg :triangle :initform nil :reader hit-triangle))
   (:documentation "Where a click met one part of a frame. DEPTH is the distance from the eye."))
 (defmethod print-object ((hit hit) stream)
@@ -32,6 +33,7 @@
                           (frame-things "What could be clicked in it.") (frame-view "Its view matrix.") (frame-projection "Its projection matrix.")
                           (thing-path "The path of the actor this belongs to, or NIL for the ground.")
                           (hit-path "The path of the actor that was hit.") (hit-part "The index of the part of a model that was hit, or NIL.") (hit-name "The name of that part, or NIL.")
+                          (hit-source "Read-only :RESOURCE, :INSTANCE, :PART, :REVISION and document :FACE when known for a custom draw.")
                           (hit-triangle "The number of the triangle of a mesh that was hit, or NIL.") (hit-depth "The distance from the eye.") (hit-point "The point that was hit, as XYZ in the world."))
       do (setf (documentation name 'function) text))
 
@@ -61,7 +63,7 @@
   (when (frame-samples frame) (car (field (frame-samples frame) path))))
 
 (defun frame-material (frame path)
-  "Read-only colour, image name and repeat distance of the placement at PATH."
+  "Read-only placement material or custom draw resource and instance metadata at PATH."
   (when (frame-samples frame) (cdr (field (frame-samples frame) path))))
 
 (defun take-frame (world &key (id 0) tick revision view projection selection (review #(-1 -1 0)) original things)
@@ -122,8 +124,15 @@
     (when (and viewport (or (> (abs x) (car viewport)) (> (abs y) (cdr viewport)))) (return-from hits nil)))
   (multiple-value-bind (origin direction) (ray frame x y)
     (let ((all (sort (loop for thing in (frame-things frame)
+                           for material = (frame-material frame (thing-path thing))
                            append (loop for (depth part name triangle) in (cast thing origin direction)
-                                        collect (make-instance 'hit :path (thing-path thing) :part part :name name :depth depth :triangle triangle
+                                        for faces = (getf material :faces)
+                                        for source = (when (getf material :resource)
+                                                       (list :resource (getf material :resource) :instance (getf material :instance)
+                                                             :part (getf material :part) :revision (getf material :revision)
+                                                             :face (and triangle faces (aref faces triangle))))
+                                        collect (make-instance 'hit :path (thing-path thing) :part part :name (or name (getf source :part))
+                                                                    :source source :depth depth :triangle triangle
                                                                     :point (map 'vector (lambda (from along) (+ from (* depth along))) origin direction))))
                      #'< :key #'hit-depth)))
       (subseq all 0 (position nil all :key #'hit-path)))))
@@ -148,12 +157,12 @@ VIEWPORT is the pair of horizontal and vertical half-extents in normalized devic
     (dolist (draw draws)
       (let ((count (or (lisp-graphics/render:draw-instances draw) 1)))
         (when (plusp count)
-          (multiple-value-bind (resource surface) (lisp-graphics/render:draw-surface scene draw)
+          (multiple-value-bind (resource surface metadata) (lisp-graphics/render:draw-surface scene draw)
             (when surface
               (dotimes (i count)
                 (let* ((name (lisp-graphics/render:draw-name draw))
                        (path (if (lisp-graphics/render:draw-instances draw) (format nil "~A[~D]" name i) name)))
-                  (setf (gethash path samples) (list nil :resource resource))
+                  (setf (gethash path samples) (list* nil :resource resource :instance i metadata))
                   (push (make-instance 'draw-thing :path path :surface surface :index i) things))))))))
     (when things
       (make-instance 'frame :id (or tick 0) :viewport viewport :view (copy-seq view) :projection (copy-seq projection)

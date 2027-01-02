@@ -27,7 +27,7 @@
   (:documentation "The program and arguments that make BUILD in a process of their own."))
 (defun build-log (build) (merge-pathnames "build.log" (build-folder build)))
 (defgeneric built-file (build)
-  (:method ((build build)) (merge-pathnames (format nil "~A-linux-x86_64" (build-name build)) (build-folder build))))
+  (:method ((build build)) (merge-pathnames (build-name build) (build-folder build))))
 
 (defgeneric start-build (build)
   (:method ((build build))
@@ -68,6 +68,10 @@
 
 (defgeneric build-class (backend)
   (:method (backend) (error "Nothing builds a program for ~(~A~) here" backend)))
+
+(defgeneric release (project folder version &key system)
+  (:documentation "With lisp-graphics/studio loaded, build a trusted PROJECT in a fresh FOLDER.
+Return local archive and checksum paths. This loads SYSTEM and does not publish the files."))
 
 (defgeneric export (project folder &key system backend revision)
   (:method ((project project) folder &key system (backend :sdl) (revision ""))

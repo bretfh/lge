@@ -1,62 +1,72 @@
 ---
 name: lge-engine
-description: Change LGE itself - the engine under src/ and native/, Studio, its tests, build or release. Skip for a project that only uses LGE.
+description: Maintain LGE or Studio itself, its public Common Lisp API, host implementations, test suites and release tooling. Use for engine changes. Project extensions belong in the project's own ASDF systems.
 ---
 
-# Change the engine or Studio
+# Maintain LGE and Studio
 
-The engine is the product. It is never changed to suit one project, and Studio
-gets no private way in: it is built from the same `ui:`, `app:` and `studio:`
-calls as any other application. When Studio needs something, make it a public
-call and use it from there.
+Start with the public behavior to preserve. Find the current contract
+through `./lge help`, inspect the affected implementation and consumers,
+then reproduce a bug with a failing test. Keep project-specific rules in
+their own project. Studio should use the same public UI, project and
+application APIs as its users.
 
-## Where things are
+## Place a change
 
-| Path | Holds |
+| Responsibility | Start here |
 | --- | --- |
-| `lisp-graphics.asd` | Every system and what it depends on |
-| `src/app.lisp`, `src/core.lisp` | Hosts, sessions, the tree of nodes |
-| `src/ui.lisp`, `src/ui/` | Controls, layout, style, input |
-| `src/canvas.lisp`, `src/render.lisp`, `src/resource.lisp` | Drawing and assets |
-| `src/studio/` | What Studio knows about projects, documents, git and checks |
-| `src/builder.lisp`, `src/builder/` | Windows read from source and written back |
-| `native/application/` | SDL, GPU, Cairo and audio |
-| `native/studio/` | Studio's pages and panels |
-| `src/client/`, `src/serve/` | The browser side, compiled by JSCL, and its server |
+| System boundaries and independent loads | `lisp-graphics.asd`, `test/api.lisp` |
+| Lifecycle, input and hosts | `src/core.lisp`, `src/app.lisp`, `src/app/` |
+| Controls, layout and drawing | `src/ui/`, `src/canvas.lisp`, `src/render.lisp` |
+| World and resource data | `src/scene/`, `src/resource.lisp` |
+| Window and GPU | `src/app-sdl.lisp`, `src/window/`, `src/sdl/`, `src/gpu/` |
+| Browser host, client and server | `src/app-browser.lisp`, `src/client/`, `src/serve/` |
+| Source edits and project history | `src/builder/`, `src/studio/` |
+| Studio pages and contextual help | `src/studio/app/`, `src/studio/guide.lisp` |
+| Shell and API discovery | `tools/lge.lisp`, `src/help.lisp`, `tools/help.lisp` |
+| Packaging and delivery | `src/packaging.lisp`, `src/deploy.lisp`, `tools/miser/` |
 
-## Write it the way it is written
+## Keep the API discoverable
 
-- Extend with CLOS. Look for the generic function that already dispatches on what
-  you have, and add a method or a class. Do not add a parallel function, a flag or
-  a `cond` over kinds.
-- Use the words already in the code. "color", never the British spelling, except
-  where saved files and the client already have it.
-- No comments and no explaining prose under `src/`. Exported calls get a short
-  docstring that says what they do.
-- A file is at most 400 lines, ASCII, and its package is named for its path.
-- Common Lisp only. Every Lisp library is pinned in `ocicl.csv`. `ocicl install NAME` adds one.
-- No code that reads old formats unless someone asks.
+Use `./lge help --stable --json` for calls covered by the reviewed
+baseline. Preserve supported behavior and demonstrate compatibility with
+existing project data and recorded operations. See CONTRIBUTING.md for
+the baseline review process.
 
-`test/check.lisp` and `test/documentation.lisp` enforce most of this.
+- Choose the narrowest system that owns the behavior. Verify its load
+  independently. Avoid bringing Studio, a window or a network server into
+  code that previously ran without them.
+- Prefer methods on an existing CLOS generic to flags or dispatch by kind.
+  Check callers before changing a signature, default or saved representation.
+  Add readers for historical formats only when requested.
+- Use Common Lisp and the existing vocabulary, including “color” except for
+  established client or file spellings. Keep packages named for their paths.
+  In `src/` use ASCII, no comments, a maximum of 400 lines per file and
+  concise docstrings for exported calls. Pin Lisp libraries in `ocicl.csv`
+  with `ocicl install NAME` when adding a dependency.
+- Explain arguments, units, return values, ownership and failure modes where
+  they change a caller's decisions. Put a working example in the relevant
+  tests. Check both the exact public name and a topic a newcomer would try
+  with `./lge help`. Keep contextual guidance in sync with visible changes.
 
-## Check it
+## Verify the affected boundary
 
-| After changing | Run |
+| Change | Checks |
 | --- | --- |
-| Anything | `./lge check check` |
-| `src/ui` | `./lge check widget page app-parity` |
-| `native/`, `src/studio`, Studio | `./lge check studio` |
-| `src/client`, `src/serve` | `./lge check browser` |
-| Exported names or docstrings | `./lge check documentation` |
+| Every engine change | `./lge check check` |
+| Public names, systems or docstrings | `./lge check api compatibility documentation` |
+| UI and host behavior | `./lge check widget page app-parity` |
+| Window, SDL or Studio | `./lge check studio` |
+| Browser client or server | `./lge check browser` |
+| Agent workflows | `./lge check skills` |
+| Export and archives | `./lge check export packed release` |
 
-It takes the names of suites and of files under `test/`, and runs everything without
-one. `test/run.lisp` lists them. `LGE_TEST_ROOT=DIR` keeps the logs and pictures. A new test is a file
-and its name in that list.
+`test/run.lisp` lists suites and individual tests. Add a standalone test
+there. Run fixtures via the test that loads them. Use a fresh
+`LGE_TEST_ROOT` directory to keep logs and pictures. Preserve existing
+compiled caches and other sessions. Confirm UI parity across SDL and
+browser, and check headless behavior where applicable.
 
-Run the ones that cover the change, not all of them. Never delete the compiled
-cache to fix a problem, and never stop a process you did not start. GitHub runs
-the full set for each push, and `tools/workflow check engine` runs a suite here the way
-it does: in Debian, by [.dagger/main.lisp](../../../.dagger/main.lisp).
-
-A control that works in SDL has to work in the browser from the same source. A
-bug is fixed with a test that fails without the fix. Say which checks you ran.
+For the CI environment and packaging Studio itself, see
+[Contributing](../../../CONTRIBUTING.md). Report the checks run and any
+compatibility or platform gaps.

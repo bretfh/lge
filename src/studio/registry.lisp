@@ -29,6 +29,8 @@
   (if (operation-reads-function op) (funcall (operation-reads-function op) document reference inputs) '((nil))))
 
 (defvar *operations* (object))
+(defvar *local-operations* nil)
+(defvar *installing* nil)
 
 (defun example (id fields)
   (let ((out (object)))
@@ -70,7 +72,10 @@ the same three that returns (reference . property) pairs. The edit is stale once
 of them changes. Do no I/O. Preview can run the function more than once.
 SAMPLE supplies example inputs for the reference and palette. Use :REPLACE T
 to reload a definition. Increase VERSION if its contract changes."
-  (unless (and (stringp id) (position #\/ id) (or replace (not (gethash id *operations*)))
+  (unless (and (stringp id) (position #\/ id)
+               (or (and replace (not *installing*))
+                   (and (not (gethash id *operations*))
+                        (not (and *installing* (gethash id *installing*)))))
                (typep version '(integer 1 *)) (stringp help) (plusp (length help))
                (stringp effect) (functionp function)
                (= (length inputs) (length (remove-duplicates inputs :key #'first :test #'equal))))
@@ -82,7 +87,7 @@ to reload a definition. Increase VERSION if its contract changes."
                      (error "Invalid input ~S for ~A" key id))
                 collect (object "name" key "type" (string-downcase type)
                                 "required" (if optional 0 1)))))
-    (setf (gethash id *operations*)
+    (setf (gethash id (or *installing* *operations*))
           (make-operation :apply function :target target :reads-function reads
             :description (copy-data (object "id" id "version" version "help" help
                                             "example" (or sample (example id inputs))
@@ -92,7 +97,7 @@ to reload a definition. Increase VERSION if its contract changes."
   id)
 
 (defun lookup (id)
-  (or (gethash id *operations*)
+  (or (and *local-operations* (gethash id *local-operations*)) (gethash id *operations*)
       (reject "unknown-operation" "operation" "Unknown operation. Search OPERATIONS." :actual id)))
 
 (defun describe-operation (id)
@@ -101,12 +106,13 @@ to reload a definition. Increase VERSION if its contract changes."
 
 (defun operations (&optional (query ""))
   "Find registered edits by name or help text. Return descriptions in ID order."
-  (map 'vector #'describe-operation
-       (sort (loop for id being the hash-keys of *operations* using (hash-value op)
-                   when (or (search query id :test #'char-equal)
-                            (search query (field (operation-description op) "help") :test #'char-equal))
-                     collect id)
-             #'string<)))
+  (flet ((matches (table)
+           (loop for id being the hash-keys of table using (hash-value op)
+                 when (or (search query id :test #'char-equal)
+                          (search query (field (operation-description op) "help") :test #'char-equal))
+                   collect id)))
+    (map 'vector #'describe-operation
+         (sort (remove-duplicates (append (matches *operations*) (when *local-operations* (matches *local-operations*))) :test #'equal) #'string<))))
 
 (defun property-schema (kind key)
   "Describe KEY on a registered node KIND. Bounds and defaults come from

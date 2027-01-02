@@ -1,0 +1,8 @@
+--- a/src/jzon.lisp
++++ b/src/jzon.lisp
+@@ -1880,4 +1880,2 @@
+       #-(or clozure cmucl sbcl scl)
+-      (os-cond
+-       ((os-unix-p) (unix-namestring p))
+-       (t (namestring p))))))
++      (uiop:native-namestring p))))

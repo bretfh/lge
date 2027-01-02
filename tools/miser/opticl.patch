@@ -1,0 +1,33 @@
+--- a/opticl.asd
++++ b/opticl.asd
+@@ -11,4 +11,4 @@
+                zpng
+-               #-(or clisp abcl clasp) pngload
+-               #+(or clisp abcl clasp) png-read
++               #-(or clisp abcl clasp miser) pngload
++               #+(or clisp abcl clasp miser) png-read
+                cl-jpeg
+--- a/png.lisp
++++ b/png.lisp
+@@ -88,3 +88,3 @@
+ 
+-#+(or clisp abcl clasp)
++#+(or clisp abcl clasp miser)
+ (defun read-png-stream (stream)
+@@ -246,3 +246,3 @@
+ 
+-#+(or clisp abcl clasp)
++#+(or clisp abcl clasp miser)
+ (defun read-png-file (pathname)
+--- a/pngload.lisp
++++ b/pngload.lisp
+@@ -5,3 +5,3 @@
+ 
+-#-(or clisp abcl clasp)
++#-(or clisp abcl clasp miser)
+ (defun read-png-stream (stream)
+@@ -9,3 +9,3 @@
+ 
+-#-(or clisp abcl clasp)
++#-(or clisp abcl clasp miser)
+ (defun read-png-file (pathname)

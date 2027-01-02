@@ -1,12 +1,26 @@
 (require :asdf)
 (asdf:load-system :lisp-graphics/studio)
-(in-package #:lisp-graphics/studio/native)
+(in-package #:lisp-graphics/studio/app)
 
 (defparameter *dir* (ensure-directories-exist (merge-pathnames (title "lge-release-~36R/" (random (expt 36 8) (make-random-state t))) (uiop:temporary-directory))))
 (defun at (name) (merge-pathnames name *dir*))
 (defun shell (text &rest arguments) (uiop:run-program (list* "sh" "-c" text "sh" arguments) :directory *dir* :output '(:string :stripped t) :error-output :output))
 (unwind-protect
      (progn
+       (let* ((program (at "LGE Studio.app/Contents/MacOS/LGE Studio"))
+              (archive (make-instance 'release :name "lge-studio" :version "0.1" :executable program :folder *dir*
+                                      :inventory (at "components.txt"))))
+         (objects:replace-file (at "components.txt") (objects:octets "Sample inventory"))
+         (assert (search "Executable LGE Studio.app/Contents/MacOS/LGE Studio" (release-manifest archive)))
+         (ensure-directories-exist (at "LGE Studio.app/Contents/Frameworks/"))
+         (assert (not (search "Bundled libraries" (component-report archive))))
+         (objects:replace-file (at "LGE Studio.app/Contents/Frameworks/libsample.dylib") (objects:octets "Fixture"))
+         (assert (search "libsample.dylib" (component-report archive))))
+       (let ((project (studio:open-project "examples/egg/")))
+         (assert (null (ignore-errors (studio:release project (at "invalid/") "../bad"))))
+         (assert (not (probe-file (at "invalid/"))))
+         (assert (null (ignore-errors (studio:release project *dir* "1.2.3"))))
+         (assert (not (probe-file (at "system.sexp")))))
        (objects:replace-file (at "program") (objects:octets (title "#!/bin/sh~%echo one~%")))
        (flet ((release (version &rest more) (make-release (apply #'make-instance 'release :name "raft" :version version :executable (at "program") :folder *dir* more))))
          (assert (null (ignore-errors (release "../bad"))))

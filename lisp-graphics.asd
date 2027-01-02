@@ -1,3 +1,14 @@
+;; Files shared with the browser hold #j forms for JSCL alone. Miser looks at them even where it skips them.
+#+miser
+(defun asdf-user::skip-javascript (compile)
+  (let ((*readtable* (copy-readtable)))
+    (set-dispatch-macro-character #\# #\j
+      (lambda (stream char arg)
+        (declare (ignore char arg))
+        (unless *read-suppress* (error "Only JSCL reads #j"))
+        (read stream t nil t)))
+    (funcall compile)))
+
 (asdf:defsystem #:lisp-graphics
   :description "Lisp Graphics Environment"
   :author "Bret Horne"
@@ -60,10 +71,7 @@
   :components ((:file "src/files")))
 
 (asdf:defsystem #:lisp-graphics/math
-  #+miser :around-compile #+miser (lambda (compile)
-    (let ((*readtable* (copy-readtable)))
-      (load (asdf:system-relative-pathname :lisp-graphics "native/reader.lisp"))
-      (funcall compile)))
+  #+miser :around-compile #+miser "asdf-user::skip-javascript"
   :description "Vectors, matrices and seeded numbers"
   :pathname "src/shared/" :serial t
   :components ((:file "scalar") (:file "rnd") (:file "math")))
@@ -114,13 +122,13 @@
 (asdf:defsystem #:lisp-graphics/sdl
   :description "SDL window and input bindings"
   :depends-on (#:cffi)
-  :pathname "native/application/" :components ((:file "sdl")))
+  :components ((:file "src/sdl")))
 
 (asdf:defsystem #:lisp-graphics/gpu
   :description "SDL graphics devices and shader pipelines"
   :depends-on (#:lisp-graphics/sdl #:alexandria #:babel)
-  :pathname "native/application/" :serial t
-  :components ((:file "gpu") (:file "pipeline")))
+  :pathname "src/" :serial t
+  :components ((:file "gpu") (:file "gpu/pipeline")))
 
 (asdf:defsystem #:lisp-graphics/ui
   :description "Common controls, input and presentation without windowing dependencies"
@@ -161,19 +169,16 @@
 (asdf:defsystem #:lisp-graphics/window
   :description "SDL host for scenes"
   :depends-on (#:lisp-graphics/ui #:lisp-graphics/gpu)
-  :pathname "native/application/" :serial t
-  :components ((:file "paint") (:file "print") (:file "application") (:file "input") (:file "inspect") (:file "window")))
+  :pathname "src/" :serial t
+  :components ((:file "window/cairo") (:file "window/cairo/print") (:file "window/host") (:file "window/host/input") (:file "window/host/inspect") (:file "window")))
 
 (asdf:defsystem #:lisp-graphics/demo
   :description "Example interface for inspection and replay"
   :depends-on (#:lisp-graphics/window)
-  :components ((:file "native/application/fixture")))
+  :components ((:file "src/demo")))
 
 (asdf:defsystem #:lisp-graphics/media
-  #+miser :around-compile #+miser (lambda (compile)
-    (let ((*readtable* (copy-readtable)))
-      (load (asdf:system-relative-pathname :lisp-graphics "native/reader.lisp"))
-      (funcall compile)))
+  #+miser :around-compile #+miser "asdf-user::skip-javascript"
   :description "Binary formats and media declarations"
   :depends-on (#:lisp-graphics/math #:lisp-graphics/data #:lisp-graphics/app #:alexandria
                #:com.inuoe.jzon #:babel #:flexi-streams)
@@ -211,9 +216,14 @@
                 :components ((:file "atlas")
                              (:file "draw") (:file "screen")))))
 
+(asdf:defsystem #:lisp-graphics/model
+  :description "Read jointed triangle parts without loading graphics or Studio"
+  :depends-on (#:lisp-graphics/resource #:com.inuoe.jzon)
+  :components ((:file "src/model")))
+
 (asdf:defsystem #:lisp-graphics/render
   :description "Declare graphics resources and submit draws without a window or server"
-  :depends-on (#:lisp-graphics/media #:opticl)
+  :depends-on (#:lisp-graphics/media #:lisp-graphics/model #:opticl)
   :pathname "src/" :serial t
   :components ((:module "gl"
                 :serial t
@@ -229,15 +239,11 @@
                (:module "camera"
                 :serial t
                 :components ((:file "rig")))
-               (:file "render")))
+               (:file "render") (:file "geometry")))
 
 (asdf:defsystem #:lisp-graphics/trace
   :description "Time simulation and replay spans"
   :components ((:file "src/run/trace")))
-
-(asdf:defsystem #:lisp-graphics/build-paths
-  :description "Pass project paths to external builds"
-  :components ((:file "src/build/paths")))
 
 (asdf:defsystem #:lisp-graphics/ecs
   :description "Component storage, systems and worker scheduling"
@@ -265,9 +271,14 @@
                (:file "pointer") (:file "carry") (:file "mouse")
                (:file "repl") (:file "trace") (:file "page") (:file "touch")))
 
+(asdf:defsystem #:lisp-graphics/nrepl
+  :description "Optional loopback REPL for a running Lisp image"
+  :depends-on (#:lisp-graphics/data #:bordeaux-threads #:usocket)
+  :components ((:file "src/serve/nrepl")))
+
 (asdf:defsystem #:lisp-graphics/browser
   :description "Browser rendering, game hosting and the optional client compiler"
-  :depends-on (#:lisp-graphics/network-protocol #:lisp-graphics/ui-render #:lisp-graphics/audio #:lisp-graphics/ecs #:lisp-graphics/bindings
+  :depends-on (#:lisp-graphics/nrepl #:lisp-graphics/network-protocol #:lisp-graphics/ui-render #:lisp-graphics/audio #:lisp-graphics/ecs #:lisp-graphics/bindings
                #:lisp-graphics/game #:lisp-graphics/digest #:lisp-graphics/trace
                #:alexandria
                #:bordeaux-threads
@@ -297,7 +308,7 @@
                 :components ((:file "page") (:file "meter") (:file "echo")
                              (:file "route") (:file "port") (:file "tcp") (:file "socket") (:file "batch") (:file "tracing")
                              (:file "asset")
-                             (:file "relay") (:file "nrepl")))
+                             (:file "relay")))
                (:module "game"
                 :serial t
                 :components ((:file "looks") (:file "declare") (:file "resend") (:file "serve") (:file "repl")))))
@@ -324,8 +335,8 @@
 (asdf:defsystem #:lisp-graphics/app-sdl
   :description "Run a portable application locally with SDL3"
   :depends-on (#:lisp-graphics/window #:lisp-graphics/scene #:lisp-graphics/audio #:lisp-graphics/canvas #:lisp-graphics/report #:lisp-graphics/install)
-  :pathname "native/application/" :serial t
-  :components ((:file "graph") (:file "audio") (:file "app-sdl") (:file "embed") (:file "music")))
+  :pathname "src/" :serial t
+  :components ((:file "sdl/graph") (:file "sdl/audio") (:file "app-sdl") (:file "app-sdl/embed") (:file "sdl/music")))
 
 (asdf:defsystem #:lisp-graphics/studio-core
   :description "Headless authoring, durable Studio drafts and three-way review"
@@ -377,10 +388,10 @@
 
 (asdf:defsystem #:lisp-graphics/project
   :description "Open, create, change, run and test ordinary ASDF systems"
-  :depends-on (#:lisp-graphics/source #:lisp-graphics/resource #:lisp-graphics/builder #:lisp-graphics/app #:lisp-graphics/files #:lisp-graphics/draft
+  :depends-on (#:lisp-graphics/help #:lisp-graphics/source #:lisp-graphics/resource #:lisp-graphics/builder #:lisp-graphics/app #:lisp-graphics/files #:lisp-graphics/draft
                #:lisp-graphics/editor #:lisp-graphics/implementation #:lisp-graphics/introspection #:trivial-gray-streams #:closer-mop)
   :pathname "src/studio/" :serial t
-  :components ((:file "project") (:file "templates") (:file "merge") (:file "changes") (:file "windows") (:file "values") (:file "selection") (:file "program") (:file "process") (:file "code") (:file "edits") (:file "history") (:file "properties") (:file "live-process") (:file "resources") (:file "assets") (:file "jobs") (:file "panel") (:file "documentation") (:file "guide")))
+  :components ((:file "project") (:file "templates") (:file "merge") (:file "changes") (:file "windows") (:file "values") (:file "selection") (:file "program") (:file "process") (:file "code") (:file "edits") (:file "history") (:file "properties") (:file "live-process") (:file "resources") (:file "assets") (:file "jobs") (:file "panel") (:file "extensions") (:file "documentation") (:file "guide")))
 
 (asdf:defsystem #:lisp-graphics/builder
   :description "Edit windows and artwork in their Lisp source"
@@ -392,7 +403,7 @@
   :description "Studio on the main-thread SDL application runtime"
   :depends-on (#:lisp-graphics/app-sdl #:lisp-graphics/canvas #:lisp-graphics/score #:lisp-graphics/film #:lisp-graphics/project #:lisp-graphics/editor
                #:lisp-graphics/workspace #:lisp-graphics/team #:lisp-graphics/handoff #:lisp-graphics/packaging #:cl-ppcre)
-  :pathname "native/studio/" :serial t
+  :pathname "src/studio/app/" :serial t
   :components ((:file "workspace") (:file "style") (:file "controls")
                (:file "pose") (:file "take") (:file "projects") (:file "tools") (:file "audio")
                (:file "walk") (:file "material") (:file "scene") (:file "display") (:file "editor") (:file "panels")
@@ -405,22 +416,22 @@
 (asdf:defsystem #:lisp-graphics/collider
   :description "SuperCollider instruments for Studio"
   :depends-on (#:lisp-graphics/studio #:cl-collider)
-  :components ((:file "native/studio/collider")))
+  :components ((:file "src/studio/collider")))
 
 (asdf:defsystem #:lisp-graphics/packaging
   :description "Build a system into programs that need no Lisp"
-  :depends-on (#:lisp-graphics/project #:lisp-graphics/files #:alexandria #:cffi)
-  :components ((:file "native/packaging")))
+  :depends-on (#:lisp-graphics/project)
+  :components ((:file "src/packaging")))
 
 (asdf:defsystem #:lisp-graphics/deploy
   :description "Save a program with the C libraries it opens beside it"
   :depends-on (#:lisp-graphics/app-sdl #:deploy)
-  :components ((:file "native/deploy")))
+  :components ((:file "src/deploy")))
 
 (asdf:defsystem #:lisp-graphics/studio-app-tools
   :description "Scoped inspection and replay for an isolated SDL application"
   :depends-on (#:lisp-graphics/demo #:lisp-graphics/studio-mcp)
-  :components ((:file "native/application/tools")))
+  :components ((:file "src/studio/app-tools")))
 
 (asdf:defsystem #:lisp-graphics/test
   :description "Every test, each in a fresh Lisp"
@@ -437,5 +448,5 @@
 (asdf:defsystem #:lisp-graphics/network
   :description "Optional loopback game protocol adapter for the SDL application host"
   :depends-on (#:lisp-graphics/network-protocol #:lisp-graphics/app-sdl)
-  :pathname "native/network/" :serial t
+  :pathname "src/network/" :serial t
   :components ((:file "connection") (:file "frames") (:file "application")))

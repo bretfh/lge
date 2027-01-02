@@ -175,6 +175,7 @@
                (setf at (+ start size (mod size 2)))))
     (error "~A holds no sound" file)))
 (defun convert-wav (bytes start end format channels rate bits file)
+  (when (eql format #x11) (return-from convert-wav (read-compressed file :wav)))
   (unless (and channels (or (and (= format 1) (member bits '(8 16 24 32))) (and (= format 3) (= bits 32)))) (error "~A is a kind of WAV that cannot be read. Save it with 16 bits." file))
   (let* ((wide (floor bits 8)) (step (* wide channels)) (count (floor (- end start) step)) (frames (floor (* count +rate+) rate)) (out (silence frames)))
     (flet ((sample (frame channel)

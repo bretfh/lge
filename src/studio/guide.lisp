@@ -28,6 +28,8 @@
 (register-guide :projects "Projects" "Start something new, or open any system that ASDF can find."
   '("Find a tool" "Project holds files, assets, changes, checks and releases. Interface edits windows. Scene includes Walk, Takes, Drafts and Generators.")
   '("Make art and sound" "Art holds Drawings, Sprites, Tile maps, Films and Particles. Audio holds Sounds and Scores. All of them are files that the system names.")
+  '("Jump to a workspace" "Use Alt+1 through Alt+6 for Project, Interface, Scene, Art, Audio and Code while editing. Release an active drag first.")
+  '("Project tools" "In Code, open Files and load a trusted project's NAME/studio companion to install its panels, operations and help. Unload it to detach them. Loading executes Lisp.")
   '("Return to a tool" "Art, Audio and Code remember your last tool for the current project.")
   '("Write and tune" "Code holds Lisp, Studio console and API search.")
   '("Start a project" "Write a name, choose a folder and press a kind. Every kind is an ordinary ASDF system.")
@@ -91,6 +93,7 @@
 (register-guide :scene "Scene" "Place things in a world and connect them."
   '("Shape terrain" "Add terrain and choose Raise, Lower, Level, Paint or Erase. Drag across the cells. Undo reverses the stroke. Walk tests the height of each step.")
   '("Place sound" "Start with ground, a player, a light and a camera. Drag a sound onto a node. In Walk, select the emitter and use Keep to save a live adjustment.")
+  '("Preview a number" "Drag the arrows or unit of a numeric property to preview a value. Escape cancels the drag. Release to make one change. A new selection or revision cancels the pending edit.")
   '("Choose a layout" "At 1180 pixels or wider, use F4 to switch between expanded and compact layouts. Focus hides both side panels. Panels restores them.")
   '("Find a node" "In the expanded layout, press Find a node and type a name. Links labels the selected node and its connections. Select a row under Event links to follow it.")
   '("Place something" "Select a parent in the hierarchy and press Add child. Drag in the view to move it.")
@@ -149,6 +152,7 @@
 (register-guide :build "Release" "Turn the project into a program for other people."
   '("Build it" "Press Build. It makes one program from the entry point of the system. lge build does the same from a shell.")
   '("Release it" "Write a version and press Make release. It makes an archive with the program, its notices and checksums. A signing command, such as gpg --armor --detach-sign, signs it.")
+  '("From a shell" "For a trusted project use lge release PROJECT VERSION FOLDER with a new folder. It prints the local archive and checksum paths. Open COMPONENTS.txt to review the loaded systems, missing license declarations and bundled libraries. Review notices and native prerequisites before sharing.")
   '("Verify the contents" "Read MANIFEST.txt for the exported system, entry point, declared dependencies, resources and notice count. Studio checks the archive checksum after signing.")
   '("Install it" "Whoever gets it unpacks the archive and starts the program with --install to put it in the menu."))
 (register-guide :assets "Assets" "The drawings, maps, scores, sounds and files that the system names."
@@ -195,12 +199,14 @@
   '("Review a rebuild" "Compare the proposed model beside the accepted one. Inspect matched edits and losses before accepting. If the source has changed, request a fresh candidate.")
   '("Make a model" "Connect a provider and choose a generator. The result is placed in the scene.")
   '("Change it" "Set its values and rebuild it. Edits you made by hand are put back on the new model."))
-(register-guide :lisp "Studio console" "Lisp in Studio itself." '("Evaluate a form" "Write it and press Enter. It runs with your permissions."))
+(register-guide :lisp "Studio console" "Lisp in Studio itself."
+  '("Evaluate a form" "Write it and press Enter. It runs with your permissions.")
+  '("Connect from a terminal" "Launch Studio with --repl=off. Use lge repl on, then lge repl to connect. Type :quit to detach. Use lge repl off to disconnect everyone. While enabled, any local process can run code with your permissions."))
 (register-guide :help "API search" "The documented calls of the engine." '("Find a call" "Write part of a name or of what it does."))
 
 (defgeneric write-manual (stream)
   (:documentation "Write every guide to STREAM as one Org file.")
   (:method (stream)
-    (format stream "#+title: LGE Studio~%#+subtitle: What to do on each page~%#+options: toc:2 num:nil~%~%Press *Help* or F1 in Studio to read the part for the page you are on.~%This file is written from the same text by =./lge lisp --script tools/manual.lisp=.~%~%* Install~%~%Unpack the archive and start =./lge-studio=. It needs a 64-bit Linux with SDL3,~%libffi, Cairo, Pango and a Vulkan driver. No Lisp is needed.~%=./lge-studio --install= puts it in your menu and =--uninstall= takes it out.~%Git is optional and keeps the history of your projects.~%~%In a checkout, =./lge studio= opens it. =./lge studio --browser= serves it at [[http://127.0.0.1:8390/][localhost]].~%")
+    (format stream "#+title: LGE Studio~%#+subtitle: What to do on each page~%#+options: toc:2 num:nil~%~%Press *Help* or F1 in Studio to read the part for the page you are on.~%This file is written from the same text by =./lge lisp --script tools/manual.lisp=.~%~%* Install~%~%Check the checksum, unpack the archive and read its =README.txt=.~%On Linux start =./lge-studio=. The bundle needs the system C and C++ runtimes,~%a Vulkan driver and fonts. =./lge-studio --install= adds a menu entry.~%On macOS open =LGE Studio.app= for your processor. Both bundles include Lisp.~%Git is optional and keeps the history of your projects.~%~%In a checkout, =./lge studio= opens it. =./lge studio --browser= serves it at [[http://127.0.0.1:8390/][localhost]].~%")
     (dolist (guide *guides*)
       (format stream "~%* ~A~%~%~A~%~%~:{- ~A :: ~A~%~}" (guide-title guide) (guide-purpose guide) (guide-steps guide)))))

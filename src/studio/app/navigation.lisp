@@ -1,0 +1,126 @@
+(in-package #:lisp-graphics/studio/app)
+
+(defun workspace-tool (desk)
+  (case (desk-page desk)
+    (:studio (or (when (eq :assets (desk-panel desk))
+                   (let ((kind (asset-kind (scene-resources (app:root *editor*)))))
+                     (if (eq kind :drawing) :art-page (find kind '(:sprite :map :film :particles :voice :score)))))
+                 (desk-panel desk)))
+    (:design (first (find (type-of (designer-page (designer desk))) *workspace-editors* :key #'third)))
+    (otherwise (desk-page desk))))
+
+(defun tool-workspace (tool)
+  (find-if (lambda (workspace) (member tool (cddddr workspace))) *workspaces*))
+
+(defun workspace-start (desk area)
+  (or (getf (desk-last-tools desk) area)
+      (case area
+        (otherwise (fifth (assoc area *workspaces*))))))
+
+(defmethod ui:handle-action ((scene editor-scene) (verb (eql :navigate)) event)
+  (let* ((desk (scene-desk scene)) (tool (ui:event-value event))
+         (class (third (assoc tool *workspace-editors*)))
+         (current (workspace-tool desk)) (area (first (tool-workspace current))))
+    (note-place desk)
+    (when (member area '(:art :audio :code))
+      (setf (getf (desk-last-tools desk) area) current))
+    (when (and (eq tool current) (not (eq tool :interface)))
+      (return-from ui:handle-action))
+    (cond (class
+           (unless (eq :design (desk-page desk)) (act scene :page :design))
+           (let ((designer (designer desk)))
+             (perform designer :page (page-of designer class))))
+          ((member tool '(:sprite :map :film :particles :voice :score)) (act scene :asset-kind tool))
+          ((assoc tool *panels*)
+           (unless (eq :studio (desk-page desk)) (act scene :page :studio))
+           (when (eq tool :assets) (show-kind (scene-resources scene) nil))
+           (act (scene-production scene) :select tool))
+          (t (act scene :page tool)))))
+
+(defun workspace-target (desk key current)
+  (if (and (eq key current) (member key '(:art :audio :code)))
+      (workspace-tool desk) (workspace-start desk key)))
+
+(defun workspace-shortcut (app code mods)
+  (when (and (logtest #x300 mods) (not (logtest #xcc3 mods))
+             (<= 30 code (+ 29 (length *workspaces*)))
+             (not (running)) (not (ui:pressed app)) (not (ui:dialog-open-p app)))
+    (let* ((desk (desk app)) (area (nth (- code 30) *workspaces*))
+           (current (first (tool-workspace (workspace-tool desk)))))
+      (act app :navigate (workspace-target desk (first area) current))
+      (unless (or (desk-problem desk) (ui:dialog-open-p app)) (ui:focus app (second area)))
+      t)))
+
+(defun workspace-tab (desk area current width locked &optional ordinal)
+  (destructuring-bind (key id label icon &rest tools) area
+    (declare (ignore tools))
+    (let ((active (eq key current)) (narrow (< width 1100)))
+      (ui:button (if narrow
+                     (if ordinal (studio-text (title "~D  ~A" ordinal label) "tiny strong" nil) label)
+                     (ui:row (list (if ordinal
+                                       (ui:label (princ-to-string ordinal) :width 18 :height 20 :class "shortcut")
+                                       (studio-icon icon (if active :accent :subtle) 17))
+                                   (studio-text label (if active "body accent strong" "body") nil))
+                             :align :center :justify :center :height 34 :gap 6))
+                 :id id :accessible-name label :on-activate :navigate
+                 :value (workspace-target desk key current)
+                 :disabled locked :class (if narrow "toggle workspace" "clean workspace") :style (if active :active :tab)
+                 :height 40 :width (+ (if narrow 17 48) (* 8 (length label)))))))
+
+(defun pages (app)
+  (let* ((desk (desk app)) (page (desk-page desk)) (scene (eq page :scene))
+         (width (ui:size app)) (wide (>= width 1100)) (locked (running))
+         (current (first (tool-workspace (workspace-tool desk))))
+         (system (and (desk-project desk) (designer-system (desk-designer desk)))))
+    (ui:row
+     (append
+      (list (studio-icon :logo nil 26)
+            (ui:button (ui:row (list (studio-icon :back (if (desk-trail desk) :text :subtle) 17)) :align :center :justify :center :height 34) :id "go-back" :accessible-name "Go back" :on-activate :back
+                       :style :quiet :class "clean" :width 30 :height 34 :disabled (or (and locked (or (eq page :scene) (not (paused *work*)))) (null (desk-trail desk))))
+            (when (>= width 960)
+              (ui:column (list (studio-text (or system (label-of (document *work*))) "strong body" :grow 20)
+                               (studio-text (if system "Lisp project" "Scene file") "tiny subtle" :grow 18))
+                         :width (if (>= width 1260) 158 98) :height 38)))
+      (loop with shortcuts = (and (not locked) (member :alt (ui:modifiers app)))
+            for area in *workspaces* for i from 1 collect (workspace-tab desk area current width locked (when shortcuts i)))
+      (list (ui:gap)
+            (when (and scene (< width 980) (not locked))
+              (ui:button "Outline" :id "outline" :on-activate :outline :width 74))
+            (unless (or locked (eq page :walk)) (history-button desk :undo))
+            (unless (or locked (eq page :walk) (< width 800)) (history-button desk :redo))
+            (when (and locked (>= width 960))
+              (studio-text "Stop to switch tools" "tiny subtle" 132))
+            (when scene
+              (if (running)
+                  (studio-button "stop" "Stop   F8" :command "stop" 108 :icon :stop :ink :dark :class "stop")
+                  (studio-button "save" (if (>= width 1220) "Save scene" "Save") :command "save"
+                                 (if (>= width 1220) 99 58) :style :button)))
+            (when (and scene (not locked))
+              (studio-button "run" (if wide "Play   F6" "Play") :command "run" (if wide 104 74)
+                             :icon :play :ink :dark :class "go"))))
+     :height 58 :gap 4 :class "bar inset" :align :center)))
+
+(defun workspace-link (key current)
+  (let ((name (second (or (assoc key *workspace-editors*) (assoc key *panels*)))))
+    (studio-button (cond ((eq key :running-page) "design-running") ((eq key :scene) "edit-scene") ((eq key :particles) "particles") ((member key '(:sprite :map :film :particles :voice :score)) (title "~(~A~)s" key))
+                         ((assoc key *panels*) (string-downcase key)) (t (string-capitalize key)))
+                   name :navigate key (+ 19 (* 8 (length name)))
+                   :class (if (eq key current) "flat current-page" "flat") :height 30)))
+
+(defun workspace-hint (app)
+  (when (>= (ui:size app) 1180)
+    (let ((guide (guide:find-guide (help-place (desk app)))))
+      (when (and guide (< (length (guide:guide-purpose guide)) (floor (- (ui:size app) 708) 7)))
+        (ui:button (guide:guide-purpose guide) :id "workspace-guide"
+                   :on-activate :guide :height 30 :class "flat subtle tiny" :style :quiet)))))
+
+(defun workspace-navigation (app)
+  (let* ((desk (desk app)) (tool (workspace-tool desk)) (area (tool-workspace tool))
+         (expanded (studio-scene-p app)))
+    (unless (or (running)
+                (and (eq (first area) :interface)
+                     (not (page-shown-p (page-of (designer desk) 'running-page)))))
+      (ui:row
+       (append (loop for key in (cddddr area) collect (workspace-link key tool))
+               (list (ui:gap) (if expanded (studio-tools app) (workspace-hint app))))
+       :height (if expanded 48 42) :gap 3 :class "panel inset" :align :center))))

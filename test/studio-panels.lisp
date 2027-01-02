@@ -1,5 +1,5 @@
 (handler-bind ((warning #'muffle-warning)) (let ((*standard-output* (make-broadcast-stream))) (asdf:load-system :lisp-graphics/studio)))
-(in-package #:lisp-graphics/studio/native)
+(in-package #:lisp-graphics/studio/app)
 
 (defclass tally (ui:component) ((name :initarg :name :reader tally-name) (count :initform 0 :accessor tally-count)))
 (defmethod ui:view ((self tally))

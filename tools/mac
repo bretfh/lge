@@ -1,0 +1,11 @@
+#!/bin/sh
+# Make Studio for macOS, try it, and leave the archive in output/release, such as tools/mac 1.0
+set -eu
+cd "$(dirname "$0")/.."
+version=${1:?give a version} app="$PWD/output/release/LGE Studio.app"
+rm -rf "$app"
+./lge lisp --script tools/studio-package.lisp "output/release/LGE Studio"
+./lge lisp --script tools/studio-release.lisp "$version"
+codesign --verify --deep --strict "$app"
+cd /
+"$app/Contents/MacOS/LGE Studio" --self-test

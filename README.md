@@ -1,188 +1,166 @@
-# Lisp Graphics Environment
+# LGE · Lisp Graphics Environment
 
-LGE is a Common Lisp toolkit for applications, games and editors. Run the
-same scene in an SDL3 window, in a browser or headlessly. Studio uses the
-same controls and scene lifecycle as your application.
+Build a game, a drawing tool, or the editor you wish you had. LGE is a
+Common Lisp library for interactive programs and **Studio** is an editor
+built with it. Run the same application in a desktop window, in a browser,
+or headlessly on a clock you control.
 
-Working with a coding agent? [AGENTS.md](AGENTS.md) points it at the skills.
+![Editing a gate in Studio, playing the scene and replaying the moment it opens](docs/courtyard.gif)
 
-## Try it
+*When the red gate finished opening, how far had the blue gate moved?*
+Studio lets you go back to that instant, inspect both gates and try a
+different timing.
 
-`./lge` is the one command. Its Lisp libraries come from [ocicl](https://github.com/ocicl/ocicl),
-pinned in `ocicl.csv`. SBCL, SDL3, Cairo and Pango come from GNU Guix where there is one. Elsewhere
-install them with ocicl, glslang and SPIRV-Cross first. The first run compiles for a few minutes.
+## Try the scene
+
+Install [ocicl](https://github.com/ocicl/ocicl) and put it on your PATH.
+The first run downloads [pinned Lisp libraries](ocicl.csv) and may take a few
+minutes to compile. On Guix the launcher supplies the [development environment](manifest.scm).
+Elsewhere you'll need SBCL, SDL3, Cairo, Pango, glslang, SPIRV-Cross and a
+graphics driver. See the [Linux](.dagger/main.lisp) and
+[macOS](.github/mac/action.yml) build environments for details.
+
+From the folder where you keep projects, run
 
 ~~~sh
-./lge new harbor        # start a project in this folder
-./lge studio harbor     # open it in Studio
-./lge run harbor        # run it
-./lge build harbor      # make a program that needs no Lisp
-./lge help              # every command, and any call: ./lge help ui:button
+git clone https://github.com/bretfh/lge.git
+cd lge
+./lge studio examples/courtyard/project.json
 ~~~
 
-`./lge studio` alone opens the Projects page, and `./lge studio --browser` serves
-the same editor at <http://127.0.0.1:8390/>. `./lge lisp` is the SBCL underneath, with
-every library on its path.
+Select **Gate A**, change **Speed** from `1.6` to `0.8` and press Enter.
+The inspector should show **1.25 s** to open. Press **F6** to play.
+Trigger **Switch A**, then **Switch B**. Pause and select Gate A's
+**Opened** event. Try a longer delay between switches. **F8** returns
+to the draft, where **Undo** restores the speed.
 
-A project is an ordinary ASDF system in a folder of its own. Scenes, sprites, tile
-maps, scores and sounds are files in it that any window or game can use.
+Drag the arrows beside **Speed** for a live timing preview next to the gate.
+Release to apply one edit or press Escape to cancel. Use **Alt+1** through
+**Alt+6** to switch workspaces and **F1** for the current page’s guide. Close Studio to return to the shell.
 
-## Design an application
+## Make something move
 
-1. In **Project → Projects**, type a name such as
-   `harbor`, check the folder and click **Window**. Studio writes an
-   ordinary ASDF system there and opens its window in the designer.
-2. Select Start on the canvas. In **Style**, choose **Class** and click a
-   swatch. Choose **Hover** and enter `#125441` in Fill. **This control**
-   changes just the selected ID. Clear a field to remove that declaration.
-3. Drag a Button onto `main`. Under **Layout**, set its Text and Action,
-   pressing Enter for each. **Open handler** goes to its method, or adds
-   one.
-4. **Run app** loads the system and calls its `:entry-point`. The window runs
-   inside Studio with its own controls and focus. If something fails, the
-   button above the REPL goes to the line. **Run window** opens one window by
-   itself. **Test** runs `asdf:test-system`.
-5. **Code → Lisp** lists the system's files, dependencies and entry point. Adding,
-   renaming or removing one shows the change to the `.asd` before it is
-   saved. **New system** adds a client beside a server.
+Create a project beside the checkout. The launcher writes a Lisp file
+and an ASDF system, which describes the dependencies and entry point.
 
-**Open** takes the name of any system ASDF can find, or a path to an
-`.asd`, folder or Lisp file. Opening never runs the project's code. Studio
-asks before the first run of a project it did not create.
+~~~sh
+cd ..
+./lge/lge new comet 2d
+./lge/lge run comet
+~~~
 
-**Review** compares a teammate's file saved beside yours as
-`proposal.lisp`. **Export** builds a program, as `./lge build` does.
-**Project → Release** turns that build into an archive with notices and
-checksums. The program installs itself with `--install`.
+Move the mint square with the arrow keys. Close the window and try
+the same move offscreen.
 
-Press **Help** or F1 on any page to read what it does. The
-[manual](docs/Studio.org) has the same text for every page, including
-Changes, Checks, Notes and Hand over.
+~~~sh
+./lge/lge look comet down:right wait:0.5 up:right shot:before.png
+~~~
 
-The same calls work from a REPL, with no window needed.
+In `comet/comet.lisp`, change `(defparameter *speed* 320)` to
+`(defparameter *speed* 640)`. Repeat the command with `shot:after.png`.
+The square should travel farther. Run `./lge/lge studio comet` to work
+on the same files, or keep using your editor and REPL.
+
+## Find your next step
+
+| I want to… | Try |
+| --- | --- |
+| Make a desktop tool | [Build a counter](docs/First-window.md) or explore [Files](examples/files/files.lisp) |
+| Draw inside a window | [Egg](examples/egg/egg.lisp) combines a canvas, timer and button |
+| Make a game | [Snake](examples/snake/snake.lisp) handles turns and collisions |
+| Simulate a crowd | [Flock](examples/flock/) uses the entity component system |
+| Drive a 3D world from Lisp | [Courtyard](examples/courtyard/application.lisp) runs the scene above |
+| Extend Studio | [Register a panel or add project help](.agents/skills/lge-extend/SKILL.md) |
+
+Use `window`, `2d`, `3d`, `illustration`, `console` or `blank` with
+`new`. Return to the LGE checkout to search the running system's
+documentation.
+
+~~~sh
+cd lge
+./lge help --guide first
+./lge help --tasks pathfinding
+./lge help render:sprites
+./lge help --json ui:button
+./lge help --stable
+~~~
+
+At `./lge lisp`, ask the same question from a fresh REPL.
 
 ~~~lisp
-(asdf:load-system :lisp-graphics/project)
-(defvar *harbor* (lisp-graphics/studio:new-project "harbor" :in "~/src/" :template :window))
-(lisp-graphics/studio:add-file *harbor* "charts" :template :window)
-(lisp-graphics/studio:run *harbor*)
+(asdf:load-system "lisp-graphics/help")
+(asdf:load-system "lisp-graphics/ui")
+(gethash "example" (lisp-graphics/help:lookup "ui:button"))
 ~~~
 
-### One buffer, two ways to edit
-
-**Code → Lisp** is a multiline editor. Select with the mouse or Shift and arrows, find with Ctrl+F and undo or redo with
-Ctrl+Z/Y. In the project console, try these on the open buffer.
-
-~~~lisp
-(ed:execute (active-buffer) "1,4n")
-(ed:execute (active-buffer) ",s/Record/Report/")
-(ed:undo (active-buffer))
-~~~
-
-The REPL nickname `ed` means [`lisp-graphics/editor`](src/editor.lisp).
-Lisp callers can use `lisp-graphics/studio:active-buffer` on the Studio
-thread or `ed:open-file` for a separate buffer. `ed:replace-range` takes
-zero-based character offsets with an exclusive end. Both interfaces
-share selection, undo and explicit saves.
+The [compatibility checks](test/compatibility.lisp) cover calls listed by
+`--stable`. Other engine calls are experimental. A project can add its own
+[tools and help](examples/courtyard/studio.lisp). Try the following command
+with the bundled example. Only use `--project` with trusted code. It loads
+the project's Studio companion.
 
 ~~~sh
-printf '1,5n\nq\n' | ./lge ed README.md
+./lge help --project examples/courtyard --json --tasks timing
 ~~~
 
-Addresses are one-based
-and inclusive. Use `.` for the current line, `$` for the last, `p` to
-print, `n` to number, `d` to delete and `s/old/new/g` for literal matches.
-End input for `a`, `i` or `c` with a dot on its own line. Use `u` to undo,
-`w` to write, `q` to quit cleanly and `Q` to discard. The process opens
-one existing UTF-8 file and fails on errors or conflicting writes.
+A coding agent can [choose a workflow](AGENTS.md), inspect public calls
+as JSON, drive the program with `look` and replay saved checks with
+`test`. Studio's **Hand over** page lets you review work in a private draft.
 
-## Choose a Lisp and a display
+## Connect to a running project
 
-The two rendering backends are SDL3 and the browser. SBCL and Miser are
-Common Lisp implementations. Both run the same SDL application system.
-Headless mode drives the same scene without opening a display.
-
-~~~sh
-./lge build harbor              # SBCL
-./lge build harbor --miser      # Miser
-LGE_LISP=miser ./lge lisp -i    # a Miser REPL
-~~~
-
-An SBCL program holds its Lisp. Made in a downloaded Studio, it also has its C libraries
-beside it and runs on other Linux systems. Made with `./lge build`, it uses those of the
-computer it was built on. A Miser program is smaller, and one of the two it makes runs on any
-recent Linux. See [building with Miser](native/miser/README.md).
-
-## Sound
-
-A score is notes and clips in a file. Studio plays it with the engine's own
-instruments, or live with [SuperCollider](native/studio/collider.lisp), so a change
-is heard while it plays. **Freeze** writes what you hear to a sound file. The game
-plays that file and needs no SuperCollider. Set `LGE_SCSYNTH` to use another
-`scsynth` than the one from Guix.
-
-## Run a scene
-
-Start `./lge lisp` and run these forms on the main thread. Press Space
-to toggle the west gate. Close the window to return to the REPL.
-
-```lisp
-(require :asdf)
-(asdf:load-system "lisp-graphics/scene")
-(load "examples/courtyard/application.lisp")
-(lisp-graphics/app:run #'courtyard:make-courtyard :backend :sdl)
-```
-
-For the browser, evaluate the first three forms and run the following. Visit [Courtyard](http://127.0.0.1:8391/) and use
-`(lisp-graphics/app:stop *host*)` to stop the server.
-
-```lisp
-(defparameter *host*
-  (lisp-graphics/app:run #'courtyard:make-courtyard :backend :browser :port 8391))
-```
-
-See the [ASDF systems](lisp-graphics.asd) and [runnable examples](test/examples).
-`./lge check` runs every test and `./lge check engine` one suite, or a test by its
-name. `tools/workflow check engine` runs it in a clean Debian, with
-[Dagger](https://dagger.io) and `misericorde` in `../misericorde` or `MISERICORDE`. GitHub
-runs the same steps on each push, and `./lge check` itself on macOS.
-`tools/workflow release VERSION` packages Studio for Linux in one folder with its libraries, and
-`tools/workflow try` runs that where nothing else is installed. `sh native/release VERSION` makes the
-macOS app, and a `v*` tag publishes both.
-
-## Guix channel
-
-Add LGE to `~/.config/guix/channels.scm`. With the default channels the file is
-
-```scheme
-(cons (channel
-       (name 'lge)
-       (url "https://github.com/bretfh/lge.git")
-       (branch "main"))
-      %default-channels)
-```
-
-Run `guix pull` and install the package you need with `guix install`.
-To build directly from a checkout, run
+Start Studio with the local switch enabled and the nREPL port closed.
+The same flags work with `./lge run PROJECT`.
 
 ```sh
-guix build -L guix sbcl-lisp-graphics sbcl-lisp-graphics-sdl lisp-graphics-embed
+./lge studio examples/courtyard/project.json --repl=off
 ```
 
-| Package | Use |
-| --- | --- |
-| `sbcl-lisp-graphics` | Headless Lisp environment |
-| `sbcl-lisp-graphics-sdl` | SBCL applications using `lisp-graphics/app-sdl` |
-| `lisp-graphics-embed` | Clients like [Symacs](https://github.com/bretfh/symacs) that own the event loop |
+From a second terminal, turn on access and check the process ID. You
+and an agent can work in the same Lisp image.
 
-The embedded package installs the scene, viewer and widget sources in
-`share/lisp-graphics` and the [SDL3 raster host](native/embed/lge-sdl.h)
-in `include` and `lib`. Link with `-llge-sdl -lSDL3 -lcairo`. Drive SDL from
-the main thread and draw in logical coordinates between `lge_begin` and
-`lge_present`. The [two-window test](native/embed/check.c) covers resizing,
-pixel readback and teardown.
+```sh
+./lge repl on
+./lge repl status
+./lge repl eval --session bot '(+ 20 22)'
+./lge repl
+```
 
-The [package source](guix/lge2/packages/embed.scm) pins a Git commit and
-recursive hash. Publish the source commit before updating the pin.
-The optional Chromium recipe under `contrib/guix` requires Nonguix.
-Use `guix build -L contrib/guix cef` separately if needed.
+Enter one line at a time. Type `:quit` to detach. For longer forms,
+pipe them into `./lge repl eval`. Each session remembers its package.
+Definitions and project state are shared. Use `./lge repl interrupt --session bot`
+to cancel that session's current evaluation. `./lge repl off` disconnects
+clients and lets running forms finish. You can reconnect with `on` without
+restarting the project.
+
+**Use this only on a trusted machine.** While enabled, any local process
+can evaluate Lisp with your permissions on `127.0.0.1:4011`. There is no
+authentication. Omit both launch flags to leave the switch and listener
+disabled. Use `--repl` to start listening immediately or `./lge repl serve`
+for a standalone Lisp. To run several hosts, pass a different `--port N`
+to each host and use its port on every client command.
+
+## Build and share
+
+From the LGE checkout, choose the command for the output you want.
+Use trusted projects and a fresh destination for each build.
+
+~~~sh
+./lge build ../comet ../comet-build
+./lge release ../comet 0.1.0 ../comet-release
+~~~
+
+`build` prints the path to an executable. Run it with `--self-test`
+to check startup. `release` builds a local archive and checksum and
+prints both paths. It never uploads them. No Lisp installation is needed
+on the target machine. Command-line builds use native libraries on the
+target. For bundled libraries, build in packaged Studio and use **Release**.
+
+Check `MANIFEST.txt` for startup requirements. `COMPONENTS.txt` lists
+loaded systems and their declared licenses, plus bundled native libraries.
+It can include build tools and missing declarations.
+
+LGE is GPL software. A saved program includes runtime code. Review the
+licenses of the runtime, dependencies and assets before distributing a build.
+
+[Contributing](CONTRIBUTING.md) · [Studio manual](docs/Studio.org) · [Guix packages](guix/lge/packages/)

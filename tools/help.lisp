@@ -14,7 +14,10 @@
     (if (equal "available" (gethash "status" found))
         (let ((options (options-of name)))
           (format t "~&~A~%~A~%~:{  :~(~A~)~18T~A~@[ Default ~(~S~).~]~%~}~A~2%"
-                  (if options (format nil "~A &key (:width :height :class :id :disabled :stylesheet :style and these)" name) (unqualified (or (gethash "signature" found) name))) (gethash "doc" found) options (gethash "source" found)))
+                  (if options (format nil "~A &key (:width :height :class :id :disabled :stylesheet :style and these)" name) (unqualified (or (gethash "signature" found) name))) (gethash "doc" found) options (gethash "source" found))
+          (format t "  API  ~A~%" (gethash "stability" found))
+          (when (gethash "example" found)
+            (format t "  ~A~%  ~A~%  See also ~A~2%" (gethash "example" found) (gethash "effect" found) (gethash "related" found))))
         (format t "~&~A is not a public call. Try ~A: for the calls of its package.~2%" name (subseq name 0 (position #\: name))))))
 (defun engine-packages ()
   (remove-if-not (lambda (package)
@@ -44,6 +47,8 @@
           (format t "~(~A:~A~)~32T~A~%" prefix symbol (line (words-about symbol))))))))
 (defun search-calls (text &optional (limit 24))
   "Print the packages and calls that mention every word of TEXT, the described and best named first."
+  (let ((tasks (tasks :query text)))
+    (when tasks (format t "~&~:{~A~42T~A~%~}~%" tasks)))
   (let ((words (remove "" (uiop:split-string text) :test #'equal)) (found nil) (seen (make-hash-table)))
     (flet ((consider (name own about base)
              (when (every (lambda (word) (or (search word own :test #'char-equal) (search word (or about "") :test #'char-equal))) words)
@@ -58,7 +63,7 @@
     (if found
         (format t "~&~:{~*~*~A~42T~A~%~}~@[~D more. Add a word to narrow it.~%~]" (subseq found 0 (min limit (length found)))
                 (when (> (length found) limit) (- (length found) limit)))
-        (format t "~&Nothing mentions ~A. Try one plain word, such as camera.~%" text))))
+        (unless (tasks :query text) (format t "~&Nothing mentions ~A. Try one plain word, such as camera.~%" text)))))
 
 (defun explain (name)
   (let ((colon (position #\: name)))
@@ -69,3 +74,58 @@
                                 for (symbol status) = (multiple-value-list (find-symbol (string-upcase (string-left-trim ":" (subseq name colon))) package))
                                 when (eq status :external) collect (cons package symbol))))
                (if found (loop for (package . symbol) in found do (describe-symbol package symbol)) (describe-call name)))))))
+
+(defun guide (name)
+  (flet ((key (page) (string-downcase (lisp-graphics/studio/guide:guide-place page))))
+    (let* ((pages (lisp-graphics/studio/guide:guides))
+           (page (when name
+                   (or (find name pages :key #'key :test #'string-equal)
+                       (find name pages :key #'lisp-graphics/studio/guide:guide-title :test #'string-equal)))))
+      (cond (page
+             (format t "~A~%~A~2%~:{~A~%~A~2%~}" (lisp-graphics/studio/guide:guide-title page)
+                     (lisp-graphics/studio/guide:guide-purpose page) (lisp-graphics/studio/guide:guide-steps page)))
+            (name (error "Unknown guide ~A. List them with lge help --guide." name))
+            (t (dolist (item pages)
+                 (format t "~A~22T~A~%" (key item) (lisp-graphics/studio/guide:guide-title item))))))))
+
+(defun explain-all (arguments &optional catalog)
+  (let* ((json (member "--json" arguments :test #'equal))
+         (args (remove "--json" arguments :test #'equal)))
+    (when catalog
+      (unless (or (equal "--tasks" (first args))
+                  (and (= (length args) 1) (position #\: (first args))))
+        (error "Use help --project PATH [--json] --tasks [WORDS] or PACKAGE:CALL")))
+    (cond ((equal (first args) "--stable")
+           (when (rest args) (error "Use lge help --stable [--json]"))
+           (if json (write-line (com.inuoe.jzon:stringify (map 'vector #'lookup (stable-calls))))
+               (dolist (name (stable-calls)) (format t "~A~36T~A~%" name (gethash "system" (lookup name))))))
+          ((equal (first args) "--tasks")
+           (let ((rows (tasks :catalog catalog :query (format nil "~{~A~^ ~}" (rest args)))))
+             (cond (json (write-line (com.inuoe.jzon:stringify (map 'vector (lambda (row) (lookup (second row) :catalog catalog)) rows))))
+                   (rows (format t "~:{~A~42T~A~%~}" rows))
+                   (t (write-line "No matching task. Try lge help --tasks.")))))
+          ((equal (first args) "--guide")
+           (when (or json (cddr args)) (error "Use lge help --guide [PAGE]"))
+           (guide (second args)))
+          (json
+           (unless (and (= 1 (length args)) (position #\: (first args)))
+             (error "Use lge help --json PACKAGE:CALL or lge help --json --tasks [WORDS]"))
+           (write-line (com.inuoe.jzon:stringify (lookup (first args) :catalog catalog))))
+          (catalog
+           (let ((record (lookup (first args) :catalog catalog)))
+             (unless (equal (gethash "status" record) "available")
+               (error "No documented project call ~A" (first args)))
+             (dolist (field '("name" "signature" "doc" "example" "effect" "related"))
+               (when (gethash field record) (write-line (gethash field record))))))
+          (t (mapc #'explain args)))))
+
+(defun explain-project (project arguments)
+  "Load an explicitly requested companion. Reserve stdout for the query result."
+  (let ((*standard-output* *error-output*) (*trace-output* *error-output*))
+    (lisp-graphics/studio:load-extension project))
+  (unwind-protect
+       (let ((catalog (or (lisp-graphics/studio:extension-help project)
+                          (error "The companion has no help catalog."))))
+         (explain-all (or arguments '("--tasks")) catalog))
+    (let ((*standard-output* *error-output*))
+      (lisp-graphics/studio:unload-extension project))))

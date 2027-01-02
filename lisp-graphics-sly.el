@@ -36,9 +36,8 @@
 (define-obsolete-variable-alias
   'lisp-graphics-sly-client-path 'lisp-graphics-sly-client-paths "lisp-graphics P6")
 
-(defvar lisp-graphics-sly-client-paths (list "/lisp-game-engine-v2/src/client/")
-  "Files under any of these paths are the browser's; everything else is the
-server's.
+(defvar lisp-graphics-sly-client-paths nil
+  "Additional path patterns for browser files outside LGE's src/client/.
 
 A list and not one string, because a game has client files of its own and this
 routing is what decides which image `C-c C-c' reaches.  With a single literal, a
@@ -59,8 +58,11 @@ game's path:
 (defun lisp-graphics-sly--client-buffer-p ()
   "Whether this buffer's file is compiled into the browser."
   (when buffer-file-name
-    (cl-some (lambda (path) (string-match-p path buffer-file-name))
-             lisp-graphics-sly-client-paths)))
+    (or (cl-some (lambda (path) (string-match-p path buffer-file-name))
+                 lisp-graphics-sly-client-paths)
+        (let ((root (locate-dominating-file buffer-file-name "lisp-graphics.asd")))
+          (and root (file-in-directory-p buffer-file-name
+                                         (expand-file-name "src/client/" root)))))))
 
 (defun lisp-graphics-sly--browser-live-p ()
   (and (lisp-graphics-sly--client-buffer-p)

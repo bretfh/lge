@@ -2,10 +2,10 @@
 
 (use-modules (guix profiles) (gnu packages))
 (add-to-load-path (string-append (dirname (current-filename)) "/guix"))
-(use-modules (lge2 packages jscl) (lge2 packages collider))
+(use-modules (lge packages jscl) (lge packages collider))
 
 (concatenate-manifests
  (list (specifications->manifest
         '("sbcl" "node" "sdl3" "pango" "cairo" "font-dejavu" "glslang" "spirv-cross"
-          "vulkan-loader" "libsoup" "openssl" "patchelf"))
+          "vulkan-loader" "libsoup" "openssl" "patch" "patchelf"))
        (packages->manifest (list jscl scsynth-headless))))

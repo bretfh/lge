@@ -12,7 +12,7 @@ second; the interval between VIEW frames arriving, which is the server's tick
 as this page experiences it; and the frames this page drew with no new view
 since the last one, which is the number that is felt as a step in the camera.
 
-WINDOW.LGE2STATS IS THE INTERFACE. It is a plain object rewritten once a second
+window.lgeStats is a plain object rewritten once a second
 with the summaries, so a harness reads it over the DevTools protocol without
 knowing anything about this file, and a person appends ?stats to the URL to see
 the same numbers in a corner of the page.")
@@ -44,7 +44,7 @@ is not one.")
 (defvar *summary* (new #j:Object))
 (defvar *box* nil)
 
-(setf (oget #j:window "lge2stats") *summary*)
+(setf (oget #j:window "lgeStats") *summary*)
 
 (defun %now () ((oget #j:performance "now")))
 

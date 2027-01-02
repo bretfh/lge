@@ -6,3 +6,8 @@
 
 (asdf:defsystem #:courtyard/application
   :depends-on (#:courtyard))
+
+(asdf:defsystem #:courtyard/studio
+  :description "Optional gate timing tools for Studio"
+  :depends-on (#:lisp-graphics/project)
+  :components ((:file "studio")))

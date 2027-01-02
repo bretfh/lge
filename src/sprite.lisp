@@ -10,13 +10,19 @@ A row is a string with one letter a pixel: 0 to 9 and A to Z name a color of the
            #:tile-map #:make-tile-map #:read-map #:map-form #:map-size #:map-brushes #:map-layers #:map-columns #:map-rows #:brush-sprite #:write-png #:blank #:+keys+))
 (in-package #:lisp-graphics/sprite)
 
-(defparameter +keys+ "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+(defparameter +keys+ "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+  "Characters that index the sprite palette in order. A dot marks a transparent pixel.")
 
 (defclass layer (resource:item)
   ((name :initarg :name :initform "Layer" :accessor layer-name)
    (parallax :initarg :parallax :initform 1 :accessor layer-parallax)
    (visible :initarg :visible :initform t :accessor layer-visible)
-   (frames :initarg :frames :accessor layer-frames)))
+   (frames :initarg :frames :accessor layer-frames))
+  (:documentation "A named layer of sprite frames or a single grid of map tiles."))
+(setf (documentation 'layer-name 'function) "Display name of the layer."
+      (documentation 'layer-parallax 'function) "Multiplier for map scrolling. Zero keeps the layer still and one follows the map."
+      (documentation 'layer-visible 'function) "Whether the layer participates in drawing and tile collision."
+      (documentation 'layer-frames 'function) "List of frames, each a vector of row strings. A map layer has one frame.")
 (defmethod resource:duplicate ((layer layer))
   (make-instance 'layer :name (layer-name layer) :parallax (layer-parallax layer) :visible (layer-visible layer) :frames (mapcar (lambda (rows) (map 'vector #'copy-seq rows)) (layer-frames layer))))
 (defclass sprite ()
@@ -27,6 +33,12 @@ A row is a string with one letter a pixel: 0 to 9 and A to Z name a color of the
    (clips :initarg :clips :initform nil :accessor sprite-clips)
    (layers :initarg :layers :accessor sprite-layers) (frame-ids :initarg :frame-ids :initform nil :accessor sprite-frame-ids))
   (:documentation "Frames of pixels in layers, the lowest first. A clip is a name with its first and last frame."))
+(setf (documentation 'sprite-width 'function) "Width of each sprite frame in pixels."
+      (documentation 'sprite-height 'function) "Height of each sprite frame in pixels."
+      (documentation 'sprite-fps 'function) "Default playback rate in frames per second. A frame can override its duration with :TICKS."
+      (documentation 'sprite-palette 'function) "List of RGB integers indexed by the characters in +KEYS+."
+      (documentation 'sprite-clips 'function) "List of (NAME FIRST LAST) animation ranges with inclusive, zero-based frame indices."
+      (documentation 'sprite-layers 'function) "Sprite layers in drawing order, bottom first.")
 (defclass tile-map ()
   ((size :initarg :size :initform 16 :accessor map-size)
    (solids :initarg :solids :initform nil :accessor map-solids)
@@ -35,8 +47,16 @@ A row is a string with one letter a pixel: 0 to 9 and A to Z name a color of the
    (brushes :initarg :brushes :initform nil :accessor map-brushes)
    (layers :initarg :layers :accessor map-layers))
   (:documentation "Rows of letters, each drawn as the sprite its brush names, SIZE units apart."))
+(setf (documentation 'map-size 'function) "Side length of a square tile in pixels."
+      (documentation 'map-solids 'function) "List of brush characters that block movement on visible layers."
+      (documentation 'map-objects 'function) "List of object, area and path property lists. Use OBJECTS-AT to query a cell."
+      (documentation 'map-camera 'function) "Camera bounds as (COLUMN ROW WIDTH HEIGHT) in cells, or NIL if unset."
+      (documentation 'map-brushes 'function) "Brush entries with a character, sprite name or RGB integer and optional :EDGES and :VARIANTS."
+      (documentation 'map-layers 'function) "Map layers in drawing order, bottom first.")
 
-(defun blank (width height) (coerce (loop repeat height collect (make-string width :initial-element #\.)) 'vector))
+(defun blank (width height)
+  "Make an empty frame of HEIGHT row strings, each WIDTH dots wide."
+  (coerce (loop repeat height collect (make-string width :initial-element #\.)) 'vector))
 (defun make-sprite (&key (width 16) (height 16))
   "An empty sprite with one layer and one frame."
   (make-instance 'sprite :width width :height height :layers (list (make-instance 'layer :name "Ink" :frames (list (blank width height))))))
@@ -49,8 +69,12 @@ A row is a string with one letter a pixel: 0 to 9 and A to Z name a color of the
   (let ((ids (call-next-method)) (count (sprite-count sprite)))
     (if (= count (length ids)) ids
         (setf (sprite-frame-ids sprite) (loop for i below count collect (or (nth i ids) (resource:new-id)))))))
-(defun map-rows (map) (length (first (layer-frames (first (map-layers map))))))
-(defun map-columns (map) (length (aref (first (layer-frames (first (map-layers map)))) 0)))
+(defun map-rows (map)
+  "Height of MAP in cells."
+  (length (first (layer-frames (first (map-layers map))))))
+(defun map-columns (map)
+  "Width of MAP in cells."
+  (length (aref (first (layer-frames (first (map-layers map)))) 0)))
 (defun brush-sprite (map key) "The name of the sprite KEY paints, or NIL." (second (assoc key (map-brushes map) :test #'char=)))
 
 (defun check-rows (rows width height test)

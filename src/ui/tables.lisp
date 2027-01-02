@@ -177,7 +177,7 @@
                                    (unit (getf property :unit)))
                               (number-field value :id id :on-change on-change :subject subject
                                             :unit (when unit (string unit)) :mixed (getf property :mixed)
-                                            :default (getf property :default)
+                                            :default (getf property :default) :revision (getf property :revision)
                                             :low (when (realp (first limits)) (first limits))
                                             :high (when (realp (second limits)) (second limits))
                                             :step (getf property :step (if (eq kind 'integer) 1 1/10)))))))))
@@ -194,13 +194,14 @@
              `(progn ,@(loop for (kind unit step) in kinds collect
                          `(defmethod property-editor ((kind (eql ,kind)) property value &key id on-change subject)
                             (let ((number (if (stringp value) (handler-case (style:parse-value ,kind value) (error () nil)) value)))
-                              (if (realp number) (number-field number :id id :on-change on-change :subject subject :unit ,unit :step ,step :default (getf property :default) :mixed (getf property :mixed) :low (unless (member :negative (uiop:ensure-list (getf property :type))) 0))
+                              (if (realp number) (number-field number :id id :on-change on-change :subject subject :unit ,unit :step ,step :revision (getf property :revision) :default (getf property :default) :mixed (getf property :mixed) :low (unless (member :negative (uiop:ensure-list (getf property :type))) 0))
                                   (call-next-method))))))))
   (lengths (:length "px" 1) (:weight nil 100) (:number nil 1/10) (:integer nil 1)))
 
 (defun property-label (property) (or (getf property :label) (string-capitalize (substitute #\Space #\- (string (getf property :name))))))
 (defun property-row (id property value &key on-change (subject (getf property :name)) (label-width 110) computed)
-  "The name of a PROPERTY beside the control that edits VALUE. A COMPUTED value is shown as text."
+  "The name of a PROPERTY beside the control that edits VALUE. A COMPUTED value
+is shown as text. For numbers, changing the property's :REVISION token cancels a pending drag."
   (row (list (label (property-label property) :width label-width :style :small :height 32)
              (property-editor (if computed t (property-kind property)) property value :id id :on-change on-change :subject subject))
        :height 34 :width :grow :align :center))

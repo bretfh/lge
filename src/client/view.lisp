@@ -170,7 +170,7 @@ orientation moved since the last one. NIL when there is no pose to build from."
       (dotimes (i 16) (setf (oget *camera-mix* i) (svref m i)))
       (setf *camera* *camera-mix*
             *eye* eye
-            (oget #j:window "lge2eye") eye)
+            (oget #j:window "lgeEye") eye)
       (let ((moved (not (and (eql yaw *shown-yaw*) (eql pitch *shown-pitch*)))))
         (setf *shown-yaw* yaw *shown-pitch* pitch)
         moved))))

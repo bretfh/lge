@@ -41,6 +41,17 @@
      (progn
        (check "the page comes up"
               (page:open-page (format nil "http://localhost:~d/" +port+) +debug-port+))
+       (check "the latency probe and existing clients see the same stats"
+              (js "return !!window.lgeStats && window.lgeStats === window.lge2stats"))
+       (check "a game writing the old eye property updates the current camera"
+              (js "const saved = window.lgeEye, eye = [1,2,3];
+                   try { window.lge2eye = eye; return window.lgeEye === eye }
+                   finally { window.lgeEye = saved }"))
+       (check "a tab keeps its saved slot across the rename"
+              (js "sessionStorage.removeItem('lge.slot');
+                   sessionStorage.setItem('lge2.slot', 'before');
+                   L('(let ((lisp-graphics/client/keep::*slot* nil)) (lisp-graphics/client/keep::%slot))');
+                   return sessionStorage.getItem('lge.slot') === 'before'"))
        (js "window.framesSent=[];window.captureFrame=f=>framesSent.push(JSON.parse(JSON.stringify(f)));
             L(\"(setf (symbol-function 'lisp-graphics/client/net:send) (lambda (f) (#j:window:captureFrame f)))\");
             window.fixtureMap={name:'fixture',keys:[{key:'KeyW',action:'forward'},{key:'KeyA',action:'left'},{key:'KeyC',action:'crouch'}]};

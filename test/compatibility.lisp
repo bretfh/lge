@@ -1,0 +1,56 @@
+(load "tools/api-baseline.lisp")
+(in-package #:lge-api-baseline)
+
+(verify "test/fixtures/api-v1.sexp")
+
+(let ((old (call-contract "app:drive")))
+  (assert (compatible-call-p old (append (butlast old) (list (cons "new" (fifth old))))))
+  (assert (not (compatible-call-p old (append (butlast old) (list (rest (fifth old)))))))
+  (assert (not (compatible-call-p old (list* "app:drive" "other" (cddr old))))))
+(dolist (bad '(nil (nil nil) ((("one"))) ((("a" 1 2 3 4) ("a" 1 2 3 4)) (("op" 1 2 3 4 5)))))
+  (assert (null (ignore-errors (check-sections bad)))))
+(let* ((description (core:describe-operation "scene/set-property")) (op (operation-contract description)))
+  (setf (gethash "help" description) "Different contract.")
+  (assert (not (compatible-operation-p op (operation-contract description))))
+  (assert (not (compatible-operation-p op (list* (first op) 2 (cddr op)))))
+  (assert (not (compatible-operation-p op (append (butlast op) (list (cons '("new" "value" 1) (fifth op))))))))
+
+(let* ((path "test/fixtures/game-v1.json")
+       (before (uiop:read-file-string path)))
+  (multiple-value-bind (state version) (lisp-graphics/game:load-game path "lantern" 1)
+    (assert (and (= version 1) (zerop (gethash "fuel" state))
+                 (equalp #("flint") (gethash "inventory" state)))))
+  (assert (null (ignore-errors (lisp-graphics/game:load-game path "unknown" 1))))
+  (assert (null (ignore-errors (lisp-graphics/game:load-game path "lantern" 2))))
+  (assert (= 7 (lisp-graphics/game:load-game path "lantern" 2
+                   :upgrade (lambda (state from to)
+                              (assert (and (= from 1) (= to 2)))
+                              (incf (gethash "fuel" state) 7)))))
+  (assert (equal before (uiop:read-file-string path))))
+
+(let* ((project (lisp-graphics/scene:load-project "test/fixtures/yard.json"))
+       (host (lisp-graphics/app:run (lisp-graphics/scene:project-factory project) :rate 60 :seed 42)))
+  (unwind-protect
+       (progn (lisp-graphics/app:drive host :seconds 1/60)
+              (assert (= 1 (lisp-graphics/app:tick host))))
+    (lisp-graphics/app:stop host)))
+
+(let ((map (lisp-graphics/sprite:make-tile-map :columns 3 :rows 2)))
+  (assert (equal '((0 0) (1 0) (2 0) (2 1)) (lisp-graphics/sprite:map-path map 0 0 2 1)))
+  (assert (null (lisp-graphics/sprite:map-path map 0 0 3 1))))
+
+(let ((names (help:stable-calls)))
+  (setf (char (first names) 0) #\?)
+  (assert (not (equal names (help:stable-calls)))))
+(let* ((text (uiop:run-program '("./lge" "help" "--stable" "--json") :output :string :error-output :string))
+       (records (com.inuoe.jzon:parse text)))
+  (assert (equal (help:stable-calls) (map 'list (lambda (row) (gethash "short" row)) records)))
+  (loop for row across records do
+    (assert (equal "stable" (gethash "stability" row)))
+    (dolist (key '("name" "short" "doc" "system" "status" "signature" "kind"))
+      (assert (plusp (length (gethash key row)))))))
+(format t "~&PASS prior saves, scene stepping, path order and stable CLI records~%")
+
+(dolist (system (remove-duplicates (mapcar #'second (first (snapshot))) :test #'equal))
+  (uiop:run-program (list "./lge" "lisp" "--script" "test/api-load.lisp" system)
+                    :output :interactive :error-output :interactive))

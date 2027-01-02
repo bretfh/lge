@@ -9,7 +9,7 @@
 (defparameter +chunk+ 300)
 
 (defun %rtt ()
-  (let ((rtt (oget (oget #j:window "lge2stats") "rttMedian")))
+  (let ((rtt (oget (oget #j:window "lgeStats") "rttMedian")))
     (if (numberp rtt) rtt 0)))
 
 (on "tracing"

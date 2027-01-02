@@ -6,9 +6,15 @@
                 #:make-viewer #:viewer-width #:viewer-height #:viewer-node #:viewer-output)
   (:documentation "Launch one root factory. Bind actions in CORE:ENTER and submit output in CORE:RENDER.")
   (:export #:run #:stop #:post #:drive #:root #:input-filter #:release-input #:context #:bind-action #:action-bindings #:touch-region #:action-inputs #:action-held-p #:observed-host #:monotonic-us #:sample-cost #:key-code #:key-name #:sample #:tick
-           #:viewer #:viewer-id #:current-viewer #:viewers #:render-view #:viewer-joined #:viewer-left
+           #:viewer #:viewer-id #:current-viewer #:viewers #:render-view #:viewer-joined #:viewer-left #:relative-pointer-p
            #:width #:height #:with-session #:elapsed #:dropped-time))
 (in-package #:lisp-graphics/app)
+
+(defgeneric relative-pointer-p (root viewer)
+  (:documentation "Request unbounded (:relative dx dy) motion for VIEWER instead of (:move x y).
+Specialize on the scene or focused widget. Release the request on :blur
+and accept absolute motion on hosts that cannot capture the pointer.")
+  (:method (root viewer) (declare (ignore root viewer)) nil))
 
 (defstruct session
   root backend driver width height variables values observer clock input-filter sample-cost
@@ -201,7 +207,7 @@
                   (setf (viewer-width rt:*viewer*) width (viewer-height rt:*viewer*) height)))
               (dispatch-input host value))))))
   (let* ((s (context-session host)) (keys (session-held s)) (kind (and (consp event) (car event))))
-    (when (and (session-input-filter s) (member kind '(:down :move :up :wheel :key :key-up :pad-down :pad-up :pad-lost :finger-down :finger-up :finger-move :touch-down :touch-up :text :composition))
+    (when (and (session-input-filter s) (member kind '(:down :move :relative :up :wheel :key :key-up :pad-down :pad-up :pad-lost :finger-down :finger-up :finger-move :touch-down :touch-up :text :composition))
                (funcall (session-input-filter s) event))
       (return-from dispatch-input t))
     (case kind

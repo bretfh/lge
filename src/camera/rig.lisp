@@ -58,6 +58,7 @@ where the page believes the player is until the server says.")
 (in-package #:lisp-graphics/camera/rig)
 
 (defstruct rig
+  "Camera pivot, orientation, zoom and follow state for one view."
   (x 0.0) (y 0.0) (z 0.0)
   (yaw 0.0) (pitch -0.4)
   (per 0.003) (pitch-lo -1.553) (pitch-hi 1.553)
@@ -65,6 +66,31 @@ where the page believes the player is until the server says.")
   (zoom-lo 0.0) (zoom-hi 35.0) (notch 1.0) (glide 8.33) (ease-out 6.0)
   (shoulder 0.0) (rise 0.0) (lift nil) (clearance 0.3)
   (returning nil) (input nil))
+
+(setf (documentation 'make-rig 'function) "Create a camera rig. Set :WANT and :ZOOM to the same distance to start there without gliding."
+      (documentation 'copy-rig 'function) "Make a shallow copy of the camera rig."
+      (documentation 'rig-p 'function) "True if the object is a camera rig."
+      (documentation 'rig-x 'function) "World X coordinate of the camera pivot."
+      (documentation 'rig-y 'function) "World Y coordinate of the camera pivot after height smoothing."
+      (documentation 'rig-z 'function) "World Z coordinate of the camera pivot."
+      (documentation 'rig-yaw 'function) "Horizontal angle in radians. At zero the boom points toward positive Z."
+      (documentation 'rig-pitch 'function) "Vertical angle in radians. Negative pitch raises the eye above the pivot."
+      (documentation 'rig-per 'function) "Radians of yaw or pitch per pointer count in LOOK!."
+      (documentation 'rig-pitch-lo 'function) "Minimum pitch in radians allowed by LOOK!."
+      (documentation 'rig-pitch-hi 'function) "Maximum pitch in radians allowed by LOOK!."
+      (documentation 'rig-want 'function) "Target zoom distance in world units, adjusted by ZOOM!."
+      (documentation 'rig-zoom 'function) "Current zoom distance in world units before wall avoidance."
+      (documentation 'rig-boom 'function) "Distance along the boom after wall avoidance. NIL uses the current zoom."
+      (documentation 'rig-zoom-lo 'function) "Minimum target distance in world units allowed by ZOOM!."
+      (documentation 'rig-zoom-hi 'function) "Maximum target distance in world units allowed by ZOOM!."
+      (documentation 'rig-notch 'function) "Change in target distance in world units per wheel notch."
+      (documentation 'rig-glide 'function) "Maximum zoom speed in world units per second."
+      (documentation 'rig-ease-out 'function) "Exponential rate per second at which the boom extends after clearing a wall."
+      (documentation 'rig-shoulder 'function) "Sideways offset of the boom in world units along the camera's right axis."
+      (documentation 'rig-rise 'function) "Upward offset of the boom in world units along the camera's up axis."
+      (documentation 'rig-lift 'function) "Pivot height adjustment rate per second. NIL makes PLACE! follow Y immediately."
+      (documentation 'rig-clearance 'function) "Gap in world units that TICK! leaves between the eye and a ray hit."
+      (documentation 'rig-returning 'function) "Swing-back state as (YAW-OFFSET DURATION ELAPSED) in radians and seconds, or NIL when idle.")
 
 (defun look! (rig dx dy)
   "Turn RIG by mouse movement DX, DY in counts."

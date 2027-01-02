@@ -1,7 +1,7 @@
 (asdf:load-system :lisp-graphics/collider)
 (defpackage #:lisp-graphics/test/collider
   (:use #:cl)
-  (:local-nicknames (#:score #:lisp-graphics/score) (#:studio #:lisp-graphics/studio/native) (#:collider #:lisp-graphics/studio/collider)))
+  (:local-nicknames (#:score #:lisp-graphics/score) (#:studio #:lisp-graphics/studio/app) (#:collider #:lisp-graphics/studio/collider)))
 (in-package #:lisp-graphics/test/collider)
 (assert (equal (list (uiop:native-namestring (truename "test/"))) (collider::existing-folders '("test/" nil "~/no-such-folder/"))))
 
@@ -35,8 +35,19 @@
   (assert (zerop (loudest (studio::render-on :collider score))))
   (setf (score:part-voice part) :pluck (score:part-automation part) '((:voice-low-pass 0 0)))
   (let ((message (second (first (collider::note-messages score (list part) 0 1)))))
-    (assert (= 40 (nth (1+ (position "low_pass" message :test #'equal)) message)))))
+    (assert (= 40 (nth (1+ (position "low-pass" message :test #'equal)) message)))))
 (format t "~&PASS SuperCollider channels pass through shared group faders, inserts, automation and master~%")
+
+(flet ((filtered (cutoff)
+         (let* ((voice (score:make-voice :sine :low-pass cutoff))
+                (note (make-instance 'score:note :start 0 :length 1 :pitch 93))
+                (part (make-instance 'score:part :voice voice :notes (list note)))
+                (score (make-instance 'score:score :parts (list part) :beats 1 :loop nil)))
+           (loudest (studio::render-on :collider score :dry t)))))
+  (let ((open (filtered 8000)) (closed (filtered 120)))
+    (format t "~&SuperCollider filter open ~F closed ~F~%" open closed)
+    (assert (< closed (* .1 open)))))
+(format t "~&PASS SuperCollider applies the low-pass control to rendered audio~%")
 
 (let* ((voice (score:make-voice :sine :hz 330 :length 1/5))
        (a (collider::render-instrument "(sin-osc.ar hz)" voice))

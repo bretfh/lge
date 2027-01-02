@@ -1,0 +1,22 @@
+#!/bin/sh
+# Start the installed Miser with LGE on its path. A few libraries of ocicl.csv do not know Miser yet,
+# so they are copied and changed by the patches here.
+set -eu
+command -v miser >/dev/null || { echo "Install Miser from https://github.com/coalton-lang/miser and put it on your PATH" >&2; exit 1; }
+libraries=$LGE_ROOT/output/miser/libraries
+stamp=$(cd "$LGE_ROOT" && cat ocicl.csv tools/miser/*.patch tools/miser/start | cksum)
+if [ "$(cat "$libraries/ready" 2>/dev/null)" != "$stamp" ]; then
+    rm -rf "$libraries"; mkdir -p "$libraries"
+    for patch in "$LGE_ROOT"/tools/miser/*.patch; do
+        name=$(basename "$patch" .patch)
+        folder=$(awk -F, -v name="$name" '$1 == name { sub(/^ */, "", $3); sub(/\/.*/, "", $3); print $3 }' "$LGE_ROOT/ocicl.csv")
+        cp -RL "$LGE_ROOT/ocicl/$folder" "$libraries/$name"
+        chmod -R u+w "$libraries/$name"
+        patch -s --batch --no-backup-if-mismatch -p1 -d "$libraries/$name" <"$patch"
+    done
+    printf '%s\n' "$stamp" >"$libraries/ready"
+fi
+export CL_SOURCE_REGISTRY="$LGE_ROOT/:$LGE_ROOT/examples//:$libraries//:$LGE_ROOT/ocicl//${CL_SOURCE_REGISTRY:+:$CL_SOURCE_REGISTRY}"
+export ASDF_OUTPUT_TRANSLATIONS="/:$LGE_ROOT/output/miser/$(miser --version | tr -dc 'A-Za-z0-9.')/"
+case "${1:-}" in --script) shift ;; '') set -- -i ;; esac
+exec miser -e '(require "miser-thread")' -e '(require "miser-gray")' -e '(require "miser-ffi")' -e '(require "asdf")' "$@"

@@ -1,6 +1,6 @@
 (asdf:load-system :lisp-graphics/studio)
 (asdf:load-system :opticl)
-(in-package #:lisp-graphics/studio/native)
+(in-package #:lisp-graphics/studio/app)
 
 (defvar *test-mesh* nil)
 (defvar *buttons* nil)

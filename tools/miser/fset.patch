@@ -1,0 +1,13 @@
+--- a/Code/port.lisp
++++ b/Code/port.lisp
+@@ -542 +542,10 @@
+     (values x y)))
++
++#+miser
++(progn
++  (defun make-lock (&optional name) (miser-thread:make-mutex :name (string name)))
++  (defmacro with-lock ((lock &key (wait? t)) &body body)
++    `(miser-thread:with-mutex (,lock :wait-p ,wait?) ,@body))
++  (defvar *barrier* (make-lock "FSet memory barrier"))
++  (defmacro read-memory-barrier () '(with-lock (*barrier*)))
++  (defmacro write-memory-barrier () '(with-lock (*barrier*))))

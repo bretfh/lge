@@ -17,6 +17,13 @@
     (unless (and message (search part message)) (error "Expected an error with ~S, got ~S" part message))))
 (defun style (host id name &rest options) (getf (apply #'ui:computed-style host id options) name))
 
+(let ((a (rt:make-app)) (b (rt:make-app)) (rt::*variables* '(("--accent" . "#123456"))))
+  (is #x123456 (rt:ink a :accent))
+  (is 0 (hash-table-count (rt::app-inks b)))
+  (is (rt:ink a :accent) (rt:ink b :accent))
+  (is 1 (hash-table-count (rt::app-inks a)))
+  (is 1 (hash-table-count (rt::app-inks b))))
+
 ;;; Cascade
 
 (let ((sheet (ui:stylesheet
