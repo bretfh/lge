@@ -162,6 +162,17 @@
                      (format t "~&PASS what is typed goes to the asset it was typed for, and undo of a rename keeps the selection~%")
                      (act app :navigate :score) (settle) (pick "tide") (settle) (press "resource-edit") (setf (editor-time (panel-editor panel)) 3)
                      (let ((editor (panel-editor panel)))
+                       (let* ((score (contents editor)) (length (score:score-beats score))
+                              (source (resource:value :tide)) (span (score:score-beats source)))
+                         (unwind-protect
+                              (progn
+                                (setf (score:score-beats score) 12/25 (score:score-beats source) 12/25)
+                                (remhash :tide (panel-pictures panel))
+                                (assert (score-picture panel (resource:named :tide)))
+                                (assert (beat-view editor)))
+                           (setf (score:score-beats score) length (score:score-beats source) span)
+                           (remhash :tide (panel-pictures panel))))
+                       (format t "~&PASS preview and edit an effect shorter than one beat~%")
                        (press "part-1") (act app :navigate :interface) (settle) (press "go-back") (settle)
                        (assert (eq editor (panel-editor panel))) (assert (= 1 (part-place editor))) (assert (= 3 (editor-time editor)))
                        (act app :navigate :sprite) (settle) (assert (null (panel-editor panel))) (act app :navigate :score) (settle)

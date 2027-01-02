@@ -155,8 +155,7 @@
 (defun studio-setting (key)
   (let* ((subject (studio-subject key)) (origin (and (field (node) "source") (studio-origin key))) (local (equal origin "override")))
     (ui:row
-     (list (ui:property-row (title "edit-~A" key) (scene-property key) (value (node) key)
-                            :on-change :property :subject subject :label-width (if (member-of key '("drive" "gainBy" "pitchBy")) 100 63))
+     (list (scene-row key (if (member-of key '("drive" "gainBy" "pitchBy")) 100 63))
            (when (field (node) "source")
              (if local
                  (ui:button "Reset" :id (title "reset-~A" key) :on-activate :studio-reset :subject subject
@@ -320,11 +319,13 @@
                      (studio-heading (kind-name (kind n)) (when src (studio-text "Instance settings" "tiny subtle" 118))))
                (loop for key in settings collect (studio-setting key))))
      (when (equal (kind n) "Gate")
-       (list (ui:row
-              (list (studio-icon :gate :accent 18)
-                    (studio-text (title "Opens in ~,2F s" (/ 1d0 (value n "speed"))) "body strong")
-                    (studio-text (if (equal (studio-origin "speed") "override") "Local speed" "Full travel") "tiny accent" 89))
-              :class "well" :align :center :height 40 :padding 7 :gap 5)))
+       (let ((speed (gate-preview-speed app)))
+         (list (ui:row
+                (list (studio-icon :gate :accent 18)
+                      (studio-text (title "Opens in ~,2F s" (/ 1d0 (or speed (value n "speed")))) "body strong")
+                      (studio-text (cond (speed "Preview") ((equal (studio-origin "speed") "override") "Local speed")
+                                         (t "Full travel")) "tiny accent" 89))
+                :class "well" :align :center :height 40 :padding 7 :gap 5))))
      (studio-connections n)
      (when (field (source) "asset") (list (ui:embed (scene-mesh (app:root app)) :w :grow :h (mesh-panel-height))))
      (let ((rows (consumer-rows)) (expanded (ui:control-state app "studio-consumers")))

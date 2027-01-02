@@ -16,6 +16,13 @@
   (let ((viewers (app:viewers (pane-host pane))))
     (or (find (embed:screen-viewer (pane-screen pane)) viewers) (first viewers))))
 
+(defmethod app:relative-pointer-p ((node running-view) viewer)
+  (declare (ignore viewer))
+  (let* ((page (running-view-page node)) (pane (find-pane page (page-shown page))))
+    (and pane (pane-focused pane) (not (page-picking page)) (not (page-still page)) (not (pane-halted pane))
+         (eq :running (studio:program-status (page-program page)))
+         (app:relative-pointer-p (app:root (pane-host pane)) (player-of pane)))))
+
 (defun player-action (pane events)
   (let ((viewer (player-of pane)) (session (pane-players pane)))
     (loop for event in events for code = (first event)

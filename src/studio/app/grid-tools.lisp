@@ -8,11 +8,39 @@
   (destructuring-bind (x y width height) rectangle
     (coerce (loop for j from y below (+ y height) collect (subseq (aref rows j) x (+ x width))) 'vector)))
 
+(defun visit-stamp (rows stamp x y visit &optional window)
+  (destructuring-bind (left top right bottom) (or window (list 0 0 (length (aref rows 0)) (length rows)))
+    (loop for j from (max 0 top y) below (min (length rows) bottom (+ y (length stamp)))
+          for row = (aref stamp (- j y))
+          do (loop for i from (max 0 left x) below (min (length (aref rows j)) right (+ x (length row)))
+                   do (funcall visit i j (char row (- i x)))))))
+
 (defun paste-cells (rows stamp x y)
-  (loop for row across stamp for j from y while (< j (length rows))
-        when (>= j 0) do
-          (loop for key across row for i from x while (< i (length (aref rows j)))
-                when (>= i 0) do (setf (char (aref rows j) i) key))))
+  (visit-stamp rows stamp x y (lambda (i j key) (setf (char (aref rows j) i) key))))
+
+(defun stamp-origin (editor view)
+  (let ((id (grid-view-id view)))
+    (when (and (eq :stamp (editor-tool editor)) (grid-stamp editor) (not (grid-running editor))
+               (equal id (ui:hovered editor)) (not (ui:pressed editor)) (not (member 44 (desk-held (desk editor)))))
+      (destructuring-bind (left top width height) (ui:bounds editor id)
+        (declare (ignore width height))
+        (multiple-value-bind (px py) (ui:pointer editor)
+          (multiple-value-bind (x y) (grid-point editor view (- px left) (- py top))
+            (let ((rows (grid-rows editor)))
+              (when (and (<= 0 x) (< x (length (aref rows 0))) (<= 0 y) (< y (length rows)))
+                (values (floor x) (floor y))))))))))
+
+(defun paint-stamp (editor view)
+  (multiple-value-bind (x y) (stamp-origin editor view)
+    (when x
+      (let ((rows (grid-rows editor)) (stamp (grid-stamp editor)))
+        (visit-stamp rows stamp x y
+                     (lambda (i j key)
+                       (unless (char= key (char (aref rows j) i))
+                         (canvas:box i j 1 1 (ui:ink (if (char= key #\.) :danger :success)) 100)))
+                     *grid-window*)
+        (grid-border (list x y (min (length (aref stamp 0)) (- (length (aref rows 0)) x))
+                           (min (length stamp) (- (length rows) y))) :success)))))
 
 (defun grid-border (box color)
   (destructuring-bind (x y width height) box
@@ -21,7 +49,10 @@
       (canvas:box x y 1/12 height rgb) (canvas:box (+ x width -1/12) y 1/12 height rgb))))
 
 (defun grid-toggle (id name action active)
-  (ui:button name :id id :on-activate action :width :grow :style (if active :selected :button) :class "toggle"))
+  (let ((gesture (and active (member action '(:select-cells :stamp)))))
+    (ui:button name :id id :on-activate action :width :grow
+               :style (cond (gesture :primary) (active :selected) (t :button))
+               :class (if gesture "toggle gesture" "toggle"))))
 
 (defun selection-controls (editor)
   (db-row (grid-toggle "tool-select" "Select" :select-cells (eq (editor-tool editor) :select))

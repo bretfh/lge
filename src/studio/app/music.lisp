@@ -4,7 +4,7 @@
   (ui:row
    (append (loop for (kind label) in '((:notes "Notes") (:beat "Beat") (:staff "Staff") (:keys "Keys") (:song "Song") (:mix "Mixer"))
                  collect (ui:button label :id (title "view-~(~A~)" kind) :on-activate :view :subject kind
-                                    :style (if (eq kind (score-view editor)) :selected :button) :width :grow))
+                                    :style (if (eq kind (score-view editor)) :active :tab) :class "toggle" :width :grow))
            (list (ui:button "<" :id "step-back" :on-activate :step-score :value -1 :width 32 :accessible-name "Back one step")
                  (ui:number-field (tidy-number (float (editor-time editor) 1f0)) :id "current-beat" :on-change :scrub-score
                                   :low 0 :high (score:score-beats (contents editor)) :unit "beat" :width 102)

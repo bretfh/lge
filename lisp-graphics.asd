@@ -216,9 +216,14 @@
                 :components ((:file "atlas")
                              (:file "draw") (:file "screen")))))
 
+(asdf:defsystem #:lisp-graphics/model
+  :description "Read jointed triangle parts without loading graphics or Studio"
+  :depends-on (#:lisp-graphics/resource #:com.inuoe.jzon)
+  :components ((:file "src/model")))
+
 (asdf:defsystem #:lisp-graphics/render
   :description "Declare graphics resources and submit draws without a window or server"
-  :depends-on (#:lisp-graphics/media #:opticl)
+  :depends-on (#:lisp-graphics/media #:lisp-graphics/model #:opticl)
   :pathname "src/" :serial t
   :components ((:module "gl"
                 :serial t
@@ -234,7 +239,7 @@
                (:module "camera"
                 :serial t
                 :components ((:file "rig")))
-               (:file "render")))
+               (:file "render") (:file "geometry")))
 
 (asdf:defsystem #:lisp-graphics/trace
   :description "Time simulation and replay spans"
@@ -378,10 +383,10 @@
 
 (asdf:defsystem #:lisp-graphics/project
   :description "Open, create, change, run and test ordinary ASDF systems"
-  :depends-on (#:lisp-graphics/source #:lisp-graphics/resource #:lisp-graphics/builder #:lisp-graphics/app #:lisp-graphics/files #:lisp-graphics/draft
+  :depends-on (#:lisp-graphics/help #:lisp-graphics/source #:lisp-graphics/resource #:lisp-graphics/builder #:lisp-graphics/app #:lisp-graphics/files #:lisp-graphics/draft
                #:lisp-graphics/editor #:lisp-graphics/implementation #:lisp-graphics/introspection #:trivial-gray-streams #:closer-mop)
   :pathname "src/studio/" :serial t
-  :components ((:file "project") (:file "templates") (:file "merge") (:file "changes") (:file "windows") (:file "values") (:file "selection") (:file "program") (:file "process") (:file "code") (:file "edits") (:file "history") (:file "properties") (:file "live-process") (:file "resources") (:file "assets") (:file "jobs") (:file "panel") (:file "documentation") (:file "guide")))
+  :components ((:file "project") (:file "templates") (:file "merge") (:file "changes") (:file "windows") (:file "values") (:file "selection") (:file "program") (:file "process") (:file "code") (:file "edits") (:file "history") (:file "properties") (:file "live-process") (:file "resources") (:file "assets") (:file "jobs") (:file "panel") (:file "extensions") (:file "documentation") (:file "guide")))
 
 (asdf:defsystem #:lisp-graphics/builder
   :description "Edit windows and artwork in their Lisp source"

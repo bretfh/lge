@@ -39,7 +39,7 @@
   (let* ((score (contents editor)) (parts (score:score-parts score)) (tall (* *beat-row* (length parts))))
     (score-part editor)
     (ui:column (list (ui:row (list (ui:column (loop for part in parts for i from 0 collect (beat-row editor part i)) :width 376 :height tall)
-                                   (ui:surface (lambda () (paint-beat editor)) :id "steps" :fit :fill :columns (score:score-beats score) :rows (length parts) :height tall :width :grow :on-pointer :step :accessible-name "Steps of the beat"))
+                                   (ui:surface (lambda () (paint-beat editor)) :id "steps" :fit :fill :columns (max 1 (score:score-beats score)) :rows (length parts) :height tall :width :grow :on-pointer :step :accessible-name "Steps of the beat"))
                              :height tall :gap 8)
                      (ui:label "Press a step to turn it on or off. The right button makes it softer." :style :small :height 26)
                      (ui:gap))

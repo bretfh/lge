@@ -136,7 +136,7 @@
                                            do (canvas:box start (* i 3) (if span (/ span duration) 1/4) 2 (ui:ink :violet))))
                             (loop for notes in parts for i from 0
                                        do (dolist (note notes) (canvas:box (score:note-start note) (- high (score:note-pitch note)) (score:note-length note) 1 (ui:ink (nth (mod i 4) inks))))))
-                      :fit :fill :columns beats :rows (max (- high low -1) (* 3 (length clips))) :width :grow :height :grow)))))))
+                      :fit :fill :columns (max 1 beats) :rows (max (- high low -1) (* 3 (length clips))) :width :grow :height :grow)))))))
 (defun resource-picture (panel form)
   (let* ((resource (image-resource form))
          (available (and resource (or (eq :ready (resource-state panel form)) (resource:published-revision resource)))))

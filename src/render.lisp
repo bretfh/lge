@@ -42,7 +42,9 @@ a static scene. Use SAMPLE-POSE for an engine clip on a registered skeleton.")
 (defgeneric draw-surface (scene draw)
   (:documentation "For Studio picking return the resource name and a function of zero-based instance index.
 The function returns world XYZ coordinates and triangle indices for the displayed draw.
-Capture immutable data from DRAW. The function may run after the scene has advanced.")
+Capture immutable data from DRAW. The function may run after the scene has advanced.
+An optional third value is a read-only plist of :PART name, :REVISION and
+:FACES vector mapping local triangles to document faces. See GEOMETRY:SURFACE.")
   (:method (scene draw) (declare (ignore scene draw)) nil))
 
 (defstruct camera projection view eye frame aspect)

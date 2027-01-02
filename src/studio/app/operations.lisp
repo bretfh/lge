@@ -32,6 +32,9 @@
            (ui:row (list (ui:label "Keep the last edits as an action" :width :grow :height 34) (ui:text-field "" :id "operation-record" :on-commit :record :width 180)) :height 34))
      :gap 8 :padding 12 :height :grow)))
 
+(defmethod ui:view :around ((panel operation-panel))
+  (studio:with-extension ((desk-project (scene-desk (core:parent panel)))) (call-next-method)))
+
 (defmethod ui:view ((panel operation-panel))
   (ui:row (list (ui:finder :id "operation-find" :items (remove "scene-node" (coerce (draft:operations) (quote list)) :key (lambda (operation) (field operation "target")) :test-not (function equal)) :label-of (lambda (operation) (title "~A   ~A" (field operation "title") (field operation "id"))) :on-choose :choose :width 330 :height :grow)
                 (if (panel-operation panel) (operation-form panel) (ui:label "Choose an action to run it on the selected node." :width :grow)))
@@ -42,7 +45,7 @@
   (let ((desk (scene-desk (core:parent panel))))
     (setf (desk-problem desk) nil)
     (unless (eq verb :apply) (setf (panel-request panel) nil (panel-change panel) nil))
-    (handler-case (call-next-method) (error (e) (setf (desk-problem desk) (princ-to-string e))))))
+    (handler-case (studio:with-extension ((desk-project desk)) (call-next-method)) (error (e) (setf (desk-problem desk) (princ-to-string e))))))
 (defmethod ui:handle-action ((panel operation-panel) (verb (eql :choose)) event)
   (setf (panel-operation panel) (ui:event-value event) (panel-inputs panel) (object))
   (loop for port across (operation-inputs panel) for name = (field port "name") for value = (or (ignore-errors (value (node) name)) (field (field (panel-operation panel) "example") name))

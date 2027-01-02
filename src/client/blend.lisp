@@ -342,7 +342,7 @@ reports execution failure without a per-row Lisp exception handler."
           (setf *camera* (%mix-array (third older) (third newer) w))
           (when (and (fourth older) (fourth newer))
             (setf *eye* (%mix-array (fourth older) (fourth newer) w)
-                  (oget #j:window "lge2eye") *eye*))
+                  (oget #j:window "lgeEye") *eye*))
           (when (and (fifth older) (fifth newer))
             (setf *projection* (%mix-array (fifth older) (fifth newer) w))))))))
 

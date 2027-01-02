@@ -1,77 +1,133 @@
-# LGE
+# LGE · Lisp Graphics Environment
 
-Make games, tools and windows in Common Lisp, and change them while they run.
+Build a game, a drawing tool, or the editor you wish you had. LGE is a
+Common Lisp library for interactive programs and **Studio** is an editor
+built with it. Run the same application in a desktop window, in a browser,
+or headlessly on a clock you control.
 
-One program runs in a window, in a browser or with no screen at all, from the same source.
-**Studio** comes with it: an editor for windows, code, scenes, art and sound that works on any
-Common Lisp system.
+![Editing a gate in Studio, playing the scene and replaying the moment it opens](docs/courtyard.gif)
 
-![Studio editing a scene](docs/studio.png)
+*When the red gate finished opening, how far had the blue gate moved?*
+Studio lets you go back to that instant, inspect both gates and try a
+different timing.
 
-## Start
+## Try the scene
+
+Install [ocicl](https://github.com/ocicl/ocicl) and put it on your PATH.
+The first run downloads [pinned Lisp libraries](ocicl.csv) and may take a few
+minutes to compile. On Guix the launcher supplies the [development environment](manifest.scm).
+Elsewhere you'll need SBCL, SDL3, Cairo, Pango, glslang, SPIRV-Cross and a
+graphics driver. See the [Linux](.dagger/main.lisp) and
+[macOS](.github/mac/action.yml) build environments for details.
+
+From the folder where you keep projects, run
 
 ~~~sh
-git clone https://github.com/bretfh/lge && cd lge
-./lge new harbor 3d     # or window, 2d, console, illustration, blank
-./lge run harbor
-./lge studio harbor     # open it in Studio
-./lge build harbor      # a program that needs no Lisp
+git clone https://github.com/bretfh/lge.git
+cd lge
+./lge studio examples/courtyard/project.json
 ~~~
 
-You need [ocicl](https://github.com/ocicl/ocicl), which fetches the Lisp libraries.
-[Guix](https://guix.gnu.org) brings everything else. Without it, install SBCL, SDL3, Cairo, Pango,
-glslang and SPIRV-Cross. The first run compiles for a few minutes.
+Select **Gate A**, change **Speed** from `1.6` to `0.8` and press Enter.
+The inspector should show **1.25 s** to open. Press **F6** to play.
+Trigger **Switch A**, then **Switch B**. Pause and select Gate A's
+**Opened** event. Try a longer delay between switches. **F8** returns
+to the draft, where **Undo** restores the speed.
 
-## What a program looks like
+Drag the arrows beside **Speed** for a live timing preview next to the gate.
+Release to apply one edit or press Escape to cancel. Use **Alt+1** through
+**Alt+6** to switch workspaces and **F1** for the current page’s guide. Close Studio to return to the shell.
 
-A window is a class. Its view is drawn from its state, and an action changes the state.
+## Make something move
+
+Create a project beside the checkout. The launcher writes a Lisp file
+and an ASDF system, which describes the dependencies and entry point.
+
+~~~sh
+cd ..
+./lge/lge new comet 2d
+./lge/lge run comet
+~~~
+
+Move the mint square with the arrow keys. Close the window and try
+the same move offscreen.
+
+~~~sh
+./lge/lge look comet down:right wait:0.5 up:right shot:before.png
+~~~
+
+In `comet/comet.lisp`, change `(defparameter *speed* 320)` to
+`(defparameter *speed* 640)`. Repeat the command with `shot:after.png`.
+The square should travel farther. Run `./lge/lge studio comet` to work
+on the same files, or keep using your editor and REPL.
+
+## Find your next step
+
+| I want to… | Try |
+| --- | --- |
+| Make a desktop tool | [Build a counter](docs/First-window.md) or explore [Files](examples/files/files.lisp) |
+| Draw inside a window | [Egg](examples/egg/egg.lisp) combines a canvas, timer and button |
+| Make a game | [Snake](examples/snake/snake.lisp) handles turns and collisions |
+| Simulate a crowd | [Flock](examples/flock/) uses the entity component system |
+| Drive a 3D world from Lisp | [Courtyard](examples/courtyard/application.lisp) runs the scene above |
+| Extend Studio | [Register a panel or add project help](.agents/skills/lge-extend/SKILL.md) |
+
+Use `window`, `2d`, `3d`, `illustration`, `console` or `blank` with
+`new`. Return to the LGE checkout to search the running system's
+documentation.
+
+~~~sh
+cd lge
+./lge help --guide first
+./lge help --tasks pathfinding
+./lge help render:sprites
+./lge help --json ui:button
+./lge help --stable
+~~~
+
+At `./lge lisp`, ask the same question from a fresh REPL.
 
 ~~~lisp
-(defclass tally (ui:component) ((total :initform 0 :accessor total)))
-
-(defmethod ui:view ((self tally))
-  (ui:column (list (ui:label (format nil "~D fish" (total self)))
-                   (ui:button "Catch one" :id "catch" :on-activate :catch))
-             :padding 24 :gap 12))
-
-(defmethod ui:handle-action ((self tally) (action (eql :catch)) event)
-  (declare (ignore event))
-  (incf (total self)))
-
-(app:run (lambda () (make-instance 'tally)) :backend :sdl :title "Tally")
+(asdf:load-system "lisp-graphics/help")
+(asdf:load-system "lisp-graphics/ui")
+(gethash "example" (lisp-graphics/help:lookup "ui:button"))
 ~~~
 
-[Egg](examples/egg/egg.lisp) is a timer in 54 lines and [Snake](examples/snake/snake.lisp) a game
-in 92. [Courtyard](examples/courtyard) is a 3D scene you can open in Studio.
-
-## Learn it
-
-- `./lge help` lists the commands. `./lge help camera` searches every call by word, and
-  `./lge help ui:button` says what one does.
-- The [manual](docs/Studio.org) covers every page of Studio, as does F1 inside it.
-- Working with a coding agent? [AGENTS.md](AGENTS.md) points it at the skills.
-
-## Give it to people
-
-`./lge build` uses the libraries of your own computer. A program built in the packaged Studio carries
-its libraries with it, and Studio's **Release** page makes the archive to hand out.
-
-[Miser](https://github.com/coalton-lang/miser) makes much smaller programs, about 9 MB instead of 68.
-Put `miser` on your `PATH` and use `./lge build harbor --miser`.
-
-## Work on LGE
+The [compatibility checks](test/compatibility.lisp) cover calls listed by
+`--stable`. Other engine calls are experimental. A project can add its own
+[tools and help](examples/courtyard/studio.lisp). Try the following command
+with the bundled example. Only use `--project` with trusted code. It loads
+the project's Studio companion.
 
 ~~~sh
-./lge check                   # every test, or name some: ./lge check engine
-tools/workflow check engine   # the same in a clean Debian, as GitHub does
-tools/workflow release 1.0    # Studio for Linux
-tools/mac 1.0                 # Studio for macOS, on a Mac
+./lge help --project examples/courtyard --json --tasks timing
 ~~~
 
-`tools/workflow` needs [Dagger](https://dagger.io) and
-[misericorde](https://github.com/bretfh/misericorde) beside this folder. A `v*` tag publishes both
-Studios.
+A coding agent can [choose a workflow](AGENTS.md), inspect public calls
+as JSON, drive the program with `look` and replay saved checks with
+`test`. Studio's **Hand over** page lets you review work in a private draft.
 
-LGE is also a Guix channel, with `sbcl-lisp-graphics`, `sbcl-lisp-graphics-sdl` and
-`lisp-graphics-embed`, for editors such as [Symacs](https://github.com/bretfh/symacs) that run
-their own event loop.
+## Build and share
+
+From the LGE checkout, choose the command for the output you want.
+Use trusted projects and a fresh destination for each build.
+
+~~~sh
+./lge build ../comet ../comet-build
+./lge release ../comet 0.1.0 ../comet-release
+~~~
+
+`build` prints the path to an executable. Run it with `--self-test`
+to check startup. `release` builds a local archive and checksum and
+prints both paths. It never uploads them. No Lisp installation is needed
+on the target machine. Command-line builds use native libraries on the
+target. For bundled libraries, build in packaged Studio and use **Release**.
+
+Check `MANIFEST.txt` for startup requirements. `COMPONENTS.txt` lists
+loaded systems and their declared licenses, plus bundled native libraries.
+It can include build tools and missing declarations.
+
+LGE is GPL software. A saved program includes runtime code. Review the
+licenses of the runtime, dependencies and assets before distributing a build.
+
+[Contributing](CONTRIBUTING.md) · [Studio manual](docs/Studio.org) · [Guix packages](guix/lge/packages/)

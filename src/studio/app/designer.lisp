@@ -198,7 +198,8 @@
     (setf (designer-tabs designer) (mapcar #'make-instance '(console-tab inspector-tab watch-tab thread-tab profile-tab measure-tab package-tab history-tab help-tab))
           (designer-tab designer) (first (designer-tabs designer)))
     (when project
-      (setf (studio:project-listener project)
+      (setf (studio::extension-listener project) (lambda (old) (extension-changed designer old))
+            (studio:project-listener project)
             (lambda (files) (setf (designer-changed designer) (append (designer-changed designer) files))))
       (setf (designer-system designer) (studio:system-name (studio:system project))
             (designer-file designer) (studio:project-file project))
@@ -223,6 +224,9 @@
 
 (defmethod core:leave ((designer designer) host)
   (declare (ignore host))
+  (when (designer-project designer)
+    (studio:unload-extension (designer-project designer))
+    (setf (studio::extension-listener (designer-project designer)) nil))
   (stop-running designer)
   (when (designer-loader designer) (studio:stop (designer-loader designer))))
 

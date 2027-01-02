@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        step: [check engine, check browser, check studio, try]
+        step: [check engine, check browser, check studio, miser, try]
     name: linux ${{ matrix.step }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60

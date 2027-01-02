@@ -196,19 +196,43 @@
           :class class :stylesheet stylesheet))
 
 (defun number-text (value) (cond ((null value) "") ((integerp value) (princ-to-string value)) ((realp value) (string-right-trim "." (string-right-trim "0" (format nil "~,4F" value)))) (t (princ-to-string value))))
-(defun number-field (value &key id on-change subject unit (step 1) low high default mixed (height 30) (width :grow))
+(defun number-field (value &key id on-change subject revision unit (step 1) low high default mixed (height 30) (width :grow))
   "Type a number, drag its unit, or reset to a numeric DEFAULT. With MIXED, show a
-placeholder and use VALUE as the drag origin. Each commit sends text to ON-CHANGE."
-  (number-box :id (part id "box") :value value :field id :on-change on-change :subject subject
+placeholder and use VALUE as the drag origin. NUMBER-PREVIEW tracks a drag
+until release. Escape or an unequal REVISION token cancels the drag. A commit
+sends text and the original SUBJECT to ON-CHANGE. Compare tokens with EQUAL."
+  (number-box :id (part id "box") :value value :field id :on-change on-change :subject subject :revision revision
               :unit unit :step step :low low :high high :default default :mixed mixed :w width :h height))
-(defwidget (number-box rt:control) (value) (field) (on-change) (subject) (unit) (step) (low) (high) (default) (mixed))
+(defwidget (number-box rt:control) (value) (field) (on-change) (subject) (revision) (unit) (step) (low) (high) (default) (mixed))
 (defwidget (number-grip rt:control) (between))
 (defmethod widget:prop-values :after ((node number-box) values) (setf (style:value values :flex-direction) :row (style:value values :align-items) :stretch))
+(defclass number-drag ()
+  ((start :initarg :start :reader drag-start-x)
+   (origin :initarg :origin :reader drag-original)
+   (value :initarg :value :accessor drag-candidate)
+   (subject :initarg :subject :reader drag-subject)
+   (revision :initarg :revision :reader drag-revision)))
+
+(defun active-number-drag (host box)
+  (let* ((id (widget:widget-id box)) (held (rt:control-state host id)))
+    (when (typep held 'number-drag)
+      (if (and (equal (rt:app-active host) (part (number-box-field box) "drag"))
+               (equal (drag-revision held) (number-box-revision box)))
+          held (setf (rt:control-state host id) nil)))))
+
+(defun number-preview (host id)
+  "Return the current number, original number and original subject during a
+drag of number field ID in HOST. Return NIL otherwise. Reading commits nothing."
+  (when (equal (rt:app-active host) (part id "drag"))
+    (let ((held (rt:control-state host (part id "box"))))
+      (when (typep held 'number-drag)
+        (values (drag-candidate held) (drag-original held) (drag-subject held))))))
+
 (defmethod rt:contents ((node number-box) host)
-  (let* ((id (number-box-field node)) (held (rt:control-state host (widget:widget-id node)))
+  (let* ((id (number-box-field node)) (held (active-number-drag host node))
          (mixed (and (not held) (number-box-mixed node))) (default (number-box-default node))
          (unit (number-box-unit node)) (verb (number-box-on-change node)) (subject (number-box-subject node)))
-    (list (rt:control :id id :role :field :title (number-text (cond (held (third held)) (mixed nil) (t (number-box-value node))))
+    (list (rt:control :id id :role :field :title (number-text (cond (held (drag-candidate held)) (mixed nil) (t (number-box-value node))))
                       :placeholder (when mixed "Mixed") :on verb :arg (make-event id subject nil) :w :grow :style :button)
           (number-grip :id (part id "drag") :role :separator :between node :title (if (plusp (length unit)) unit (mark #x2194))
                        :w (max 26 (+ 6 (* 6 (length unit)))))
@@ -221,18 +245,31 @@ placeholder and use VALUE as the drag origin. Each commit sends text to ON-CHANG
   (setf (style:value values :cursor) :ew-resize (style:value values :font-size) 11 (style:value values :color) :subtle (style:value values :align-items) :center (style:value values :text-align) :center))
 (defmethod l:deliver ((node number-grip) scene placed event)
   (declare (ignore placed))
-  (let* ((host (rt:viewer-context scene)) (box (number-grip-between node)) (id (widget:widget-id box)) (held (rt:control-state host id)) (value (or (number-box-value box) 0)))
-    (when (member (first event) '(:move :up))
-      (when held
-        (let ((new (+ (second held) (* (number-box-step box) (round (- (second event) (first held)) 4)))))
-          (setf (third held) (max (or (number-box-low box) new) (min (or (number-box-high box) new) new))))))
+  (let* ((host (rt:viewer-context scene)) (box (number-grip-between node)) (id (widget:widget-id box))
+         (active (equal (rt:app-active host) (widget:widget-id node)))
+         (held (and active (active-number-drag host box))) (value (or (number-box-value box) 0)))
     (case (first event)
-      (:down (setf (rt:control-state host id) (list (second event) value value)) t)
-      (:move (and held t))
-      (:up (when held
+      (:down
+       (when (= 1 (fourth event))
+         (setf (rt:control-state host id)
+               (make-instance 'number-drag :start (second event) :origin value :value value
+                              :subject (number-box-subject box) :revision (number-box-revision box)))
+         t))
+      (:key
+       (when (and held (= 41 (second event)))
+         (setf (rt:control-state host id) nil)
+         t))
+      ((:move :up)
+       (when (and active (or (eq (first event) :move) (= 1 (fourth event))))
+         (when held
+           (let ((new (+ (drag-original held) (* (number-box-step box) (round (- (second event) (drag-start-x held)) 4)))))
+             (setf (drag-candidate held) (max (or (number-box-low box) new) (min (or (number-box-high box) new) new))))
+           (when (eq (first event) :up)
              (setf (rt:control-state host id) nil)
-             (when (and (number-box-on-change box) (/= (second held) (third held))) (rt:action scene host (number-box-on-change box) (make-event (number-box-field box) (number-box-subject box) (number-text (third held)))))
-             t)))))
+             (when (and (number-box-on-change box) (/= (drag-original held) (drag-candidate held)))
+               (rt:action scene host (number-box-on-change box)
+                          (make-event (number-box-field box) (drag-subject held) (number-text (drag-candidate held)))))))
+         t)))))
 
 (defwidget (tree rt:control)
   "Rows that fold, from ROOTS and a function that answers what each one holds."

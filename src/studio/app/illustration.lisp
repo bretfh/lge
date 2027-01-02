@@ -75,8 +75,10 @@
                                (when (page-design page) (db-button "new-art" "New inline artwork" :new-art nil :quiet 178))
                                (ui:gap))))
         (t (ui:column (list (ui:row (loop for tool in '(:move :resize :brush :line :erase)
-                               collect (db-button (string-downcase tool) (string-capitalize tool) :tool tool
-                                                  (if (eq tool (art-tool page)) :selected :button) :grow)) :gap 4 :height 36)
+                               for active = (eq tool (art-tool page))
+                               collect (studio-button (title "design-~(~A~)" tool) (string-capitalize tool) :tool tool :grow
+                                                      :icon (when (>= (ui:size page) 1150) tool) :ink (if active :dark :subtle)
+                                                      :style (if active :primary :quiet) :class (if active "clean gesture" "clean"))) :gap 4 :height 36)
                   (ui:surface (lambda () (multiple-value-call #'paint-illustration page 0 0 (ui:drawing-size))) :id "design-artboard"
                              :on-pointer :stroke :on-wheel :stroke :width :grow :height :grow :class "base")) :width :grow :height :grow :gap 6 :padding 10 :class "bar"))))
 

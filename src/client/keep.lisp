@@ -8,7 +8,7 @@
   (:export #:accept-keep #:accept-recall))
 (in-package #:lisp-graphics/client/keep)
 
-(defparameter +slot+ "lge2.slot")
+(defparameter +slot+ "lge.slot")
 
 (defvar *slot* nil)
 (defvar *fresh* nil)
@@ -16,6 +16,10 @@
 (defun %slot ()
   (or *slot*
       (let ((held ((oget #j:sessionStorage "getItem") +slot+)))
+        (when (absent-p held)
+          (setf held ((oget #j:sessionStorage "getItem") "lge2.slot"))
+          (unless (absent-p held)
+            ((oget #j:sessionStorage "setItem") +slot+ held)))
         (if (absent-p held)
             (let ((made (concatenate 'string
                                      (clstring ((oget (#j:Date:now) "toString") 36))

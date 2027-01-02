@@ -24,7 +24,9 @@
 (defun poll (app &optional (timeout 0))
   "Wait up to TIMEOUT milliseconds for input, dispatch pending events and draw dirty controls."
   (let ((scene (app-scene app)))
-    (loop repeat 128 for wait = timeout then 0 for event = (sdl:next-event wait)
+    (loop repeat 128 for wait = timeout then 0
+          for relative = (sdl:relative-mode (app-window app) (lisp-graphics/app:relative-pointer-p scene nil))
+          for event = (sdl:next-event wait relative)
           while event do (handle app event)
           when (and (core:dirty-p scene) (member (first event) '(:down :up :key :wheel)))
             do (core:drive scene))

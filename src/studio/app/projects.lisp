@@ -54,16 +54,29 @@
 (defun build-folder (name)
   (merge-pathnames (title "exports/~A-~36R/" name (random (ash 1 60) (make-random-state t))) *studio-dir*))
 
-(defun build-system (project system)
-  (when *job* (error "Finish the current build first"))
+(defun export-revision (project)
+  "Return the repository revision only when it contains the project definition."
+  (let* ((directory (studio:project-directory project))
+         (revision (written-revision directory)))
+    (if (and revision
+             (git:git directory (list "cat-file" "-e" (title "~A:./~A" revision (file-namestring (studio:project-file project)))) :missing t))
+        revision "")))
+
+(defun start-export (project system folder)
   (let* ((selected (studio:system project system))
-         (revision (or (written-revision (studio:project-directory project)) ""))
-         (details (make-export-details :system system :entry (studio:entry-point project selected)
+         (name (studio:system-name selected))
+         (revision (export-revision project))
+         (details (make-export-details :system name :entry (studio:entry-point project selected)
                                        :revision revision :dependencies (studio:system-depends-on selected)
                                        :resources (mapcar #'studio:resource-name (studio:project-resources project))
-                                       :notices (resource-notices project)))
-         (job (studio:export project (build-folder (substitute #\- #\/ system)) :system system :revision revision)))
-    (setf *job* job *export* job (export-details-job details) job *export-details* details))
+                                       :notices (resource-notices project))))
+    (setf (export-details-job details) (studio:export project folder :system name :revision revision))
+    details))
+
+(defun build-system (project system)
+  (when *job* (error "Finish the current build first"))
+  (let ((details (start-export project system (build-folder (substitute #\- #\/ system)))))
+    (setf *job* (export-details-job details) *export* *job* *export-details* details))
   (note (title "Building ~A" (studio:build-name *job*))))
 
 (defun built-program () (when (and *export* (not *job*) (eq :finished (provider:status *export*))) (packaging:playable-file *export*)))

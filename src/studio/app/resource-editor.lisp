@@ -113,8 +113,9 @@
 (defmethod tools-view ((editor grid-editor))
   (ui:row (append (loop for tool in '(:pencil :line :box :fill :pick :erase :hand)
                         collect (ui:button (string-capitalize tool) :id (title "tool-~(~A~)" tool)
-                                           :on-activate :tool :subject tool :width 56 :class "toggle"
-                                           :style (if (eq tool (editor-tool editor)) :selected :button)))
+                                           :on-activate :tool :subject tool :width 56
+                                           :class (if (eq tool (editor-tool editor)) "toggle gesture" "toggle")
+                                           :style (if (eq tool (editor-tool editor)) :primary :quiet)))
                   (list (unless (grid-running editor) (ui:button (if (grid-dual editor) "One view" "Two views") :id "grid-split" :on-activate :grid-split :width 86))
                         (ui:button (if (grid-full editor) "Exit full" "Full view") :id "grid-full" :on-activate :grid-full :width 78)))
           :gap 4 :height 34))
@@ -134,7 +135,9 @@
     (multiple-value-bind (x y scale) (grid-transform editor view width height)
       (canvas:with-clip (0 0 width height)
         (let ((*grid-window* (list (floor (- x) scale) (floor (- y) scale) (ceiling (- width x) scale) (ceiling (- height y) scale))))
-          (canvas:with-transform (:x x :y y :scale scale) (paint-page editor (contents editor))))))))
+          (canvas:with-transform (:x x :y y :scale scale)
+            (paint-page editor (contents editor))
+            (paint-stamp editor view)))))))
 
 (defun grid-pane (editor view)
   (let* ((id (grid-view-id view)) (other (eq view (grid-other editor))) (scale (grid-view-scale view))
@@ -150,7 +153,10 @@
                            (control "Actual size" "zoom-actual" :actual 92 (eql scale actual))
                            (when scale (studio-text (title "~D%" (round (* 100 scale) actual)) "body subtle" 74 30))
                            (ui:gap)
-                           (unless (or (grid-dual editor) (grid-running editor)) (studio-text "Scroll to zoom   Space + drag to pan" "body subtle" 268 30)))
+                           (unless (or (grid-dual editor) (grid-running editor))
+                             (if (eq (editor-tool editor) :stamp)
+                                 (studio-text "Stamp    Green adds     Red clears" "body subtle" 256 30)
+                                 (studio-text "Scroll to zoom   Space + drag to pan" "body subtle" 268 30))))
                      :height 34 :align :center :gap 2 :class "panel"))
        :height :grow :width :grow :class "base"))))
 

@@ -13,6 +13,8 @@
 
 (loop for (nil . template) in (studio:templates) do
   (dolist (name (studio:template-uses template)) (unless (search "browser" (string-downcase name)) (asdf:load-system name))))
+(load (asdf:system-relative-pathname :lisp-graphics "tools/inventory.lisp"))
+(lge-inventory:write-inventory (merge-pathnames "components.txt" *target*))
 (dolist (name (asdf:already-loaded-systems)) (asdf:register-immutable-system name))
 
 (defun studio-main ()

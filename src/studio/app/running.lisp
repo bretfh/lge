@@ -168,7 +168,6 @@
     (multiple-value-bind (left top) (ui:content-box placed) (list* kind (- x left) (- y top) more))))
 
 (defmethod ui:deliver ((node running-view) scene placed event)
-  (declare (ignore scene))
   (let* ((page (running-view-page node)) (pane (find-pane page (page-shown page))))
     (when (and pane (capture-binding page pane event)) (return-from ui:deliver t))
     (when (and pane (eq :key (first event)) (= 41 (second event)))
@@ -178,7 +177,8 @@
       (when (eq :down (first event)) (pick-running page pane (local-event :down event placed)))
       (return-from ui:deliver t))
     (when (and pane (eq :running (studio:program-status (page-program page))))
-      (unless (member (first event) '(:move :wheel)) (setf (pane-focused pane) t))
+      (when (eq :down (first event)) (ui:focus scene "running"))
+      (unless (member (first event) '(:move :wheel :relative)) (setf (pane-focused pane) t))
       (drive-pane page pane (list (local-event (first event) event placed)))
       (ui:invalidate (app:root (page-app page)))
       t)))

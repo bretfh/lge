@@ -33,7 +33,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: linux
-          path: output/release/*.tar.gz
+          path: |
+            output/release/*.tar.gz
+            output/release/*.sha256
           if-no-files-found: error
 
   mac:
@@ -53,8 +55,36 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.os }}
-          path: output/release/*.zip
+          path: |
+            output/release/*.zip
+            output/release/*.sha256
           if-no-files-found: error
+
+  mac-elsewhere:
+    needs: mac
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.os }}
+          path: dist
+      - name: Verify the downloaded app on a fresh runner
+        run: |
+          cd dist
+          shasum -a 256 -c ./*.sha256
+          mkdir "$RUNNER_TEMP/apart"
+          ditto -x -k ./*.zip "$RUNNER_TEMP/apart"
+          cd "$RUNNER_TEMP"/apart/lge-studio-*
+          grep -q 'Bundled libraries' COMPONENTS.txt
+          test -s MANIFEST.txt
+          codesign --verify --deep --strict "LGE Studio.app"
+          env -i HOME="$RUNNER_TEMP/apart" PATH=/usr/bin:/bin:/usr/sbin:/sbin TMPDIR="$RUNNER_TEMP/" \
+            SDL_VIDEO_DRIVER=cocoa SDL_AUDIO_DRIVER=dummy "LGE Studio.app/Contents/MacOS/LGE Studio" --self-test
 
   # The archive on other distributions, with only a graphics driver and a font.
   run-elsewhere:
@@ -78,8 +108,11 @@ jobs:
       - env:
           INSTALL: ${{ matrix.install }}
         run: |
+          (cd dist && sha256sum -c ./*.sha256)
           mkdir studio
           tar xzf dist/lge-studio-*.tar.gz -C studio --strip-components=1
+          grep -q 'Bundled libraries' studio/COMPONENTS.txt
+          test -s studio/MANIFEST.txt
           docker run --rm -v "$PWD/studio:/opt/studio:ro" -e SDL_VIDEO_DRIVER=offscreen -e SDL_AUDIO_DRIVER=dummy \
             ${{ matrix.image }} sh -ec "$INSTALL; /opt/studio/lge-studio --self-test"
 
@@ -87,7 +120,7 @@ jobs:
     if: github.event_name == 'push'
     permissions:
       contents: write
-    needs: [linux, mac, run-elsewhere]
+    needs: [linux, mac, run-elsewhere, mac-elsewhere]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -105,12 +138,13 @@ jobs:
           cd dist
           test -s "lge-studio-$VERSION-linux-x86-64.tar.gz"
           for arch in arm64 x86-64; do test -s "lge-studio-$VERSION-macos-$arch.zip"; done
-          sha256sum lge-studio-* > SHA256SUMS
+          sha256sum lge-studio-*.tar.gz lge-studio-*.zip > SHA256SUMS
           cat SHA256SUMS
       - uses: softprops/action-gh-release@v2
         with:
           body_path: ${{ steps.notes.outputs.path }}
           fail_on_unmatched_files: true
           files: |
-            dist/lge-studio-*
+            dist/lge-studio-*.zip
+            dist/lge-studio-*.tar.gz
             dist/SHA256SUMS

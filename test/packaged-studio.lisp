@@ -32,16 +32,24 @@
         (format t "~&PASS a new window runs ~:[in Studio~;in its own process~]~%" apart)
         (unless apart
           (finished-program project name)
-          (let* ((made (make-release (make-instance 'release :name name :version "1.0" :executable (built-program) :folder (studio:build-folder *export*))))
-                 (stem (string-right-trim "/" (namestring (merge-pathnames (title "~A-1.0-" name) (studio:build-folder *export*)))))
-                 (program (packaging:program-in (find-if (lambda (folder) (uiop:string-prefix-p stem (namestring folder))) (uiop:subdirectories (studio:build-folder *export*))) name)))
+          (let* ((made (make-release (latest-release "1.0" "")))
+                 (apart (ensure-directories-exist (merge-pathnames "delivered/" *studio-dir*)))
+                 (archive (uiop:native-namestring (first made))))
             (assert (every #'probe-file made))
-            (assert (starts-p program))
-            #+linux
-            (progn
-              (uiop:run-program (list (namestring program) "--install"))
-              (assert (starts-p (merge-pathnames ".local/bin/first" (user-homedir-pathname))))
-              (uiop:run-program (list (namestring program) "--uninstall"))))
+            (uiop:run-program (if (uiop:os-macosx-p) (list "ditto" "-x" "-k" archive ".")
+                                  (list "tar" "-xzf" archive)) :directory apart)
+            (let* ((folder (first (uiop:subdirectories apart)))
+                   (program (packaging:program-in folder name))
+                   (inventory (uiop:read-file-string (merge-pathnames "COMPONENTS.txt" folder))))
+              (assert (search "Bundled libraries" inventory))
+              (assert (search "lisp-graphics/" inventory))
+              (assert (search "Entry first:start" (uiop:read-file-string (merge-pathnames "MANIFEST.txt" folder))))
+              (assert (starts-p program))
+              #+linux
+              (progn
+                (uiop:run-program (list (namestring program) "--install"))
+                (assert (starts-p (merge-pathnames ".local/bin/first" (user-homedir-pathname))))
+                (uiop:run-program (list (namestring program) "--uninstall")))))
           (format t "~&PASS it is built, released~A and started~%" #+linux ", installed" #-linux ""))))
     (assert (starts-p (finished-program (studio:new-project "third" :in *studio-dir* :template :3d) "third")))
     (format t "~&PASS a 3D game is built and draws~%")))

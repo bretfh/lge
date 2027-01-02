@@ -55,6 +55,13 @@
         (unless made (format *error-output* "~&~A" (uiop:read-file-string (call :lisp-graphics/studio :build-log build))) (error "~A did not build" name))
         (format t "~&~A~%" (uiop:native-namestring made))))))
 
+(defcommand :release "PROJECT VERSION FOLDER" "Build a trusted project and write a local archive and checksum in a new folder." (name version folder)
+  (unseen)
+  (load-systems :lisp-graphics/studio)
+  (let ((path (merge-pathnames (uiop:parse-native-namestring folder :ensure-directory t) (uiop:getcwd))))
+    (dolist (file (call :lisp-graphics/studio :release (open-project name) path version))
+      (write-line (uiop:native-namestring file)))))
+
 (defcommand :look "PROJECT STEP..." "Run a project unseen, press its controls and save pictures. Without steps, list them." (project &rest steps)
   (unseen)
   (load-systems :lisp-graphics/app-sdl)
@@ -64,8 +71,12 @@
 (defcommand :help "[CALL...]" "Search every call by a word, such as camera, list a package, such as ui:, or say what one does, such as ui:button." (&rest names)
   (cond (names (load-systems :lisp-graphics/help :lisp-graphics/studio)
                (load (merge-pathnames "tools/help.lisp" *root*))
-               (mapc (lambda (name) (call :lisp-graphics/help :explain name)) names))
-        (t (format t "~&lge COMMAND~2%~:{  ~A~10T~A~34T~A~%~}~%PROJECT is a folder, an .asd or the name of a system. Without one it is this folder.~%" *commands*))))
+               (if (equal "--project" (first names))
+                   (progn
+                     (unless (second names) (error "Give a trusted project after --project."))
+                     (call :lisp-graphics/help :explain-project (open-project (second names)) (cddr names)))
+                   (call :lisp-graphics/help :explain-all names)))
+        (t (format t "~&lge COMMAND~2%~:{  ~A~10T~A~34T~A~%~}~%  help --project PATH --tasks    Load a trusted NAME/studio companion for help.~%  help --stable [--json]         List calls covered by compatibility checks.~%  help --tasks [WORDS]            Find an example by task. Add --json for records.~%  help --json PACKAGE:CALL        Inspect a public call as JSON.~%  help --guide [PAGE]             Read Studio help or list its pages.~%  lisp                            Start a Lisp with the project libraries available.~2%PROJECT is a folder, an .asd or the name of a system. Without one it is this folder.~%" *commands*))))
 
 (defcommand :mcp "STORE [grant NAME | revoke ID]" "Offer Studio's tools to a program, or say who may use them." (store &optional action name)
   (load-systems :lisp-graphics/handoff)

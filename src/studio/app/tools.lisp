@@ -16,14 +16,16 @@
                                (format t "~&~S~%" result))))
                 (error (e) (format t "~&Error ~A" e))))))))
 
-(defun search-help (text)
-  (setf *help*
-        (coerce (loop for (score name type symbol doc) in (lisp-graphics/studio/reference:entries text)
-                      repeat 40
-                      collect (object "name" name "type" type "doc" doc
-                                      "signature" (or (and (symbolp symbol) (fboundp symbol)
-                                                           (lisp-graphics/studio/reference:signature symbol)) "")))
-                'vector)))
+(defun search-help (text &optional project)
+  (studio:with-extension (project)
+    (setf *help*
+          (coerce (loop with catalog = (when project (studio:extension-help project))
+                        for (score name type symbol doc) in (lisp-graphics/studio/reference:entries text :catalog catalog)
+                        repeat 40
+                        collect (object "name" name "type" type "doc" doc
+                                        "signature" (or (and (symbolp symbol) (fboundp symbol)
+                                                             (lisp-graphics/studio/reference:signature symbol)) "")))
+                  'vector))))
 
 (defun mesh-info ()
   (let ((asset (field (recipes::source) "asset")))

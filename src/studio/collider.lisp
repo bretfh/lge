@@ -142,7 +142,7 @@
               (some (lambda (key) (score:voice-curve voice key)) '(:level :pitch :filter)))
       (error "Use Engine to render drawn curves, recordings and layers. Freeze to WAV for use as a clip."))
     (values "shaped" (list* "wave" (position (score:voice-wave voice) score:*waves*)
-                            (loop for (key) in score:*settings* unless (member key '(:hz :length)) append (list (substitute #\_ #\- (string-downcase key)) (float (score:setting voice key) 1.0)))))))
+                            (loop for (key) in score:*settings* unless (member key '(:hz :length)) append (list (string-downcase key) (float (score:setting voice key) 1.0)))))))
 (defun turns (score from to)
   "Where the beats FROM to TO fall in SCORE, as lists of the first beat of a turn and the two beats in it."
   (let ((beats (score:score-beats score)))

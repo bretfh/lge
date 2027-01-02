@@ -4,6 +4,7 @@
 (asdf:load-system :lisp-graphics/canvas)
 (lisp-graphics/gpu:cache-overlay-shaders :metal (uiop:os-macosx-p))
 #+sbcl (lisp-graphics/window:prepare-image)
+(load (asdf:system-relative-pathname :lisp-graphics "tools/inventory.lisp"))
 (dolist (name (asdf:already-loaded-systems))
   (asdf:clear-system name)
   (asdf:register-immutable-system name))

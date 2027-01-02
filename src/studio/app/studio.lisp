@@ -247,6 +247,8 @@
                  ((eq page :scene) (act app :command "cancel"))
                  ((and (eq page :design) (page-key (designer-page (designer desk)) code ctrl)))
                  (t (act app :page :scene))))
+          ((member code '(226 230)) (ui:invalidate (app:root app)))
+          ((and down (workspace-shortcut app code (third event))))
           ((and down (= code 80) (logtest (third event) #x300) (not (running))) (act app :back))
           ((and down (= code 44) (eq page :scene) (pose:active-p))
            (act app :clip nil))

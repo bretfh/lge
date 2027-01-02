@@ -69,6 +69,10 @@
 (defgeneric build-class (backend)
   (:method (backend) (error "Nothing builds a program for ~(~A~) here" backend)))
 
+(defgeneric release (project folder version &key system)
+  (:documentation "With lisp-graphics/studio loaded, build a trusted PROJECT in a fresh FOLDER.
+Return local archive and checksum paths. This loads SYSTEM and does not publish the files."))
+
 (defgeneric export (project folder &key system backend revision)
   (:method ((project project) folder &key system (backend :sdl) (revision ""))
     (let* ((system (system project system)) (name (export-name (substitute #\- #\/ (system-name system)))) (class (build-class backend))

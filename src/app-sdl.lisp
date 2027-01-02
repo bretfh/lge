@@ -55,8 +55,9 @@
           for wait = (core:wait-time (app:root host))
           for timeout = (min (if (audio::mixer-active (driver-mixer d)) 15 100)
                              (if wait (sdl:time-left window wait (/ (- (app:monotonic-us) began) 1000000)) 100))
+          for relative = (sdl:relative-mode window (app:relative-pointer-p (app:root host) (first (app:viewers host))))
           for events = (loop repeat 128 for ms = timeout then 0
-                             for event = (sdl:next-event ms) while event collect event)
+                             for event = (sdl:next-event ms relative) while event collect event)
           for now = (rt:now host)
           do (setf began (app:monotonic-us))
              (when (find :quit events :key #'first) (return))

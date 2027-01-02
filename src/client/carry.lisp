@@ -56,7 +56,7 @@
 (defun %held (action) (if (held-p action) 1 0))
 
 (defun %latency ()
-  (let ((rtt (oget (oget #j:window "lge2stats") "rttMedian")))
+  (let ((rtt (oget (oget #j:window "lgeStats") "rttMedian")))
     (if (numberp rtt) (max 0.0 (min 0.15 (/ rtt 1000.0))) 0.0)))
 
 (defun %sample (now)

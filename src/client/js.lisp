@@ -12,6 +12,16 @@ transposes every matrix, and to bindFramebuffer it never returns to the canvas.
 Nothing about that fails loudly, so nothing passes NIL to a JS boolean.")
 (defvar +null+ #j:null)
 
+(defun %window-alias (old name)
+  (let ((property (new #j:Object)))
+    (setf (oget property "configurable") #j:true
+          (oget property "get") (lambda () (oget #j:window name))
+          (oget property "set") (lambda (value) (setf (oget #j:window name) value)))
+    (#j:Object:defineProperty #j:window (jsstring old) property)))
+
+(%window-alias "lge2eye" "lgeEye")
+(%window-alias "lge2stats" "lgeStats")
+
 (defun element (id)
   (#j:document:getElementById id))
 

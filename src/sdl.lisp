@@ -1,7 +1,7 @@
 (defpackage #:lisp-graphics/sdl
   (:use #:cl #:cffi)
   (:export #:gl-current #:gl-create #:gl-destroy #:gl-proc #:gl-swap #:ensure-loaded #:wake #:system-pointer #:select-pointer #:free-pointer #:open-window #:close-window #:window-size #:pixel-size
-           #:minimum-size #:resize #:next-event #:push-event #:clipboard #:ime #:checked
+           #:minimum-size #:resize #:next-event #:push-event #:relative-mode #:clipboard #:ime #:checked
            #:driver #:offscreen-p #:*vsync* #:*desktop-gl* #:gl-interval #:time-left #:bindings #:with-record #:slot #:sub))
 (in-package #:lisp-graphics/sdl)
 
@@ -41,6 +41,8 @@
  (destroy "SDL_DestroyWindow" :void :pointer)
  (window-id "SDL_GetWindowID" :uint32 :pointer)
  (dimensions "SDL_GetWindowSize" :bool :pointer :pointer :pointer)
+ (set-relative-mode "SDL_SetWindowRelativeMouseMode" :bool :pointer :bool)
+ (relative-mode-p "SDL_GetWindowRelativeMouseMode" :bool :pointer)
  (pixels "SDL_GetWindowSizeInPixels" :bool :pointer :pointer :pointer)
  (minimum-size "SDL_SetWindowMinimumSize" :bool :pointer :int :int)
  (set-size "SDL_SetWindowSize" :bool :pointer :int :int)
@@ -131,7 +133,13 @@
     (unwind-protect (foreign-string-to-lisp p) (release p))))
 (defun (setf clipboard) (text) (checked (write-clipboard text)) text)
 
-(defun decode (e)
+(defun relative-mode (window wanted)
+  "Set relative mouse capture only on a change. Return the actual motion mode for NEXT-EVENT."
+  (let ((current (relative-mode-p window)) (request (not (null wanted))))
+    (if (eq current request) current
+        (if (set-relative-mode window request) request current))))
+
+(defun decode (e relative)
   (flet ((u (offset) (mem-ref e :uint32 offset))
          (f (offset) (mem-ref e :float offset)))
     (let ((type (u 0)))
@@ -153,7 +161,7 @@
         ((#x700 #x701 #x702 #x703)
          (list (case type (#x700 :finger-down) (#x702 :finger-move) (t :finger-up))
                (list (mem-ref e :uint64 16) (mem-ref e :uint64 24)) (f 32) (f 36) (f 48)))
-        (#x400 (list :move (f 28) (f 32)))
+        (#x400 (if relative (list :relative (f 36) (f 40)) (list :move (f 28) (f 32))))
         ((#x401 #x402) (list (if (= type #x401) :down :up)
                              (f 28) (f 32) (mem-ref e :uint8 24)))
         (#x403 (list :wheel (f 36) (f 40) (* (if (= 1 (u 32)) -1 1) (f 28))))))))
@@ -164,18 +172,19 @@
     (setf (mem-ref e :uint32) *wake-event*)
     (push-sdl e)))
 
-(defun next-event (&optional (timeout 0))
+(defun next-event (&optional (timeout 0) relative)
+  "Read input within TIMEOUT milliseconds. In RELATIVE mode report mouse deltas."
   (with-foreign-object (e :uint64 16)
     (loop for wait = timeout then 0
           while (if (zerop wait) (poll-sdl e) (wait-sdl e wait))
-          thereis (decode e))))
+          thereis (decode e relative))))
 (defun push-event (window event)
   "Feed a fixture through SDL's queue. SDL copies pointer-free records."
   (destructuring-bind (kind &optional (x 0) (y 0) (v 1) (repeat 0)) event
     (with-foreign-object (e :uint64 16)
       (dotimes (i 16) (setf (mem-aref e :uint64 i) 0))
       (setf (mem-ref e :uint32) (ecase kind
-                                  (:quit #x100) (:move #x400) (:down #x401) (:up #x402) (:wheel #x403)
+                                  (:quit #x100) ((:move :relative) #x400) (:down #x401) (:up #x402) (:wheel #x403)
                                   (:pad-down #x651) (:pad-up #x652) (:pad-lost #x654)
                                   (:finger-down #x700) (:finger-up #x701) (:finger-move #x702)
                                   (:blur #x20f) (:key #x300) (:key-up #x301))
@@ -191,6 +200,7 @@
          (setf (mem-ref e :uint32 24) x (mem-ref e :uint16 32) y
                (mem-ref e :uint32 28) (if (fourth event) v 0) (mem-ref e :uint8 37) repeat
                (mem-ref e :uint8 36) (if (eq kind :key) 1 0)))
+        (:relative (setf (mem-ref e :float 36) (float x 1f0) (mem-ref e :float 40) (float y 1f0)))
         (:wheel (setf (mem-ref e :float 36) (float x 1f0)
                       (mem-ref e :float 40) (float y 1f0)
                       (mem-ref e :float 28) (float v 1f0)))

@@ -38,13 +38,17 @@
            #:evaluation #:evaluation-values #:evaluation-package #:evaluation-text
            #:value-text #:value-type #:parts #:remote-value #:process-run #:process-class #:run-image #:image-running-p #:install-in #:restart-title #:restart-kind
            #:lisp-command #:fresh-lisp #:run-to-end
-           #:pick #:window-of #:connect #:project-providers #:export #:build #:start-build #:build-class #:build-command #:entry-point #:build-name #:build-folder #:build-log #:built-file #:export-name
+           #:pick #:window-of #:connect #:project-providers #:export #:release #:build #:start-build #:build-class #:build-command #:entry-point #:build-name #:build-folder #:build-log #:built-file #:export-name
+           #:install-extension #:load-extension #:unload-extension #:extension-system #:extension-help
+           #:register-help #:on-unload #:extension-callback #:with-extension
            #:panel #:register-panel #:unregister #:panels #:panel-title #:panel-factory #:panel-kinds #:panel-dock))
 (in-package #:lisp-graphics/studio)
 
 (defclass project ()
   ((name :initarg :name :reader project-name)
    (file :initarg :file :reader project-file)
+   (extension :initform nil :accessor project-extension)
+   (extension-listener :initform nil :accessor extension-listener)
    (buffers :initform (make-hash-table :test 'equal) :reader project-buffers)
    (documents :initform (make-hash-table :test 'equal) :reader project-documents)
    (runs :initform nil :accessor project-runs)

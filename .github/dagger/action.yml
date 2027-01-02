@@ -6,6 +6,7 @@ runs:
     - uses: actions/checkout@v4
       with:
         repository: bretfh/misericorde
+        ref: 8e1e19fcdaef735ae034d560dd88861262b6f950
         path: output/misericorde
         persist-credentials: false
     - shell: bash

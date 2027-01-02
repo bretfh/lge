@@ -101,6 +101,37 @@ strip /out/libcairo.so.2")
       (dagger:with-directory "/lge" source)
       (told (format nil "./lge check ~A" suites))))
 
+(defun test-miser (base source compiler)
+  "Build Egg with Miser, then run just the executable in a fresh copy of BASE."
+  (let* ((egg (-> compiler
+                  (dagger:with-directory "/lge" source)
+                  (dagger:with-workdir "/lge")
+                  (dagger:with-exec '("./lge" "build" "examples/egg" "/dist" "--miser"))
+                  (dagger:file "/dist/egg")))
+         (result (-> base
+                     (dagger:with-workdir "/tmp")
+                     (dagger:with-env-variable "SDL_VIDEO_DRIVER" "offscreen")
+                     (dagger:with-env-variable "SDL_AUDIO_DRIVER" "dummy")
+                     (dagger:with-file "/tmp/egg" egg)
+                     (dagger:with-exec '("/tmp/egg" "--self-test"))
+                     dagger:stdout)))
+    (unless (search "PASS standalone application (Miser)" result :test #'char-equal)
+      (error "Expected the standalone Miser self-test, got ~A" result))
+    result))
+
+(defun miser (source)
+  "Verify that lge build --miser produces a runnable native application."
+  (let* ((base (environment source))
+         (compiler
+           (-> base
+               (packages "patch" "unzip")
+               (dagger:with-file "/tmp/miser.zip"
+                 (download "https://github.com/coalton-lang/miser/releases/download/v0.5.0/miser-linux-x64-glibc-v0.5.0.zip"
+                           "a3c28d6cff0005e5535b4551adf60dd9584dc946dc00ff66bd1f57d322dbc625"))
+               (sh "unzip -q /tmp/miser.zip -d /opt && chmod +x /opt/miser/miser /opt/miser/toolkit/miser-vm")
+               (dagger:with-env-variable "PATH" "/opt/miser:/usr/local/bin:/usr/bin:/bin"))))
+    (test-miser base source compiler)))
+
 (defun studio (source)
   "Studio and what it needs in one folder, to run on a Linux with nothing but a graphics driver and a font."
   (-> (environment source)
@@ -141,4 +172,5 @@ LGE_STUDIO_PLUGIN=/opt/check.lisp /opt/lge/lge-studio --self-test")))
 (dagger:register 'studio '((source :directory)) :directory)
 (dagger:register 'release '((source :directory) (version :string)) :directory)
 (dagger:register 'try '((source :directory)) :string)
+(dagger:register 'miser '((source :directory)) :string)
 (dagger:register 'check '((source :directory) (suites :string)) :string)

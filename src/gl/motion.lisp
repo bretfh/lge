@@ -14,7 +14,7 @@ a walk, keep feet from sliding, put hands on weapons, and recoil. A pose is ten 
            #:spring #:make-spring #:spring-kick #:spring-update #:spring-x))
 (in-package #:lisp-graphics/gl/motion)
 
-(defconstant +joint-floats+ 10)
+(defconstant +joint-floats+ 10 "Floats per joint in a pose. Each joint stores translation, quaternion and scale in that order.")
 
 (deftype floats () '(simple-array single-float (*)))
 
@@ -85,7 +85,10 @@ single-float buffer of sixteen values per joint suitable for skinning."
         (sample:copy16 work 0 out at)))))
 
 (defstruct (inertializer (:constructor %make-inertializer))
+  "Pose history and decaying offsets for a single figure changing animation clips."
   skeleton (halflife .1) pose velocity previous position-offset velocity-offset rotation-offset spin-offset started)
+(setf (documentation 'inertializer-halflife 'function) "Damping half-life in seconds for the offsets introduced by TRANSITION."
+      (documentation 'inertializer-pose 'function) "Smoothed local pose buffer, reused on every call to INERTIALIZE.")
 
 (defun make-inertializer (skeleton &key (halflife .1))
   "What a figure of SKELETON needs to change clips smoothly. HALFLIFE is how many seconds halve the difference."
@@ -250,10 +253,13 @@ single-float buffer of sixteen values per joint suitable for skinning."
                                     pose))))))))))))))))))
 
 (defstruct (foot-lock (:constructor %make-foot-lock))
+  "Contact and smoothing state for one foot as it plants and lifts."
   (halflife .1) (radius .2) (height 0.0)
   state locked (point (vector 0.0 0.0 0.0)) (target (vector 0.0 0.0 0.0))
   (position (vector 0.0 0.0 0.0)) (velocity (vector 0.0 0.0 0.0))
   (offset (vector 0.0 0.0 0.0)) (offset-velocity (vector 0.0 0.0 0.0)))
+(setf (documentation 'foot-lock-locked 'function) "Whether the foot is currently anchored to its planted point."
+      (documentation 'foot-lock-point 'function) "Anchor vector (X Y Z) set at contact, with Y fixed to the configured ground height.")
 
 (defun make-foot-lock (x y z &key (halflife .1) (radius .2) (height y))
   "Keep one foot from sliding. Past RADIUS from where it was planted it lets go."
@@ -356,7 +362,10 @@ single-float buffer of sixteen values per joint suitable for skinning."
   (set-world-rotation skeleton pose end qx qy qz qw))
 
 (defstruct (spring (:constructor make-spring (&key (halflife .08))))
+  "A damped three-axis offset and velocity for recoil or sway."
   (halflife .08) (x (vector 0.0 0.0 0.0)) (v (vector 0.0 0.0 0.0)))
+(setf (documentation 'make-spring 'function) "Create a spring at rest with a damping HALFLIFE in seconds."
+      (documentation 'spring-x 'function) "Current three-component offset vector, updated in place by SPRING-UPDATE.")
 
 (defun spring-kick (spring vx vy vz)
   "Push SPRING by a velocity, as a shot or a blow does."

@@ -1,4 +1,5 @@
 (lisp-graphics/resource:pack)
+(lge-inventory:write-inventory (merge-pathnames "components.txt" (uiop:getcwd)))
 (defun run-briefly (factory options)
   (let ((lisp-graphics/app/runtime:*embed* nil)) (apply #'lisp-graphics/app:run factory :frames 2 options)))
 (defun application-icon ()
@@ -10,7 +11,7 @@
     (cond ((member "--self-test" arguments :test #'equal)
            (let ((lisp-graphics/app/runtime:*embed* #'run-briefly))
              (funcall *start*)
-             (write-line "PASS standalone application")))
+             (format t "PASS standalone application (~A)~%" (lisp-implementation-type))))
           ((lisp-graphics/run/install:asked
             (make-instance 'lisp-graphics/run/install:installation :name *name* :icon (application-icon)) arguments))
           (t (lisp-graphics/run/report:call-with-reports *start* :application *name* :revision *revision*)))))

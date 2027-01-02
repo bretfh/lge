@@ -12,7 +12,7 @@
         (push (cons panel component) (designer-panels designer))
         component)))
 (defun shown-panels (designer dock)
-  (studio:panels dock (if (designer-project designer) (studio:selection (designer-project designer)) (first (current-choice designer)))))
+  (studio:panels dock (if (designer-project designer) (studio:selection (designer-project designer)) (first (current-choice designer))) (designer-project designer)))
 (defun panel-views (designer dock)
   (loop for panel in (shown-panels designer dock)
         collect (db-heading (string-upcase (studio:panel-title panel)))
@@ -30,7 +30,7 @@
   (let ((tab (call-next-method)) (tabs (designer-tabs designer))) (if (member tab tabs) tab (first tabs))))
 
 (defun scene-designer (desk dock)
-  (when (studio:panels dock (scene-reference)) (designer desk)))
+  (when (studio:panels dock (scene-reference) (desk-project desk)) (designer desk)))
 (defun scene-panels (desk dock)
   "The registered panels beside the scene at DOCK."
   (let* ((designer (scene-designer desk dock)) (views (when designer (panel-views designer dock))))
@@ -45,3 +45,42 @@
                  (loop for panel in panels
                        collect (let ((panel panel)) (list (string-downcase (studio:panel-title panel)) (studio:panel-title panel) (lambda () (ui:column (list (ui:embed (panel-component designer panel))) :class "panel" :padding 6 :width :grow :height :grow)))))
                  :size 180 :minimum 72))))
+
+(defun extension-changed (designer old)
+  (let ((scene (core:parent designer)))
+    (when scene
+      (let ((panel (scene-operations scene)))
+        (setf (panel-operation panel) nil (panel-request panel) nil (panel-change panel) nil)
+        (core:invalidate panel)))
+    (setf *help* #() (help-entries (tab-of designer 'help-tab)) nil)
+    (when (and (typep (slot-value designer 'tab) 'panel-tab)
+               (member (tab-panel (slot-value designer 'tab)) old))
+      (setf (designer-tab designer) (tab-of designer 'console-tab)))
+    (setf (designer-panel-tabs designer) (remove-if (lambda (tab) (member (tab-panel tab) old)) (designer-panel-tabs designer)))
+    (dolist (panel old)
+      (let ((item (assoc panel (designer-panels designer))))
+        (when item
+          (setf (designer-panels designer) (remove item (designer-panels designer)))
+          (handler-case (core:detach (cdr item)) (error (e) (warn "Detaching ~A failed. ~A" panel e))))))
+    (core:invalidate designer)))
+
+(defun extension-controls (project systems selected)
+  (let* ((current (studio:extension-system project))
+         (preferred (title "~A/studio" (studio:project-name project)))
+         (candidate (cond ((position #\/ selected) selected)
+                          ((find preferred systems :key #'studio:system-name :test #'equal) preferred)
+                          (t current))))
+    (when candidate
+      (list (db-heading "Project tools")
+            (studio-text "Runs Lisp with your permissions" "subtle tiny" :grow 32)
+            (db-button "load-tools" (title "~A ~A" (if (equal current candidate) "Reload" "Load") candidate)
+                       :load-tools candidate :button)
+            (when current (db-button "unload-tools" (title "Unload ~A" current) :unload-tools nil :quiet))))))
+
+(defmethod perform ((designer designer) (verb (eql :load-tools)) name)
+  (studio:load-extension (designer-project designer) :system name)
+  (note (title "Loaded ~A" name)))
+(defmethod perform ((designer designer) (verb (eql :unload-tools)) arg)
+  (declare (ignore arg))
+  (studio:unload-extension (designer-project designer))
+  (note "Unloaded project tools"))

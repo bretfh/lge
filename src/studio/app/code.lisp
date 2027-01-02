@@ -313,6 +313,7 @@
   (let* ((project (designer-project designer)) (systems (designer-systems designer)) (root (studio:project-directory project))
          (system (find (designer-system designer) systems :key #'studio:system-name :test #'equal)) (chosen (selected-file designer)))
     (append
+     (extension-controls project systems (designer-system designer))
      (list (db-heading (if (cdr systems) (studio:system-name system) "FILES")))
      (loop for path in (cons (studio:project-file project)
                              (remove-duplicates (mapcar #'studio:source-file-path (studio:system-files system))

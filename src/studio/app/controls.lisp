@@ -36,6 +36,9 @@
          (case kind
            (:left (stroke 2 3 18 3 18 17 2 17 2 3) (stroke 7 3 7 17))
            (:right-panel (stroke 2 3 18 3 18 17 2 17 2 3) (stroke 13 3 13 17))
+           (:left-open (stroke 2 3 18 3 18 17 2 17 2 3) (p:rect s 2 3 6 14 color))
+           (:right-open (stroke 2 3 18 3 18 17 2 17 2 3) (p:rect s 12 3 6 14 color))
+           (:orbit (stroke 5 4 12 4 17 8 18 12 15 16 8 16 3 12 2 8 5 4) (dot 10 10 2.5))
            (:eye (stroke 1 10 5 6 10 5 15 6 19 10 15 14 10 15 5 14 1 10) (dot 10 10 2.8))
            (:hidden (stroke 1 8 5 12 10 13 15 12 19 8) (stroke 3 16 17 2))
            (:logo
@@ -62,6 +65,10 @@
                   (stroke 15 6 19 10 15 14) (stroke 6 5 10 1 14 5) (stroke 6 15 10 19 14 15))
            (:rotate (p:path s '((:move 3 9) (:curve 3 0 17 0 17 10) (:curve 17 18 7 20 4 14))
                             :stroke color :weight 1.7) (stroke 2 4 3 9 8 8))
+           (:brush (stroke 6 11 15 2 18 5 9 14 6 11) (stroke 6 11 3 12 2 18 8 17 9 14))
+           (:line (stroke 3 17 17 3) (dot 3 17 2.5) (dot 17 3 2.5))
+           (:erase (stroke 2 12 12 2 18 8 8 18 2 12) (stroke 6 8 12 14) (stroke 8 18 18 18))
+           (:resize (stroke 3 10 3 3 10 3) (stroke 17 10 17 17 10 17) (stroke 3 3 17 17))
            (:snap (loop for i in '(3 10 17) do (loop for j in '(3 10 17) do (dot i j 1.5))))
            (:focus (stroke 2 8 2 2 8 2) (stroke 12 2 18 2 18 8) (stroke 2 12 2 18 8 18) (stroke 12 18 18 18 18 12))
            (:play (p:path s '((:move 5 2) (:line 18 10) (:line 5 18) (:close)) :fill color))
@@ -186,9 +193,10 @@
 (sidebar-actions editor-scene)
 
 (defun sidebar-button (owner side label &optional (width 108) prefix)
-  (let* ((task (sidebar-task owner)) (open (sidebar-mode (ui:host owner) task side)))
+  (let* ((task (sidebar-task owner)) (open (not (eq (sidebar-mode (ui:host owner) task side) :hide))))
     (studio-button (title "~A-toggle-~(~A~)" (or prefix task) side) label :sidebar (list side) width
-                   :icon (if (eq side :left) :left :right-panel) :style (if (eq open :hide) :quiet :selected))))
+                   :icon (if (eq side :left) (if open :left-open :left) (if open :right-open :right-panel))
+                   :ink (if open :accent :subtle) :class (if open "clean visible" "clean"))))
 (defun sidebar-menu (owner &optional left (right "inspector"))
   (let ((task (sidebar-task owner)))
     (flet ((mode (side name)
