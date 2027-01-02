@@ -5,7 +5,7 @@
                     (#:graph #:lisp-graphics/sdl/graph) (#:sdl #:lisp-graphics/sdl)
                     (#:p #:lisp-graphics/paint) (#:audio #:lisp-graphics/sdl/audio))
   (:export #:screen #:open-screen #:close-screen #:resize-screen #:update-screen #:draw-screen
-           #:screen-cost #:screen-host #:screen-viewer #:screen-delay #:*keep-scenes*))
+           #:copy-screen-pixels #:screen-cost #:screen-host #:screen-viewer #:screen-delay #:*keep-scenes*))
 (in-package #:lisp-graphics/app-sdl/embed)
 
 (defclass screen ()
@@ -75,6 +75,22 @@
           (ui:app-backend host) host)))
 
 (defmethod update-screen ((screen interface-screen)))
+
+(defgeneric copy-screen-pixels (screen &optional destination)
+  (:documentation "Copy a sized interface screen to tightly packed native ARGB32 octets.
+Return the octets and pixel width and height. Reuse DESTINATION if its size matches.
+Call on the screen owner. The returned pixels remain valid after resize or close.")
+  (:method ((screen interface-screen) &optional destination)
+    (let* ((surface (or (ui:app-surface (screen-host screen)) (error "Size the screen before copying it.")))
+           (width (floor (* (screen-width screen) (screen-scale screen))))
+           (height (floor (* (screen-height screen) (screen-scale screen))))
+           (size (* 4 width height))
+           (bytes (if (and (typep destination '(simple-array (unsigned-byte 8) (*)))
+                           (= size (length destination)))
+                      destination (make-array size :element-type '(unsigned-byte 8)))))
+      (cffi:with-pointer-to-vector-data (target bytes)
+        (cffi:foreign-funcall "memcpy" :pointer target :pointer (p:pixels surface) :size size :pointer))
+      (values bytes width height))))
 
 (defmethod draw-screen ((screen interface-screen) surface x y)
   (let ((own (ui:app-surface (screen-host screen))) (scale (screen-scale screen)))
