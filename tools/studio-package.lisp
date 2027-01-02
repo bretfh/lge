@@ -8,6 +8,7 @@
 
 (defvar *target* (merge-pathnames (first (uiop:command-line-arguments)) (uiop:getcwd)))
 (cache-shaders #+darwin t #-darwin nil)
+#+sbcl (lisp-graphics/window:prepare-image)
 (defparameter *built-from* (or (ignore-errors (uiop:run-program '("git" "rev-parse" "HEAD") :output '(:string :stripped t))) ""))
 
 (loop for (nil . template) in (studio:templates) do
