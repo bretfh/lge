@@ -30,6 +30,26 @@ failing launcher command for Lisp error details.
   and rendering costs from presentation and device work. Compare the
   same host, viewport, assets and run length.
 
+## Inspect the running image
+
+Use `./lge repl status` to identify the managed host and check its PID.
+For a new host use `./lge run PROJECT --repl=off` or
+`./lge studio PROJECT --repl=off`. Only enable access on a trusted machine.
+Any local process can run Lisp with your permissions while nREPL is on.
+
+```sh
+./lge repl on
+./lge repl eval --session bot '(package-name *package*)'
+```
+
+Use the same `--port N` throughout if the host chose a custom port.
+Pipe longer forms to `./lge repl eval --session bot`. Check its exit status.
+Use a unique session name for each agent. It selects a package and an
+interrupt target. All sessions share the application state. Use `app:post`
+for work on the application thread. To cancel a stuck form, run
+`./lge repl interrupt --session bot`. If you enabled access, restore it
+with `./lge repl off` when done. That disconnects everyone on this host.
+
 ## A small timing regression
 
 At `./lge lisp`, use the bundled Courtyard scene to drive a single press.

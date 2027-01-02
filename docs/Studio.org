@@ -297,6 +297,7 @@ Models made by a recipe that can be run again.
 Lisp in Studio itself.
 
 - Evaluate a form :: Write it and press Enter. It runs with your permissions.
+- Connect from a terminal :: Launch Studio with --repl=off. Use lge repl on, then lge repl to connect. Type :quit to detach. Use lge repl off to disconnect everyone. While enabled, any local process can run code with your permissions.
 
 * API search
 

@@ -6,7 +6,7 @@
 (in-package #:lisp-graphics/test)
 
 (defparameter *suites*
-  '(("engine" "protocol" "api" "compatibility" "shared-models" "app" "check" "fixes" "math" "gl" "obj" "registry" "asset" "texture" "font" "keymap" "audio" "uniforms" "skin" "motion"
+  '(("engine" "nrepl" "protocol" "api" "compatibility" "shared-models" "app" "check" "fixes" "math" "gl" "obj" "registry" "asset" "texture" "font" "keymap" "audio" "uniforms" "skin" "motion"
      "pose" "render" "widget" "page" "lifecycle" "resource" "shared-batch" "socket-pressure" "asset-retirement" "asset-delivered-retirement"
      "session-release" "serve" "echo" "implementation" "style" "native-gpu" "native-ui" "native-api" "canvas" "score" "scene-resources" "frames"
      "app-sdl" "embed" "app-examples" ("app-load" "LGE_FIRST=sdl") ("app-load" "LGE_FIRST=browser") "app-parity" "documentation" "agrees")

@@ -271,9 +271,14 @@
                (:file "pointer") (:file "carry") (:file "mouse")
                (:file "repl") (:file "trace") (:file "page") (:file "touch")))
 
+(asdf:defsystem #:lisp-graphics/nrepl
+  :description "Optional loopback REPL for a running Lisp image"
+  :depends-on (#:lisp-graphics/data #:bordeaux-threads #:usocket)
+  :components ((:file "src/serve/nrepl")))
+
 (asdf:defsystem #:lisp-graphics/browser
   :description "Browser rendering, game hosting and the optional client compiler"
-  :depends-on (#:lisp-graphics/network-protocol #:lisp-graphics/ui-render #:lisp-graphics/audio #:lisp-graphics/ecs #:lisp-graphics/bindings
+  :depends-on (#:lisp-graphics/nrepl #:lisp-graphics/network-protocol #:lisp-graphics/ui-render #:lisp-graphics/audio #:lisp-graphics/ecs #:lisp-graphics/bindings
                #:lisp-graphics/game #:lisp-graphics/digest #:lisp-graphics/trace
                #:alexandria
                #:bordeaux-threads
@@ -303,7 +308,7 @@
                 :components ((:file "page") (:file "meter") (:file "echo")
                              (:file "route") (:file "port") (:file "tcp") (:file "socket") (:file "batch") (:file "tracing")
                              (:file "asset")
-                             (:file "relay") (:file "nrepl")))
+                             (:file "relay")))
                (:module "game"
                 :serial t
                 :components ((:file "looks") (:file "declare") (:file "resend") (:file "serve") (:file "repl")))))

@@ -46,6 +46,10 @@ Use LOOKUP for the owning system, signature and documentation of each call."
     ("Choose a backend" "app:run" "app:stop"
      "(app:run #'make-courtyard :backend :browser :port 8391)"
      "Use :sdl for a local window. Keep the returned browser host to stop it.")
+    ("Start a local nREPL" "serve/nrepl:start" "serve/nrepl:stop"
+     "(lisp-graphics/serve/nrepl:start :port 4011)"
+     "Any local process can evaluate Lisp. Connect with lge repl. For CLI on/off control launch with --repl."
+     "repl connect live debug session")
     ("Edit a running application" "app:post" "app:with-session"
      "(app:post host (lambda () (core:dispatch (app:root host) :open)))"
      "Run this function during the next turn with the host's resources bound.")
@@ -168,6 +172,7 @@ and searchable TOPICS. RELATED is another export. Repeating SYMBOL updates its e
            (concatenate 'string root short))
           ((member short '("gl/motion" "camera/rig" "geometry") :test #'equal) "lisp-graphics/render")
           ((member short '("studio/git" "studio/check" "studio/moment") :test #'equal) "lisp-graphics/team")
+          ((equal short "serve/nrepl") "lisp-graphics/nrepl")
           ((equal short "provider") "lisp-graphics/resource")
           ((equal short "studio/documents") "lisp-graphics/draft")
           ((equal short "studio/handoff") "lisp-graphics/handoff")

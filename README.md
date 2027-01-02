@@ -107,6 +107,39 @@ A coding agent can [choose a workflow](AGENTS.md), inspect public calls
 as JSON, drive the program with `look` and replay saved checks with
 `test`. Studio's **Hand over** page lets you review work in a private draft.
 
+## Connect to a running project
+
+Start Studio with the local switch enabled and the nREPL port closed.
+The same flags work with `./lge run PROJECT`.
+
+```sh
+./lge studio examples/courtyard/project.json --repl=off
+```
+
+From a second terminal, turn on access and check the process ID. You
+and an agent can work in the same Lisp image.
+
+```sh
+./lge repl on
+./lge repl status
+./lge repl eval --session bot '(+ 20 22)'
+./lge repl
+```
+
+Enter one line at a time. Type `:quit` to detach. For longer forms,
+pipe them into `./lge repl eval`. Each session remembers its package.
+Definitions and project state are shared. Use `./lge repl interrupt --session bot`
+to cancel that session's current evaluation. `./lge repl off` disconnects
+clients and lets running forms finish. You can reconnect with `on` without
+restarting the project.
+
+**Use this only on a trusted machine.** While enabled, any local process
+can evaluate Lisp with your permissions on `127.0.0.1:4011`. There is no
+authentication. Omit both launch flags to leave the switch and listener
+disabled. Use `--repl` to start listening immediately or `./lge repl serve`
+for a standalone Lisp. To run several hosts, pass a different `--port N`
+to each host and use its port on every client command.
+
 ## Build and share
 
 From the LGE checkout, choose the command for the output you want.

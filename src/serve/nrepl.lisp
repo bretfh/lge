@@ -1,7 +1,7 @@
 (defpackage #:lisp-graphics/serve/nrepl
   (:use #:cl)
-  (:local-nicknames (#:d #:lisp-graphics/data)
-                    (#:fault #:lisp-graphics/run/fault))
+  (:documentation "Opt-in nREPL access to this image on loopback. Clients can evaluate arbitrary Lisp.")
+  (:local-nicknames (#:fault #:lisp-graphics/run/fault))
   (:export #:start #:stop #:running-p #:*port*))
 (in-package #:lisp-graphics/serve/nrepl)
 
@@ -127,7 +127,9 @@
 
 (defun %session (id)
   (bordeaux-threads:with-lock-held (*sessions-lock*)
-    (gethash id *sessions*)))
+    (or (gethash id *sessions*)
+        (when (and (<= (length id) 80) (uiop:string-prefix-p "lge-cli/" id))
+          (setf (gethash id *sessions*) (make-session))))))
 
 (defun %clone-session (from-id)
   (bordeaux-threads:with-lock-held (*sessions-lock*)
@@ -175,27 +177,38 @@ evaluation errors so every request completes."
         (funcall emit "err" (format nil "~a~%" c))
         '("eval-error" "done")))))
 
-(defun %eval-body (session sess-id code emit)
+(defvar *listener* nil)
+(defvar *lifecycle* (bordeaux-threads:make-lock "nrepl lifecycle"))
+(defvar *clients* nil)
+
+(defun %eval-body (session sess-id code emit listener)
   (bordeaux-threads:with-lock-held ((session-lock session))
-    (%register-running sess-id (bordeaux-threads:current-thread))
+    (bordeaux-threads:with-lock-held (*lifecycle*)
+      (unless (eq listener *listener*) (return-from %eval-body))
+      (%register-running sess-id (bordeaux-threads:current-thread)))
     (unwind-protect
-         (funcall emit "status" (%eval-code session code
-                                            (lambda (&rest kvs) (apply emit kvs))))
+         (flet ((reply (&rest fields)
+                  (unless (bordeaux-threads:with-lock-held (*lifecycle*) (eq listener *listener*))
+                    (throw '%abandon-eval nil))
+                  (handler-case (apply emit fields)
+                    (stream-error () (throw '%abandon-eval nil))
+                    (usocket:socket-error () (throw '%abandon-eval nil)))))
+           (reply "status" (%eval-code session code #'reply)))
       (%unregister-running sess-id))))
 
-(defun %spawn-eval (session sess-id code emit)
+(defun %spawn-eval (session sess-id code emit listener)
   (bordeaux-threads:make-thread
    (lambda ()
      (catch '%abandon-eval
-       (let ((*invoke-debugger-hook*
+       (let ((sb-ext:*invoke-debugger-hook*
                (lambda (condition hook)
                  (declare (ignore hook))
-                 (throw '%abandon-eval condition))))
-         (fault:attempt (lambda () (%eval-body session sess-id code emit))
+                 (error "Debugger invoked: ~A" condition))))
+         (fault:attempt (lambda () (%eval-body session sess-id code emit listener))
                         "nrepl eval"))))
    :name "lisp-graphics nrepl eval"))
 
-(defun %handle-message (stream wlock msg)
+(defun %handle-message (stream wlock msg listener)
   (let* ((op (%get msg "op"))
          (id (%get msg "id" "0"))
          (sess-id (%get msg "session")))
@@ -226,61 +239,67 @@ evaluation errors so every request completes."
                (emit "status" (list "session-idle" "done")))))
         ((equal op "eval")
          (let ((session (or (and sess-id (%session sess-id)) (make-session))))
-           (%spawn-eval session sess-id (%get msg "code" "") #'emit)))
+           (%spawn-eval session sess-id (%get msg "code" "") #'emit listener)))
         (t (emit "status" (list "unknown-op" "done")))))))
 
-(defvar *port* 4011)
-(defvar *server* (d:box nil))
-(defvar *thread* (d:box nil))
+(defvar *port* 4011 "Default TCP port for a local nREPL listener.")
 
-(defun running-p () (and (d:held *thread*) t))
+(defun running-p ()
+  "True while this image accepts nREPL clients."
+  (bordeaux-threads:with-lock-held (*lifecycle*) (not (null *listener*))))
 
-(defun %serve-one (client)
+(defun %serve-one (client listener)
   (let ((stream (usocket:socket-stream client))
         (wlock (bordeaux-threads:make-lock "lisp-graphics nrepl conn write")))
-    (format t "~&; nrepl: client connected~%")
     (unwind-protect
-         (loop (handler-case
-                   (%handle-message stream wlock (read-message stream))
-                 (end-of-file () (return))
-                 (error (e)
-                   (format t "~&; nrepl: ~a~%" e)
-                   (return))))
-      (fault:attempt (lambda () (usocket:socket-close client))
-                     "closing an nrepl connection")
-      (format t "~&; nrepl: client gone~%"))))
+         (handler-case
+             (loop for message = (read-message stream)
+                   while (bordeaux-threads:with-lock-held (*lifecycle*) (eq listener *listener*))
+                   do (%handle-message stream wlock message listener))
+           (end-of-file ())
+           (error (e) (when (running-p) (format *error-output* "~&nREPL client error: ~A~%" e))))
+      (bordeaux-threads:with-lock-held (*lifecycle*) (setf *clients* (delete client *clients*)))
+      (ignore-errors (usocket:socket-close client)))))
 
 (defun %accept (listener)
-  (loop (let ((client (usocket:socket-accept listener)))
-          (bordeaux-threads:make-thread (lambda () (%serve-one client))
-                                        :name "lisp-graphics nrepl connection"))))
+  (loop while (bordeaux-threads:with-lock-held (*lifecycle*) (eq listener *listener*))
+        when (usocket:wait-for-input listener :timeout .15 :ready-only t)
+          do (bordeaux-threads:with-lock-held (*lifecycle*)
+               (unless (eq listener *listener*) (return))
+               (let ((client (usocket:socket-accept listener)))
+                 (push client *clients*)
+                 (bordeaux-threads:make-thread (lambda () (%serve-one client listener))
+                                               :name "lisp-graphics nrepl connection")))))
 
 (defun start (&key (port *port*))
-  (when (running-p)
-    (format t "~&; nrepl: already running~%")
-    (return-from start nil))
-  (let ((listener (usocket:socket-listen "127.0.0.1" port
-                                         :reuse-address t
-                                         :element-type '(unsigned-byte 8))))
-    (d:put! *server* listener)
-    (d:put! *thread*
-            (bordeaux-threads:make-thread
-             (lambda ()
-               (unwind-protect (%accept listener)
-                 (fault:attempt (lambda () (usocket:socket-close listener))
-                                "closing the nrepl listener")
-                 (d:put! *server* nil)
-                 (d:put! *thread* nil)))
-             :name "lisp-graphics nrepl listener")))
-  (format t "~&; nrepl: listening on 127.0.0.1:~d~%" port)
+  "Listen on 127.0.0.1 at PORT. Return T on startup, NIL if already running.
+Any local process can evaluate code with your privileges. Use only on a trusted machine."
+  (check-type port (integer 1 65535))
+  (bordeaux-threads:with-lock-held (*lifecycle*)
+    (when *listener* (return-from start nil))
+    (let ((listener (usocket:socket-listen "127.0.0.1" port :reuse-address t :element-type '(unsigned-byte 8))))
+      (setf *listener* listener)
+      (bordeaux-threads:make-thread
+       (lambda ()
+         (unwind-protect
+              (handler-case (%accept listener)
+                (error (e) (when (eq listener *listener*) (format *error-output* "~&nREPL listener error: ~A~%" e))))
+           (bordeaux-threads:with-lock-held (*lifecycle*)
+             (when (eq listener *listener*)
+               (setf *listener* nil)
+               (ignore-errors (usocket:socket-close listener))))))
+       :name "lisp-graphics nrepl listener")))
+  (format *error-output* "~&nREPL listening on 127.0.0.1:~D. Local clients can evaluate Lisp.~%" port)
   t)
 
 (defun stop ()
-  (let ((listener (d:held *server*)))
-    (when listener
-      (fault:attempt (lambda () (usocket:socket-close listener))
-                     "closing the nrepl listener")))
-  (d:put! *server* nil)
-  (d:put! *thread* nil)
-  (format t "~&; nrepl: stopped~%")
+  "Stop accepting evaluations and disconnect clients. Session packages survive restart.
+Already running forms can finish. Use interrupt before stopping to cancel one."
+  (bordeaux-threads:with-lock-held (*lifecycle*)
+    (when *listener*
+      (let ((listener *listener*))
+        (setf *listener* nil)
+        (usocket:socket-close listener))
+      (dolist (client *clients*) (ignore-errors (usocket:socket-shutdown client :io)))
+      (setf *clients* nil)))
   t)

@@ -20,7 +20,8 @@ engine root for the examples below.
 | Browse Studio's built-in guides | `./lge help --guide` or `./lge help --guide first` |
 | Find supported calls and systems | `./lge help --stable --json` |
 | Read a call from an automated tool | `./lge help --json ui:button` |
-| Work in a prepared REPL | `./lge lisp` |
+| Start a fresh Lisp | `./lge lisp` |
+| Attach to a running Studio or project | `./lge repl status`, then `./lge repl --session bot` on an enabled host. See [live debugging](../lge-debug/SKILL.md). |
 
 At the REPL, load the relevant project systems and `lisp-graphics/help`.
 Use `(lisp-graphics/help:lookup "ui:button")` for a string-keyed record.

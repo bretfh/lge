@@ -30,12 +30,20 @@
   (load-systems :lisp-graphics/project)
   (format t "~&~A~%" (uiop:native-namestring (call :lisp-graphics/studio :project-directory (call :lisp-graphics/studio :new-project name :template (intern (string-upcase kind) :keyword))))))
 
-(defcommand :studio "[PROJECT] [--browser]" "Open Studio on a project, or on its Projects page." (&rest arguments)
+(defun repl (action &rest args)
+  (load-systems :lisp-graphics/nrepl)
+  (load (merge-pathnames "tools/repl.lisp" *root*))
+  (apply #'call :lisp-graphics/serve/nrepl action args))
+
+(defcommand :repl "[ACTION] [--port N]" "Attach to a running Lisp, control access or evaluate code. See lge repl --help." (&rest arguments)
+  (repl :cli arguments))
+
+(defcommand :studio "[PROJECT] [--browser] [--repl]" "Open Studio on a project, or on its Projects page." (&rest arguments)
   (load-systems :lisp-graphics/studio)
   (when (and (asdf:find-system :cl-collider nil) (call :lisp-graphics/studio/app :collider-installed-p)) (load-systems :lisp-graphics/collider))
   (call :lisp-graphics/studio/app :run-studio (loop for argument in arguments for folder = (project-folder argument) collect (if folder (namestring folder) argument))))
 
-(defcommand :run "[PROJECT]" "Run a project." (&optional project)
+(defcommand :run "[PROJECT] [--repl]" "Run a project." (&optional project)
   (uiop:call-function (entry-point (open-project project))))
 
 (defcommand :test "[PROJECT]" "Run a project's tests and kept moments." (&optional project)
@@ -69,14 +77,14 @@
   (if steps (call :lisp-graphics/look :look (entry-point (open-project project)) steps) (call :lisp-graphics/look :list-steps)))
 
 (defcommand :help "[CALL...]" "Search every call by a word, such as camera, list a package, such as ui:, or say what one does, such as ui:button." (&rest names)
-  (cond (names (load-systems :lisp-graphics/help :lisp-graphics/studio)
+  (cond (names (load-systems :lisp-graphics/help :lisp-graphics/studio :lisp-graphics/nrepl)
                (load (merge-pathnames "tools/help.lisp" *root*))
                (if (equal "--project" (first names))
                    (progn
                      (unless (second names) (error "Give a trusted project after --project."))
                      (call :lisp-graphics/help :explain-project (open-project (second names)) (cddr names)))
                    (call :lisp-graphics/help :explain-all names)))
-        (t (format t "~&lge COMMAND~2%~:{  ~A~10T~A~34T~A~%~}~%  help --project PATH --tasks    Load a trusted NAME/studio companion for help.~%  help --stable [--json]         List calls covered by compatibility checks.~%  help --tasks [WORDS]            Find an example by task. Add --json for records.~%  help --json PACKAGE:CALL        Inspect a public call as JSON.~%  help --guide [PAGE]             Read Studio help or list its pages.~%  lisp                            Start a Lisp with the project libraries available.~2%PROJECT is a folder, an .asd or the name of a system. Without one it is this folder.~%" *commands*))))
+        (t (format t "~&lge COMMAND~2%~:{  ~A~10T~A~42T~A~%~}~%  help --project PATH --tasks             Load a trusted NAME/studio companion for help.~%  help --stable [--json]                  List calls covered by compatibility checks.~%  help --tasks [WORDS]                    Find an example by task. Add --json for records.~%  help --json PACKAGE:CALL                Inspect a public call as JSON.~%  help --guide [PAGE]                     Read Studio help or list its pages.~%  lisp                                    Start a Lisp with the project libraries available.~2%PROJECT is a folder, an .asd or the name of a system. Without one it is this folder.~%" *commands*))))
 
 (defcommand :mcp "STORE [grant NAME | revoke ID]" "Offer Studio's tools to a program, or say who may use them." (store &optional action name)
   (load-systems :lisp-graphics/handoff)
@@ -115,7 +123,11 @@
 (defun main (arguments)
   (let* ((name (or (first arguments) "help")) (command (find-symbol (string-upcase name) :keyword)))
     (unless (assoc name *commands* :test #'equal) (error "There is no command ~A. Try lge help." name))
-    (perform command (rest arguments))))
+    (let ((args (rest arguments)))
+      (if (and (member command '(:run :studio))
+               (intersection args '("--repl" "--repl=off") :test #'equal))
+          (repl :launch args (lambda (remaining) (perform command remaining)))
+          (perform command args)))))
 
 (handler-bind ((error (lambda (e)
                         (unless (uiop:getenvp "LGE_BACKTRACE")

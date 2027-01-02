@@ -199,7 +199,9 @@
   '("Review a rebuild" "Compare the proposed model beside the accepted one. Inspect matched edits and losses before accepting. If the source has changed, request a fresh candidate.")
   '("Make a model" "Connect a provider and choose a generator. The result is placed in the scene.")
   '("Change it" "Set its values and rebuild it. Edits you made by hand are put back on the new model."))
-(register-guide :lisp "Studio console" "Lisp in Studio itself." '("Evaluate a form" "Write it and press Enter. It runs with your permissions."))
+(register-guide :lisp "Studio console" "Lisp in Studio itself."
+  '("Evaluate a form" "Write it and press Enter. It runs with your permissions.")
+  '("Connect from a terminal" "Launch Studio with --repl=off. Use lge repl on, then lge repl to connect. Type :quit to detach. Use lge repl off to disconnect everyone. While enabled, any local process can run code with your permissions."))
 (register-guide :help "API search" "The documented calls of the engine." '("Find a call" "Write part of a name or of what it does."))
 
 (defgeneric write-manual (stream)
